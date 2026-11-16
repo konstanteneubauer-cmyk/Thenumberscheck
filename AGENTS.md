@@ -28,3 +28,8 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Application architecture
+- Keep prototype setup drafts in browser storage only and use an independent typed demo dataset; no backend or authentication is implied.
+- Derive dashboard counts and review states from the same demo records so incomplete reports cannot appear healthy.
+- Use shared shell and semantic CSS tokens for all pages, with dedicated routes for prepared navigation destinations.

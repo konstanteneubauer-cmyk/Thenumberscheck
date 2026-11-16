@@ -1,23 +1,29 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { Building2, Layers, MapPin, Users, ArrowRight, Store, ChartNoAxesColumnIncreasing, Check, UserRound, ChevronRight, Info } from "lucide-react";
+import { AppShell } from "@/components/app-shell";
+import { Compass } from "@/components/compass";
+import { Button } from "@/components/ui/button";
+import { companySchema, industries, draftKey } from "@/lib/demo";
 
-// The home route ships no og:image, so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
 export const Route = createFileRoute("/")({
+  head: () => ({ meta: [{ title: "FilialKompass – Unternehmen einrichten" }, { name: "description", content: "Richten Sie Ihr Unternehmen im FilialKompass-Prototyp ein." }, { property: "og:title", content: "FilialKompass – Unternehmen einrichten" }, { property: "og:description", content: "Der einfache Einstieg in Ihren Filialüberblick." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" }] }),
   component: Index,
 });
-
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
 function Index() {
-  return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
-    </div>
-  );
+  const navigate = useNavigate();
+  const [form, setForm] = useState({ name: "", industry: "", branches: "", regional: false });
+  const [ready, setReady] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [account, setAccount] = useState(false);
+  const [saved, setSaved] = useState(false);
+  useEffect(() => {
+    try { const raw = localStorage.getItem(draftKey); if (raw) { const result = companySchema.safeParse(JSON.parse(raw)); if (result.success) { setForm({ ...result.data, branches: String(result.data.branches) }); setSaved(true); } else { const partial = JSON.parse(raw); if (typeof partial.name === "string" && typeof partial.industry === "string" && typeof partial.branches === "string" && typeof partial.regional === "boolean") { setForm(partial); setSaved(true); } } } } catch { /* An unavailable local draft does not block setup. */ }
+    setReady(true);
+  }, []);
+  useEffect(() => { if (ready) { try { localStorage.setItem(draftKey, JSON.stringify(form)); } catch { /* The prototype remains usable without storage. */ } } }, [form, ready]);
+  const change = (key: "name" | "industry" | "branches", value: string) => { setForm(previous => ({ ...previous, [key]: value })); setErrors(previous => ({ ...previous, [key]: "" })); };
+  const submit = (event: React.FormEvent) => { event.preventDefault(); const result = companySchema.safeParse(form); if (!result.success) { setErrors(Object.fromEntries(result.error.issues.map(issue => [String(issue.path[0]), issue.message]))); return; } navigate({ to: "/dashboard" }); };
+  const steps = [{ icon: Building2, title: "Unternehmen anlegen", text: "Grunddaten erfassen." }, { icon: Store, title: "Filialen erfassen", text: "Standorte und Vergleichsgrößen hinterlegen." }, { icon: ChartNoAxesColumnIncreasing, title: "Kennzahlen festlegen", text: "Verbrauchswerte bestimmen." }];
+  return <AppShell setup><div className="setup-top"><span className="prototype-label"><span/>Prototyp · Phase 1</span><Button variant="ghost" size="icon" className="user-button" aria-label="Kontoinformation" onClick={() => setAccount(!account)}><UserRound/></Button></div><header className="welcome-heading"><Compass/><h1>Willkommen bei FilialKompass</h1><p><span/>Richten Sie Ihr Unternehmen in wenigen Schritten ein.<span/></p></header><form className="setup-form" onSubmit={submit} noValidate><div className="form-fields"><div className="form-row"><Building2 className="field-icon"/><label htmlFor="company">Unternehmensname <span className="required">*</span></label><div className="field-control"><input id="company" placeholder="z. B. FitLife Studios GmbH" maxLength={100} value={form.name} onChange={e => change("name", e.target.value)} aria-invalid={!!errors.name} aria-describedby={errors.name ? "error-name" : undefined}/>{errors.name && <p id="error-name" className="field-error">{errors.name}</p>}</div></div><div className="form-row"><Layers className="field-icon"/><label htmlFor="industry">Branche /<br/>Unternehmensart <span className="required">*</span></label><div className="field-control"><select id="industry" value={form.industry} onChange={e => change("industry", e.target.value)} aria-invalid={!!errors.industry}><option value="">Bitte auswählen</option>{industries.map(industry => <option key={industry}>{industry}</option>)}</select>{errors.industry && <p className="field-error">{errors.industry}</p>}</div></div><div className="form-row"><MapPin className="field-icon"/><label htmlFor="branches">Anzahl Ihrer Filialen <span className="required">*</span></label><div className="field-control"><input id="branches" type="number" min="1" step="1" placeholder="z. B. 3" value={form.branches} onChange={e => change("branches", e.target.value)} aria-invalid={!!errors.branches}/>{errors.branches && <p className="field-error">{errors.branches}</p>}</div></div><div className="form-row"><Users className="field-icon"/><span className="field-label" id="regional-label">Möchten Sie<br/>Regionalleiter nutzen?</span><div className="segmented" role="group" aria-labelledby="regional-label"><Button type="button" variant="ghost" aria-pressed={form.regional} className={form.regional ? "selected" : ""} onClick={() => setForm(p => ({ ...p, regional: true }))}>{form.regional ? <Check/> : <span className="radio-dot"/>}Ja</Button><Button type="button" variant="ghost" aria-pressed={!form.regional} className={!form.regional ? "selected" : ""} onClick={() => setForm(p => ({ ...p, regional: false }))}>{!form.regional ? <Check/> : <span className="radio-dot"/>}Nein</Button></div></div></div><Button variant="gold" className="setup-submit" type="submit">Einrichtung starten<ArrowRight/></Button><div className="form-footnote">{saved ? "Ihr lokaler Entwurf wurde wiederhergestellt." : "* Pflichtfelder · Entwurf bleibt nur in diesem Browser."}</div></form><div className="process-steps">{steps.map((step, index) => <div className="process-item" key={step.title}><div className="process-card"><div className="step-icon"><step.icon/></div><h2><span>{index + 1}</span>{step.title}</h2><p>{step.text}</p>{index > 0 && <small>Folgt in einer späteren Phase</small>}</div>{index < 2 && <ChevronRight className="step-arrow"/>}</div>)}</div><div className="setup-bottom"><Button variant="link" onClick={() => setAccount(!account)}>Ich habe bereits ein Konto</Button>{account && <p role="status" className="account-info"><Info size={16}/>Anmelden ist in diesem Prototyp noch nicht verfügbar.</p>}<Link to="/dashboard" className="demo-link">Mit Beispieldaten ansehen <ArrowRight size={15}/></Link></div></AppShell>;
 }

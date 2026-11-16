@@ -1,0 +1,3 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { ComingSoon } from "@/components/app-shell";
+export const Route = createFileRoute("/kennzahlen")({ head: () => ({ meta: [{ title: "FilialKompass – Kennzahlen" }, { name: "description", content: "Kennzahlen festlegen – vorgesehen für eine spätere Phase." }, { property: "og:title", content: "FilialKompass – Kennzahlen" }, { property: "og:description", content: "Verbrauchspositionen passend zu Ihrem Unternehmen." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" }] }), component: () => <ComingSoon title="Kennzahlen"/> });
