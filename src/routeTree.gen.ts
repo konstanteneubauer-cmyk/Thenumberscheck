@@ -10,33 +10,102 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as DashboardRouteImport } from './routes/dashboard'
+import { Route as EinladungenRouteImport } from './routes/einladungen'
+import { Route as FilialenRouteImport } from './routes/filialen'
+import { Route as KennzahlenRouteImport } from './routes/kennzahlen'
+import { Route as UebersichtenRouteImport } from './routes/uebersichten'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DashboardRoute = DashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EinladungenRoute = EinladungenRouteImport.update({
+  id: '/einladungen',
+  path: '/einladungen',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FilialenRoute = FilialenRouteImport.update({
+  id: '/filialen',
+  path: '/filialen',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const KennzahlenRoute = KennzahlenRouteImport.update({
+  id: '/kennzahlen',
+  path: '/kennzahlen',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const UebersichtenRoute = UebersichtenRouteImport.update({
+  id: '/uebersichten',
+  path: '/uebersichten',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/dashboard': typeof DashboardRoute
+  '/einladungen': typeof EinladungenRoute
+  '/filialen': typeof FilialenRoute
+  '/kennzahlen': typeof KennzahlenRoute
+  '/uebersichten': typeof UebersichtenRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/dashboard': typeof DashboardRoute
+  '/einladungen': typeof EinladungenRoute
+  '/filialen': typeof FilialenRoute
+  '/kennzahlen': typeof KennzahlenRoute
+  '/uebersichten': typeof UebersichtenRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/dashboard': typeof DashboardRoute
+  '/einladungen': typeof EinladungenRoute
+  '/filialen': typeof FilialenRoute
+  '/kennzahlen': typeof KennzahlenRoute
+  '/uebersichten': typeof UebersichtenRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/dashboard'
+    | '/einladungen'
+    | '/filialen'
+    | '/kennzahlen'
+    | '/uebersichten'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/dashboard'
+    | '/einladungen'
+    | '/filialen'
+    | '/kennzahlen'
+    | '/uebersichten'
+  id:
+    | '__root__'
+    | '/'
+    | '/dashboard'
+    | '/einladungen'
+    | '/filialen'
+    | '/kennzahlen'
+    | '/uebersichten'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  DashboardRoute: typeof DashboardRoute
+  EinladungenRoute: typeof EinladungenRoute
+  FilialenRoute: typeof FilialenRoute
+  KennzahlenRoute: typeof KennzahlenRoute
+  UebersichtenRoute: typeof UebersichtenRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +117,51 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/dashboard': {
+      id: '/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof DashboardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/einladungen': {
+      id: '/einladungen'
+      path: '/einladungen'
+      fullPath: '/einladungen'
+      preLoaderRoute: typeof EinladungenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/filialen': {
+      id: '/filialen'
+      path: '/filialen'
+      fullPath: '/filialen'
+      preLoaderRoute: typeof FilialenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/kennzahlen': {
+      id: '/kennzahlen'
+      path: '/kennzahlen'
+      fullPath: '/kennzahlen'
+      preLoaderRoute: typeof KennzahlenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/uebersichten': {
+      id: '/uebersichten'
+      path: '/uebersichten'
+      fullPath: '/uebersichten'
+      preLoaderRoute: typeof UebersichtenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  DashboardRoute: DashboardRoute,
+  EinladungenRoute: EinladungenRoute,
+  FilialenRoute: FilialenRoute,
+  KennzahlenRoute: KennzahlenRoute,
+  UebersichtenRoute: UebersichtenRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
