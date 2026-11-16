@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { companySchema, demoBranches, draftKey, getSummary, reviewStatus } from "@/lib/demo";
 import studioImage from "@/assets/fitness-studio.jpg";
 
-export const Route = createFileRoute("/dashboard")({ head: () => ({ meta: [{ title: "FilialKompass – Startseite" }, { name: "description", content: "Ihr schneller Überblick über alle Filialen – Demonstration mit drei fiktiven Fitnessstudios." }, { property: "og:title", content: "FilialKompass – Startseite" }, { property: "og:description", content: "Meldungen und Filialstatus einfach im Blick." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" }] }), component: Dashboard });
+export const Route = createFileRoute("/dashboard")({ head: () => ({ meta: [{ title: "TheNumbersCheck – Startseite" }, { name: "description", content: "Ihr schneller Überblick über alle Filialen – Demonstration mit drei fiktiven Fitnessstudios." }, { property: "og:title", content: "TheNumbersCheck – Startseite" }, { property: "og:description", content: "Meldungen und Filialstatus einfach im Blick." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" }] }), component: Dashboard });
 function Dashboard() {
   const [expanded, setExpanded] = useState<string | null>(null);
   const [companyName, setCompanyName] = useState("FitLife Studios GmbH");
