@@ -1,5 +1,5 @@
 # Phase 1
-- [ ] Einrichtung mit lokaler Entwurfsablage und Validierung
-- [ ] Demo-Startseite mit drei Studios und konsistenter Statuslogik
-- [ ] Übergänge und gekennzeichnete spätere Bereiche
-- [ ] Darstellung auf Mobilgeräten und Funktionstests
+- [x] Einrichtung mit lokaler Entwurfsablage und Validierung
+- [x] Demo-Startseite mit drei Studios und konsistenter Statuslogik
+- [x] Übergänge und gekennzeichnete spätere Bereiche
+- [x] Darstellung auf Mobilgeräten und Funktionstests
