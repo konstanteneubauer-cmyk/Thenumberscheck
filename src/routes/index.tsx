@@ -14,7 +14,7 @@ function Index() {
   const navigate = useNavigate();
   const [form, setForm] = useState({ name: "", industry: "", branches: "", regional: false });
   const [ready, setReady] = useState(false);
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [errors, setErrors] = useState<Partial<Record<"name" | "industry" | "branches", string>>>({});
   const [account, setAccount] = useState(false);
   const [saved, setSaved] = useState(false);
   useEffect(() => {
