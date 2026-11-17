@@ -1,7 +1,7 @@
 import { Link, useLocation } from "@tanstack/react-router";
 import { House, MapPin, Layers, ChartNoAxesColumnIncreasing, Users, ArrowLeft, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Compass } from "./compass";
+import { BrandLogo, BrandMonogram } from "./brand-logo";
 import type { ReactNode } from "react";
 
 const navigation = [{ name: "Dashboard", to: "/dashboard", icon: House }, { name: "Filialen", to: "/filialen", icon: MapPin }, { name: "Übersichten", to: "/uebersichten", icon: Layers }, { name: "Kennzahlen", to: "/kennzahlen", icon: ChartNoAxesColumnIncreasing }, { name: "Einladungen", to: "/einladungen", icon: Users }] as const;

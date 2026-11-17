@@ -2,7 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Building2, Layers, MapPin, Users, ArrowRight, Store, ChartNoAxesColumnIncreasing, Check, UserRound, ChevronRight, Info } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
-import { Compass } from "@/components/compass";
+import { BrandMonogram } from "@/components/brand-logo";
 import { Button } from "@/components/ui/button";
 import { companySchema, industries, draftKey } from "@/lib/demo";
 
