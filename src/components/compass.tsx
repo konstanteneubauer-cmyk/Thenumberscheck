@@ -1,3 +1,0 @@
-export function Compass({ className = "" }: { className?: string }) {
-  return <svg className={`compass ${className}`} viewBox="0 0 80 80" fill="none" aria-hidden="true"><path d="M12 52a29 29 0 1 1 55-7" stroke="currentColor" strokeWidth="3"/><path d="M59 19 44 45 24 64l13-28z" fill="currentColor"/><path d="m59 19-22 17 7 9z" className="compass-light"/><path d="m24 64 20-19-7-9z" className="compass-dark"/><path d="m31 24 8 10 15 2-11 7-3 14-6-13-12-4 13-4z" stroke="currentColor" strokeWidth="1"/></svg>;
-}
