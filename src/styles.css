@@ -142,8 +142,8 @@
 .button-nav:hover, .button-nav.active { background: color-mix(in oklch,var(--sidebar-foreground) 21%,transparent); border-color: color-mix(in oklch,var(--sidebar-foreground) 12%,transparent); }
 .nav-later { font-size: 10px; color: var(--sidebar-muted); margin-left: auto; }
 .sidebar-bottom { margin-top: auto; padding: 0 20px 24px; font-size: 11px; color: var(--sidebar-muted); text-align: center; position: relative; z-index: 2; }
-.sidebar-seal { display: block; width: max-content; margin: 0 auto 9px; padding: 6px 9px; border-radius: 9px; background: var(--plate-gradient); box-shadow: var(--plate-shadow); }
-.sidebar-seal .brand-monogram { width: 46px; }
+.sidebar-seal { display: block; width: max-content; margin: 0 auto 10px; opacity: .82; }
+.sidebar-seal .brand-monogram { width: 52px; }
 .sidebar-wave { position: absolute; width: 100%; height: 190px; left: 0; bottom: 70px; pointer-events: none; }
 .wave-back { fill: color-mix(in oklch,var(--gold) 20%,transparent); } .wave-front { fill: var(--sidebar-top); opacity: .65; } .wave-line { stroke: var(--gold); stroke-width: 1.2; fill: none; }
 .main-content { margin-left: 208px; width: calc(100% - 208px); padding: 38px 36px 22px; max-width: 1700px; }
