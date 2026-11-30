@@ -11,6 +11,8 @@ import { demoBranches, getSummary } from "@/lib/demo";
 import { denominatorsFor, getSetupSummary, loadSetup, type SetupState } from "@/lib/setup";
 import studioImage from "@/assets/fitness-studio.jpg";
 
+const demoSearch = { demo: 1 } as const;
+
 export const Route = createFileRoute("/dashboard")({
   validateSearch: (search: Record<string, unknown>) => ({
     demo: search.demo === 1 || search.demo === "1" ? 1 : undefined,
@@ -56,7 +58,7 @@ function Dashboard() {
         <h2>{setup.status === "none" ? "Noch kein Unternehmen eingerichtet" : "Ihre Einrichtung ist noch nicht abgeschlossen"}</h2>
         <p>Erst danach zeigen wir Ihre eigenen Filialen an. Die Fitnessstudios sind ausschließlich im separaten Demomodus sichtbar.</p>
         <Button variant="gold" asChild><Link to={next}>Einrichtung fortsetzen <ArrowRight/></Link></Button>
-        <Button variant="link" asChild><Link to="/dashboard" search={{ demo: 1 }}>Mit Beispieldaten ansehen</Link></Button>
+        <Button variant="link" asChild><Link to="/dashboard" search={demoSearch}>Mit Beispieldaten ansehen</Link></Button>
       </section>
     </AppShell>;
   }
