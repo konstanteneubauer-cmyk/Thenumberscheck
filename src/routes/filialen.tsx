@@ -23,8 +23,8 @@ function Filialen() {
 
   const denominators = denominatorsFor(company.industry, store.otherLabel);
   const update = (id: string, patch: Partial<BranchDraft>) => { setStore(s => s && ({ ...s, branches: s.branches.map(b => b.id === id ? { ...b, ...patch } : b) })); setErrors(e => { const { [id]: _removed, ...rest } = e; return rest; }); };
-  const add = () => setStore(s => s && ({ ...s, branches: [...s.branches, emptyBranch()] }));
-  const remove = (id: string) => { setStore(s => s && ({ ...s, branches: s.branches.filter(b => b.id !== id) })); setRemoveId(null); };
+  const add = () => { const updated = { ...store, branches: [...store.branches, emptyBranch()] }; saveBranches(updated); saveCompanyCount(company, updated.branches.length); setStore(updated); setCompany({ ...company, branches: updated.branches.length }); };
+  const remove = (id: string) => { const updated = { ...store, branches: store.branches.filter(b => b.id !== id) }; saveBranches(updated); saveCompanyCount(company, updated.branches.length); setStore(updated); setCompany({ ...company, branches: updated.branches.length }); setRemoveId(null); };
   const next = () => {
     const found = validateBranches(store, company.industry);
     setErrors(found);

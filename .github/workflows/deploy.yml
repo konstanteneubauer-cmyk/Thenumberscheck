@@ -27,6 +27,8 @@ jobs:
         uses: oven-sh/setup-bun@v2
       - name: Install dependencies
         run: bun install --frozen-lockfile
+      - name: Test setup and routing
+        run: bun run test
       - name: Build static demo
         run: bunx vite build --config vite.pages.config.ts
       - name: Support deep links on GitHub Pages
