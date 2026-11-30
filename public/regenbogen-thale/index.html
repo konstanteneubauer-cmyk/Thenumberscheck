@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="theme-color" content="#263762"/>
   <meta name="description" content="TheNumbersCheck – Einfache Verbrauchserfassung für die Kita Regenbogen in Thale."/>
-  <title>Regenbogen Thale – Filialerfassung | TheNumbersCheck</title>
+  <title>Kita Regenbogen Thale · Ablesungen | TheNumbersCheck</title>
   <link rel="icon" type="image/png" href="../favicon.png"/>
   <style>
     :root{font-family:"Segoe UI",Arial,sans-serif;color:#172d59;background:#f6f1e8;font-synthesis:none;}
@@ -86,6 +86,71 @@
     .history ol:empty:after{content:"Noch keine Meldungen gespeichert."}
     footer{text-align:center;color:#79839a;font-size:12px;margin:35px 0 0}
     @media(max-width:720px){.wrap{padding:16px 13px 40px}header{margin-bottom:24px}h1{font-size:34px}.tiles{grid-template-columns:1fr;gap:11px}.tile{min-height:115px;padding:15px;display:grid;grid-template-columns:50px 1fr;grid-template-rows:auto auto 1fr;column-gap:13px}.tile[aria-expanded=true]{padding:14px}.tile .visual{grid-row:1/4;width:47px;height:47px;margin:0}.visual svg{width:26px;height:26px}.tile h3{font-size:18px;margin:0}.tile .desc{margin:2px 0 5px}.tile .bottom{grid-column:2;margin:0}.editor{padding:18px 14px}.field-grid,.materials{grid-template-columns:1fr}.toolbar{margin-top:19px;margin-bottom:24px}.finish .btn{width:100%}.section-heading{align-items:flex-start;flex-direction:column;gap:3px}}
+  
+    /* Siebenspringe-style: 3-step capture and persistent chronological history */
+    [hidden]{display:none!important}
+    header{margin-bottom:24px}
+    .tile-time{display:block;font-size:11px;color:#7a8497;margin-top:8px;line-height:1.4}
+    .tile{min-height:217px}
+    .tile .bottom{margin-top:auto}
+    .latest-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin:6px 0 17px}
+    .latest-card{padding:18px;border:1px solid #e6dece;background:#fdf9f2;border-radius:13px;display:flex;flex-direction:column;gap:8px}
+    .latest-card span{font-size:13px;font-weight:650;color:#68738a}
+    .latest-card strong{font-size:clamp(22px,3vw,31px);color:#1d3564}
+    .latest-card .latest-small{font:650 15px/1.5 "Segoe UI",Arial,sans-serif}
+    .latest-card small{font-size:12px;color:#69758c}
+    .latest-card.consumption{background:#f1f1f7}
+    .new-reading{display:flex;gap:10px;justify-content:center;align-items:center;width:100%;margin-bottom:25px;height:53px;font-size:16px}
+    .plus{font-size:28px;line-height:1;font-weight:500}
+    .reading-history-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:18px 0 12px}
+    .reading-history-head h3{font-size:21px}
+    .reading-history-head span{font-size:12px;color:#657086}
+    .reading-history{list-style:none;padding:0;margin:0;display:grid;gap:10px}
+    .reading-row{background:#fffaf2;border:1px solid #e9decc;border-radius:12px;padding:14px}
+    .reading-row-head{display:flex;gap:12px;flex-wrap:wrap;justify-content:space-between;align-items:center}
+    .reading-row-head span{font-size:13px;font-weight:650;color:#54617e}
+    .reading-row-head strong{font-size:19px;color:#1a305b}
+    .reading-sub{color:#5d7189;font-size:13px;margin-top:6px;line-height:1.45}
+    .reading-note{font-size:13px;margin-top:8px;padding:8px 10px;background:#f5f0e8;border-radius:8px}
+    .reading-local{font-size:11px;color:#896d35;margin-top:10px}
+    .reading-photo{max-height:120px;max-width:180px;object-fit:contain;display:block;margin-top:8px;border-radius:8px}
+    .history-empty{color:#6b7489;text-align:center;padding:24px 10px;font-size:14px}
+    .local-info{color:#6a7691;font-size:12px;line-height:1.5;margin-top:15px}
+    .reading-step{background:#fffcf8;border:1px solid #e4d8c8;border-radius:14px;padding:19px;margin:15px 0}
+    .reading-step h3{font-family:"Segoe UI",Arial,sans-serif;font-size:21px;display:flex;align-items:center;gap:12px}
+    .reading-step h3 small{font-size:13px;color:#7b8599;font-weight:400}
+    .step-number{flex:none;display:inline-grid;place-items:center;width:38px;height:38px;border-radius:50%;background:#293c68;color:#fff;font-size:19px}
+    .reading-step>p{font-size:13px;color:#63708b;line-height:1.55;margin:9px 0 16px}
+    .photo-buttons{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}
+    .photo-button{display:inline-flex;align-items:center;justify-content:center;gap:9px}
+    .photo-button span{font-size:18px;color:#b38a44}
+    .photo-preview{display:block;max-height:250px;max-width:100%;width:auto;object-fit:contain;border-radius:12px;margin:13px 0;border:1px solid #e2d9cb}
+    .ocr-button{min-height:42px}
+    .ocr-output{border:1px solid #e7d2a8;border-radius:11px;background:#fff9ed;padding:12px;margin-top:12px}
+    .ocr-raw{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5;font-size:12px;color:#59667f;margin-bottom:8px}
+    .ocr-hint{font-weight:600;color:#88652d;font-size:12px;margin-bottom:11px}
+    .ocr-candidates{display:flex;flex-wrap:wrap;gap:8px}
+    .ocr-choice{font-size:12px;padding:8px 11px;min-height:36px}
+    .step-hint{font-size:12px;color:#718098;line-height:1.6;margin:11px 0}
+    .date-field{margin:18px 0}
+    .date-field input{max-width:350px}
+    .note-field-inline{margin:15px 0;display:flex;flex-direction:column;gap:8px}
+    .note-field-inline textarea{width:100%;background:#fff;border:1px solid #cfd3dc;border-radius:10px;padding:12px 14px;min-height:75px;color:#172d59;resize:vertical;font-size:15px}
+    #materialHint{margin-top:11px}
+    .review{display:grid;gap:10px;background:#f5f0e6;border-radius:11px;padding:15px}
+    .review div{display:grid;grid-template-columns:minmax(90px,130px) minmax(0,1fr);gap:10px;align-items:start}
+    .review span{font-size:12px;color:#70798d;font-weight:650}
+    .review strong{font-size:13px;font-weight:650;color:#1c3561;overflow-wrap:anywhere;line-height:1.5}
+    .reader-form .editor-actions{margin-top:19px}
+    @media(max-width:720px){
+      .tile{min-height:118px}
+      .tile-time{grid-column:2;margin-top:4px}
+      .latest-grid{grid-template-columns:1fr}
+      .reading-step{padding:14px 12px}
+      .photo-button{flex:1}
+      .review div{grid-template-columns:1fr;gap:2px}
+    }
+
   </style>
 </head>
 <body>
@@ -94,222 +159,98 @@
       <div class="brand"><img src="../assets/thenumberscheck-logo.png" alt="TheNumbersCheck"/></div>
       <div class="head-status"><b>Filialansicht · Test</b>Kein Zugang zur Chef-Verwaltung</div>
     </header>
-    <div class="eyebrow">Monatliche Verbrauchserfassung</div>
+    <div class="eyebrow">Filialerfassung · 1–2–3-System</div>
     <h1>Kita Regenbogen</h1>
-    <p class="subtitle">Thale · Ihre Monatsmeldung</p>
-    <div class="toolbar">
-      <label class="period">Berichtsmonat <input type="month" id="month" aria-label="Berichtsmonat" /></label>
-      <div class="progress"><div class="progress-track"><span id="progressBar"></span></div><strong id="progressText">0 von 3</strong> erfasst</div>
-    </div>
+    <p class="subtitle">Thale · Strom, Wasser und Betriebsmittel</p>
     <div class="notice"><span class="nicon">ⓘ</span><span><strong>Testansicht:</strong> Eingaben bleiben derzeit nur in diesem Browser. Eine Übermittlung an die Unternehmensleitung auf einem anderen Gerät ist ohne gemeinsame Datenbank noch nicht möglich. QR-Code, Benutzername und Passwort folgen.</span></div>
-    <div class="section-heading"><h2>Was möchten Sie erfassen?</h2><p>Tippen Sie auf eine Kachel.</p></div>
+    <div class="section-heading"><h2>Meine Erfassungsbereiche</h2><p>Eine Kachel öffnen – dann mit + eine Ablesung hinzufügen.</p></div>
     <div class="tiles">
-      <button class="tile" data-open="electricity" aria-expanded="false" aria-controls="editor">
+      <button class="tile" data-open="electricity" aria-expanded="false" aria-controls="sectionDetails">
         <span class="visual"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13 2-9 12h7l-1 8 10-13h-7z"/></svg></span>
-        <h3>Stromerfassung</h3><span class="desc">Aktuellen Zählerstand in kWh eingeben</span>
-        <span class="bottom"><span class="pill" data-state="electricity">Offen</span><span class="chevron">›</span></span>
+        <h3>Stromerfassung</h3><span class="desc">Zählerstand und Datum</span>
+        <span class="bottom"><span class="pill" data-state="electricity">Noch keine Ablesung</span><span class="chevron">›</span></span>
+        <span class="tile-time" data-latest="electricity"></span>
       </button>
-      <button class="tile" data-open="water" aria-expanded="false" aria-controls="editor">
+      <button class="tile" data-open="water" aria-expanded="false" aria-controls="sectionDetails">
         <span class="visual"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C8 8 5 12 5 16a7 7 0 0 0 14 0c0-4-3-8-7-14z"/><path d="M9 17a3 3 0 0 0 3 3"/></svg></span>
-        <h3>Wassererfassung</h3><span class="desc">Aktuellen Zählerstand in m³ eingeben</span>
-        <span class="bottom"><span class="pill" data-state="water">Offen</span><span class="chevron">›</span></span>
+        <h3>Wassererfassung</h3><span class="desc">Zählerstand und Datum</span>
+        <span class="bottom"><span class="pill" data-state="water">Noch keine Ablesung</span><span class="chevron">›</span></span>
+        <span class="tile-time" data-latest="water"></span>
       </button>
-      <button class="tile" data-open="materials" aria-expanded="false" aria-controls="editor">
+      <button class="tile" data-open="materials" aria-expanded="false" aria-controls="sectionDetails">
         <span class="visual"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 7 9-4 9 4v10l-9 4-9-4zM3 7l9 5 9-5M12 12v9"/></svg></span>
-        <h3>Betriebsmittel</h3><span class="desc">Ganze Kartons, Pakete und Kanister erfassen</span>
-        <span class="bottom"><span class="pill" data-state="materials">Offen</span><span class="chevron">›</span></span>
+        <h3>Betriebsmittel</h3><span class="desc">Ganze Kartons und Kanister</span>
+        <span class="bottom"><span class="pill" data-state="materials">Noch keine Erfassung</span><span class="chevron">›</span></span>
+        <span class="tile-time" data-latest="materials"></span>
       </button>
     </div>
-    <section class="editor" id="editor" hidden aria-live="polite">
-      <div class="editor-top"><div><h2 id="editorTitle">Erfassung</h2><p class="editor-intro" id="editorIntro"></p></div><button class="close" type="button" id="close" aria-label="Schließen">×</button></div>
-      <form id="editorForm" novalidate>
-        <div id="editorFields"></div>
-        <div class="editor-actions"><button type="button" class="btn" id="cancel">Zur Übersicht</button><button type="submit" class="btn gold" id="sectionSave">Bereich speichern</button></div>
+
+    <section class="editor details" id="sectionDetails" hidden>
+      <div class="editor-top"><div><h2 id="sectionTitle">Ablesungen</h2><p class="editor-intro" id="sectionIntro"></p></div>
+        <button class="close" type="button" id="closeDetails" aria-label="Zurück zu allen Kacheln">×</button></div>
+      <div class="latest-grid">
+        <div class="latest-card"><span>Letzter gemeldeter Stand</span><strong id="latestValue">–</strong><small id="latestTime">Noch keine Ablesung</small></div>
+        <div class="latest-card consumption"><span>Entwicklung</span><strong id="sinceLast" class="latest-small">–</strong></div>
+      </div>
+      <button type="button" class="btn gold new-reading" id="newReading"><span class="plus">+</span>Neue Ablesung erfassen</button>
+      <div class="reading-history-head"><h3>Ableseverlauf</h3><span id="readingCount">0 Einträge</span></div>
+      <ol class="reading-history" id="readingHistory"></ol>
+      <p class="local-info">Jede gespeicherte Ablesung bleibt mit Datum und Uhrzeit im Verlauf erhalten. Bis zur Einrichtung der sicheren Datenbank nur auf diesem Gerät.</p>
+    </section>
+
+    <section class="editor reader-form" id="readingForm" hidden>
+      <div class="editor-top"><div><h2 id="readingFormTitle">Neue Ablesung</h2><p class="editor-intro">Genau wie bei Siebenspringe: drei Schritte bis zum Speichern.</p></div>
+        <button class="close" type="button" id="closeForm" aria-label="Ablesung schließen">×</button></div>
+      <form id="readingFormElement" novalidate>
+        <section class="reading-step" aria-labelledby="step1Title">
+          <h3 id="step1Title"><span class="step-number">1</span> Foto aufnehmen <small>(optional)</small></h3>
+          <p>Wenn möglich, den Zähler oder die Betriebsmittel fotografieren. Ohne Foto ist eine manuelle Eingabe möglich.</p>
+          <div class="photo-buttons">
+            <label class="btn photo-button" for="photoCamera"><span>◉</span> Foto aufnehmen</label>
+            <label class="btn photo-button" for="photoUpload"><span>▣</span> Bild hochladen</label>
+            <input id="photoCamera" type="file" accept="image/*" capture="environment" hidden/>
+            <input id="photoUpload" type="file" accept="image/*" hidden/>
+          </div>
+          <img id="photoPreview" class="photo-preview" alt="Vorschau der aufgenommenen Ablesung" hidden/>
+          <p id="photoStatus" class="step-hint">Noch kein Foto aufgenommen.</p>
+          <button type="button" class="btn ocr-button" id="ocrBtn">Zahlen im Foto erkennen (kostenlos)</button>
+          <div class="ocr-output" id="ocrOutput" hidden>
+            <p id="ocrStatus" class="step-hint"></p>
+            <label class="field" id="ocrTargetBox" hidden><span>Welchen Artikel möchten Sie mit einer erkannten Zahl ausfüllen?</span>
+              <select id="ocrTarget" aria-label="Zielartikel für einen Zahlvorschlag"></select></label>
+            <div id="ocrSuggestions"></div>
+          </div>
+          <p class="step-hint">Die Erkennung lädt bei der ersten Nutzung eine kostenlose Texterkennungs-Software und arbeitet dann auf Ihrem Gerät. Ergebnisse vor dem Speichern immer prüfen.</p>
+        </section>
+
+        <section class="reading-step" aria-labelledby="step2Title">
+          <h3 id="step2Title"><span class="step-number">2</span> Angaben prüfen</h3>
+          <p id="previousHint">Bitte Wert und Zeitpunkt prüfen.</p>
+          <div id="materialHint" class="rule" hidden>Bitte nur vollständig verbrauchte, ganze Kartons oder Kanister erfassen. Angebrochene Kartons zählen nicht. Einzelne Windeln oder Müllsäcke werden nicht gezählt.</div>
+          <div id="readingValues"></div>
+          <div class="field date-field"><label for="readingDate">Datum und Uhrzeit der Ablesung *</label>
+            <input id="readingDate" type="datetime-local" required/></div>
+          <label class="field note-field-inline" for="readingNote"><span>Notiz / Besonderheiten (freiwillig)</span>
+            <textarea id="readingNote" maxlength="1500" placeholder="z. B. Zählerwechsel, Umbau, erhöhter Bedarf" rows="3"></textarea></label>
+        </section>
+
+        <section class="reading-step" aria-labelledby="step3Title">
+          <h3 id="step3Title"><span class="step-number">3</span> Speichern</h3>
+          <p>Die neue Ablesung bleibt im Verlauf erhalten. Bitte alle Angaben kontrollieren.</p>
+          <div class="review">
+            <div><span>Datum / Uhrzeit</span><strong id="summaryWhen">–</strong></div>
+            <div><span>Werte</span><strong id="summaryValues">–</strong></div>
+            <div><span>Nachweis</span><strong id="summaryPhoto">Ohne Foto</strong></div>
+          </div>
+          <div class="editor-actions"><button class="btn" type="button" id="cancelForm">Abbrechen</button>
+            <button type="submit" class="btn gold" id="saveReading">Ablesung speichern</button></div>
+        </section>
       </form>
     </section>
-    <label class="note-field">Notiz / Besonderheiten (freiwillig)<textarea id="notes" rows="3" maxlength="1500" placeholder="z. B. Zählertausch oder besonderer Bedarf"></textarea></label>
-    <div class="finish"><p id="finishInfo">Erfassen Sie alle drei Bereiche. Danach können Sie die Monatsmeldung lokal abschließen.</p><button class="btn gold" type="button" id="finishBtn">Monatsmeldung abschließen</button></div>
     <p class="message" id="message" role="status"></p>
-    <details class="history"><summary>Meine bisherigen Monatsmeldungen</summary><ol id="historyList"></ol></details>
-    <footer>TheNumbersCheck · Regenbogen Thale · Prototyp ohne zentrale Übertragung</footer>
+    <footer>TheNumbersCheck · Kita Regenbogen Thale · Lokaler Prototyp · keine zentrale Übermittlung</footer>
+
   </div>
-  <script>
-    "use strict";
-    (function(){
-      const prefix="tnc-regenbogen-thale-report-v1:";
-      const reportsKey="tnc-monthly-reports-v1";
-      const fields=[
-        {key:"papier",label:"Toilettenpapier",unit:"Kartons"},
-        {key:"handtuecher",label:"Papierhandtücher",unit:"Kartons"},
-        {key:"muell",label:"Müllsäcke",unit:"Kartons"},
-        {key:"windeln",label:"Windeln",unit:"Kartons"},
-        {key:"feucht",label:"Feuchttücher",unit:"Kartons"},
-        {key:"reiniger",label:"Reinigungsmittel",unit:"Kanister"}
-      ];
-      const $=id=>document.getElementById(id);
-      const monthEl=$("month"),editor=$("editor"),buttons=[...document.querySelectorAll("[data-open]")];
-      let month="",open="",state=null,storageOk=true;
-      const pad=n=>String(n).padStart(2,"0");
-      const today=new Date();
-      monthEl.value=today.getFullYear()+"-"+pad(today.getMonth()+1);
-      const parse=(key,fallback)=>{try {const v=JSON.parse(localStorage.getItem(key));return v===null?fallback:v;}catch{return fallback;}};
-      const blank=()=>({water:"",electricity:"",materials:{},done:{water:false,electricity:false,materials:false},notes:"",submitted:false});
-      const validMeter=x=>/^\d+(?:[,.]\d+)?$/.test(String(x).trim());
-      const validWhole=x=>/^\d+$/.test(String(x).trim());
-      const byMonth=()=>prefix+month;
-      const remember=()=>{try{localStorage.setItem(byMonth(),JSON.stringify(state));return true;}catch{storageOk=false;message("Speichern nicht möglich. Bitte Browserspeicher prüfen.","warn");return false;}};
-      const matchingBranch=()=>{
-        const b=parse("tnc-setup-branches",null);
-        const found=b&&Array.isArray(b.branches)?b.branches.find(v=>/regenbogen/i.test(v.name||"")&&/thale/i.test(v.city||"")):null;
-        return found?found.id:"regenbogen-thale-prototyp";
-      };
-      const allReports=()=>{const v=parse(reportsKey,[]);return Array.isArray(v)?v:[];};
-      const previous=meter=>{
-        const reports=allReports().filter(r=>r.branchId===matchingBranch()&&r.month<month&&r.status==="submitted"&&validMeter(r[meter]||""));
-        reports.sort((a,b)=>b.month.localeCompare(a.month));
-        return reports.length?reports[0][meter]:null;
-      };
-      const writeShared=status=>{
-        const reports=allReports(),id=matchingBranch();
-        const existing=reports.find(r=>r.branchId===id&&r.month===month);
-        if(existing&&existing.status==="submitted")return {ok:false,error:"Für diesen Monat existiert bereits eine abgeschlossene Meldung."};
-        const quantities={};
-        fields.forEach(f=>{quantities["regenbogen-"+f.key+"-"+(f.unit==="Kanister"?"kanister":"kartons")]=state.materials[f.key]||"0";});
-        const entry={
-          branchId:id,month:month,water:state.water,electricity:state.electricity,quantities,notes:state.notes||"",
-          status:status,updatedAt:new Date().toISOString()
-        };
-        if(status==="submitted")entry.submittedAt=entry.updatedAt;
-        const next=reports.filter(r=>r.branchId!==id||r.month!==month);
-        next.push(entry);
-        try{localStorage.setItem(reportsKey,JSON.stringify(next));return {ok:true};}
-        catch{return {ok:false,error:"Speichern der Monatsmeldung fehlgeschlagen."};}
-      };
-      const message=(text,tone)=>{
-        $("message").textContent=text;$("message").className="message show "+(tone||"ok");
-      };
-      const refresh=()=>{
-        const number=Object.values(state.done).filter(Boolean).length;
-        $("progressText").textContent=number+" von 3";$("progressBar").style.width=(number/3*100)+"%";
-        ["electricity","water","materials"].forEach(section=>{
-          const el=document.querySelector('[data-state="'+section+'"]');
-          el.textContent=state.submitted?"Abgeschlossen":state.done[section]?"Erfasst":"Offen";
-          el.classList.toggle("done",state.done[section]||state.submitted);
-        });
-        $("notes").value=state.notes||"";$("notes").disabled=!!state.submitted;
-        $("finishBtn").disabled=state.submitted||number<3;
-        $("finishBtn").textContent=state.submitted?"Lokal abgeschlossen":"Monatsmeldung abschließen";
-        $("finishInfo").textContent=state.submitted?
-          "Die Meldung ist auf diesem Gerät gespeichert. Sie wurde noch NICHT an die Unternehmensleitung übertragen.":
-          number<3?"Noch "+(3-number)+" Bereich(e) offen. Erst danach kann die Meldung abgeschlossen werden.":
-          "Alle Bereiche erfasst. Sie können die Meldung lokal abschließen.";
-        renderHistory();
-      };
-      const labelInput=(label,id,value,sub)=>{
-        const wrap=document.createElement("label");wrap.className="field";
-        const title=document.createElement("span");title.textContent=label;wrap.appendChild(title);
-        const input=document.createElement("input");input.id=id;input.name=id;input.type="text";input.inputMode="decimal";input.autocomplete="off";
-        input.value=value||"";input.placeholder="Wert eingeben";input.disabled=!!state.submitted;wrap.appendChild(input);
-        if(sub){const s=document.createElement("small");s.textContent=sub;wrap.appendChild(s);}
-        return wrap;
-      };
-      const renderEditor=()=>{
-        if(!open){editor.hidden=true;buttons.forEach(b=>b.setAttribute("aria-expanded","false"));return;}
-        editor.hidden=false;
-        buttons.forEach(b=>b.setAttribute("aria-expanded",String(b.dataset.open===open)));
-        $("editorFields").replaceChildren();
-        const box=document.createElement("div");box.className="field-grid";
-        const title=open==="electricity"?"Stromerfassung":open==="water"?"Wassererfassung":"Betriebsmittel";
-        $("editorTitle").textContent=title;
-        $("editorIntro").textContent=open==="materials"?"Bitte nur vollständig verbrauchte, ganze Gebinde eintragen.": 
-          "Bitte den aktuellen Stand vom Zähler ablesen und eintragen. Der vorige Wert wird darunter angezeigt.";
-        if(open==="materials"){
-          const rule=document.createElement("div");rule.className="rule";
-          rule.textContent="Nur ganze, vollständig verbrauchte Kartons bzw. Kanister zählen. Angebrochene Kartons nicht mitzählen. Keine einzelnen Windeln oder Müllsäcke.";
-          $("editorFields").appendChild(rule);
-          box.className="materials";
-          fields.forEach(f=>box.appendChild(labelInput(f.label+" ("+f.unit+")",f.key,state.materials[f.key]||"","Nur ganze "+f.unit+" – 0 ist erlaubt")));
-        }else{
-          const previousValue=previous(open);
-          box.appendChild(labelInput(open==="water"?"Wasserzähler (m³)":"Stromzähler (kWh)",open,state[open],
-            previousValue===null?"Noch kein Vorwert vorhanden":"Vorheriger Stand: "+previousValue));
-        }
-        $("editorFields").appendChild(box);
-        $("sectionSave").disabled=state.submitted;
-        editor.scrollIntoView({block:"nearest",behavior:"smooth"});
-      };
-      const saveSection=event=>{
-        event.preventDefault();
-        if(state.submitted)return;
-        if(open==="materials"){
-          const data={};let bad=false;
-          fields.forEach(f=>{
-            const input=$(f.key),value=input.value.trim();
-            const valid=validWhole(value);
-            input.setAttribute("aria-invalid",String(!valid));
-            if(!valid)bad=true;
-            data[f.key]=value;
-          });
-          if(bad){message("Bitte bei allen Betriebsmitteln ganze Zahlen ab 0 eintragen.","warn");return;}
-          state.materials=data;state.done.materials=true;
-        }else if(open==="electricity"||open==="water"){
-          const input=$(open),value=input.value.trim();
-          if(!validMeter(value)){input.setAttribute("aria-invalid","true");message("Bitte einen gültigen, nicht negativen Zählerstand eingeben.","warn");return;}
-          const past=previous(open);
-          if(past!==null&&Number(value.replace(",","."))<Number(String(past).replace(",","."))){
-            message("Der neue Zählerstand ist kleiner als der vorherige. Bitte prüfen Sie ihn oder notieren Sie einen Zählerwechsel.","warn");return;
-          }
-          state[open]=value;state.done[open]=true;
-        }
-        if(!remember())return;
-        const written=writeShared("draft");
-        if(!written.ok){message(written.error||"Entwurf konnte nicht gespeichert werden.","warn");return;}
-        refresh();open="";renderEditor();
-        message("Bereich gespeichert – nur in diesem Browser. Keine Daten wurden an die Unternehmensleitung übertragen.","ok");
-      };
-      const renderHistory=()=>{
-        const list=$("historyList");list.replaceChildren();
-        const keys=[];
-        try{for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(key&&key.startsWith(prefix))keys.push(key);}}catch{}
-        keys.sort().reverse();
-        keys.forEach(key=>{
-          const data=parse(key,null);if(!data)return;
-          const li=document.createElement("li"),m=key.slice(prefix.length);
-          li.textContent=m+" · "+(data.submitted?"lokal abgeschlossen":"Entwurf");
-          list.appendChild(li);
-        });
-        if(!keys.length){const li=document.createElement("li");li.textContent="Noch keine Meldungen";list.appendChild(li);}
-      };
-      const loadMonth=()=>{
-        month=monthEl.value;
-        if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)){message("Bitte einen gültigen Monat wählen.","warn");return;}
-        const stored=parse(byMonth(),null);
-        state=stored&&typeof stored==="object"&&stored.done?Object.assign(blank(),stored):blank();
-        if(!state.materials||typeof state.materials!=="object")state.materials={};
-        if(!state.done||typeof state.done!=="object")state.done={water:false,electricity:false,materials:false};
-        open="";renderEditor();refresh();$("message").className="message";
-      };
-      buttons.forEach(b=>b.addEventListener("click",()=>{
-        open=open===b.dataset.open?"":b.dataset.open;
-        renderEditor();
-      }));
-      $("editorForm").addEventListener("submit",saveSection);
-      $("close").addEventListener("click",()=>{open="";renderEditor();});
-      $("cancel").addEventListener("click",()=>{open="";renderEditor();});
-      $("notes").addEventListener("input",e=>{
-        if(state.submitted)return;state.notes=e.target.value;remember();
-      });
-      monthEl.addEventListener("change",loadMonth);
-      $("finishBtn").addEventListener("click",()=>{
-        if(state.submitted)return;
-        if(Object.values(state.done).filter(Boolean).length!==3){message("Bitte zuerst alle drei Kacheln vollständig erfassen.","warn");return;}
-        const written=writeShared("submitted");
-        if(!written.ok){message(written.error||"Abschluss fehlgeschlagen.","warn");return;}
-        state.submitted=true;remember();open="";renderEditor();refresh();
-        message("Monatsmeldung lokal abgeschlossen. Achtung: Eine Übertragung an den Chef ist technisch noch nicht eingerichtet.","ok");
-      });
-      loadMonth();
-    })();
-  </script>
+  <script src="./ablesungen.js" defer></script>
 </body>
 </html>

@@ -127,38 +127,64 @@ try {
   check(history?.includes("Abgesendet"),"Report was not listed in history");
   console.log("PASS: Monthly reporting history displays saved local submission");
 
-  // The simplified reader is intentionally plain HTML/JS to avoid the React input freeze.
+  // Test Siebenspringe-style 1–2–3 reader independently of the React chef UI.
   await cmd("Page.navigate",{url:"http://127.0.0.1:4173/Thenumberscheck/regenbogen-thale/"});
   await waitFor(async()=>await evaluate("!!document.querySelector('[data-open=\"water\"]')"),15000);
-  const numberOfTiles=await evaluate("document.querySelectorAll('.tile').length");
-  check(numberOfTiles===3,"Reader must have exactly three overview tiles, got "+numberOfTiles);
-  const readerHasChefMenu=await evaluate("!!document.querySelector('.sidebar')");
-  check(!readerHasChefMenu,"Reader must not display the chief/administration menu");
+  check(await evaluate("document.querySelectorAll('.tile').length")===3,"Exactly three tiles expected");
+  check(!await evaluate("!!document.querySelector('.sidebar')"),"No chef navigation on reader page");
   await evaluate("document.querySelector('[data-open=\"water\"]').click()");
-  await waitFor(async()=>await evaluate("!!document.querySelector('#editorFields input#water')"),5000);
-  await evaluate("document.querySelector('#water').focus()");
-  await cmd("Input.insertText",{text:"1000"});
-  await evaluate("document.querySelector('#sectionSave').click()");
-  await waitFor(async()=>await evaluate("document.querySelector('[data-state=\"water\"]').textContent==='Erfasst'"),5000);
-  await evaluate("document.querySelector('[data-open=\"electricity\"]').click()");
-  await evaluate("document.querySelector('#electricity').focus()");
-  await cmd("Input.insertText",{text:"2450"});
-  await evaluate("document.querySelector('#sectionSave').click()");
-  await waitFor(async()=>await evaluate("document.querySelector('[data-state=\"electricity\"]').textContent==='Erfasst'"),5000);
+  await waitFor(async()=>await evaluate("!!document.querySelector('#newReading')"),3000);
+  check(await evaluate("document.querySelector('#latestTime').textContent.includes('Noch keine')"),"Initial reading not empty");
+  await evaluate("document.querySelector('#newReading').click()");
+  await waitFor(async()=>await evaluate("!!document.querySelector('#readingValue')"),3000);
+  check(await evaluate("document.querySelectorAll('.reading-step').length")===3,"1–2–3 steps missing");
+  check(await evaluate("!!document.querySelector('#readingDate').value"),"Reading date/time missing");
+  // Select an image without a camera via an actual <input type=file>. Image is saved in IndexedDB.
+  await evaluate("(async()=>{ const canvas=document.createElement('canvas');canvas.width=300;canvas.height=120;const c=canvas.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,300,120);c.fillStyle='#111';c.font='bold 54px Arial';c.fillText('1234',20,77);const blob=await new Promise(r=>canvas.toBlob(r,'image/png'));const file=new File([blob],'test.png',{type:'image/png'});const dt=new DataTransfer();dt.items.add(file);const input=document.querySelector('#photoUpload');input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()");
+  await waitFor(async()=>await evaluate("document.querySelector('#photoStatus').textContent.includes('Foto vorbereitet')"),7000);
+  // Mock OCR worker only in smoke test (production actually loads Tesseract.js on demand).
+  await evaluate("window.Tesseract={createWorker:async()=>({recognize:async()=>({data:{text:'1234'}}),terminate:async()=>{}})}");
+  await evaluate("document.querySelector('#ocrBtn').click()");
+  await waitFor(async()=>await evaluate("!!document.querySelector('.ocr-choice')"),5000);
+  await evaluate("document.querySelector('.ocr-choice').click()");
+  check(await evaluate("document.querySelector('#readingValue').value")==="1234","OCR candidate not copied");
+  await evaluate("document.querySelector('#readingFormElement').requestSubmit()");
+  await waitFor(async()=>await evaluate("document.querySelectorAll('.reading-row').length===1"),6000);
+  const first=await evaluate("JSON.parse(localStorage.getItem('tnc-regenbogen-thale-readings-v2')||'[]')[0]");
+  check(first&&first.section==='water'&&first.photoId&&first.value==="1234"&&first.at,"Water+photo reading not persisted");
+  const savedPhoto=await evaluate("(async()=>{const db=await new Promise((ok,no)=>{const r=indexedDB.open('tnc-regenbogen-thale-photos-v1');r.onsuccess=()=>ok(r.result);r.onerror=no});const result=await new Promise((ok,no)=>{const tx=db.transaction('photos','readonly');const r=tx.objectStore('photos').get("+JSON.stringify(first.photoId)+");r.onsuccess=()=>ok(r.result);r.onerror=no});db.close();return !!result;})()");
+  check(savedPhoto,"Photo blob missing from IndexedDB");
+  check(await evaluate("document.querySelector('.reading-row-head').textContent.includes('1234')"),"Reading history should show value and date/time");
+
   await evaluate("document.querySelector('[data-open=\"materials\"]').click()");
-  await evaluate("Array.from(document.querySelectorAll('#editorFields input')).forEach(input=>{input.value='2';})");
-  await evaluate("document.querySelector('#sectionSave').click()");
-  await waitFor(async()=>await evaluate("document.querySelector('[data-state=\"materials\"]').textContent==='Erfasst'"),5000);
-  await evaluate("document.querySelector('#finishBtn').click()");
-  const readerReport=await waitFor(async()=>await evaluate("JSON.parse(localStorage.getItem('tnc-monthly-reports-v1')||'[]').find(r=>r.branchId==='regenbogen-thale-prototyp')?.status"),5000);
-  check(readerReport==="submitted","Reader's report was not saved locally as submitted");
-  const readerMessage=await evaluate("document.querySelector('#message').textContent");
-  check(readerMessage.includes('noch nicht eingerichtet'),"Reader falsely claims actual chef delivery");
+  await evaluate("document.querySelector('#newReading').click()");
+  await waitFor(async()=>await evaluate("!!document.querySelector('[name=\"papier\"]')"),3000);
+  await evaluate("Array.from(document.querySelectorAll('.materials input')).forEach(input=>input.value='2')");
+  await evaluate("document.querySelector('[name=\"windeln\"]').value='1,5'");
+  await evaluate("document.querySelector('#readingFormElement').requestSubmit()");
+  const validation=await evaluate("document.querySelector('#message').textContent");
+  check(validation.includes("ganze"),"Fractional cartons must be rejected");
+  await evaluate("document.querySelector('[name=\"windeln\"]').value='3'");
+  await evaluate("document.querySelector('#readingFormElement').requestSubmit()");
+  await waitFor(async()=>await evaluate("document.querySelectorAll('.reading-row').length===1"),5000);
+  check(await evaluate("JSON.parse(localStorage.getItem('tnc-regenbogen-thale-readings-v2')||'[]').length")===2,
+    "Material reading not persisted separately");
+
+  await evaluate("document.querySelector('[data-open=\"electricity\"]').click()");
+  await evaluate("document.querySelector('#newReading').click()");
+  await evaluate("document.querySelector('#readingValue').value='5678'");
+  await evaluate("document.querySelector('#readingFormElement').requestSubmit()");
+  await waitFor(async()=>await evaluate("document.querySelectorAll('.reading-row').length===1"),5000);
+  check(await evaluate("JSON.parse(localStorage.getItem('tnc-regenbogen-thale-readings-v2')||'[]').length")===3,
+    "Electricity reading not stored");
+
   await cmd("Page.navigate",{url:"http://127.0.0.1:4173/Thenumberscheck/regenbogen-thale/"});
-  await waitFor(async()=>await evaluate("document.querySelector('#finishBtn')?.textContent?.includes('Lokal abgeschlossen')"),5000);
-  console.log("PASS: Separate 3-tile branch reader accepts values, saves full report and survives reload");
-
-
+  await waitFor(async()=>await evaluate("!!document.querySelector('[data-open=\"water\"]')"),6000);
+  await evaluate("document.querySelector('[data-open=\"water\"]').click()");
+  check(await evaluate("document.querySelectorAll('.reading-row').length")===1,"Readings not persistent on reload");
+  check(await evaluate("document.querySelector('#latestTime').textContent.includes(':')"),
+    "Last reading's time not displayed");
+  console.log("PASS: Separate 3-tile reader, plus button, 1–2–3, date/time, photo, OCR suggestions, material validation, persistence");
   if (exceptions.length) console.warn("Browser JS exceptions:",exceptions.slice(0,5).join(" | "));
   ok=true;
 } finally {
