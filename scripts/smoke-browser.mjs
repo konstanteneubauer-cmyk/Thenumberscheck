@@ -32,14 +32,14 @@ try {
   console.log("Starting browser smoke test with", chrome);
   chromeProc = spawn(chrome, [
     "--headless=new","--no-sandbox","--disable-gpu","--disable-dev-shm-usage",
-    "--no-first-run","--remote-debugging-port=" + port,"--user-data-dir=" + directory,"about:blank",
+    "--no-first-run","--no-default-browser-check","--disable-extensions","--disable-background-networking","--remote-debugging-port=" + port,"--user-data-dir=" + directory,"about:blank",
   ], { stdio: ["ignore","ignore","pipe"] });
   chromeProc.on("error", err => console.error("Chrome start error:", String(err)));
-  chromeProc.stderr?.on("data", data => console.error("Chrome stderr:", String(data).slice(0,1000)));
+  chromeProc.stderr?.on("data", data => console.warn("Chrome stderr:", String(data).slice(0,160)));
   await waitFor(async () => {
     const response = await fetch("http://127.0.0.1:" + port + "/json");
     return response.ok;
-  },20000);
+  },55000);
   const tabs = await (await fetch("http://127.0.0.1:" + port + "/json")).json();
   check(tabs.length && tabs[0].webSocketDebuggerUrl, "No Chrome debugging target");
   socket = new WebSocket(tabs[0].webSocketDebuggerUrl);

@@ -122,7 +122,7 @@
     closeUrls();draftPhoto=null;ocrBusy=false;
     $("readingForm").hidden=true;$("photoPreview").hidden=true;$("ocrOutput").hidden=true;
     $("readingFormElement").reset();
-    $("formError").textContent="";
+    $("photoStatus").textContent="Noch kein Foto aufgenommen.";
   }
   function refreshHistory() {
     const panel=$("sectionDetails");
@@ -241,6 +241,7 @@
       ITEMS.forEach(item=>{const option=document.createElement("option");option.value=item.key;option.textContent=item.label;select.appendChild(option);});
     }
     $("photoCamera").value="";$("photoUpload").value="";
+    updateSummary();
     $("readingForm").scrollIntoView({behavior:"smooth",block:"start"});
   }
   function updateSummary(){

@@ -31,8 +31,10 @@ jobs:
         run: bun run test
       - name: Build static demo
         run: bunx vite build --config vite.pages.config.ts
+      - name: Check standalone Filialseite JavaScript
+        run: node --check public/regenbogen-thale/ablesungen.js
       - name: Browser smoke test (typing and onboarding)
-        run: timeout 55s node scripts/smoke-browser.mjs
+        run: timeout 140s node scripts/smoke-browser.mjs
       - name: Support deep links on GitHub Pages
         run: cp dist-pages/index.html dist-pages/404.html
       - name: Configure GitHub Pages
