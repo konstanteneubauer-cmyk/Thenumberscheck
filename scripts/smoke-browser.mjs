@@ -51,6 +51,11 @@ try {
       else p.resolve(value.result);
     }
     if (value.method==="Runtime.exceptionThrown") exceptions.push(value.params?.exceptionDetails?.text || "Uncaught exception");
+    if (value.method==="Debugger.paused") {
+      const frames=(value.params?.callFrames || []).slice(0,20);
+      console.error("DEBUG PAUSED STACK:",frames.map(f=>f.functionName+" @ "+f.url+":"+(f.location.lineNumber+1)+":"+(f.location.columnNumber+1)).join(" || "));
+      cmd("Debugger.resume").catch(e=>console.warn("Could not resume debugger:",String(e)));
+    }
   });
   function cmd(method,params={}) {
     const id=serial++;
@@ -67,10 +72,13 @@ try {
   }
   await cmd("Page.enable");
   await cmd("Runtime.enable");
+  await cmd("Debugger.enable");
   await cmd("Page.navigate",{url:"http://127.0.0.1:4173/Thenumberscheck/?utm_source=chatgpt.com"});
   await waitFor(async () => (await evaluate("!!document.querySelector('#company')")),18000);
   await evaluate("document.querySelector('#company').focus()");
+  const pauseTimer=setTimeout(()=>cmd("Debugger.pause").catch(e=>console.warn("pause failed:",String(e))),1500);
   await cmd("Input.insertText",{text:"Pruefunternehmen Muster GmbH"});
+  clearTimeout(pauseTimer);
   await delay(400);
   const typed = await evaluate("document.querySelector('#company')?.value");
   check(typed==="Pruefunternehmen Muster GmbH","Company field typing failed, got "+JSON.stringify(typed));

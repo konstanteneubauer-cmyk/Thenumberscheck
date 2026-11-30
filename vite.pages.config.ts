@@ -35,5 +35,6 @@ export default defineConfig({
   build: {
     outDir: path.join(repositoryRoot, "dist-pages"),
     emptyOutDir: true,
+    minify: false, // temporary diagnostic build: keeps call stacks readable
   },
 });
