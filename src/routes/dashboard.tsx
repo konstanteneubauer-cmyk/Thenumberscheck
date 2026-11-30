@@ -1,20 +1,155 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Building2, ChevronDown, Bell, UserRound, MapPin, FileCheck2, Hourglass, TriangleAlert, Megaphone, Info, ArrowRight, Check, CircleCheck, ArrowLeft, CalendarDays } from "lucide-react";
+import {
+  Building2, ChevronDown, Bell, UserRound, MapPin, FileCheck2, Hourglass,
+  TriangleAlert, Megaphone, Info, ArrowRight, Check, CircleCheck, ArrowLeft,
+  CalendarDays, Pencil, Store,
+} from "lucide-react";
 import { AppShell, DemoNote } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
-import { companySchema, demoBranches, draftKey, getSummary, reviewStatus } from "@/lib/demo";
+import { demoBranches, getSummary } from "@/lib/demo";
+import { denominatorsFor, getSetupSummary, loadSetup, type SetupState } from "@/lib/setup";
 import studioImage from "@/assets/fitness-studio.jpg";
 
-export const Route = createFileRoute("/dashboard")({ head: () => ({ meta: [{ title: "TheNumbersCheck – Startseite" }, { name: "description", content: "Ihr schneller Überblick über alle Filialen – Demonstration mit drei fiktiven Fitnessstudios." }, { property: "og:title", content: "TheNumbersCheck – Startseite" }, { property: "og:description", content: "Meldungen und Filialstatus einfach im Blick." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" }] }), component: Dashboard });
+export const Route = createFileRoute("/dashboard")({
+  validateSearch: (search: Record<string, unknown>) => ({
+    demo: search.demo === 1 || search.demo === "1" ? 1 : undefined,
+  }),
+  head: () => ({ meta: [
+    { title: "TheNumbersCheck – Startseite" },
+    { name: "description", content: "Übersicht über Ihre eigenen Standorte und Meldungen." },
+    { property: "og:title", content: "TheNumbersCheck – Startseite" },
+    { property: "og:type", content: "website" },
+  ] }),
+  component: Dashboard,
+});
+
+type DisplayBranch = {
+  id: string;
+  name: string;
+  city: string;
+  area: number;
+  numbers: Array<{ label: string; value: string }>;
+  complete: boolean;
+  flagged: boolean;
+  demo: boolean;
+};
+
 function Dashboard() {
+  const { demo } = Route.useSearch();
+  const isDemo = demo === 1;
+  const [setup, setSetup] = useState<SetupState | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
-  const [companyName, setCompanyName] = useState("FitLife Studios GmbH");
   const [menu, setMenu] = useState(false);
   const [notice, setNotice] = useState(false);
   const [profile, setProfile] = useState(false);
-  useEffect(() => { try { const raw = localStorage.getItem(draftKey); if (raw) { const parsed = companySchema.safeParse(JSON.parse(raw)); if (parsed.success) setCompanyName(parsed.data.name); } } catch { /* Demo is independent of local storage. */ } }, []);
-  const summary = getSummary();
-  const stats = [{ title: "Filialen gesamt", value: summary.total, icon: MapPin, decoration: Building2, tone: "gold" }, { title: "Meldungen eingegangen", value: summary.complete, icon: FileCheck2, decoration: CircleCheck, tone: "blue" }, { title: "Fehlende Meldungen", value: summary.missing, icon: Hourglass, decoration: Hourglass, tone: "gold" }, { title: "Auffällige Filialen", value: summary.flagged, icon: TriangleAlert, decoration: TriangleAlert, tone: "red" }];
-  return <AppShell><header className="dashboard-header"><div className="page-heading"><h1>Startseite</h1><p>Ihr schneller Überblick über alle Filialen</p></div><div className="header-actions"><div className="company-menu"><Button variant="outline" className="company-button" onClick={() => setMenu(!menu)} aria-expanded={menu}><Building2/><span>{companyName}</span><ChevronDown/></Button>{menu && <div className="header-popover"><strong>{companyName}</strong><p>Lokaler Einrichtungsentwurf</p><Button variant="link" asChild><Link to="/"><ArrowLeft/>Zur Einrichtung</Link></Button></div>}</div><div className="action-container"><Button variant="ghost" size="icon" className="notification-button" aria-label="Benachrichtigungen" onClick={() => setNotice(!notice)}><Bell/><span/></Button>{notice && <div className="header-popover"><strong>Heute wichtig</strong><p>1 Monatsmeldung fehlt.</p><p>1 Verbrauchsauffälligkeit zu prüfen.</p></div>}</div><div className="action-container"><Button variant="ghost" size="icon" className="user-button" aria-label="Konto" onClick={() => setProfile(!profile)}><UserRound/></Button>{profile && <div className="header-popover"><strong>Demonstrationsmodus</strong><p>Kein Benutzerkonto angemeldet.</p><Button variant="link" asChild><Link to="/">Zur Einrichtung</Link></Button></div>}</div></div></header><div className="period-row"><span className="prototype-label"><span/>Beispielunternehmen · 3 Fitnessstudios</span><div className="period-display"><CalendarDays size={15}/>Meldezeitraum: Oktober 2026</div></div><section className="stat-grid" aria-label="Übersicht"><>{stats.map(stat => <div key={stat.title} className={`stat-card tone-${stat.tone}`}><stat.icon className="stat-icon"/><div><h2>{stat.title}</h2><strong>{stat.value}</strong></div><stat.decoration className="stat-decoration"/></div>)}</></section><section className="important-section"><h2><Megaphone/>Heute wichtig</h2><div className="important-alert"><TriangleAlert/><span>1 Filiale hat noch keine Monatsmeldung gesendet.</span><Button variant="ghost" size="icon" aria-label="Fehlende Monatsmeldung ansehen" onClick={() => setExpanded("halberstadt")}><ArrowRight/></Button></div><div className="important-info"><Info/><span>Studio Thale zeigt eine Auffälligkeit beim Wasserverbrauch.</span><Button variant="ghost" size="icon" aria-label="Auffälligkeit in Thale ansehen" onClick={() => setExpanded("thale")}><ArrowRight/></Button></div></section><section className="branch-section"><div className="section-heading"><h2>Filialstatus</h2><span>3 Filialen</span></div><div className="branch-list">{demoBranches.map(branch => <article className={`branch-card ${branch.flagged ? "flagged" : ""}`} key={branch.id}><div className="branch-main"><div className="branch-identity"><img src={studioImage} alt={`Fitnessstudio ${branch.city} – Beispielbild`} width={1024} height={640} loading="lazy"/><div><h3>{branch.name}</h3><p><MapPin/>{branch.city}</p></div></div><div className="branch-report"><FileCheck2/><div><span className="status-label">Monatsmeldung</span><span className={`status-pill ${branch.complete ? "success" : "pending"}`}>{branch.complete ? "Fertig" : "Offen"}</span></div></div><div className="branch-review"><span className="status-label">Verbrauchsprüfung</span><span className={`status-pill ${!branch.complete ? "unknown" : branch.flagged ? "danger" : "success"}`}>{branch.complete ? branch.flagged ? <TriangleAlert/> : <CircleCheck/> : <Hourglass/>}{reviewStatus(branch)}</span></div><Button variant="branch" aria-expanded={expanded === branch.id} onClick={() => setExpanded(expanded === branch.id ? null : branch.id)}>{expanded === branch.id ? "Schließen" : "Zur Filiale"}{expanded === branch.id ? <ChevronDown/> : <ArrowRight/>}</Button></div>{expanded === branch.id && <div className="branch-details"><div><span>Fläche</span><strong>{branch.area.toLocaleString("de-DE")} m²</strong></div><div><span>Mitglieder</span><strong>{branch.members}</strong></div><p>{!branch.complete ? "Die Monatsmeldung steht noch aus. Eine Verbrauchsprüfung ist noch nicht möglich." : branch.flagged ? "Wasserverbrauch: Abweichung festgestellt. Bitte prüfen." : "Monatsmeldung vollständig. Keine Auffälligkeit festgestellt."}</p><span className="detail-note"><Check size={14}/>Fiktiver Beispielstandort</span></div>}</article>)}</div></section><footer className="dashboard-footer"><Button variant="link" asChild><Link to="/"><ArrowLeft/>Zur Einrichtung</Link></Button><DemoNote/></footer></AppShell>;
+
+  useEffect(() => { setSetup(loadSetup()); }, []);
+  if (!isDemo && !setup) return <AppShell><p className="loading-note">Ihre Startseite wird geladen …</p></AppShell>;
+
+  if (!isDemo && setup && setup.status !== "complete") {
+    const next = setup.status === "none" ? "/" : setup.next;
+    return <AppShell>
+      <header className="page-heading"><h1>Ihre Startseite</h1><p>Schließen Sie die Einrichtung ab.</p></header>
+      <section className="setup-card dashboard-empty">
+        <Info size={30}/>
+        <h2>{setup.status === "none" ? "Noch kein Unternehmen eingerichtet" : "Ihre Einrichtung ist noch nicht abgeschlossen"}</h2>
+        <p>Erst danach zeigen wir Ihre eigenen Filialen an. Die Fitnessstudios sind ausschließlich im separaten Demomodus sichtbar.</p>
+        <Button variant="gold" asChild><Link to={next}>Einrichtung fortsetzen <ArrowRight/></Link></Button>
+        <Button variant="link" asChild><Link to="/dashboard" search={{ demo: 1 }}>Mit Beispieldaten ansehen</Link></Button>
+      </section>
+    </AppShell>;
+  }
+
+  const real = !isDemo && setup?.status === "complete" ? setup : null;
+  const branches: DisplayBranch[] = isDemo
+    ? demoBranches.map(b => ({
+      id: b.id, name: b.name, city: b.city, area: b.area,
+      numbers: [{ label: "Mitglieder", value: String(b.members) }],
+      complete: b.complete, flagged: b.flagged, demo: true,
+    }))
+    : real ? real.branches.branches.map(b => ({
+      id: b.id, name: b.name, city: b.city, area: Number(b.area.replace(",", ".")),
+      numbers: denominatorsFor(real.company.industry, real.branches.otherLabel)
+        .filter(d => !d.optional || !!b.counts[d.key])
+        .map(d => ({ label: d.label, value: b.counts[d.key] || "0" })),
+      complete: false, flagged: false, demo: false,
+    })) : [];
+
+  const summary = isDemo ? getSummary(demoBranches) : real ? getSetupSummary(real.branches) : { total: 0, complete: 0, missing: 0, flagged: 0 };
+  const companyName = isDemo ? "FitLife Studios GmbH – Demo" : real?.company.name || "Ihr Unternehmen";
+  const stats = [
+    { title: "Filialen gesamt", value: summary.total, icon: MapPin, decoration: Building2, tone: "gold" },
+    { title: "Meldungen eingegangen", value: summary.complete, icon: FileCheck2, decoration: CircleCheck, tone: "blue" },
+    { title: "Fehlende Meldungen", value: summary.missing, icon: Hourglass, decoration: Hourglass, tone: "gold" },
+    { title: "Auffällige Filialen", value: summary.flagged, icon: TriangleAlert, decoration: TriangleAlert, tone: "red" },
+  ];
+
+  return <AppShell>
+    <header className="dashboard-header">
+      <div className="page-heading"><h1>Startseite</h1><p>Ihr schneller Überblick über alle Filialen</p></div>
+      <div className="header-actions">
+        <div className="company-menu">
+          <Button variant="outline" className="company-button" onClick={() => setMenu(!menu)} aria-expanded={menu}><Building2/><span>{companyName}</span><ChevronDown/></Button>
+          {menu && <div className="header-popover"><strong>{companyName}</strong><p>{isDemo ? "Fiktives Beispielunternehmen" : "Unternehmen und Standorte lokal gespeichert"}</p><Button variant="link" asChild><Link to="/"><Pencil/>Unternehmen bearbeiten</Link></Button></div>}
+        </div>
+        <div className="action-container">
+          <Button variant="ghost" size="icon" className="notification-button" aria-label="Benachrichtigungen" onClick={() => setNotice(!notice)}><Bell/>{isDemo && <span/>}</Button>
+          {notice && <div className="header-popover"><strong>Heute wichtig</strong><p>{isDemo ? "Eine Monatsmeldung fehlt; eine Verbrauchsauffälligkeit ist zu prüfen." : "Die Verbrauchsmeldung wird in einer späteren Phase freigeschaltet."}</p></div>}
+        </div>
+        <div className="action-container">
+          <Button variant="ghost" size="icon" className="user-button" aria-label="Konto" onClick={() => setProfile(!profile)}><UserRound/></Button>
+          {profile && <div className="header-popover"><strong>{isDemo ? "Demonstration" : "Lokaler Prototyp"}</strong><p>Es ist noch kein Benutzerkonto angemeldet.</p><Button variant="link" asChild><Link to="/">Zur Einrichtung</Link></Button></div>}
+        </div>
+      </div>
+    </header>
+    <div className="period-row">
+      <span className="prototype-label"><span/>{isDemo ? "Beispieldaten · 3 Fitnessstudios" : real?.company.industry + " · Ihr Unternehmen"}</span>
+      <div className="period-display"><CalendarDays size={15}/>{isDemo ? "Meldezeitraum: Oktober 2026" : "Noch keine Verbrauchsmeldungen"}</div>
+    </div>
+    <section className="stat-grid" aria-label="Übersicht">
+      {stats.map(stat => <div key={stat.title} className={"stat-card tone-" + stat.tone}>
+        <stat.icon className="stat-icon"/><div><h2>{stat.title}</h2><strong>{stat.value}</strong></div><stat.decoration className="stat-decoration"/>
+      </div>)}
+    </section>
+    <section className="important-section">
+      <h2><Megaphone/>Heute wichtig</h2>
+      {isDemo ? <>
+        <div className="important-alert"><TriangleAlert/><span>1 Filiale hat noch keine Monatsmeldung gesendet.</span><Button variant="ghost" size="icon" aria-label="Fehlende Monatsmeldung ansehen" onClick={() => setExpanded("halberstadt")}><ArrowRight/></Button></div>
+        <div className="important-info"><Info/><span>Studio Thale zeigt eine Auffälligkeit beim Wasserverbrauch.</span><Button variant="ghost" size="icon" aria-label="Auffälligkeit in Thale ansehen" onClick={() => setExpanded("thale")}><ArrowRight/></Button></div>
+      </> : <div className="important-info"><Info/><span>Ihre Standorte sind angelegt. Die Monatsmeldungen und Verbrauchsauswertungen werden als Nächstes ergänzt – bislang liegen keine Verbrauchsdaten vor.</span></div>}
+    </section>
+    <section className="branch-section">
+      <div className="section-heading"><h2>Filialstatus</h2><span>{branches.length} {branches.length === 1 ? "Filiale" : "Filialen"}</span></div>
+      <div className="branch-list">{branches.map(branch => <article key={branch.id} className={"branch-card" + (branch.flagged ? " flagged" : "")}>
+        <div className="branch-main">
+          <div className="branch-identity">
+            {branch.demo ? <img src={studioImage} alt="Fitnessstudio – Beispielbild" width={1024} height={640} loading="lazy"/> :
+              <span className="branch-placeholder" aria-hidden="true"><Store size={29}/></span>}
+            <div><h3>{branch.name}</h3><p><MapPin/>{branch.city}</p></div>
+          </div>
+          <div className="branch-report"><FileCheck2/><div><span className="status-label">Monatsmeldung</span><span className={"status-pill " + (branch.complete ? "success" : "pending")}>{branch.complete ? "Fertig" : "Offen"}</span></div></div>
+          <div className="branch-review"><span className="status-label">Verbrauchsprüfung</span><span className={"status-pill " + (!branch.complete ? "unknown" : branch.flagged ? "danger" : "success")}>
+            {!branch.complete ? <Hourglass/> : branch.flagged ? <TriangleAlert/> : <CircleCheck/>}
+            {!branch.complete ? "Noch nicht möglich" : branch.flagged ? "Auffällig" : "Unauffällig"}
+          </span></div>
+          <Button variant="branch" aria-expanded={expanded === branch.id} onClick={() => setExpanded(expanded === branch.id ? null : branch.id)}>
+            {expanded === branch.id ? "Schließen" : "Zur Filiale"}{expanded === branch.id ? <ChevronDown/> : <ArrowRight/>}
+          </Button>
+        </div>
+        {expanded === branch.id && <div className="branch-details">
+          <div><span>Fläche</span><strong>{branch.area.toLocaleString("de-DE")} m²</strong></div>
+          {branch.numbers.map(v => <div key={v.label}><span>{v.label}</span><strong>{v.value}</strong></div>)}
+          <p>{branch.demo ? branch.complete ? branch.flagged ? "Wasserverbrauch: Abweichung festgestellt. Bitte prüfen." : "Fiktive Monatsmeldung vollständig." : "Die fiktive Monatsmeldung steht noch aus." : "Noch keine Verbrauchsdaten gemeldet. Eine Verbrauchsprüfung ist daher nicht möglich."}</p>
+          {branch.demo ? <span className="detail-note"><Check size={14}/>Fiktiver Beispielstandort</span> :
+            <Button variant="link" asChild><Link to="/filialen"><Pencil/>Filialdaten bearbeiten</Link></Button>}
+        </div>}
+      </article>)}</div>
+    </section>
+    <footer className="dashboard-footer">
+      {isDemo ? <Button variant="link" asChild><Link to="/"><ArrowLeft/>Demo verlassen</Link></Button> :
+        <Button variant="link" asChild><Link to="/filialen"><Pencil/>Filialen bearbeiten</Link></Button>}
+      {isDemo ? <DemoNote/> : <div className="demo-note"><Info size={15}/>Einrichtungsdaten nur in diesem Browser · noch keine gemeinsame Datenbank</div>}
+    </footer>
+  </AppShell>;
 }
