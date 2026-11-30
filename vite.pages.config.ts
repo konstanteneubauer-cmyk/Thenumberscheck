@@ -1,5 +1,6 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import tailwindcss from "@tailwindcss/vite";
 import tsconfigPaths from "vite-tsconfig-paths";
 import path from "node:path";
@@ -28,6 +29,7 @@ export default defineConfig({
         } catch { /* Leave non-asset JSON unchanged. */ }
       },
     },
+    tanstackRouter({ routesDirectory: path.join(repositoryRoot, "src/routes"), generatedRouteTree: path.join(repositoryRoot, "src/routeTree.gen.ts") }),
     react(),
     tailwindcss(),
     tsconfigPaths({ root: repositoryRoot, projects: ["tsconfig.json"] }),
