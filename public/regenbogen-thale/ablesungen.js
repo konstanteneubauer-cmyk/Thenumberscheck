@@ -3,7 +3,7 @@
   const PREFIX = "tnc-regenbogen-thale-readings-v2";
   const DB = "tnc-regenbogen-thale-photos-v1";
   const VALID = new Set(["electricity", "water", "materials"]);
-  const ITEMS = [
+  const LEGACY_ITEMS = [
     {key:"papier",label:"Toilettenpapier",unit:"Kartons"},
     {key:"handtuecher",label:"Papierhandtücher",unit:"Kartons"},
     {key:"muell",label:"Müllsäcke",unit:"Kartons"},
@@ -11,6 +11,32 @@
     {key:"feucht",label:"Feuchttücher",unit:"Kartons"},
     {key:"reiniger",label:"Reinigungsmittel",unit:"Kanister"}
   ];
+  let ITEMS = LEGACY_ITEMS;
+  let usingChefConfig = false;
+  const quantityUnit = unit => !["Liter","kg"].includes(unit);
+  function loadChefItems(){
+    // Configuration is only shared within this same browser, not across devices.
+    // Never use an unrelated chain's metric configuration for Regenbogen Thale.
+    try{
+      const config = JSON.parse(localStorage.getItem("tnc-setup-metrics")||"null");
+      const store = JSON.parse(localStorage.getItem("tnc-setup-branches")||"null");
+      const belongs = !!store?.branches?.some(b=>/regenbogen/i.test(b.name||"") && /thale/i.test(b.city||""));
+      if (!belongs || config?.industry!=="Kindergarten / Kita" || !Array.isArray(config.items)) return LEGACY_ITEMS;
+      const selected=config.items.filter(item=>item && item.active===true &&
+        ["betriebsmittel","zusatz"].includes(item.group) && config.groups?.[item.group]===true &&
+        typeof item.id==="string" && typeof item.name==="string" && typeof item.unit==="string" && item.unit.trim());
+      usingChefConfig = true;
+      return selected.map(item=>({key:item.id,label:item.name,unit:item.unit}));
+    }catch{return LEGACY_ITEMS;}
+  }
+  function recordedItems(reading){
+    return Object.entries(reading.items||{}).map(([key,amount])=>{
+      const legacy=LEGACY_ITEMS.find(item=>item.key===key);
+      const current=ITEMS.find(item=>item.key===key);
+      return {key, amount, label:reading.itemLabels?.[key]||legacy?.label||current?.label||key,
+        unit:reading.itemUnits?.[key]||legacy?.unit||current?.unit||"Einheit"};
+    });
+  }
   const TITLES = {
     electricity: "Stromerfassung",water:"Wassererfassung",materials:"Betriebsmittel"
   };
@@ -48,8 +74,8 @@
   }
   const bySection = section => records.filter(r=>r.section===section).sort((a,b)=>a.at.localeCompare(b.at)||a.id.localeCompare(b.id));
   const last = section => bySection(section).at(-1)||null;
-  const valueWithUnit = r => r.section==="materials"?"Kartons / Kanister":num(r.value).toLocaleString("de-DE",{maximumFractionDigits:3})+" "+(r.section==="water"?"m³":"kWh");
-  const areaText = section => section==="materials"?"Ganze, vollständig verbrauchte Kartons und Kanister erfassen. Angebrochene Kartons zählen nicht.":
+  const valueWithUnit = r => r.section==="materials"?"Erfasste Betriebsmittel":num(r.value).toLocaleString("de-DE",{maximumFractionDigits:3})+" "+(r.section==="water"?"m³":"kWh");
+  const areaText = section => section==="materials"?(usingChefConfig?"Erfassungseinheiten wie vom Chef festgelegt: ganze Rollen, Flaschen, Pakete, Kartons oder andere Gebinde.":"Beispielartikel: ganze Rollen, Flaschen, Pakete oder Kartons; die Einheit legt später der Chef fest."):
     "Die neueste Ablesung steht oben. Nach jeder Ablesung wird der Zeitraum zum vorherigen Stand angezeigt.";
   const extUrl = file => URL.createObjectURL(file);
   function closeUrls(){
@@ -130,7 +156,7 @@
     $("sectionTitle").textContent=TITLES[active];
     $("sectionIntro").textContent=areaText(active);
     const latest=rows.at(-1)||null;
-    $("latestValue").textContent=latest?(latest.section==="materials"?"Zuletzt "+ITEMS.length+" Artikel gemeldet":valueWithUnit(latest)):"–";
+    $("latestValue").textContent=latest?(latest.section==="materials"?"Zuletzt "+recordedItems(latest).length+" Artikel gemeldet":valueWithUnit(latest)):"–";
     $("latestTime").textContent=latest?niceDate(latest.at):"Noch keine Ablesung";
     const prior=rows.at(-2);
     const diff=$("sinceLast");
@@ -158,12 +184,12 @@
       const date=document.createElement("span");date.textContent=niceDate(r.at);
       const val=document.createElement("strong");
       if(active==="materials"){
-        val.textContent=ITEMS.reduce((sum,item)=>sum+Number(r.items[item.key]||0),0)+" ganze Gebinde";
+        val.textContent=recordedItems(r).length+" Positionen";
       }else val.textContent=valueWithUnit(r);
       head.append(date,val);li.appendChild(head);
       if(active==="materials"){
         const d=document.createElement("p");d.className="reading-sub";
-        d.textContent=ITEMS.map(item=>item.label+": "+(r.items[item.key]??"0")+" "+item.unit).join(" · ");
+        d.textContent=recordedItems(r).map(item=>item.label+": "+item.amount+" "+item.unit).join(" · ");
         li.appendChild(d);
       }else if(idx<rows.length-1){
         const previous=rows[rows.length-idx-2];
@@ -208,7 +234,7 @@
     const rows=bySection(active);
     const prev=rows.at(-1);
     $("previousHint").textContent=active==="materials"?
-      "Nur vollständig verbrauchte, ganze Kartons oder Kanister zählen. Angebrochene nicht mitzählen.":
+      "Bitte nur die vom Chef festgelegte Einheit erfassen: ganze Gebinde wie Rollen, Flaschen, Pakete oder Kartons. Angebrochene Gebinde zählen nicht.":
       prev?"Vorheriger Stand: "+valueWithUnit(prev)+" am "+niceDate(prev.at):
         "Noch kein vorheriger Stand: Diese Ablesung ist der Ausgangsstand.";
     const values=$("readingValues");values.replaceChildren();
@@ -221,8 +247,9 @@
         const text=document.createElement("span");text.textContent=item.label+" ("+item.unit+") *";
         const input=document.createElement("input");input.type="text";input.inputMode="numeric";
         input.autocomplete="off";input.placeholder="0";input.name=item.key;
+        input.inputMode=quantityUnit(item.unit)?"numeric":"decimal";
         input.value="";input.setAttribute("aria-label",item.label);
-        const info=document.createElement("small");info.textContent="Ganze "+item.unit+" · 0 ist zulässig";
+        const info=document.createElement("small");info.textContent=quantityUnit(item.unit)?"Ganze "+item.unit+" · 0 ist zulässig":"Menge in "+item.unit+" · 0 ist zulässig";
         label.append(text,input,info);grid.appendChild(label);
       });
       values.appendChild(grid);
@@ -348,8 +375,11 @@
       for(const item of ITEMS){
         const field=document.querySelector('[name="'+item.key+'"]');
         const value=field?.value.trim()||"";
-        if(!safeWhole(value)){field?.setAttribute("aria-invalid","true");msg("Für "+item.label+" bitte ganze "+item.unit+" ab 0 erfassen.",true);field?.focus();return;}
+        if(!(quantityUnit(item.unit)?safeWhole(value):safeNumeric(value))){field?.setAttribute("aria-invalid","true");
+          msg("Für "+item.label+" bitte "+(quantityUnit(item.unit)?"ganze "+item.unit:"eine gültige Menge in "+item.unit)+" ab 0 erfassen.",true);field?.focus();return;}
         r.items[item.key]=value;
+        r.itemUnits ??= {};r.itemLabels ??= {};
+        r.itemUnits[item.key]=item.unit;r.itemLabels[item.key]=item.label;
       }
     }else{
       const input=$("readingValue");
@@ -376,6 +406,7 @@
     }finally{formBusy=false;$("saveReading").disabled=false;}
   }
   function initial(){
+    ITEMS=loadChefItems();
     records=loadRecords();
     allTiles.forEach(tile=>tile.addEventListener("click",()=>{
       const section=tile.dataset.open;

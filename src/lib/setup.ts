@@ -12,7 +12,7 @@ export type MetricGroup = "strom" | "wasser" | "betriebsmittel" | "zusatz";
 export type MetricItem = { id: string; group: "betriebsmittel" | "zusatz"; name: string; unit: string; active: boolean; custom?: boolean };
 export type MetricConfig = { industry: string; groups: Record<MetricGroup, boolean>; items: MetricItem[] };
 
-export const units = ["Stück", "Rollen", "Pakete", "Liter", "kg", "Kartons", "Flaschen"];
+export const units = ["Stück", "Rollen", "Großrollen", "Pakete", "Packungen", "Kartons", "Flaschen", "Kanister", "Gebinde", "Kisten", "Boxen", "Säcke", "Beutel", "Eimer", "Liter", "kg"];
 export const groupLabels: Record<MetricGroup, { title: string; text: string }> = {
   strom: { title: "Strom", text: "Verbrauch in kWh" },
   wasser: { title: "Wasser", text: "Verbrauch in m³" },
@@ -89,6 +89,8 @@ export function defaultMetrics(industry: string): MetricConfig {
 export function customItem(group: MetricItem["group"], name: string, unit: string): MetricItem { return { id: newId(), group, name: name.trim(), unit, active: true, custom: true }; }
 export function validateMetrics(config: MetricConfig): string | null {
   if (!Object.values(config.groups).some(Boolean)) return "Bitte wählen Sie mindestens einen Bereich aus.";
+  if (config.items.some(i => i.active && config.groups[i.group] && (!i.unit.trim() || i.unit.length > 35)))
+    return "Bitte für jeden aktiven Artikel eine gültige Erfassungseinheit festlegen.";
   return null;
 }
 

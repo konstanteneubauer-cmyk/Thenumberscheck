@@ -416,3 +416,11 @@
   .sidebar nav { flex-wrap:wrap; justify-content:center; }
   .sidebar nav .button-nav { min-width:78px; }
 }
+
+/* Configurable ordering/recording units, separate from local reader */
+.metric-unit-select,.metric-custom-unit {height:38px;min-width:105px;max-width:170px;border:1px solid var(--input);border-radius:8px;background:var(--card);color:var(--foreground);padding:7px 9px;font-size:13px}
+.metric-unit-select:disabled,.metric-custom-unit:disabled{opacity:.55}
+.metric-item{flex-wrap:wrap}
+.metric-item .metric-custom-unit{flex-basis:135px}
+.add-item:has(input[aria-label="Eigene Einheit"]){grid-template-columns:minmax(0,1fr) 135px minmax(100px,140px) auto}
+@media(max-width:700px){.metric-item .metric-unit-select{margin-left:auto}.add-item:has(input[aria-label="Eigene Einheit"]){grid-template-columns:1fr 1fr}.add-item:has(input[aria-label="Eigene Einheit"])>button{grid-column:1/-1}}

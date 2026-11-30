@@ -185,6 +185,29 @@ try {
   check(await evaluate("document.querySelectorAll('.reading-row').length")===1,"Readings not persistent on reload");
   check(await evaluate("document.querySelector('#latestTime').textContent.includes(':')"),
     "Last reading's time not displayed");
+
+  // Chief-selected ordering/recording units must replace hardcoded demo units on the SAME browser.
+  await evaluate("(()=>{ const entries=JSON.parse(localStorage.getItem('tnc-regenbogen-thale-readings-v2')||'[]');entries.forEach(r=>{if(r.section==='materials')r.at=new Date(Date.now()-86400000).toISOString()});localStorage.setItem('tnc-regenbogen-thale-readings-v2',JSON.stringify(entries));localStorage.setItem('tnc-setup-branches',JSON.stringify({otherLabel:'',branches:[{id:'regenbogen-test',name:'Kita Regenbogen Thale',city:'Thale',area:'150',counts:{children:'20',staff:'5'}}]}));localStorage.setItem('tnc-setup-metrics',JSON.stringify({industry:'Kindergarten / Kita',groups:{strom:true,wasser:true,betriebsmittel:true,zusatz:true},items:[{id:'betriebsmittel-papierhandtücher',group:'betriebsmittel',name:'Papierhandtücher',unit:'Großrollen',active:true},{id:'betriebsmittel-reinigungsmittel',group:'betriebsmittel',name:'Reinigungsmittel',unit:'Flaschen',active:true},{id:'zusatz-windeln',group:'zusatz',name:'Windeln',unit:'Pakete',active:true}]}));})()");
+  await cmd("Page.navigate",{url:"http://127.0.0.1:4173/Thenumberscheck/regenbogen-thale/"});
+  await waitFor(async()=>await evaluate("!!document.querySelector('[data-open=\"materials\"]')"),6000);
+  await evaluate("document.querySelector('[data-open=\"materials\"]').click()");
+  await evaluate("document.querySelector('#newReading').click()");
+  await waitFor(async()=>await evaluate("document.querySelectorAll('.materials input').length===3"),4000);
+  const configured=await evaluate("Array.from(document.querySelectorAll('.materials .field')).map(el=>el.textContent)");
+  check(configured.some(x=>x.includes("Papierhandtücher (Großrollen)")),"Paper towels should be recorded in chief-selected Großrollen");
+  check(configured.some(x=>x.includes("Reinigungsmittel (Flaschen)")),"Cleaner should be recorded in chief-selected Flaschen");
+  check(configured.some(x=>x.includes("Windeln (Pakete)")),"Diapers should be recorded in chief-selected Pakete");
+  check(!configured.some(x=>x.includes("Müllsäcke")),"Disabled/not configured materials must not appear");
+  await evaluate("Array.from(document.querySelectorAll('.materials input')).forEach(input=>input.value='2')");
+  await evaluate("document.querySelector('#readingFormElement').requestSubmit()");
+  await waitFor(async()=>await evaluate("document.querySelectorAll('.reading-row').length===2"),5000);
+  const storedUnits=await evaluate("JSON.parse(localStorage.getItem('tnc-regenbogen-thale-readings-v2')||'[]').filter(r=>r.section==='materials').map(r=>r.itemUnits||null)");
+  check(storedUnits.some(x=>x?.["betriebsmittel-papierhandtücher"]==="Großrollen"&&x?.["betriebsmittel-reinigungsmittel"]==="Flaschen"),"Saved readings must retain the chief-selected units");
+  const history=await evaluate("Array.from(document.querySelectorAll('.reading-sub')).map(el=>el.textContent)");
+  check(history.some(x=>x.includes("Windeln: 3 Kartons")) && history.some(x=>x.includes("Papierhandtücher: 2 Großrollen")),
+    "Old recorded units must remain unchanged after chef alters future units");
+  console.log("PASS: Chef's configurable units reach Regenbogen Thale, store per-reading units and preserve historical units");
+
   console.log("PASS: Separate 3-tile reader, plus button, 1–2–3, date/time, photo, OCR suggestions, material validation, persistence");
   if (exceptions.length) console.warn("Browser JS exceptions:",exceptions.slice(0,5).join(" | "));
   ok=true;
