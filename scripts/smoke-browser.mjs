@@ -127,6 +127,38 @@ try {
   check(history?.includes("Abgesendet"),"Report was not listed in history");
   console.log("PASS: Monthly reporting history displays saved local submission");
 
+  // The simplified reader is intentionally plain HTML/JS to avoid the React input freeze.
+  await cmd("Page.navigate",{url:"http://127.0.0.1:4173/Thenumberscheck/regenbogen-thale/"});
+  await waitFor(async()=>await evaluate("!!document.querySelector('[data-open=\"water\"]')"),15000);
+  const numberOfTiles=await evaluate("document.querySelectorAll('.tile').length");
+  check(numberOfTiles===3,"Reader must have exactly three overview tiles, got "+numberOfTiles);
+  const readerHasChefMenu=await evaluate("!!document.querySelector('.sidebar')");
+  check(!readerHasChefMenu,"Reader must not display the chief/administration menu");
+  await evaluate("document.querySelector('[data-open=\"water\"]').click()");
+  await waitFor(async()=>await evaluate("!!document.querySelector('#editorFields input#water')"),5000);
+  await evaluate("document.querySelector('#water').focus()");
+  await cmd("Input.insertText",{text:"1000"});
+  await evaluate("document.querySelector('#sectionSave').click()");
+  await waitFor(async()=>await evaluate("document.querySelector('[data-state=\"water\"]').textContent==='Erfasst'"),5000);
+  await evaluate("document.querySelector('[data-open=\"electricity\"]').click()");
+  await evaluate("document.querySelector('#electricity').focus()");
+  await cmd("Input.insertText",{text:"2450"});
+  await evaluate("document.querySelector('#sectionSave').click()");
+  await waitFor(async()=>await evaluate("document.querySelector('[data-state=\"electricity\"]').textContent==='Erfasst'"),5000);
+  await evaluate("document.querySelector('[data-open=\"materials\"]').click()");
+  await evaluate("Array.from(document.querySelectorAll('#editorFields input')).forEach(input=>{input.value='2';})");
+  await evaluate("document.querySelector('#sectionSave').click()");
+  await waitFor(async()=>await evaluate("document.querySelector('[data-state=\"materials\"]').textContent==='Erfasst'"),5000);
+  await evaluate("document.querySelector('#finishBtn').click()");
+  const readerReport=await waitFor(async()=>await evaluate("JSON.parse(localStorage.getItem('tnc-monthly-reports-v1')||'[]').find(r=>r.branchId==='regenbogen-thale-prototyp')?.status"),5000);
+  check(readerReport==="submitted","Reader's report was not saved locally as submitted");
+  const readerMessage=await evaluate("document.querySelector('#message').textContent");
+  check(readerMessage.includes('noch nicht eingerichtet'),"Reader falsely claims actual chef delivery");
+  await cmd("Page.navigate",{url:"http://127.0.0.1:4173/Thenumberscheck/regenbogen-thale/"});
+  await waitFor(async()=>await evaluate("document.querySelector('#finishBtn')?.textContent?.includes('Lokal abgeschlossen')"),5000);
+  console.log("PASS: Separate 3-tile branch reader accepts values, saves full report and survives reload");
+
+
   if (exceptions.length) console.warn("Browser JS exceptions:",exceptions.slice(0,5).join(" | "));
   ok=true;
 } finally {
