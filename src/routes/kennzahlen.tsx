@@ -1,3 +1,51 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { ComingSoon } from "@/components/app-shell";
-export const Route = createFileRoute("/kennzahlen")({ head: () => ({ meta: [{ title: "TheNumbersCheck – Kennzahlen" }, { name: "description", content: "Kennzahlen festlegen – vorgesehen für eine spätere Phase." }, { property: "og:title", content: "TheNumbersCheck – Kennzahlen" }, { property: "og:description", content: "Verbrauchspositionen passend zu Ihrem Unternehmen." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" }] }), component: () => <ComingSoon title="Kennzahlen"/> });
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { ArrowLeft, Check, Droplets, Info, Package, Plus, Sparkles, Trash2, Zap } from "lucide-react";
+import { AppShell, SetupProgress } from "@/components/app-shell";
+import { Button } from "@/components/ui/button";
+import type { Company } from "@/lib/demo";
+import { customItem, defaultMetrics, groupLabels, loadBranches, loadCompany, loadMetrics, markComplete, saveMetrics, units, validateBranches, validateMetrics, type MetricConfig, type MetricGroup, type MetricItem } from "@/lib/setup";
+
+export const Route = createFileRoute("/kennzahlen")({ head: () => ({ meta: [{ title: "TheNumbersCheck – Kennzahlen festlegen" }, { name: "description", content: "Legen Sie fest, welche Verbräuche Ihre Filialen melden." }, { property: "og:title", content: "TheNumbersCheck – Kennzahlen" }, { property: "og:description", content: "Verbrauchswerte einfach festlegen." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" }] }), component: Kennzahlen });
+
+const icons = { strom: Zap, wasser: Droplets, betriebsmittel: Package, zusatz: Sparkles };
+
+function Kennzahlen() {
+  const navigate = useNavigate();
+  const [loaded, setLoaded] = useState(false);
+  const [company, setCompany] = useState<Company | null>(null);
+  const [branchesOk, setBranchesOk] = useState(false);
+  const [config, setConfig] = useState<MetricConfig | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    const c = loadCompany(); setCompany(c);
+    const b = loadBranches();
+    setBranchesOk(!!c && !!b && b.branches.length > 0 && Object.keys(validateBranches(b, c.industry)).length === 0);
+    if (c) setConfig(loadMetrics() ?? defaultMetrics(c.industry));
+    setLoaded(true);
+  }, []);
+  useEffect(() => { if (config) saveMetrics(config); }, [config]);
+
+  if (!loaded) return <AppShell><p className="loading-note">Einrichtung wird geladen …</p></AppShell>;
+  if (!company || !config || !branchesOk) return <AppShell><SetupProgress current={3}/><section className="coming-soon"><Info/><h2>Bitte zuerst Ihre Filialen erfassen</h2><p>Kennzahlen legen Sie fest, sobald Schritt {company ? 2 : 1} vollständig ist.</p><Button variant="branch" asChild><Link to={company ? "/filialen" : "/"}><ArrowLeft/>Zu Schritt {company ? 2 : 1}</Link></Button></section></AppShell>;
+
+  const toggleGroup = (g: MetricGroup) => { setConfig(c => c && ({ ...c, groups: { ...c.groups, [g]: !c.groups[g] } })); setError(null); };
+  const setItems = (fn: (items: MetricItem[]) => MetricItem[]) => setConfig(c => c && ({ ...c, items: fn(c.items) }));
+  const finish = () => { const e = validateMetrics(config); setError(e); if (e) return; saveMetrics(config); markComplete(); navigate({ to: "/dashboard" }); };
+  const industryChanged = config.industry !== company.industry;
+
+  return <AppShell><SetupProgress current={3}/><header className="page-heading setup-heading"><h1>Kennzahlen festlegen</h1><p>Welche Verbräuche sollen Ihre Filialen später monatlich melden?</p></header>
+    {industryChanged && <p className="setup-hint"><Info size={16}/>Ihre Branche wurde geändert. <Button variant="link" className="inline-link" onClick={() => setConfig(c => c && ({ ...defaultMetrics(company.industry), items: [...defaultMetrics(company.industry).items, ...c.items.filter(i => i.custom)] }))}>Vorschläge für {company.industry} übernehmen</Button></p>}
+    <div className="metric-groups">{(Object.keys(groupLabels) as MetricGroup[]).map(g => { const Icon = icons[g]; const on = config.groups[g]; const list = config.items.filter(i => i.group === g); return <section key={g} className={`setup-card metric-group ${on ? "on" : ""}`}>
+      <div className="setup-card-head"><span className="branch-pin"><Icon/></span><div><h2>{groupLabels[g].title}</h2><p>{groupLabels[g].text}</p></div><button type="button" role="switch" aria-checked={on} aria-label={`${groupLabels[g].title} erfassen`} className="switch" onClick={() => toggleGroup(g)}><span/></button></div>
+      {on && (g === "betriebsmittel" || g === "zusatz") && <div className="metric-items">{list.length === 0 && <p className="muted">Noch keine Artikel – fügen Sie unten einen hinzu.</p>}{list.map(i => <label key={i.id} className="metric-item"><input type="checkbox" checked={i.active} onChange={() => setItems(items => items.map(x => x.id === i.id ? { ...x, active: !x.active } : x))}/><span>{i.name}</span><small>{i.unit}</small>{i.custom && <Button type="button" variant="ghost" size="icon" aria-label={`${i.name} entfernen`} onClick={e => { e.preventDefault(); setItems(items => items.filter(x => x.id !== i.id)); }}><Trash2/></Button>}</label>)}<AddItem onAdd={(name, unit) => setItems(items => [...items, customItem(g, name, unit)])}/></div>}
+    </section>; })}</div>
+    {error && <p className="field-error" role="alert">{error}</p>}
+    <div className="setup-actions"><Button variant="outline" asChild><Link to="/filialen"><ArrowLeft/>Zurück</Link></Button><Button variant="gold" className="setup-submit" onClick={finish}>Einrichtung abschließen<Check/></Button></div>
+    <p className="form-footnote">Die monatliche Meldung folgt in einer späteren Phase. Alles bleibt nur in diesem Browser.</p></AppShell>;
+}
+
+function AddItem({ onAdd }: { onAdd: (name: string, unit: string) => void }) {
+  const [name, setName] = useState(""); const [unit, setUnit] = useState("Stück"); const [err, setErr] = useState(false);
+  return <div className="add-item"><input aria-label="Neuer Artikel" placeholder="Eigener Artikel, z. B. Müllbeutel" maxLength={50} value={name} aria-invalid={err} onChange={e => { setName(e.target.value); setErr(false); }}/><select aria-label="Einheit" value={unit} onChange={e => setUnit(e.target.value)}>{units.map(u => <option key={u}>{u}</option>)}</select><Button type="button" variant="outline" size="sm" onClick={() => { if (name.trim().length < 2) { setErr(true); return; } onAdd(name, unit); setName(""); }}><Plus/>Hinzufügen</Button>{err && <p className="field-error">Bitte geben Sie einen Artikelnamen ein.</p>}</div>;
+}

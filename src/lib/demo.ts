@@ -17,7 +17,7 @@ export const demoBranches = [
 export function getSummary(branches = demoBranches) {
   return { total: branches.length, complete: branches.filter(b => b.complete).length, missing: branches.filter(b => !b.complete).length, flagged: branches.filter(b => b.complete && b.flagged).length };
 }
-export function reviewStatus(branch: typeof demoBranches[number]) {
+export function reviewStatus(branch: { complete: boolean; flagged: boolean }) {
   if (!branch.complete) return "Noch nicht möglich";
   return branch.flagged ? "Auffällig" : "Unauffällig";
 }
