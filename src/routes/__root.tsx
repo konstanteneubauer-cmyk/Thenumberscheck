@@ -96,12 +96,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: appCss,
       },
-      { rel: "icon", type: "image/png", href: "/favicon.png" },
+      { rel: "icon", type: "image/png", href: `${import.meta.env.BASE_URL}favicon.png` },
     ],
   }),
   // GitHub Pages mounts inside #root and must not render html/head/body again.
   // Lovable SSR keeps the full document shell.
-  shellComponent: import.meta.env.BASE_URL.startsWith("/Thenumberscheck/") ? StaticShell : RootShell,
+  shellComponent: import.meta.env.VITE_TNC_STATIC === "true" ? StaticShell : RootShell,
   component: RootComponent,
   notFoundComponent: NotFoundComponent,
   errorComponent: ErrorComponent,

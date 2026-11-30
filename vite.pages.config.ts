@@ -8,10 +8,13 @@ import path from "node:path";
 // GitHub Pages is a separate, browser-only build. Lovable's TanStack Start
 // configuration in vite.config.ts remains untouched.
 const repositoryRoot = process.cwd();
-const siteBase = "/Thenumberscheck/";
+// Keep the existing GitHub Pages URL working until the domain is activated.
+// After the custom domain is configured in GitHub Pages, build with TNC_SITE_BASE=/.
+const siteBase = process.env.TNC_SITE_BASE === "/" ? "/" : "/Thenumberscheck/";
 
 export default defineConfig({
   root: path.join(repositoryRoot, "github-pages"),
+  define: { "import.meta.env.VITE_TNC_STATIC": JSON.stringify("true") },
   publicDir: path.join(repositoryRoot, "public"),
   base: siteBase,
   plugins: [
