@@ -154,7 +154,7 @@ try {
   check(first&&first.section==='water'&&first.photoId&&first.value==="1234"&&first.at,"Water+photo reading not persisted");
   const savedPhoto=await evaluate("(async()=>{const db=await new Promise((ok,no)=>{const r=indexedDB.open('tnc-regenbogen-thale-photos-v1');r.onsuccess=()=>ok(r.result);r.onerror=no});const result=await new Promise((ok,no)=>{const tx=db.transaction('photos','readonly');const r=tx.objectStore('photos').get("+JSON.stringify(first.photoId)+");r.onsuccess=()=>ok(r.result);r.onerror=no});db.close();return !!result;})()");
   check(savedPhoto,"Photo blob missing from IndexedDB");
-  check(await evaluate("document.querySelector('.reading-row-head').textContent.includes('1234')"),"Reading history should show value and date/time");
+  check(await evaluate("document.querySelector('.reading-row-head').textContent.includes('1.234') && document.querySelector('.reading-row-head').textContent.includes(':')"),"Reading history should show the formatted value and date/time");
 
   await evaluate("document.querySelector('[data-open=\"materials\"]').click()");
   await evaluate("document.querySelector('#newReading').click()");
@@ -172,7 +172,8 @@ try {
 
   await evaluate("document.querySelector('[data-open=\"electricity\"]').click()");
   await evaluate("document.querySelector('#newReading').click()");
-  await evaluate("document.querySelector('#readingValue').value='5678'");
+  await evaluate("document.querySelector('#readingValue').focus()");
+  await cmd("Input.insertText",{text:"5678"});
   await evaluate("document.querySelector('#readingFormElement').requestSubmit()");
   await waitFor(async()=>await evaluate("document.querySelectorAll('.reading-row').length===1"),5000);
   check(await evaluate("JSON.parse(localStorage.getItem('tnc-regenbogen-thale-readings-v2')||'[]').length")===3,
