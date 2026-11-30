@@ -28,14 +28,18 @@ let messages = new Map(), serial = 1, exceptions = [];
 let ok = false;
 try {
   await waitFor(async () => { const r = await fetch("http://127.0.0.1:4173/Thenumberscheck/"); return r.ok; });
+  const port = 9222;
+  console.log("Starting browser smoke test with", chrome);
   chromeProc = spawn(chrome, [
     "--headless=new","--no-sandbox","--disable-gpu","--disable-dev-shm-usage",
-    "--no-first-run","--remote-debugging-port=0","--user-data-dir=" + directory,"about:blank",
-  ], { stdio: "ignore" });
-  const port = await waitFor(async () => {
-    const file = await readFile(join(directory,"DevToolsActivePort"),"utf8");
-    return Number(file.split("\n")[0]) || null;
-  });
+    "--no-first-run","--remote-debugging-port=" + port,"--user-data-dir=" + directory,"about:blank",
+  ], { stdio: ["ignore","ignore","pipe"] });
+  chromeProc.on("error", err => console.error("Chrome start error:", String(err)));
+  chromeProc.stderr?.on("data", data => console.error("Chrome stderr:", String(data).slice(0,1000)));
+  await waitFor(async () => {
+    const response = await fetch("http://127.0.0.1:" + port + "/json");
+    return response.ok;
+  },20000);
   const tabs = await (await fetch("http://127.0.0.1:" + port + "/json")).json();
   check(tabs.length && tabs[0].webSocketDebuggerUrl, "No Chrome debugging target");
   socket = new WebSocket(tabs[0].webSocketDebuggerUrl);
