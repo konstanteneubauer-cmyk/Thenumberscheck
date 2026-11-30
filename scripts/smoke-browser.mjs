@@ -1,0 +1,105 @@
+// Check the actual deployed static app in headless Chrome, including typing.
+// No real customer data are used or uploaded.
+import { spawn, execFileSync } from "node:child_process";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+function delay(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
+function check(value, reason) { if (!value) throw new Error(reason); }
+async function waitFor(fn, max = 14000, step = 200) {
+  const started = Date.now();
+  let last;
+  while (Date.now() - started < max) {
+    try { const result = await fn(); if (result) return result; } catch (e) { last = e; }
+    await delay(step);
+  }
+  throw last || new Error("Timed out waiting for page readiness");
+}
+const chrome = process.env.CHROME_BIN || ["google-chrome", "chromium", "chromium-browser"].find(b => {
+  try { execFileSync("which", [b], { stdio: "ignore" }); return true; } catch { return false; }
+});
+check(chrome, "Chrome/Chromium is required for the browser smoke test.");
+const directory = await mkdtemp(join(tmpdir(), "tnc-browser-"));
+const server = spawn("bunx", ["vite","preview","--config","vite.pages.config.ts","--host","127.0.0.1","--port","4173","--strictPort"], { stdio: "pipe" });
+let chromeProc;
+let socket;
+let messages = new Map(), serial = 1, exceptions = [];
+let ok = false;
+try {
+  await waitFor(async () => { const r = await fetch("http://127.0.0.1:4173/Thenumberscheck/"); return r.ok; });
+  chromeProc = spawn(chrome, [
+    "--headless=new","--no-sandbox","--disable-gpu","--disable-dev-shm-usage",
+    "--no-first-run","--remote-debugging-port=0","--user-data-dir=" + directory,"about:blank",
+  ], { stdio: "ignore" });
+  const port = await waitFor(async () => {
+    const file = await readFile(join(directory,"DevToolsActivePort"),"utf8");
+    return Number(file.split("\n")[0]) || null;
+  });
+  const tabs = await (await fetch("http://127.0.0.1:" + port + "/json")).json();
+  check(tabs.length && tabs[0].webSocketDebuggerUrl, "No Chrome debugging target");
+  socket = new WebSocket(tabs[0].webSocketDebuggerUrl);
+  await new Promise((resolve,reject) => {
+    socket.addEventListener("open",resolve,{once:true});
+    socket.addEventListener("error",reject,{once:true});
+  });
+  socket.addEventListener("message",e => {
+    const value = JSON.parse(e.data);
+    if (value.id && messages.has(value.id)) {
+      const p=messages.get(value.id); messages.delete(value.id);
+      if (value.error) p.reject(new Error(JSON.stringify(value.error)));
+      else p.resolve(value.result);
+    }
+    if (value.method==="Runtime.exceptionThrown") exceptions.push(value.params?.exceptionDetails?.text || "Uncaught exception");
+  });
+  function cmd(method,params={}) {
+    const id=serial++;
+    return new Promise((resolve,reject) => {
+      const timer=setTimeout(()=>{messages.delete(id); reject(new Error("Browser not responding to "+method));},6500);
+      messages.set(id,{resolve:x=>{clearTimeout(timer);resolve(x);},reject:x=>{clearTimeout(timer);reject(x);}});
+      socket.send(JSON.stringify({id,method,params}));
+    });
+  }
+  async function evaluate(expression) {
+    const out=await cmd("Runtime.evaluate",{expression,returnByValue:true,awaitPromise:true});
+    if (out.exceptionDetails) throw new Error("JS exception: "+JSON.stringify(out.exceptionDetails).slice(0,200));
+    return out.result?.value;
+  }
+  await cmd("Page.enable");
+  await cmd("Runtime.enable");
+  await cmd("Page.navigate",{url:"http://127.0.0.1:4173/Thenumberscheck/?utm_source=chatgpt.com"});
+  await waitFor(async () => (await evaluate("!!document.querySelector('#company')")),18000);
+  await evaluate("document.querySelector('#company').focus()");
+  await cmd("Input.insertText",{text:"Pruefunternehmen Muster GmbH"});
+  await delay(400);
+  const typed = await evaluate("document.querySelector('#company')?.value");
+  check(typed==="Pruefunternehmen Muster GmbH","Company field typing failed, got "+JSON.stringify(typed));
+  console.log("PASS: Browser remained responsive while entering company name");
+
+  await evaluate("(()=>{ const e=document.querySelector('#industry'); const set=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set; set.call(e,'Fitnessstudio'); e.dispatchEvent(new Event('change',{bubbles:true})); })()");
+  await evaluate("document.querySelector('#branches').focus()");
+  await cmd("Input.insertText",{text:"2"});
+  await delay(250);
+  const num=await evaluate("document.querySelector('#branches')?.value");
+  check(num==="2","Branch count typing failed: "+JSON.stringify(num));
+  await evaluate("document.querySelector('button[type=submit]').click()");
+  await waitFor(async () => (await evaluate("location.pathname.includes('/filialen') && !!document.querySelector('.setup-card')")),12000);
+  const status=await evaluate("({url:location.href,count:document.querySelectorAll('.setup-cards .setup-card').length})");
+  check(status.count===2,"Expected two branch cards: "+JSON.stringify(status));
+  const firstName=await evaluate("document.querySelector('.setup-cards input[id$=\"-name\"]')?.id");
+  check(firstName,"Expected branch name input");
+  await evaluate("document.getElementById("+JSON.stringify(firstName)+").focus()");
+  await cmd("Input.insertText",{text:"Studio A"});
+  await delay(300);
+  const branchName=await evaluate("document.getElementById("+JSON.stringify(firstName)+")?.value");
+  check(branchName==="Studio A","Branch input not responding: "+JSON.stringify(branchName));
+  console.log("PASS: Onboarding branch form is responsive, " + JSON.stringify(status));
+  if (exceptions.length) console.warn("Browser JS exceptions:",exceptions.slice(0,5).join(" | "));
+  ok=true;
+} finally {
+  try { socket?.close(); } catch {}
+  try { chromeProc?.kill("SIGKILL"); } catch {}
+  try { server.kill("SIGKILL"); } catch {}
+  try { await rm(directory,{force:true,recursive:true}); } catch {}
+}
+if (!ok) process.exitCode=1;
