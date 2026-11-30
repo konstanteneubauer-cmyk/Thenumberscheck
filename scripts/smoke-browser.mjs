@@ -203,8 +203,8 @@ try {
   await waitFor(async()=>await evaluate("document.querySelectorAll('.reading-row').length===2"),5000);
   const storedUnits=await evaluate("JSON.parse(localStorage.getItem('tnc-regenbogen-thale-readings-v2')||'[]').filter(r=>r.section==='materials').map(r=>r.itemUnits||null)");
   check(storedUnits.some(x=>x?.["betriebsmittel-papierhandtücher"]==="Großrollen"&&x?.["betriebsmittel-reinigungsmittel"]==="Flaschen"),"Saved readings must retain the chief-selected units");
-  const history=await evaluate("Array.from(document.querySelectorAll('.reading-sub')).map(el=>el.textContent)");
-  check(history.some(x=>x.includes("Windeln: 3 Kartons")) && history.some(x=>x.includes("Papierhandtücher: 2 Großrollen")),
+  const unitHistory=await evaluate("Array.from(document.querySelectorAll('.reading-sub')).map(el=>el.textContent)");
+  check(unitHistory.some(x=>x.includes("Windeln: 3 Kartons")) && unitHistory.some(x=>x.includes("Papierhandtücher: 2 Großrollen")),
     "Old recorded units must remain unchanged after chef alters future units");
   console.log("PASS: Chef's configurable units reach Regenbogen Thale, store per-reading units and preserve historical units");
 
