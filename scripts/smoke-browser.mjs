@@ -110,4 +110,4 @@ try {
   try { server.kill("SIGKILL"); } catch {}
   try { await rm(directory,{force:true,recursive:true}); } catch {}
 }
-if (!ok) process.exitCode=1;
+process.exit(ok ? 0 : 1);
