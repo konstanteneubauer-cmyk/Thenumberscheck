@@ -20,6 +20,7 @@ const chrome = process.env.CHROME_BIN || ["google-chrome", "chromium", "chromium
   try { execFileSync("which", [b], { stdio: "ignore" }); return true; } catch { return false; }
 });
 check(chrome, "Chrome/Chromium is required for the browser smoke test.");
+const previewUrl = "http://127.0.0.1:4173" + (process.env.TNC_SITE_BASE === "/" ? "/" : "/Thenumberscheck/");
 const directory = await mkdtemp(join(tmpdir(), "tnc-browser-"));
 const server = spawn("bunx", ["vite","preview","--config","vite.pages.config.ts","--host","127.0.0.1","--port","4173","--strictPort"], { stdio: "pipe" });
 let chromeProc;
@@ -27,7 +28,7 @@ let socket;
 let messages = new Map(), serial = 1, exceptions = [];
 let ok = false;
 try {
-  await waitFor(async () => { const r = await fetch("http://127.0.0.1:4173/Thenumberscheck/"); return r.ok; });
+  await waitFor(async () => { const r = await fetch((previewUrl + "")); return r.ok; });
   const port = 9222;
   console.log("Starting browser smoke test with", chrome);
   chromeProc = spawn(chrome, [
@@ -77,7 +78,7 @@ try {
   await cmd("Page.enable");
   await cmd("Runtime.enable");
   await cmd("Debugger.enable");
-  await cmd("Page.navigate",{url:"http://127.0.0.1:4173/Thenumberscheck/?utm_source=chatgpt.com"});
+  await cmd("Page.navigate",{url:(previewUrl + "?utm_source=chatgpt.com")});
   await waitFor(async () => (await evaluate("!!document.querySelector('#company')")),18000);
   await evaluate("document.querySelector('#company').focus()");
   const pauseTimer=setTimeout(()=>cmd("Debugger.pause").catch(e=>console.warn("pause failed:",String(e))),1500);
@@ -109,7 +110,7 @@ try {
 
   // Exercise the new local-only reporting pages (no production/customer data).
   await evaluate("(()=>{localStorage.setItem('filialkompass-setup-draft',JSON.stringify({name:'Pruefunternehmen Muster GmbH',industry:'Fitnessstudio',branches:'1',regional:false}));localStorage.setItem('tnc-setup-branches',JSON.stringify({otherLabel:'',branches:[{id:'smoke-branch',name:'Studio A',city:'Thale',area:'100',counts:{members:'20'}}]}));localStorage.setItem('tnc-setup-metrics',JSON.stringify({industry:'Fitnessstudio',groups:{strom:true,wasser:true,betriebsmittel:false,zusatz:false},items:[]}));localStorage.setItem('tnc-setup-complete',JSON.stringify(true));})()");
-  await cmd("Page.navigate",{url:"http://127.0.0.1:4173/Thenumberscheck/monatsmeldung"});
+  await cmd("Page.navigate",{url:(previewUrl + "monatsmeldung")});
   await waitFor(async () => await evaluate("!!document.querySelector('input[aria-label=\"Wasserzähler\"]')"),15000);
   await evaluate("document.querySelector('input[aria-label=\"Wasserzähler\"]').focus()");
   await cmd("Input.insertText",{text:"1234"});
@@ -121,14 +122,14 @@ try {
   const storedReport=await waitFor(async()=>await evaluate("JSON.parse(localStorage.getItem('tnc-monthly-reports-v1')||'[]').find(r=>r.branchId==='smoke-branch')?.status"),8000);
   check(storedReport==="submitted","The report was not saved as submitted");
   console.log("PASS: Monthly reporting page saves submitted meter readings");
-  await cmd("Page.navigate",{url:"http://127.0.0.1:4173/Thenumberscheck/verlauf"});
+  await cmd("Page.navigate",{url:(previewUrl + "verlauf")});
   await waitFor(async()=>await evaluate("!!document.querySelector('.report-history-item')"),15000);
   const history=await evaluate("document.querySelector('.report-history-item')?.textContent");
   check(history?.includes("Abgesendet"),"Report was not listed in history");
   console.log("PASS: Monthly reporting history displays saved local submission");
 
   // Test Siebenspringe-style 1–2–3 reader independently of the React chef UI.
-  await cmd("Page.navigate",{url:"http://127.0.0.1:4173/Thenumberscheck/regenbogen-thale/"});
+  await cmd("Page.navigate",{url:(previewUrl + "regenbogen-thale/")});
   await waitFor(async()=>await evaluate("!!document.querySelector('[data-open=\"water\"]')"),15000);
   check(await evaluate("document.querySelectorAll('.tile').length")===3,"Exactly three tiles expected");
   check(!await evaluate("!!document.querySelector('.sidebar')"),"No chef navigation on reader page");
@@ -179,7 +180,7 @@ try {
   check(await evaluate("JSON.parse(localStorage.getItem('tnc-regenbogen-thale-readings-v2')||'[]').length")===3,
     "Electricity reading not stored");
 
-  await cmd("Page.navigate",{url:"http://127.0.0.1:4173/Thenumberscheck/regenbogen-thale/"});
+  await cmd("Page.navigate",{url:(previewUrl + "regenbogen-thale/")});
   await waitFor(async()=>await evaluate("document.querySelector('[data-state=\"water\"]')?.textContent?.startsWith('1 ')"),8000);
   await evaluate("document.querySelector('[data-open=\"water\"]').click()");
   await waitFor(async()=>await evaluate("document.querySelectorAll('.reading-row').length===1"),5000);
@@ -188,7 +189,7 @@ try {
 
   // Chief-selected ordering/recording units must replace hardcoded demo units on the SAME browser.
   await evaluate("(()=>{ const entries=JSON.parse(localStorage.getItem('tnc-regenbogen-thale-readings-v2')||'[]');entries.forEach(r=>{if(r.section==='materials')r.at=new Date(Date.now()-86400000).toISOString()});localStorage.setItem('tnc-regenbogen-thale-readings-v2',JSON.stringify(entries));localStorage.setItem('tnc-setup-branches',JSON.stringify({otherLabel:'',branches:[{id:'regenbogen-test',name:'Kita Regenbogen Thale',city:'Thale',area:'150',counts:{children:'20',staff:'5'}}]}));localStorage.setItem('tnc-setup-metrics',JSON.stringify({industry:'Kindergarten / Kita',groups:{strom:true,wasser:true,betriebsmittel:true,zusatz:true},items:[{id:'betriebsmittel-papierhandtücher',group:'betriebsmittel',name:'Papierhandtücher',unit:'Großrollen',active:true},{id:'betriebsmittel-reinigungsmittel',group:'betriebsmittel',name:'Reinigungsmittel',unit:'Flaschen',active:true},{id:'zusatz-windeln',group:'zusatz',name:'Windeln',unit:'Pakete',active:true}]}));})()");
-  await cmd("Page.navigate",{url:"http://127.0.0.1:4173/Thenumberscheck/regenbogen-thale/"});
+  await cmd("Page.navigate",{url:(previewUrl + "regenbogen-thale/")});
   await waitFor(async()=>await evaluate("!!document.querySelector('[data-open=\"materials\"]')"),6000);
   await evaluate("document.querySelector('[data-open=\"materials\"]').click()");
   await evaluate("document.querySelector('#newReading').click()");

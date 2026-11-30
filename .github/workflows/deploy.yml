@@ -29,11 +29,20 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Test setup and routing
         run: bun run test
-      - name: Build static demo
+      - name: Build static site for tnc-insights.de
+        env:
+          TNC_SITE_BASE: /
         run: bunx vite build --config vite.pages.config.ts
+      - name: Verify root-domain bundle and branch page
+        run: |
+          test -f dist-pages/index.html
+          test -f dist-pages/regenbogen-thale/index.html
+          grep -q 'src="/assets/' dist-pages/index.html
       - name: Check standalone Filialseite JavaScript
         run: node --check public/regenbogen-thale/ablesungen.js
       - name: Browser smoke test (typing and onboarding)
+        env:
+          TNC_SITE_BASE: /
         run: timeout 140s node scripts/smoke-browser.mjs
       - name: Support deep links on GitHub Pages
         run: cp dist-pages/index.html dist-pages/404.html
