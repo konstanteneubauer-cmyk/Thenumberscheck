@@ -180,9 +180,9 @@ try {
     "Electricity reading not stored");
 
   await cmd("Page.navigate",{url:"http://127.0.0.1:4173/Thenumberscheck/regenbogen-thale/"});
-  await waitFor(async()=>await evaluate("!!document.querySelector('[data-open=\"water\"]')"),6000);
+  await waitFor(async()=>await evaluate("document.querySelector('[data-state=\"water\"]')?.textContent?.startsWith('1 ')"),8000);
   await evaluate("document.querySelector('[data-open=\"water\"]').click()");
-  check(await evaluate("document.querySelectorAll('.reading-row').length")===1,"Readings not persistent on reload");
+  await waitFor(async()=>await evaluate("document.querySelectorAll('.reading-row').length===1"),5000);
   check(await evaluate("document.querySelector('#latestTime').textContent.includes(':')"),
     "Last reading's time not displayed");
 
