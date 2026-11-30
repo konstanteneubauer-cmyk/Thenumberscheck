@@ -43,6 +43,8 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: ./dist-pages
+      - name: Allow Pages artifact metadata to become available
+        run: sleep 10
       - name: Publish
         id: deployment
         uses: actions/deploy-pages@v4
