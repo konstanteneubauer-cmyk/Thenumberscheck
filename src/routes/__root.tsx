@@ -99,11 +99,17 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "icon", type: "image/png", href: "/favicon.png" },
     ],
   }),
-  shellComponent: RootShell,
+  // GitHub Pages mounts inside #root and must not render html/head/body again.
+  // Lovable SSR keeps the full document shell.
+  shellComponent: import.meta.env.BASE_URL.startsWith("/Thenumberscheck/") ? StaticShell : RootShell,
   component: RootComponent,
   notFoundComponent: NotFoundComponent,
   errorComponent: ErrorComponent,
 });
+
+function StaticShell({ children }: { children: ReactNode }) {
+  return <>{children}</>;
+}
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
