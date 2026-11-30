@@ -106,6 +106,27 @@ try {
   const branchName=await evaluate("document.getElementById("+JSON.stringify(firstName)+")?.value");
   check(branchName==="Studio A","Branch input not responding: "+JSON.stringify(branchName));
   console.log("PASS: Onboarding branch form is responsive, " + JSON.stringify(status));
+
+  // Exercise the new local-only reporting pages (no production/customer data).
+  await evaluate("(()=>{localStorage.setItem('filialkompass-setup-draft',JSON.stringify({name:'Pruefunternehmen Muster GmbH',industry:'Fitnessstudio',branches:'1',regional:false}));localStorage.setItem('tnc-setup-branches',JSON.stringify({otherLabel:'',branches:[{id:'smoke-branch',name:'Studio A',city:'Thale',area:'100',counts:{members:'20'}}]}));localStorage.setItem('tnc-setup-metrics',JSON.stringify({industry:'Fitnessstudio',groups:{strom:true,wasser:true,betriebsmittel:false,zusatz:false},items:[]}));localStorage.setItem('tnc-setup-complete',JSON.stringify(true));})()");
+  await cmd("Page.navigate",{url:"http://127.0.0.1:4173/Thenumberscheck/monatsmeldung"});
+  await waitFor(async () => await evaluate("!!document.querySelector('input[aria-label=\"Wasserzähler\"]')"),15000);
+  await evaluate("document.querySelector('input[aria-label=\"Wasserzähler\"]').focus()");
+  await cmd("Input.insertText",{text:"1234"});
+  await evaluate("document.querySelector('input[aria-label=\"Stromzähler\"]').focus()");
+  await cmd("Input.insertText",{text:"2345"});
+  const water = await evaluate("document.querySelector('input[aria-label=\"Wasserzähler\"]').value");
+  check(water==="1234","Meter reading field not responsive: "+JSON.stringify(water));
+  await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Monatsmeldung abschließen'))?.click()");
+  const storedReport=await waitFor(async()=>await evaluate("JSON.parse(localStorage.getItem('tnc-monthly-reports-v1')||'[]').find(r=>r.branchId==='smoke-branch')?.status"),8000);
+  check(storedReport==="submitted","The report was not saved as submitted");
+  console.log("PASS: Monthly reporting page saves submitted meter readings");
+  await cmd("Page.navigate",{url:"http://127.0.0.1:4173/Thenumberscheck/verlauf"});
+  await waitFor(async()=>await evaluate("!!document.querySelector('.report-history-item')"),15000);
+  const history=await evaluate("document.querySelector('.report-history-item')?.textContent");
+  check(history?.includes("Abgesendet"),"Report was not listed in history");
+  console.log("PASS: Monthly reporting history displays saved local submission");
+
   if (exceptions.length) console.warn("Browser JS exceptions:",exceptions.slice(0,5).join(" | "));
   ok=true;
 } finally {
