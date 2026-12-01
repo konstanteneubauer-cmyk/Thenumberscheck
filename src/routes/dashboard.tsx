@@ -1,12 +1,15 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import {
   Building2, ChevronDown, Bell, UserRound, MapPin, FileCheck2, Hourglass,
   TriangleAlert, Megaphone, Info, ArrowRight, Check, CircleCheck, ArrowLeft,
-  CalendarDays, Pencil, Store,
+  CalendarDays, Pencil, Store, LogOut,
 } from "lucide-react";
 import { AppShell, DemoNote } from "@/components/app-shell";
+import { AccessStatusCard, CompanyBranchesView, type CloudBranch } from "@/components/cloud-workspace";
 import { Button } from "@/components/ui/button";
+import { supabase } from "@/integrations/supabase/client";
+import { checkAccountAccess, type AccountAccess } from "@/lib/account-auth";
 import { demoBranches, getSummary } from "@/lib/demo";
 import { denominatorsFor, getSetupSummary, loadSetup, type SetupState } from "@/lib/setup";
 import studioImage from "@/assets/fitness-studio.jpg";
@@ -37,15 +40,88 @@ type DisplayBranch = {
 };
 
 function Dashboard() {
+  const navigate = useNavigate();
   const { demo } = Route.useSearch();
   const isDemo = demo === 1;
+  const [access, setAccess] = useState<AccountAccess | null>(null);
+  const [cloudBranches, setCloudBranches] = useState<CloudBranch[]>([]);
+  const [signingOut, setSigningOut] = useState(false);
   const [setup, setSetup] = useState<SetupState | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
   const [notice, setNotice] = useState(false);
   const [profile, setProfile] = useState(false);
 
-  useEffect(() => { setSetup(loadSetup()); }, []);
+  useEffect(() => {
+    setSetup(loadSetup());
+    checkAccountAccess().then(setAccess).catch(() => setAccess({ kind: "anonymous" }));
+  }, []);
+
+  const handleSignOut = async () => {
+    setSigningOut(true);
+    await supabase.auth.signOut();
+    setSigningOut(false);
+    navigate({ to: "/anmelden", replace: true });
+  };
+
+  if (!access) return <AppShell><p className="loading-note">Ihre Startseite wird geladen …</p></AppShell>;
+
+  if (access.kind === "pending" || access.kind === "rejected" || access.kind === "no_access") {
+    return (
+      <AppShell setup>
+        <div className="auth-stage auth-stage-centered">
+          <AccessStatusCard access={access} onSignOut={handleSignOut} signingOut={signingOut} />
+        </div>
+      </AppShell>
+    );
+  }
+
+  if (access.kind === "company_member" && access.role === "filialleiter") {
+    return (
+      <AppShell>
+        <CompanyBranchesView access={access} onSignOut={handleSignOut} />
+      </AppShell>
+    );
+  }
+
+  if (access.kind === "company_member" && access.role === "leitung") {
+    const cloudStats = [
+      { title: "Filialen gesamt", value: cloudBranches.length, icon: MapPin, decoration: Building2, tone: "gold" },
+      { title: "Meldungen eingegangen", value: 0, icon: FileCheck2, decoration: CircleCheck, tone: "blue" },
+      { title: "Fehlende Meldungen", value: cloudBranches.length, icon: Hourglass, decoration: Hourglass, tone: "gold" },
+      { title: "Auffällige Filialen", value: 0, icon: TriangleAlert, decoration: TriangleAlert, tone: "red" },
+    ];
+    return (
+      <AppShell>
+        <header className="dashboard-header">
+          <div className="page-heading">
+            <h1>Startseite</h1>
+            <p>{access.companyName} · Unternehmensleitung</p>
+          </div>
+          <div className="header-actions">
+            <Button type="button" variant="outline" disabled={signingOut} onClick={handleSignOut}>
+              <LogOut size={16} aria-hidden="true" />
+              {signingOut ? "Wird abgemeldet …" : "Abmelden"}
+            </Button>
+          </div>
+        </header>
+        <section className="stat-grid" aria-label="Übersicht">
+          {cloudStats.map((stat) => (
+            <div key={stat.title} className={"stat-card tone-" + stat.tone}>
+              <stat.icon className="stat-icon" />
+              <div>
+                <h2>{stat.title}</h2>
+                <strong>{stat.value}</strong>
+              </div>
+              <stat.decoration className="stat-decoration" />
+            </div>
+          ))}
+        </section>
+        <CompanyBranchesView access={access} onBranchesLoaded={setCloudBranches} compactHeader />
+      </AppShell>
+    );
+  }
+
   if (!isDemo && !setup) return <AppShell><p className="loading-note">Ihre Startseite wird geladen …</p></AppShell>;
 
   if (!isDemo && setup && setup.status !== "complete") {

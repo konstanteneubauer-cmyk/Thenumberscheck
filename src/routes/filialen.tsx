@@ -2,7 +2,10 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { ArrowLeft, ArrowRight, Info, MapPin, Plus, Trash2 } from "lucide-react";
 import { AppShell, SetupProgress } from "@/components/app-shell";
+import { AccessStatusCard, CompanyBranchesView } from "@/components/cloud-workspace";
 import { Button } from "@/components/ui/button";
+import { supabase } from "@/integrations/supabase/client";
+import { checkAccountAccess, type AccountAccess } from "@/lib/account-auth";
 import type { Company } from "@/lib/demo";
 import { denominatorsFor, emptyBranch, loadBranches, loadCompany, prepareBranches, saveBranches, saveCompanyCount, validateBranches, type BranchDraft, type BranchStore } from "@/lib/setup";
 
@@ -11,15 +14,51 @@ export const Route = createFileRoute("/filialen")({ head: () => ({ meta: [{ titl
 function Filialen() {
   const navigate = useNavigate();
   const [loaded, setLoaded] = useState(false);
+  const [access, setAccess] = useState<AccountAccess | null>(null);
+  const [signingOut, setSigningOut] = useState(false);
   const [company, setCompany] = useState<Company | null>(null);
   const [store, setStore] = useState<BranchStore | null>(null);
   const [errors, setErrors] = useState<Record<string, Record<string, string>>>({});
   const [removeId, setRemoveId] = useState<string | null>(null);
-  useEffect(() => { const c = loadCompany(); setCompany(c); if (c) setStore(prepareBranches(loadBranches(), c.branches)); setLoaded(true); }, []);
+  useEffect(() => {
+    const c = loadCompany();
+    setCompany(c);
+    if (c) setStore(prepareBranches(loadBranches(), c.branches));
+    checkAccountAccess()
+      .then(setAccess)
+      .catch(() => setAccess({ kind: "anonymous" }))
+      .finally(() => setLoaded(true));
+  }, []);
   const [saveMessage, setSaveMessage] = useState("");
   useEffect(() => { if (store) saveBranches(store); setSaveMessage(""); }, [store]);
 
-  if (!loaded) return <AppShell><p className="loading-note">Einrichtung wird geladen …</p></AppShell>;
+  const handleSignOut = async () => {
+    setSigningOut(true);
+    await supabase.auth.signOut();
+    setSigningOut(false);
+    navigate({ to: "/anmelden", replace: true });
+  };
+
+  if (!loaded || !access) return <AppShell><p className="loading-note">Einrichtung wird geladen …</p></AppShell>;
+
+  if (access.kind === "pending" || access.kind === "rejected" || access.kind === "no_access") {
+    return (
+      <AppShell setup>
+        <div className="auth-stage auth-stage-centered">
+          <AccessStatusCard access={access} onSignOut={handleSignOut} signingOut={signingOut} />
+        </div>
+      </AppShell>
+    );
+  }
+
+  if (access.kind === "company_member") {
+    return (
+      <AppShell>
+        <CompanyBranchesView access={access} onSignOut={handleSignOut} />
+      </AppShell>
+    );
+  }
+
   if (!company || !store) return <AppShell><SetupProgress current={2}/><section className="coming-soon"><Info/><h2>Bitte zuerst Ihr Unternehmen anlegen</h2><p>Filialen können Sie erfassen, sobald Schritt 1 ausgefüllt ist.</p><Button variant="branch" asChild><Link to="/"><ArrowLeft/>Zu Schritt 1</Link></Button></section></AppShell>;
 
   const denominators = denominatorsFor(company.industry, store.otherLabel);

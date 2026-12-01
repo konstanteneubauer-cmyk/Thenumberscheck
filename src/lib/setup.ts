@@ -44,6 +44,7 @@ export function prepareBranches(stored: BranchStore | null, count: number): Bran
   const branches = [...base.branches];
   for (let index = branches.length - 1; index >= 0 && branches.length > count; index--) {
     const branch = branches[index];
+    if (!branch) continue;
     const values = [branch.name, branch.city, branch.area, ...Object.values(branch.counts)];
     if (values.every(value => !value.trim())) branches.splice(index, 1);
   }
