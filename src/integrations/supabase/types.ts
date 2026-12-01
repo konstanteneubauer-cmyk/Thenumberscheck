@@ -226,6 +226,10 @@ export type Database = {
     }
     Functions: {
       tnc_create_company: { Args: { company_name: string }; Returns: string }
+      tnc_is_platform_admin: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
     }
     Enums: {
       [_ in never]: never
