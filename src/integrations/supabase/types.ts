@@ -220,15 +220,75 @@ export type Database = {
           },
         ]
       }
+      registration_requests: {
+        Row: {
+          company_id: string | null
+          company_name: string
+          created_at: string
+          email: string
+          id: string
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          company_id?: string | null
+          company_name: string
+          created_at?: string
+          email: string
+          id?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          company_id?: string | null
+          company_name?: string
+          created_at?: string
+          email?: string
+          id?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "registration_requests_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
+      tnc_approve_registration_request: {
+        Args: { p_request_id: string }
+        Returns: string
+      }
       tnc_create_company: { Args: { company_name: string }; Returns: string }
       tnc_is_platform_admin: {
         Args: Record<PropertyKey, never>
         Returns: boolean
+      }
+      tnc_reject_registration_request: {
+        Args: { p_request_id: string }
+        Returns: undefined
+      }
+      tnc_submit_registration_request: {
+        Args: { p_company_name: string }
+        Returns: string
       }
     }
     Enums: {
