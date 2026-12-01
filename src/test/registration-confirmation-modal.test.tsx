@@ -33,13 +33,13 @@ function LoginPageView() {
 
 async function openLoginTab() {
   render(LoginPageView());
-  await screen.findByLabelText("E-Mail");
+  await screen.findByLabelText(/^E-Mail( oder Benutzername)?$/);
 }
 
 async function submitRegistration() {
   fireEvent.click(screen.getByRole("tab", { name: "Registrieren" }));
   fireEvent.change(screen.getByLabelText("Unternehmensname"), { target: { value: "Testunternehmen" } });
-  fireEvent.change(screen.getByLabelText("E-Mail"), { target: { value: "test@example.com" } });
+  fireEvent.change(screen.getByLabelText(/^E-Mail( oder Benutzername)?$/), { target: { value: "test@example.com" } });
   fireEvent.change(screen.getByLabelText("Passwort"), { target: { value: "Testpassword123" } });
   const form = screen.getByLabelText("Passwort").closest("form");
   if (!form) throw new Error("Registration form missing");
@@ -94,7 +94,7 @@ describe("registration confirmation modal", () => {
   it("does not open for a login, a failed registration or a password-reset request", async () => {
     auth.signInWithPassword.mockResolvedValue({ error: { code: "email_not_confirmed" } });
     await openLoginTab();
-    fireEvent.change(screen.getByLabelText("E-Mail"), { target: { value: "test@example.com" } });
+    fireEvent.change(screen.getByLabelText(/^E-Mail( oder Benutzername)?$/), { target: { value: "test@example.com" } });
     fireEvent.change(screen.getByLabelText("Passwort"), { target: { value: "Testpassword123" } });
     fireEvent.submit(screen.getByLabelText("Passwort").closest("form") as HTMLFormElement);
     await screen.findByRole("button", { name: "Bestätigungsmail erneut senden" });
@@ -110,8 +110,8 @@ describe("registration confirmation modal", () => {
     auth.resetPasswordForEmail.mockResolvedValue({ error: null });
     fireEvent.click(screen.getByRole("tab", { name: "Anmelden" }));
     fireEvent.click(screen.getByRole("button", { name: "Passwort vergessen?" }));
-    fireEvent.change(screen.getByLabelText("E-Mail"), { target: { value: "test@example.com" } });
-    fireEvent.submit(screen.getByLabelText("E-Mail").closest("form") as HTMLFormElement);
+    fireEvent.change(screen.getByLabelText(/^E-Mail( oder Benutzername)?$/), { target: { value: "test@example.com" } });
+    fireEvent.submit(screen.getByLabelText(/^E-Mail( oder Benutzername)?$/).closest("form") as HTMLFormElement);
     await screen.findByRole("status");
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });

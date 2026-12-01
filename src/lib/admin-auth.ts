@@ -65,9 +65,40 @@ export function formatDateShortDe(iso: string | null | undefined): string {
   });
 }
 
+export const LOGIN_ALIAS_PATTERN = /^[A-Za-z0-9._-]{3,30}$/;
+
+export function isEmailIdentifier(value: string): boolean {
+  return value.trim().includes("@");
+}
+
 export function validateLogin(email: string, password: string): { email?: string; password?: string } {
   const errors: { email?: string; password?: string } = {};
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) errors.email = "Bitte eine gültige E-Mail-Adresse eingeben.";
+  const id = email.trim();
+  const ok = isEmailIdentifier(id) ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(id) : LOGIN_ALIAS_PATTERN.test(id);
+  if (!ok) errors.email = "Bitte eine gültige E-Mail-Adresse oder einen Benutzernamen eingeben.";
   if (!password) errors.password = "Bitte das Passwort eingeben.";
   return errors;
+}
+
+/**
+ * Turns the login identifier into the e-mail used for Supabase sign-in.
+ * Aliases resolve server-side only together with the correct password, so no
+ * e-mail address is ever revealed for a bare alias. Returns null when unknown.
+ */
+export async function resolveLoginEmail(
+  identifier: string,
+  password: string,
+  client: AuthClient = supabase as unknown as AuthClient,
+): Promise<string | null> {
+  const id = identifier.trim();
+  if (isEmailIdentifier(id)) return id;
+  const { data, error } = await client.rpc("tnc_resolve_login_alias", { p_alias: id, p_password: password });
+  return !error && typeof data === "string" && data ? data : null;
+}
+
+export type AdminRole = "owner" | "deputy" | null;
+
+export async function fetchAdminRole(client: AuthClient = supabase as unknown as AuthClient): Promise<AdminRole> {
+  const { data, error } = await client.rpc("tnc_admin_role");
+  return !error && (data === "owner" || data === "deputy") ? data : null;
 }

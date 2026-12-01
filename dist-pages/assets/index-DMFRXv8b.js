@@ -11831,6 +11831,110 @@ function scopeFor(mutation) {
 	return mutation.options.scope?.id;
 }
 //#endregion
+//#region ../persist/node_modules/@tanstack/query-core/build/modern/mutationObserver.js
+var MutationObserver$1 = class extends Subscribable {
+	#client;
+	#currentResult = void 0;
+	#currentMutation;
+	#mutateOptions;
+	constructor(client, options) {
+		super();
+		this.#client = client;
+		this.setOptions(options);
+		this.bindMethods();
+		this.#updateResult();
+	}
+	bindMethods() {
+		this.mutate = this.mutate.bind(this);
+		this.reset = this.reset.bind(this);
+	}
+	setOptions(options) {
+		const prevOptions = this.options;
+		this.options = this.#client.defaultMutationOptions(options);
+		if (!shallowEqualObjects(this.options, prevOptions)) this.#client.getMutationCache().notify({
+			type: "observerOptionsUpdated",
+			mutation: this.#currentMutation,
+			observer: this
+		});
+		if (prevOptions?.mutationKey && this.options.mutationKey && hashKey(prevOptions.mutationKey) !== hashKey(this.options.mutationKey)) this.reset();
+		else if (this.#currentMutation?.state.status === "pending") this.#currentMutation.setOptions(this.options);
+	}
+	onUnsubscribe() {
+		if (!this.hasListeners()) this.#currentMutation?.removeObserver(this);
+	}
+	onMutationUpdate(action) {
+		this.#updateResult();
+		this.#notify(action);
+	}
+	getCurrentResult() {
+		return this.#currentResult;
+	}
+	reset() {
+		this.#currentMutation?.removeObserver(this);
+		this.#currentMutation = void 0;
+		this.#updateResult();
+		this.#notify();
+	}
+	mutate(variables, options) {
+		this.#mutateOptions = options;
+		this.#currentMutation?.removeObserver(this);
+		this.#currentMutation = this.#client.getMutationCache().build(this.#client, this.options);
+		this.#currentMutation.addObserver(this);
+		return this.#currentMutation.execute(variables);
+	}
+	#updateResult() {
+		const state = this.#currentMutation?.state ?? getDefaultState();
+		this.#currentResult = {
+			...state,
+			isPending: state.status === "pending",
+			isSuccess: state.status === "success",
+			isError: state.status === "error",
+			isIdle: state.status === "idle",
+			mutate: this.mutate,
+			reset: this.reset
+		};
+	}
+	#notify(action) {
+		notifyManager.batch(() => {
+			if (this.#mutateOptions && this.hasListeners()) {
+				const variables = this.#currentResult.variables;
+				const onMutateResult = this.#currentResult.context;
+				const context = {
+					client: this.#client,
+					meta: this.options.meta,
+					mutationKey: this.options.mutationKey
+				};
+				if (action?.type === "success") {
+					try {
+						this.#mutateOptions.onSuccess?.(action.data, variables, onMutateResult, context);
+					} catch (e) {
+						Promise.reject(e);
+					}
+					try {
+						this.#mutateOptions.onSettled?.(action.data, null, variables, onMutateResult, context);
+					} catch (e) {
+						Promise.reject(e);
+					}
+				} else if (action?.type === "error") {
+					try {
+						this.#mutateOptions.onError?.(action.error, variables, onMutateResult, context);
+					} catch (e) {
+						Promise.reject(e);
+					}
+					try {
+						this.#mutateOptions.onSettled?.(void 0, action.error, variables, onMutateResult, context);
+					} catch (e) {
+						Promise.reject(e);
+					}
+				}
+			}
+			this.listeners.forEach((listener) => {
+				listener(this.#currentResult);
+			});
+		});
+	}
+};
+//#endregion
 //#region ../persist/node_modules/@tanstack/query-core/build/modern/queryCache.js
 var QueryCache = class extends Subscribable {
 	constructor(config = {}) {
@@ -12325,6 +12429,25 @@ function useBaseQuery(options, Observer, queryClient) {
 //#region ../persist/node_modules/@tanstack/react-query/build/modern/useQuery.js
 function useQuery(options, queryClient) {
 	return useBaseQuery(options, QueryObserver, queryClient);
+}
+//#endregion
+//#region ../persist/node_modules/@tanstack/react-query/build/modern/useMutation.js
+function useMutation(options, queryClient) {
+	const client = useQueryClient(queryClient);
+	const [observer] = import_react.useState(() => new MutationObserver$1(client, options));
+	import_react.useEffect(() => {
+		observer.setOptions(options);
+	}, [observer, options]);
+	const result = import_react.useSyncExternalStore(import_react.useCallback((onStoreChange) => observer.subscribe(notifyManager.batchCalls(onStoreChange)), [observer]), () => observer.getCurrentResult(), () => observer.getCurrentResult());
+	const mutate = import_react.useCallback((variables, mutateOptions) => {
+		observer.mutate(variables, mutateOptions).catch(noop$1);
+	}, [observer]);
+	if (result.error && shouldThrowError(observer.options.throwOnError, [result.error])) throw result.error;
+	return {
+		...result,
+		mutate,
+		mutateAsync: result.mutate
+	};
 }
 //#endregion
 //#region ../persist/node_modules/@tanstack/react-router/dist/esm/utils.js
@@ -17354,7 +17477,7 @@ function areLinkPropsEqual(prev, next) {
 }
 //#endregion
 //#region ../persist/node_modules/@tanstack/react-router/dist/esm/route.js
-var Route$19 = class extends BaseRoute {
+var Route$20 = class extends BaseRoute {
 	/**
 	* @deprecated Use the `createRoute` function instead.
 	*/
@@ -17420,7 +17543,7 @@ var Route$19 = class extends BaseRoute {
 * @link https://tanstack.com/router/latest/docs/framework/react/api/router/createRouteFunction
 */
 function createRoute(options) {
-	return new Route$19(options);
+	return new Route$20(options);
 }
 /**
 * Creates a root route factory that requires a router context type.
@@ -18130,7 +18253,7 @@ function renderScripts(scripts) {
 var import_client = require_client();
 //#endregion
 //#region src/styles.css?url
-var styles_default = "/assets/styles-B9ACcTuH.css";
+var styles_default = "/assets/styles-DvS4Vmsk.css";
 //#endregion
 //#region src/lib/lovable-error-reporting.ts
 function reportLovableError(error, context = {}) {
@@ -18234,7 +18357,7 @@ function ErrorComponent({ error, reset }) {
 		})
 	});
 }
-var Route$18 = createRootRouteWithContext()({
+var Route$19 = createRootRouteWithContext()({
 	head: () => ({
 		meta: [
 			{ charSet: "utf-8" },
@@ -18311,7 +18434,7 @@ function RootShell({ children }) {
 	});
 }
 function RootComponent() {
-	const { queryClient } = Route$18.useRouteContext();
+	const { queryClient } = Route$19.useRouteContext();
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(QueryClientProvider, {
 		client: queryClient,
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Outlet, {})
@@ -18319,7 +18442,7 @@ function RootComponent() {
 }
 //#endregion
 //#region src/routes/index.tsx
-var Route$17 = createFileRoute("/")({
+var Route$18 = createFileRoute("/")({
 	beforeLoad: () => {
 		throw redirect({
 			to: "/anmelden",
@@ -44924,11 +45047,34 @@ function formatDateShortDe(iso) {
 		year: "numeric"
 	});
 }
+var LOGIN_ALIAS_PATTERN = /^[A-Za-z0-9._-]{3,30}$/;
+function isEmailIdentifier(value) {
+	return value.trim().includes("@");
+}
 function validateLogin(email, password) {
 	const errors = {};
-	if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) errors.email = "Bitte eine gültige E-Mail-Adresse eingeben.";
+	const id = email.trim();
+	if (!(isEmailIdentifier(id) ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(id) : LOGIN_ALIAS_PATTERN.test(id))) errors.email = "Bitte eine gültige E-Mail-Adresse oder einen Benutzernamen eingeben.";
 	if (!password) errors.password = "Bitte das Passwort eingeben.";
 	return errors;
+}
+/**
+* Turns the login identifier into the e-mail used for Supabase sign-in.
+* Aliases resolve server-side only together with the correct password, so no
+* e-mail address is ever revealed for a bare alias. Returns null when unknown.
+*/
+async function resolveLoginEmail(identifier, password, client = supabase) {
+	const id = identifier.trim();
+	if (isEmailIdentifier(id)) return id;
+	const { data, error } = await client.rpc("tnc_resolve_login_alias", {
+		p_alias: id,
+		p_password: password
+	});
+	return !error && typeof data === "string" && data ? data : null;
+}
+async function fetchAdminRole(client = supabase) {
+	const { data, error } = await client.rpc("tnc_admin_role");
+	return !error && (data === "owner" || data === "deputy") ? data : null;
 }
 //#endregion
 //#region src/assets/thenumberscheck-logo.png
@@ -45031,15 +45177,23 @@ function AppShell({ children, setup = false, adminOnlyNav = false, pendingReques
 	});
 	const badgeCount = pendingRequestCount !== void 0 ? pendingRequestCount : fetchedPendingCount ?? null;
 	const isAdminRequestsActive = location.pathname === "/administrator/registrierungsantraege";
-	const visibleNavigation = adminOnlyNav ? [{
-		name: "Dashboard",
-		to: "/dashboard",
-		icon: LayoutGrid
-	}, {
-		name: "Unternehmen",
-		to: "/administrator/unternehmen",
-		icon: Building2
-	}] : navigation$1;
+	const visibleNavigation = adminOnlyNav ? [
+		{
+			name: "Dashboard",
+			to: "/dashboard",
+			icon: LayoutGrid
+		},
+		{
+			name: "Unternehmen",
+			to: "/administrator/unternehmen",
+			icon: Building2
+		},
+		{
+			name: "Stellvertretung",
+			to: "/administrator/stellvertretung",
+			icon: Building2
+		}
+	] : navigation$1;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "app-shell",
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("aside", {
@@ -45174,29 +45328,40 @@ var setupSteps = [
 		to: "/kennzahlen"
 	}
 ];
-function SetupProgress({ current }) {
+function SetupProgress({ current, onSelectStep, allowAllSteps = false }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
 		className: "setup-progress",
 		"aria-label": "Einrichtungsschritte",
-		children: setupSteps.map((step) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
-			className: step.n === current ? "current" : step.n < current ? "done" : "",
-			"aria-current": step.n === current ? "step" : void 0,
-			children: step.n < current ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Link, {
-				to: step.to,
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		children: setupSteps.map((step) => {
+			const isCurrent = step.n === current;
+			const isDone = step.n < current || allowAllSteps && !isCurrent;
+			return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
+				className: isCurrent ? "current" : isDone ? "done" : "",
+				"aria-current": isCurrent ? "step" : void 0,
+				children: isDone && !isCurrent ? onSelectStep ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					onClick: () => onSelectStep(step.n),
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "progress-dot",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, { size: 13 })
+					}), step.label]
+				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Link, {
+					to: step.to,
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "progress-dot",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, { size: 13 })
+					}), step.label]
+				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "progress-dot",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, { size: 13 })
-				}), step.label]
-			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "progress-dot",
-				children: step.n
-			}), step.label] })
-		}, step.n))
+					children: step.n
+				}), step.label] })
+			}, step.n);
+		})
 	});
 }
 //#endregion
 //#region src/routes/administrator.tsx
-var Route$16 = createFileRoute("/administrator")({
+var Route$17 = createFileRoute("/administrator")({
 	ssr: false,
 	head: () => ({ meta: [
 		{ title: "TheNumbersCheck – Administrator" },
@@ -45250,7 +45415,7 @@ function AdminCheckingView() {
 	});
 }
 function AdminLayout() {
-	const { isAdmin } = Route$16.useRouteContext();
+	const { isAdmin } = Route$17.useRouteContext();
 	const navigate = useNavigate();
 	const queryClient = useQueryClient();
 	if (isAdmin) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Outlet, {});
@@ -48009,16 +48174,18 @@ function parseRecoveryLinkParams(search, hash) {
 	};
 	const tokenHash = queryParams.get("token_hash");
 	const queryType = queryParams.get("type");
-	if (tokenHash && queryType === "recovery") return {
+	if (tokenHash && (queryType === "recovery" || queryType === "invite")) return {
 		kind: "token_hash",
-		tokenHash
+		tokenHash,
+		otpType: queryType
 	};
-	if (hashParams.get("type") === "recovery") return { kind: "implicit_recovery" };
+	const hashType = hashParams.get("type");
+	if (hashType === "recovery" || hashType === "invite") return { kind: "implicit_recovery" };
 	return { kind: "none" };
 }
 //#endregion
 //#region src/routes/anmelden.tsx
-var Route$15 = createFileRoute("/anmelden")({
+var Route$16 = createFileRoute("/anmelden")({
 	ssr: false,
 	validateSearch: (search) => search["reset"] === "request" || search["reset"] === "success" ? { reset: search["reset"] } : {},
 	head: () => ({ meta: [
@@ -48063,7 +48230,7 @@ var Route$15 = createFileRoute("/anmelden")({
 });
 function LoginPage() {
 	const navigate = useNavigate();
-	const { reset } = Route$15.useSearch();
+	const { reset } = Route$16.useSearch();
 	const [tab, setTab] = (0, import_react.useState)("login");
 	const [forgotOpen, setForgotOpen] = (0, import_react.useState)(reset === "request");
 	const [company, setCompany] = (0, import_react.useState)("");
@@ -48233,16 +48400,17 @@ function LoginPage() {
 			setErrors(found);
 			if (found.email || found.password) return;
 			setLoading(true);
-			const { error } = await supabase.auth.signInWithPassword({
-				email: email.trim(),
+			const loginEmail = await resolveLoginEmail(email, password).catch(() => null);
+			const { error } = loginEmail ? await supabase.auth.signInWithPassword({
+				email: loginEmail,
 				password
-			});
+			}) : { error: { code: "invalid_credentials" } };
 			if (error) {
 				setLoading(false);
-				if (needsEmailConfirmation(error)) {
+				if (needsEmailConfirmation(error) && isEmailIdentifier(email)) {
 					setConfirmationEmail(email.trim());
 					setFormError("Ihre E-Mail-Adresse ist noch nicht bestätigt. Bitte öffnen Sie den Link in Ihrer Bestätigungs-E-Mail und prüfen Sie auch den Spamordner. Danach ist für den Unternehmenszugang zusätzlich die separate Adminfreigabe erforderlich.");
-				} else setFormError("Anmeldung fehlgeschlagen. Bitte E-Mail und Passwort prüfen oder es später erneut versuchen.");
+				} else setFormError("Anmeldung fehlgeschlagen. Bitte E-Mail bzw. Benutzernamen und Passwort prüfen oder es später erneut versuchen.");
 				return;
 			}
 			const result = await checkAccountAccess().catch(() => ({
@@ -48492,12 +48660,13 @@ function LoginPage() {
 								children: [
 									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
 										htmlFor: "auth-email",
-										children: "E-Mail"
+										children: tab === "login" ? "E-Mail oder Benutzername" : "E-Mail"
 									}),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 										id: "auth-email",
-										type: "email",
-										autoComplete: "email",
+										type: tab === "login" ? "text" : "email",
+										autoComplete: tab === "login" ? "username" : "email",
+										autoCapitalize: "none",
 										value: email,
 										onChange: (e) => {
 											setEmail(e.target.value);
@@ -52535,12 +52704,1413 @@ function loadSetup() {
 	return resolveSetup(loadCompany(), loadBranches(), loadMetrics(), read(completeKey) === true);
 }
 //#endregion
+//#region src/lib/company-setup.ts
+function parseCapacityCounts(raw) {
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+	const result = {};
+	for (const [key, value] of Object.entries(raw)) if (typeof value === "number" && Number.isFinite(value)) result[key] = String(value);
+	else if (typeof value === "string" && value.trim() !== "") result[key] = value.trim();
+	return result;
+}
+function serializeCapacityCounts(counts, industry) {
+	const result = {};
+	for (const denom of denominatorsFor(industry)) {
+		const raw = counts[denom.key] ?? "";
+		if (raw.trim() === "") continue;
+		const num = toNumber(raw);
+		if (Number.isFinite(num) && Number.isInteger(num) && num >= denom.min) result[denom.key] = num;
+	}
+	return result;
+}
+function parseDraftBranches(raw) {
+	if (!Array.isArray(raw)) return [];
+	const drafts = [];
+	for (const entry of raw) {
+		if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+		const rec = entry;
+		const id = typeof rec["id"] === "string" && rec["id"].trim() ? rec["id"] : emptyBranch().id;
+		drafts.push({
+			id,
+			persisted: false,
+			name: typeof rec["name"] === "string" ? rec["name"] : "",
+			city: typeof rec["city"] === "string" ? rec["city"] : "",
+			area: typeof rec["area"] === "string" ? rec["area"] : "",
+			counts: parseCapacityCounts(rec["counts"])
+		});
+	}
+	return drafts;
+}
+function isBranchEmpty(branch) {
+	return [
+		branch.name,
+		branch.city,
+		branch.area,
+		...Object.values(branch.counts)
+	].every((v) => !v.trim());
+}
+function mergePersistedAndDraftBranches(dbBranches, draftBranches, plannedCount) {
+	const persistedIds = new Set(dbBranches.map((b) => b.id));
+	const merged = dbBranches.map((b) => ({
+		id: b.id,
+		persisted: true,
+		name: b.name,
+		city: b.city ?? "",
+		area: b.area_sqm != null ? String(b.area_sqm) : "",
+		counts: parseCapacityCounts(b.capacity_counts)
+	}));
+	for (const draft of draftBranches) if (!persistedIds.has(draft.id)) merged.push({
+		...draft,
+		persisted: false
+	});
+	if (plannedCount !== null && plannedCount >= 1) {
+		for (let index = merged.length - 1; index >= 0 && merged.length > plannedCount; index--) {
+			const branch = merged[index];
+			if (!branch || branch.persisted) continue;
+			if (isBranchEmpty(branch)) merged.splice(index, 1);
+		}
+		while (merged.length < plannedCount) merged.push({
+			...emptyBranch(),
+			persisted: false
+		});
+	}
+	return merged;
+}
+function parseStoredMetricConfig(raw) {
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+	const rec = raw;
+	const industry = typeof rec["industry"] === "string" ? rec["industry"] : "";
+	const groupsRaw = rec["groups"];
+	const itemsRaw = rec["items"];
+	if (!industries.includes(industry) || !groupsRaw || typeof groupsRaw !== "object" || !Array.isArray(itemsRaw)) return null;
+	const g = groupsRaw;
+	const groups = {
+		strom: Boolean(g["strom"]),
+		wasser: Boolean(g["wasser"]),
+		betriebsmittel: Boolean(g["betriebsmittel"]),
+		zusatz: Boolean(g["zusatz"])
+	};
+	const items = [];
+	for (const entry of itemsRaw) {
+		if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+		const itemRec = entry;
+		const group = itemRec["group"] === "zusatz" ? "zusatz" : "betriebsmittel";
+		const name = typeof itemRec["name"] === "string" ? itemRec["name"] : "";
+		const unit = typeof itemRec["unit"] === "string" ? itemRec["unit"] : "";
+		const id = typeof itemRec["id"] === "string" && itemRec["id"] ? itemRec["id"] : `${group}-${name}`;
+		if (!name.trim()) continue;
+		const next = {
+			id,
+			group,
+			name,
+			unit,
+			active: Boolean(itemRec["active"])
+		};
+		if (itemRec["custom"] === true) next.custom = true;
+		if (typeof itemRec["materialId"] === "string" && itemRec["materialId"]) next.materialId = itemRec["materialId"];
+		items.push(next);
+	}
+	return {
+		industry,
+		groups,
+		items
+	};
+}
+function mergeMaterialsIntoMetrics(industry, storedConfig, dbMaterials) {
+	const base = storedConfig ? {
+		industry: storedConfig.industry,
+		groups: { ...storedConfig.groups },
+		items: storedConfig.items.map((item) => ({ ...item }))
+	} : defaultMetrics(industry || industries[0]);
+	const matchedMaterialIds = /* @__PURE__ */ new Set();
+	for (const item of base.items) {
+		const match = (item.materialId ? dbMaterials.find((m) => m.id === item.materialId) : void 0) ?? dbMaterials.find((m) => !matchedMaterialIds.has(m.id) && m.name.trim().toLowerCase() === item.name.trim().toLowerCase() && m.unit.trim().toLowerCase() === item.unit.trim().toLowerCase());
+		if (match) {
+			matchedMaterialIds.add(match.id);
+			item.materialId = match.id;
+			item.name = match.name;
+			item.unit = match.unit;
+			item.active = match.active;
+		}
+	}
+	for (const material of dbMaterials) {
+		if (matchedMaterialIds.has(material.id)) continue;
+		base.items.push({
+			id: `mat-${material.id}`,
+			group: "betriebsmittel",
+			name: material.name,
+			unit: material.unit,
+			active: material.active,
+			custom: true,
+			materialId: material.id
+		});
+	}
+	return base;
+}
+function resolveInitialCompanySetup(company, setupRow, dbBranches, dbMaterials) {
+	if (!setupRow) {
+		const hasExistingBranches = dbBranches.length > 0;
+		const branches = mergePersistedAndDraftBranches(dbBranches, [], hasExistingBranches ? dbBranches.length : null);
+		return {
+			companyId: company.id,
+			companyName: company.name,
+			industry: "",
+			plannedBranchCount: hasExistingBranches ? dbBranches.length : null,
+			useRegionalManagers: false,
+			useBranchManagers: false,
+			otherCapacityLabel: "",
+			branches,
+			metrics: dbMaterials.length > 0 ? mergeMaterialsIntoMetrics(industries[0], null, dbMaterials) : null,
+			currentStep: hasExistingBranches ? 3 : 1,
+			setupCompleted: hasExistingBranches,
+			hasSavedSetupRow: false
+		};
+	}
+	const industry = setupRow.industry && industries.includes(setupRow.industry) ? setupRow.industry : "";
+	const plannedBranchCount = typeof setupRow.planned_branch_count === "number" && setupRow.planned_branch_count >= 1 ? setupRow.planned_branch_count : dbBranches.length > 0 ? dbBranches.length : null;
+	const branches = mergePersistedAndDraftBranches(dbBranches, parseDraftBranches(setupRow.branch_drafts), plannedBranchCount);
+	const storedMetrics = parseStoredMetricConfig(setupRow.metric_config);
+	const metrics = industry || storedMetrics || dbMaterials.length > 0 ? mergeMaterialsIntoMetrics(industry || storedMetrics?.industry || industries[0], storedMetrics, dbMaterials) : null;
+	const stepRaw = setupRow.current_step;
+	const currentStep = stepRaw === 3 ? 3 : stepRaw === 2 ? 2 : 1;
+	return {
+		companyId: company.id,
+		companyName: company.name,
+		industry,
+		plannedBranchCount,
+		useRegionalManagers: Boolean(setupRow.use_regional_managers),
+		useBranchManagers: Boolean(setupRow.use_branch_managers),
+		otherCapacityLabel: typeof setupRow.other_capacity_label === "string" ? setupRow.other_capacity_label : "",
+		branches,
+		metrics,
+		currentStep,
+		setupCompleted: Boolean(setupRow.setup_completed),
+		hasSavedSetupRow: true
+	};
+}
+function validateCompanyStep1(form) {
+	const errors = {};
+	const trimmedName = form.name.trim();
+	if (trimmedName.length < 2) errors.name = "Bitte geben Sie einen Unternehmensnamen ein.";
+	else if (trimmedName.length > 120) errors.name = "Bitte verwenden Sie höchstens 120 Zeichen.";
+	if (!industries.includes(form.industry)) errors.industry = "Bitte wählen Sie eine Branche aus.";
+	const parsedBranches = Number(form.branches.trim());
+	if (!form.branches.trim() || !Number.isInteger(parsedBranches) || parsedBranches < 1) errors.branches = "Bitte geben Sie mindestens 1 Filiale als ganze Zahl an.";
+	return errors;
+}
+async function loadCompanySetup(companyId, fallbackName) {
+	const [companyRes, setupRes, branchesRes, materialsRes] = await Promise.all([
+		supabase.from("companies").select("id, name").eq("id", companyId).single(),
+		supabase.from("company_setup").select("*").eq("company_id", companyId).maybeSingle(),
+		supabase.from("branches").select("id, company_id, name, city, area_sqm, capacity_counts, created_at").eq("company_id", companyId).order("created_at", { ascending: true }).order("name", { ascending: true }),
+		supabase.from("materials").select("id, company_id, name, unit, active").eq("company_id", companyId).order("created_at", { ascending: true }).order("name", { ascending: true })
+	]);
+	if (companyRes.error && !fallbackName) throw new Error("Unternehmensdaten konnten nicht geladen werden.");
+	if (setupRes.error) throw new Error("Einrichtungsstand konnte nicht geladen werden.");
+	if (branchesRes.error) throw new Error("Filialen konnten nicht geladen werden.");
+	if (materialsRes.error) throw new Error("Kennzahlen konnten nicht geladen werden.");
+	return resolveInitialCompanySetup(companyRes.data ? {
+		id: companyRes.data.id,
+		name: companyRes.data.name
+	} : {
+		id: companyId,
+		name: fallbackName
+	}, setupRes.data ?? null, branchesRes.data ?? [], materialsRes.data ?? []);
+}
+function serializeDraftBranches(branches) {
+	return branches.filter((b) => !b.persisted).map((b) => ({
+		id: b.id,
+		name: b.name,
+		city: b.city,
+		area: b.area,
+		counts: b.counts
+	}));
+}
+async function saveCompanyStep1(state, input) {
+	const trimmedName = input.name.trim();
+	if (trimmedName !== state.companyName) {
+		const { error: companyError } = await supabase.from("companies").update({ name: trimmedName }).eq("id", state.companyId);
+		if (companyError) throw new Error("Der Unternehmensname konnte nicht gespeichert werden.");
+	}
+	const nextBranches = mergePersistedAndDraftBranches(state.branches.filter((b) => b.persisted).map((b) => ({
+		id: b.id,
+		company_id: state.companyId,
+		name: b.name,
+		city: b.city || null,
+		area_sqm: b.area.trim() ? toNumber(b.area) : null,
+		capacity_counts: b.counts
+	})), state.branches.filter((b) => !b.persisted), input.plannedBranchCount);
+	const nextStep = state.setupCompleted ? state.currentStep : 2;
+	const { error: setupError } = await supabase.from("company_setup").upsert({
+		company_id: state.companyId,
+		industry: input.industry,
+		planned_branch_count: input.plannedBranchCount,
+		use_regional_managers: input.useRegionalManagers,
+		use_branch_managers: input.useBranchManagers,
+		other_capacity_label: state.otherCapacityLabel,
+		branch_drafts: serializeDraftBranches(nextBranches),
+		metric_config: state.metrics ?? null,
+		current_step: nextStep,
+		setup_completed: state.setupCompleted
+	}, { onConflict: "company_id" });
+	if (setupError) throw new Error("Die Unternehmensdaten konnten nicht gespeichert werden.");
+	return {
+		...state,
+		companyName: trimmedName,
+		industry: input.industry,
+		plannedBranchCount: input.plannedBranchCount,
+		useRegionalManagers: input.useRegionalManagers,
+		useBranchManagers: input.useBranchManagers,
+		branches: nextBranches,
+		currentStep: nextStep,
+		hasSavedSetupRow: true
+	};
+}
+async function saveCompanyStep2Draft(state, branches, otherCapacityLabel, plannedBranchCount) {
+	const { error } = await supabase.from("company_setup").upsert({
+		company_id: state.companyId,
+		industry: state.industry,
+		planned_branch_count: plannedBranchCount,
+		use_regional_managers: state.useRegionalManagers,
+		use_branch_managers: state.useBranchManagers,
+		other_capacity_label: otherCapacityLabel.trim(),
+		branch_drafts: serializeDraftBranches(branches),
+		metric_config: state.metrics ?? null,
+		current_step: state.setupCompleted ? state.currentStep : 2,
+		setup_completed: state.setupCompleted
+	}, { onConflict: "company_id" });
+	if (error) throw new Error("Der Filialentwurf konnte nicht gespeichert werden.");
+	return {
+		...state,
+		plannedBranchCount,
+		otherCapacityLabel: otherCapacityLabel.trim(),
+		branches,
+		currentStep: state.setupCompleted ? state.currentStep : 2,
+		hasSavedSetupRow: true
+	};
+}
+async function saveCompanyStep2Complete(state, branches, otherCapacityLabel) {
+	const validation = validateBranches({
+		branches,
+		otherLabel: otherCapacityLabel
+	}, state.industry);
+	if (Object.keys(validation).length > 0) throw new Error("Bitte prüfen Sie die markierten Filialangaben.");
+	const persistedBranches = [];
+	for (const branch of branches) {
+		const areaNum = toNumber(branch.area);
+		const serializedCounts = serializeCapacityCounts(branch.counts, state.industry);
+		if (branch.persisted) {
+			const { error } = await supabase.from("branches").update({
+				city: branch.city.trim(),
+				area_sqm: areaNum,
+				capacity_counts: serializedCounts
+			}).eq("id", branch.id).eq("company_id", state.companyId);
+			if (error) throw new Error(`Die Filiale „${branch.name}“ konnte nicht aktualisiert werden.`);
+			persistedBranches.push({
+				...branch,
+				city: branch.city.trim(),
+				area: String(areaNum),
+				persisted: true
+			});
+		} else {
+			const { data, error } = await supabase.from("branches").insert({
+				company_id: state.companyId,
+				name: branch.name.trim(),
+				city: branch.city.trim(),
+				area_sqm: areaNum,
+				capacity_counts: serializedCounts
+			}).select("id, name, city, area_sqm, capacity_counts").single();
+			if (error || !data) throw new Error(`Die Filiale „${branch.name}“ konnte nicht gespeichert werden.`);
+			persistedBranches.push({
+				id: data.id,
+				persisted: true,
+				name: data.name,
+				city: data.city ?? "",
+				area: data.area_sqm != null ? String(data.area_sqm) : String(areaNum),
+				counts: parseCapacityCounts(data.capacity_counts)
+			});
+		}
+	}
+	const nextStep = 3;
+	const { error: setupError } = await supabase.from("company_setup").upsert({
+		company_id: state.companyId,
+		industry: state.industry,
+		planned_branch_count: persistedBranches.length,
+		use_regional_managers: state.useRegionalManagers,
+		use_branch_managers: state.useBranchManagers,
+		other_capacity_label: otherCapacityLabel.trim(),
+		branch_drafts: [],
+		metric_config: state.metrics ?? null,
+		current_step: nextStep,
+		setup_completed: state.setupCompleted
+	}, { onConflict: "company_id" });
+	if (setupError) throw new Error("Der Einrichtungsstand konnte nicht gespeichert werden.");
+	return {
+		...state,
+		plannedBranchCount: persistedBranches.length,
+		otherCapacityLabel: otherCapacityLabel.trim(),
+		branches: persistedBranches,
+		currentStep: nextStep,
+		hasSavedSetupRow: true
+	};
+}
+async function saveCompanyStep3Complete(state, config) {
+	const metricError = validateMetrics(config);
+	if (metricError) throw new Error(metricError);
+	const updatedItems = [];
+	for (const item of config.items) {
+		const isEffectiveActive = Boolean(config.groups[item.group] && item.active);
+		if (item.materialId) {
+			const { error } = await supabase.from("materials").update({ active: isEffectiveActive }).eq("id", item.materialId).eq("company_id", state.companyId);
+			if (error) throw new Error(`Der Artikel „${item.name}“ konnte nicht aktualisiert werden.`);
+			updatedItems.push({
+				...item,
+				active: item.active
+			});
+		} else if (isEffectiveActive) {
+			const { data, error } = await supabase.from("materials").insert({
+				company_id: state.companyId,
+				name: item.name.trim(),
+				unit: item.unit.trim(),
+				active: true
+			}).select("id").single();
+			if (error || !data) throw new Error(`Der Artikel „${item.name}“ konnte nicht gespeichert werden.`);
+			updatedItems.push({
+				...item,
+				name: item.name.trim(),
+				unit: item.unit.trim(),
+				materialId: data.id
+			});
+		} else updatedItems.push({ ...item });
+	}
+	const nextConfig = {
+		industry: config.industry,
+		groups: { ...config.groups },
+		items: updatedItems
+	};
+	const { error: setupError } = await supabase.from("company_setup").upsert({
+		company_id: state.companyId,
+		industry: state.industry,
+		planned_branch_count: state.plannedBranchCount ?? state.branches.length,
+		use_regional_managers: state.useRegionalManagers,
+		use_branch_managers: state.useBranchManagers,
+		other_capacity_label: state.otherCapacityLabel,
+		branch_drafts: serializeDraftBranches(state.branches),
+		metric_config: nextConfig,
+		current_step: 3,
+		setup_completed: true,
+		completed_at: (/* @__PURE__ */ new Date()).toISOString()
+	}, { onConflict: "company_id" });
+	if (setupError) throw new Error("Die Einrichtung konnte nicht abgeschlossen werden.");
+	return {
+		...state,
+		metrics: nextConfig,
+		currentStep: 3,
+		setupCompleted: true,
+		hasSavedSetupRow: true
+	};
+}
+//#endregion
+//#region src/components/company-setup-wizard.tsx
+var metricIcons = {
+	strom: Zap,
+	wasser: Droplets,
+	betriebsmittel: Package,
+	zusatz: Sparkles
+};
+function CompanySetupWizard({ state, initialStep, onStateChange, onCompleted, onCancelEdit, onSignOut, signingOut = false }) {
+	const [step, setStep] = (0, import_react.useState)(initialStep ?? state.currentStep);
+	const [name, setName] = (0, import_react.useState)(state.companyName);
+	const [industry, setIndustry] = (0, import_react.useState)(state.industry);
+	const [branchCountInput, setBranchCountInput] = (0, import_react.useState)(state.plannedBranchCount ? String(state.plannedBranchCount) : "");
+	const [useRegional, setUseRegional] = (0, import_react.useState)(state.useRegionalManagers);
+	const [useBranchManagers, setUseBranchManagers] = (0, import_react.useState)(state.useBranchManagers);
+	const [step1Errors, setStep1Errors] = (0, import_react.useState)({});
+	const [branches, setBranches] = (0, import_react.useState)(state.branches);
+	const [otherLabel, setOtherLabel] = (0, import_react.useState)(state.otherCapacityLabel);
+	const [plannedCount, setPlannedCount] = (0, import_react.useState)(state.plannedBranchCount ?? Math.max(1, state.branches.length));
+	const [step2Errors, setStep2Errors] = (0, import_react.useState)({});
+	const [removeId, setRemoveId] = (0, import_react.useState)(null);
+	const [metrics, setMetrics] = (0, import_react.useState)(() => state.metrics ?? defaultMetrics(state.industry || industries[0]));
+	const [step3Error, setStep3Error] = (0, import_react.useState)(null);
+	const [saving, setSaving] = (0, import_react.useState)(false);
+	const [saveError, setSaveError] = (0, import_react.useState)("");
+	const [statusMessage, setStatusMessage] = (0, import_react.useState)("");
+	(0, import_react.useEffect)(() => {
+		setName(state.companyName);
+		setIndustry(state.industry);
+		setBranchCountInput(state.plannedBranchCount ? String(state.plannedBranchCount) : "");
+		setUseRegional(state.useRegionalManagers);
+		setUseBranchManagers(state.useBranchManagers);
+		setBranches(state.branches);
+		setOtherLabel(state.otherCapacityLabel);
+		setPlannedCount(state.plannedBranchCount ?? Math.max(1, state.branches.length));
+		if (state.metrics) setMetrics(state.metrics);
+		else if (state.industry) setMetrics(defaultMetrics(state.industry));
+	}, [state]);
+	const handleStepSelect = (target) => {
+		setSaveError("");
+		setStatusMessage("");
+		setStep(target);
+	};
+	const submitStep1 = async (event) => {
+		event.preventDefault();
+		if (saving) return;
+		const errs = validateCompanyStep1({
+			name,
+			industry,
+			branches: branchCountInput
+		});
+		setStep1Errors(errs);
+		setSaveError("");
+		setStatusMessage("");
+		if (Object.keys(errs).length > 0) return;
+		setSaving(true);
+		try {
+			const next = await saveCompanyStep1(state, {
+				name: name.trim(),
+				industry,
+				plannedBranchCount: Number(branchCountInput.trim()),
+				useRegionalManagers: useRegional,
+				useBranchManagers
+			});
+			onStateChange(next);
+			setBranches(next.branches);
+			setPlannedCount(next.plannedBranchCount ?? next.branches.length);
+			if (!next.metrics) setMetrics(defaultMetrics(next.industry));
+			setStep(2);
+		} catch (err) {
+			setSaveError(err instanceof Error ? err.message : "Die Unternehmensdaten konnten nicht gespeichert werden.");
+		} finally {
+			setSaving(false);
+		}
+	};
+	const updateBranch = (id, patch) => {
+		setBranches((prev) => prev.map((b) => b.id === id ? {
+			...b,
+			...patch
+		} : b));
+		setStep2Errors((prev) => {
+			const { [id]: _removed, ...rest } = prev;
+			return rest;
+		});
+		setStatusMessage("");
+		setSaveError("");
+	};
+	const addBranchCard = () => {
+		const nextBranches = [...branches, {
+			...emptyBranch(),
+			persisted: false
+		}];
+		setBranches(nextBranches);
+		setPlannedCount(nextBranches.length);
+		setStatusMessage("");
+		setSaveError("");
+	};
+	const removeBranchCard = (id) => {
+		const target = branches.find((b) => b.id === id);
+		if (!target || target.persisted) return;
+		const nextBranches = branches.filter((b) => b.id !== id);
+		setBranches(nextBranches);
+		setPlannedCount(Math.min(plannedCount, nextBranches.length));
+		setRemoveId(null);
+		setStatusMessage("");
+		setSaveError("");
+	};
+	const saveStep2DraftOnly = async (goBackToStep1 = false) => {
+		if (saving) return;
+		setSaving(true);
+		setSaveError("");
+		setStatusMessage("");
+		try {
+			onStateChange(await saveCompanyStep2Draft(state, branches, otherLabel, plannedCount));
+			if (goBackToStep1) setStep(1);
+			else setStatusMessage("Entwurf zentral für Ihr Unternehmen gespeichert.");
+		} catch (err) {
+			setSaveError(err instanceof Error ? err.message : "Der Entwurf konnte nicht gespeichert werden.");
+		} finally {
+			setSaving(false);
+		}
+	};
+	const submitStep2 = async () => {
+		if (saving || branches.length !== plannedCount) return;
+		const found = validateBranches({
+			branches,
+			otherLabel
+		}, state.industry);
+		setStep2Errors(found);
+		setSaveError("");
+		setStatusMessage("");
+		if (Object.keys(found).length > 0) {
+			document.querySelector(".setup-field [aria-invalid=true]")?.scrollIntoView({ block: "center" });
+			return;
+		}
+		setSaving(true);
+		try {
+			const next = await saveCompanyStep2Complete(state, branches, otherLabel);
+			onStateChange(next);
+			setBranches(next.branches);
+			setPlannedCount(next.branches.length);
+			if (!next.metrics) setMetrics(defaultMetrics(next.industry));
+			setStep(3);
+		} catch (err) {
+			setSaveError(err instanceof Error ? err.message : "Die Filialen konnten nicht gespeichert werden.");
+		} finally {
+			setSaving(false);
+		}
+	};
+	const toggleGroup = (g) => {
+		setMetrics((prev) => ({
+			...prev,
+			groups: {
+				...prev.groups,
+				[g]: !prev.groups[g]
+			}
+		}));
+		setStep3Error(null);
+		setSaveError("");
+	};
+	const setMetricItems = (fn) => {
+		setMetrics((prev) => ({
+			...prev,
+			items: fn(prev.items)
+		}));
+		setStep3Error(null);
+		setSaveError("");
+	};
+	const applyIndustryDefaults = () => {
+		const defaults = defaultMetrics(state.industry);
+		setMetrics((prev) => {
+			const preserved = prev.items.filter((i) => i.custom || i.materialId);
+			const preservedKeys = new Set(preserved.map((i) => `${i.name.toLowerCase()}::${i.unit.toLowerCase()}`));
+			const freshDefaults = defaults.items.filter((i) => !preservedKeys.has(`${i.name.toLowerCase()}::${i.unit.toLowerCase()}`));
+			return {
+				industry: state.industry,
+				groups: defaults.groups,
+				items: [...freshDefaults, ...preserved]
+			};
+		});
+	};
+	const submitStep3 = async () => {
+		if (saving) return;
+		const validationErr = validateMetrics(metrics);
+		setStep3Error(validationErr);
+		setSaveError("");
+		if (validationErr) return;
+		setSaving(true);
+		try {
+			const next = await saveCompanyStep3Complete(state, metrics);
+			onStateChange(next);
+			onCompleted(next);
+		} catch (err) {
+			setSaveError(err instanceof Error ? err.message : "Die Kennzahlen konnten nicht gespeichert werden.");
+		} finally {
+			setSaving(false);
+		}
+	};
+	const processSteps = [
+		{
+			icon: Building2,
+			title: "Unternehmen anlegen",
+			text: "Grunddaten erfassen."
+		},
+		{
+			icon: Store,
+			title: "Filialen erfassen",
+			text: "Standorte und Vergleichsgrößen hinterlegen."
+		},
+		{
+			icon: ChartNoAxesColumnIncreasing,
+			title: "Kennzahlen festlegen",
+			text: "Verbrauchswerte bestimmen."
+		}
+	];
+	const denominators = denominatorsFor(state.industry || industry, otherLabel);
+	const branchCountMismatch = branches.length !== plannedCount;
+	const industryChanged = Boolean(state.industry) && metrics.industry !== state.industry;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(AppShell, {
+		setup: !state.setupCompleted,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "setup-top",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "prototype-label",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {}),
+						state.companyName,
+						" · Unternehmensleitung"
+					]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "setup-top-actions",
+					children: [onCancelEdit && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+						type: "button",
+						variant: "outline",
+						size: "sm",
+						onClick: onCancelEdit,
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ArrowLeft, {
+							size: 15,
+							"aria-hidden": "true"
+						}), "Zur Startseite"]
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+						type: "button",
+						variant: "outline",
+						size: "sm",
+						disabled: signingOut,
+						onClick: onSignOut,
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LogOut, {
+							size: 15,
+							"aria-hidden": "true"
+						}), signingOut ? "Wird abgemeldet …" : "Abmelden"]
+					})]
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SetupProgress, {
+				current: step,
+				onSelectStep: handleStepSelect,
+				allowAllSteps: state.setupCompleted
+			}),
+			step === 1 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
+					className: "welcome-heading",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BrandMonogram, {}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", { children: "Willkommen bei TheNumbersCheck" }),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {}),
+							"Richten Sie Ihr Unternehmen in wenigen Schritten ein.",
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {})
+						] })
+					]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+					className: "setup-form",
+					onSubmit: submitStep1,
+					noValidate: true,
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "form-fields",
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "form-row",
+									children: [
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Building2, { className: "field-icon" }),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+											htmlFor: "tnc-company",
+											children: ["Unternehmensname ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+												className: "required",
+												children: "*"
+											})]
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "field-control",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+												id: "tnc-company",
+												placeholder: "z. B. FitLife Studios GmbH",
+												maxLength: 120,
+												value: name,
+												disabled: saving,
+												onChange: (e) => {
+													setName(e.target.value);
+													setStep1Errors((p) => ({
+														...p,
+														name: ""
+													}));
+												},
+												"aria-invalid": !!step1Errors.name,
+												"aria-describedby": step1Errors.name ? "error-tnc-name" : void 0
+											}), step1Errors.name && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+												id: "error-tnc-name",
+												className: "field-error",
+												children: step1Errors.name
+											})]
+										})
+									]
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "form-row",
+									children: [
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Layers, { className: "field-icon" }),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+											htmlFor: "tnc-industry",
+											children: [
+												"Branche /",
+												/* @__PURE__ */ (0, import_jsx_runtime.jsx)("br", {}),
+												"Unternehmensart ",
+												/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+													className: "required",
+													children: "*"
+												})
+											]
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "field-control",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+												id: "tnc-industry",
+												value: industry,
+												disabled: saving,
+												onChange: (e) => {
+													setIndustry(e.target.value);
+													setStep1Errors((p) => ({
+														...p,
+														industry: ""
+													}));
+												},
+												"aria-invalid": !!step1Errors.industry,
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+													value: "",
+													children: "Bitte auswählen"
+												}), industries.map((ind) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+													value: ind,
+													children: ind
+												}, ind))]
+											}), step1Errors.industry && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+												className: "field-error",
+												children: step1Errors.industry
+											})]
+										})
+									]
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "form-row",
+									children: [
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MapPin, { className: "field-icon" }),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+											htmlFor: "tnc-branches",
+											children: ["Anzahl Ihrer Filialen ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+												className: "required",
+												children: "*"
+											})]
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "field-control",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+												id: "tnc-branches",
+												type: "number",
+												min: "1",
+												step: "1",
+												placeholder: "z. B. 3",
+												value: branchCountInput,
+												disabled: saving,
+												onChange: (e) => {
+													setBranchCountInput(e.target.value);
+													setStep1Errors((p) => ({
+														...p,
+														branches: ""
+													}));
+												},
+												"aria-invalid": !!step1Errors.branches
+											}), step1Errors.branches && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+												className: "field-error",
+												children: step1Errors.branches
+											})]
+										})
+									]
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "form-row",
+									children: [
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Users, { className: "field-icon" }),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+											className: "field-label",
+											id: "tnc-regional-label",
+											children: [
+												"Möchten Sie",
+												/* @__PURE__ */ (0, import_jsx_runtime.jsx)("br", {}),
+												"Regionalleiter nutzen?"
+											]
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "segmented",
+											role: "group",
+											"aria-labelledby": "tnc-regional-label",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+												type: "button",
+												variant: "ghost",
+												disabled: saving,
+												"aria-pressed": useRegional,
+												className: useRegional ? "selected" : "",
+												onClick: () => setUseRegional(true),
+												children: [useRegional ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, {}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "radio-dot" }), "Ja"]
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+												type: "button",
+												variant: "ghost",
+												disabled: saving,
+												"aria-pressed": !useRegional,
+												className: !useRegional ? "selected" : "",
+												onClick: () => setUseRegional(false),
+												children: [!useRegional ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, {}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "radio-dot" }), "Nein"]
+											})]
+										})
+									]
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "form-row",
+									children: [
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Users, { className: "field-icon" }),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+											className: "field-label",
+											id: "tnc-branchmgr-label",
+											children: [
+												"Möchten Sie",
+												/* @__PURE__ */ (0, import_jsx_runtime.jsx)("br", {}),
+												"Filialleiter nutzen?"
+											]
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "segmented",
+											role: "group",
+											"aria-labelledby": "tnc-branchmgr-label",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+												type: "button",
+												variant: "ghost",
+												disabled: saving,
+												"aria-pressed": useBranchManagers,
+												className: useBranchManagers ? "selected" : "",
+												onClick: () => setUseBranchManagers(true),
+												children: [useBranchManagers ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, {}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "radio-dot" }), "Ja"]
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+												type: "button",
+												variant: "ghost",
+												disabled: saving,
+												"aria-pressed": !useBranchManagers,
+												className: !useBranchManagers ? "selected" : "",
+												onClick: () => setUseBranchManagers(false),
+												children: [!useBranchManagers ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, {}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "radio-dot" }), "Nein"]
+											})]
+										})
+									]
+								})
+							]
+						}),
+						saveError && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+							className: "field-error",
+							role: "alert",
+							children: saveError
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+							variant: "gold",
+							className: "setup-submit",
+							type: "submit",
+							disabled: saving,
+							children: [saving ? "Wird gespeichert …" : state.setupCompleted || state.hasSavedSetupRow ? "Speichern und weiter" : "Einrichtung starten", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ArrowRight, {})]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "form-footnote",
+							children: state.setupCompleted ? "Ihre Einrichtung ist zentral gespeichert. Vorhandene Filialen und Kennzahlen bleiben beim Bearbeiten erhalten." : "* Pflichtfelder · Ihre Angaben werden zentral für Ihr Unternehmen gespeichert."
+						})
+					]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "process-steps",
+					children: processSteps.map((ps, index) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "process-item",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "process-card",
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+									className: "step-icon",
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ps.icon, {})
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h2", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: index + 1 }), ps.title] }),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: ps.text })
+							]
+						}), index < 2 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronRight, { className: "step-arrow" })]
+					}, ps.title))
+				})
+			] }),
+			step === 2 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
+					className: "page-heading setup-heading",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", { children: "Filialen erfassen" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
+						state.companyName,
+						" · ",
+						state.industry
+					] })]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+					className: "setup-hint",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Info, { size: 16 }), "Bitte nur Gesamtzahlen eintragen – keine Angaben zu einzelnen Personen."]
+				}),
+				branchCountMismatch && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+					className: "setup-hint",
+					role: "alert",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Info, { size: 16 }),
+						"Sie haben ",
+						branches.length,
+						" Filialen erfasst, in Schritt 1 waren ",
+						plannedCount,
+						" angegeben. Entfernen Sie überzählige noch nicht gespeicherte Entwürfe gezielt oder passen Sie die Anzahl in Schritt 1 an."
+					]
+				}),
+				(state.useRegionalManagers || state.useBranchManagers) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+					className: "setup-hint",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Info, { size: 16 }), state.useRegionalManagers && state.useBranchManagers ? "Regionalleiter und Filialleiter können Sie nach der Einrichtung separat einladen." : state.useRegionalManagers ? "Regionalleiter können Sie nach der Einrichtung separat einladen." : "Filialleiter können Sie nach der Einrichtung separat einladen."]
+				}),
+				state.industry === "Sonstige Branche" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "setup-card",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "setup-field",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+								htmlFor: "tnc-other-label",
+								children: ["Bezeichnung Ihrer Vergleichsgröße ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "required",
+									children: "*"
+								})]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+								id: "tnc-other-label",
+								placeholder: "z. B. Arbeitsplätze",
+								value: otherLabel,
+								maxLength: 40,
+								disabled: saving,
+								"aria-invalid": !!step2Errors["_label"],
+								onChange: (e) => {
+									setOtherLabel(e.target.value);
+									setStep2Errors(({ _label: _x, ...rest }) => rest);
+								}
+							}),
+							step2Errors["_label"] && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+								className: "field-error",
+								children: step2Errors["_label"]["otherLabel"]
+							})
+						]
+					})
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "setup-cards",
+					children: branches.map((branch, index) => {
+						const err = step2Errors[branch.id] ?? {};
+						const fid = (k) => `tnc-${branch.id}-${k}`;
+						return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("article", {
+							className: "setup-card",
+							"aria-label": `Filiale ${index + 1}`,
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "setup-card-head",
+									children: [
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "branch-pin",
+											children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MapPin, {})
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h2", { children: ["Filiale ", index + 1] }),
+										!branch.persisted && branches.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+											type: "button",
+											variant: "ghost",
+											size: "sm",
+											className: "remove-button",
+											disabled: saving,
+											onClick: () => setRemoveId(branch.id),
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, {}), "Entfernen"]
+										})
+									]
+								}),
+								removeId === branch.id && !branch.persisted && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "confirm-box",
+									role: "alertdialog",
+									"aria-label": "Filiale entfernen",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
+										"„",
+										branch.name || `Filiale ${index + 1}`,
+										"“ mit allen Angaben entfernen?"
+									] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+										type: "button",
+										variant: "outline",
+										size: "sm",
+										onClick: () => setRemoveId(null),
+										children: "Abbrechen"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+										type: "button",
+										variant: "destructive",
+										size: "sm",
+										onClick: () => removeBranchCard(branch.id),
+										children: "Ja, entfernen"
+									})] })]
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "setup-grid",
+									children: [
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(WizardField, {
+											id: fid("name"),
+											label: "Filialname",
+											error: err["name"],
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+												id: fid("name"),
+												placeholder: "z. B. Filiale Innenstadt",
+												maxLength: 80,
+												value: branch.name,
+												readOnly: branch.persisted,
+												disabled: saving || branch.persisted,
+												"aria-invalid": !!err["name"],
+												onChange: (ev) => updateBranch(branch.id, { name: ev.target.value })
+											}), branch.persisted && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+												className: "form-footnote",
+												children: "Gespeicherter Filialname bleibt unverändert."
+											})]
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)(WizardField, {
+											id: fid("city"),
+											label: "Ort",
+											error: err["city"],
+											children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+												id: fid("city"),
+												placeholder: "z. B. Magdeburg",
+												maxLength: 80,
+												value: branch.city,
+												disabled: saving,
+												"aria-invalid": !!err["city"],
+												onChange: (ev) => updateBranch(branch.id, { city: ev.target.value })
+											})
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)(WizardField, {
+											id: fid("area"),
+											label: "Fläche in m²",
+											error: err["area"],
+											children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+												id: fid("area"),
+												inputMode: "decimal",
+												placeholder: "z. B. 450",
+												value: branch.area,
+												disabled: saving,
+												"aria-invalid": !!err["area"],
+												onChange: (ev) => updateBranch(branch.id, { area: ev.target.value })
+											})
+										}),
+										denominators.map((d) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(WizardField, {
+											id: fid(d.key),
+											label: d.label,
+											optional: d.optional,
+											error: err[d.key],
+											children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+												id: fid(d.key),
+												inputMode: "numeric",
+												placeholder: "z. B. 120",
+												value: branch.counts[d.key] ?? "",
+												disabled: saving,
+												"aria-invalid": !!err[d.key],
+												onChange: (ev) => updateBranch(branch.id, { counts: {
+													...branch.counts,
+													[d.key]: ev.target.value
+												} })
+											})
+										}, d.key))
+									]
+								})
+							]
+						}, branch.id);
+					})
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+					type: "button",
+					variant: "outline",
+					className: "add-button",
+					disabled: saving,
+					onClick: addBranchCard,
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Plus, {}), "Weitere Filiale hinzufügen"]
+				}),
+				Object.keys(step2Errors).length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "field-error",
+					role: "alert",
+					children: "Bitte prüfen Sie die markierten Angaben."
+				}),
+				saveError && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "field-error",
+					role: "alert",
+					children: saveError
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "setup-actions",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+							type: "button",
+							variant: "outline",
+							disabled: saving,
+							onClick: () => void saveStep2DraftOnly(true),
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ArrowLeft, {}), "Zurück"]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+							type: "button",
+							variant: "outline",
+							disabled: saving,
+							onClick: () => void saveStep2DraftOnly(false),
+							children: saving ? "Wird gespeichert …" : "Entwurf speichern"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+							type: "button",
+							variant: "gold",
+							className: "setup-submit",
+							disabled: saving || branchCountMismatch,
+							onClick: () => void submitStep2(),
+							children: [saving ? "Wird gespeichert …" : "Weiter: Kennzahlen festlegen", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ArrowRight, {})]
+						})
+					]
+				}),
+				statusMessage && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					role: "status",
+					children: statusMessage
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "form-footnote",
+					children: "Ihre Filialangaben werden zentral für Ihr Unternehmen gespeichert."
+				})
+			] }),
+			step === 3 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
+					className: "page-heading setup-heading",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", { children: "Kennzahlen festlegen" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "Welche Artikel sollen Ihre Filialen erfassen – und in welcher Bestell- bzw. Verpackungseinheit?" })]
+				}),
+				industryChanged && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+					className: "setup-hint",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Info, { size: 16 }),
+						"Ihre Branche wurde geändert.",
+						" ",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+							type: "button",
+							variant: "link",
+							className: "inline-link",
+							onClick: applyIndustryDefaults,
+							children: [
+								"Vorschläge für ",
+								state.industry,
+								" übernehmen"
+							]
+						})
+					]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "metric-groups",
+					children: Object.keys(groupLabels).map((g) => {
+						const Icon = metricIcons[g];
+						const on = metrics.groups[g];
+						const list = metrics.items.filter((i) => i.group === g);
+						return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+							className: `setup-card metric-group ${on ? "on" : ""}`,
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "setup-card-head",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "branch-pin",
+										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {})
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: groupLabels[g].title }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: groupLabels[g].text })] }),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										type: "button",
+										role: "switch",
+										"aria-checked": on,
+										"aria-label": `${groupLabels[g].title} erfassen`,
+										className: "switch",
+										disabled: saving,
+										onClick: () => toggleGroup(g),
+										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {})
+									})
+								]
+							}), on && (g === "betriebsmittel" || g === "zusatz") && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "metric-items",
+								children: [
+									list.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+										className: "muted",
+										children: "Noch keine Artikel – fügen Sie unten einen hinzu."
+									}),
+									list.map((i) => {
+										const locked = Boolean(i.materialId);
+										return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "metric-item",
+											children: [
+												/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+													type: "checkbox",
+													"aria-label": `${i.name} erfassen`,
+													checked: i.active,
+													disabled: saving,
+													onChange: () => setMetricItems((items) => items.map((x) => x.id === i.id ? {
+														...x,
+														active: !x.active
+													} : x))
+												}),
+												/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: i.name }),
+												/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+													className: "metric-unit-select",
+													"aria-label": `Erfassungseinheit für ${i.name}`,
+													disabled: saving || !i.active || locked,
+													title: locked ? "Einheit gespeicherter Artikel bleibt unverändert" : void 0,
+													value: units.includes(i.unit) ? i.unit : "__custom",
+													onChange: (e) => setMetricItems((items) => items.map((x) => x.id === i.id ? {
+														...x,
+														unit: e.target.value === "__custom" ? "" : e.target.value
+													} : x)),
+													children: [units.map((u) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+														value: u,
+														children: u
+													}, u)), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+														value: "__custom",
+														children: "Andere Einheit …"
+													})]
+												}),
+												!units.includes(i.unit) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+													className: "metric-custom-unit",
+													"aria-label": `Eigene Einheit für ${i.name}`,
+													placeholder: "Einheit eingeben",
+													maxLength: 35,
+													disabled: saving || !i.active || locked,
+													value: i.unit,
+													onChange: (e) => setMetricItems((items) => items.map((x) => x.id === i.id ? {
+														...x,
+														unit: e.target.value
+													} : x))
+												}),
+												i.custom && !locked && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+													type: "button",
+													variant: "ghost",
+													size: "icon",
+													disabled: saving,
+													"aria-label": `${i.name} entfernen`,
+													onClick: () => setMetricItems((items) => items.filter((x) => x.id !== i.id)),
+													children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, {})
+												})
+											]
+										}, i.id);
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)(WizardAddItem, {
+										disabled: saving,
+										onAdd: (itemName, unit) => setMetricItems((items) => [...items, customItem(g, itemName, unit)])
+									})
+								]
+							})]
+						}, g);
+					})
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+					className: "setup-hint",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Info, { size: 16 }), "Die Unternehmensleitung legt die Einheit pro Artikel fest (z. B. Rollen, Flaschen, Pakete, Kartons). Bereits gespeicherte Artikel behalten ihre Einheit."]
+				}),
+				step3Error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "field-error",
+					role: "alert",
+					children: step3Error
+				}),
+				saveError && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "field-error",
+					role: "alert",
+					children: saveError
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "setup-actions",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+						type: "button",
+						variant: "outline",
+						disabled: saving,
+						onClick: () => setStep(2),
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ArrowLeft, {}), "Zurück"]
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+						type: "button",
+						variant: "gold",
+						className: "setup-submit",
+						disabled: saving,
+						onClick: () => void submitStep3(),
+						children: [saving ? "Wird gespeichert …" : state.setupCompleted ? "Änderungen speichern" : "Einrichtung abschließen", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, {})]
+					})]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "form-footnote",
+					children: "Ihre Kennzahlen werden zentral für Ihr Unternehmen gespeichert."
+				})
+			] })
+		]
+	});
+}
+function WizardField({ id, label, error, optional, children }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "setup-field",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+				htmlFor: id,
+				children: [label, !optional && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "required",
+					children: " *"
+				})]
+			}),
+			children,
+			error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "field-error",
+				children: error
+			})
+		]
+	});
+}
+function WizardAddItem({ disabled, onAdd }) {
+	const [itemName, setItemName] = (0, import_react.useState)("");
+	const [unit, setUnit] = (0, import_react.useState)("Stück");
+	const [ownUnit, setOwnUnit] = (0, import_react.useState)("");
+	const [err, setErr] = (0, import_react.useState)(false);
+	const selectedUnit = unit === "__custom" ? ownUnit.trim() : unit;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "add-item",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+				"aria-label": "Neuer Artikel",
+				placeholder: "Eigener Artikel, z. B. Müllbeutel",
+				maxLength: 50,
+				value: itemName,
+				disabled,
+				"aria-invalid": err,
+				onChange: (e) => {
+					setItemName(e.target.value);
+					setErr(false);
+				}
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+				"aria-label": "Einheit",
+				value: unit,
+				disabled,
+				onChange: (e) => setUnit(e.target.value),
+				children: [units.map((u) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { children: u }, u)), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+					value: "__custom",
+					children: "Andere …"
+				})]
+			}),
+			unit === "__custom" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+				"aria-label": "Eigene Einheit",
+				placeholder: "Einheit",
+				maxLength: 35,
+				disabled,
+				value: ownUnit,
+				onChange: (e) => {
+					setOwnUnit(e.target.value);
+					setErr(false);
+				}
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+				type: "button",
+				variant: "outline",
+				size: "sm",
+				disabled,
+				onClick: () => {
+					if (itemName.trim().length < 2 || !selectedUnit || selectedUnit.length > 35) {
+						setErr(true);
+						return;
+					}
+					onAdd(itemName, selectedUnit);
+					setItemName("");
+					setUnit("Stück");
+					setOwnUnit("");
+					setErr(false);
+				},
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Plus, {}), "Hinzufügen"]
+			}),
+			err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "field-error",
+				children: "Bitte Artikel und Einheit angeben."
+			})
+		]
+	});
+}
+//#endregion
 //#region src/assets/fitness-studio.jpg
 var fitness_studio_default = "/assets/fitness-studio-e0r8jqZq.jpg";
 //#endregion
 //#region src/routes/dashboard.tsx
 var demoSearch$1 = { demo: 1 };
-var Route$14 = createFileRoute("/dashboard")({
+var Route$15 = createFileRoute("/dashboard")({
 	validateSearch: (search) => search["demo"] === 1 || search["demo"] === "1" ? { demo: 1 } : {},
 	head: () => ({ meta: [
 		{ title: "TheNumbersCheck – Startseite" },
@@ -52561,10 +54131,13 @@ var Route$14 = createFileRoute("/dashboard")({
 });
 function Dashboard() {
 	const navigate = useNavigate();
-	const { demo } = Route$14.useSearch();
+	const { demo } = Route$15.useSearch();
 	const isDemo = demo === 1;
 	const [access, setAccess] = (0, import_react.useState)(null);
-	const [cloudBranches, setCloudBranches] = (0, import_react.useState)([]);
+	const [companySetup, setCompanySetup] = (0, import_react.useState)(null);
+	const [companySetupLoading, setCompanySetupLoading] = (0, import_react.useState)(false);
+	const [companySetupError, setCompanySetupError] = (0, import_react.useState)("");
+	const [editingStep, setEditingStep] = (0, import_react.useState)(null);
 	const [signingOut, setSigningOut] = (0, import_react.useState)(false);
 	const [setup, setSetup] = (0, import_react.useState)(null);
 	const [expanded, setExpanded] = (0, import_react.useState)(null);
@@ -52575,6 +54148,25 @@ function Dashboard() {
 		setSetup(loadSetup());
 		checkAccountAccess().then(setAccess).catch(() => setAccess({ kind: "anonymous" }));
 	}, []);
+	const reloadCompanySetup = (companyId, companyName) => {
+		setCompanySetupLoading(true);
+		setCompanySetupError("");
+		loadCompanySetup(companyId, companyName).then((loaded) => {
+			setCompanySetup(loaded);
+			setEditingStep(null);
+		}).catch((err) => {
+			setCompanySetupError(err instanceof Error ? err.message : "Die Unternehmensdaten konnten nicht geladen werden.");
+		}).finally(() => setCompanySetupLoading(false));
+	};
+	(0, import_react.useEffect)(() => {
+		if (access?.kind === "company_member" && access.role === "leitung") reloadCompanySetup(access.companyId, access.companyName);
+		else {
+			setCompanySetup(null);
+			setCompanySetupError("");
+			setCompanySetupLoading(false);
+			setEditingStep(null);
+		}
+	}, [access]);
 	const handleSignOut = async () => {
 		setSigningOut(true);
 		await supabase.auth.signOut();
@@ -52604,10 +54196,55 @@ function Dashboard() {
 		onSignOut: handleSignOut
 	}) });
 	if (access.kind === "company_member" && access.role === "leitung") {
+		if (companySetupLoading || !companySetup && !companySetupError) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AppShell, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			className: "loading-note",
+			children: "Ihre Startseite wird geladen …"
+		}) });
+		if (companySetupError || !companySetup) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AppShell, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+			className: "setup-card dashboard-empty",
+			role: "alert",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Info, { size: 30 }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "Startseite konnte nicht geladen werden" }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: companySetupError || "Die Unternehmensdaten stehen aktuell nicht zur Verfügung." }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "setup-top-actions",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						type: "button",
+						variant: "gold",
+						onClick: () => reloadCompanySetup(access.companyId, access.companyName),
+						children: "Erneut versuchen"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+						type: "button",
+						variant: "outline",
+						disabled: signingOut,
+						onClick: handleSignOut,
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LogOut, {
+							size: 16,
+							"aria-hidden": "true"
+						}), signingOut ? "Wird abgemeldet …" : "Abmelden"]
+					})]
+				})
+			]
+		}) });
+		if (!companySetup.setupCompleted || editingStep !== null) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CompanySetupWizard, {
+			state: companySetup,
+			initialStep: editingStep ?? companySetup.currentStep,
+			onStateChange: setCompanySetup,
+			onCompleted: (next) => {
+				setCompanySetup(next);
+				setEditingStep(null);
+			},
+			onCancelEdit: companySetup.setupCompleted ? () => setEditingStep(null) : void 0,
+			onSignOut: handleSignOut,
+			signingOut
+		});
+		const persistedBranches = companySetup.branches.filter((b) => b.persisted);
+		const cloudDenominators = denominatorsFor(companySetup.industry, companySetup.otherCapacityLabel);
 		const cloudStats = [
 			{
 				title: "Filialen gesamt",
-				value: cloudBranches.length,
+				value: persistedBranches.length,
 				icon: MapPin,
 				decoration: Building2,
 				tone: "gold"
@@ -52621,7 +54258,7 @@ function Dashboard() {
 			},
 			{
 				title: "Fehlende Meldungen",
-				value: cloudBranches.length,
+				value: persistedBranches.length,
 				icon: Hourglass,
 				decoration: Hourglass,
 				tone: "gold"
@@ -52639,10 +54276,18 @@ function Dashboard() {
 				className: "dashboard-header",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "page-heading",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", { children: "Startseite" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [access.companyName, " · Unternehmensleitung"] })]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", { children: "Startseite" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [companySetup.companyName, " · Unternehmensleitung"] })]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "header-actions",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+						type: "button",
+						variant: "outline",
+						onClick: () => setEditingStep(1),
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pencil, {
+							size: 16,
+							"aria-hidden": "true"
+						}), "Einrichtung bearbeiten"]
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
 						type: "button",
 						variant: "outline",
 						disabled: signingOut,
@@ -52651,7 +54296,17 @@ function Dashboard() {
 							size: 16,
 							"aria-hidden": "true"
 						}), signingOut ? "Wird abgemeldet …" : "Abmelden"]
-					})
+					})]
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "period-row",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "prototype-label",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {}), companySetup.industry ? `${companySetup.industry} · ${companySetup.companyName}` : companySetup.companyName]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "period-display",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CalendarDays, { size: 15 }), "Noch keine Verbrauchsmeldungen"]
 				})]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
@@ -52666,10 +54321,127 @@ function Dashboard() {
 					]
 				}, stat.title))
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CompanyBranchesView, {
-				access,
-				onBranchesLoaded: setCloudBranches,
-				compactHeader: true
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+				className: "important-section",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h2", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Megaphone, {}), "Heute wichtig"] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "important-info",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Info, {}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Ihre Standorte sind zentral gespeichert. Sobald Monatsmeldungen eingehen, erscheinen hier Ihre aktuellen Hinweise." })]
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+				className: "branch-section",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "section-heading",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "Filialstatus" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+						persistedBranches.length,
+						" ",
+						persistedBranches.length === 1 ? "Filiale" : "Filialen"
+					] })]
+				}), persistedBranches.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "setup-card cloud-empty",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Store, {
+							size: 26,
+							"aria-hidden": "true"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "Es sind noch keine Filialen angelegt." }),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+							type: "button",
+							variant: "gold",
+							onClick: () => setEditingStep(2),
+							children: ["Filialen erfassen ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ArrowRight, {})]
+						})
+					]
+				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "branch-list",
+					children: persistedBranches.map((branch) => {
+						const areaNum = Number(branch.area.replace(",", "."));
+						const numbers = cloudDenominators.filter((d) => !d.optional || !!branch.counts[d.key]).map((d) => ({
+							label: d.label,
+							value: branch.counts[d.key] || "–"
+						}));
+						return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("article", {
+							className: "branch-card",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "branch-main",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "branch-identity",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "branch-placeholder",
+											"aria-hidden": "true",
+											children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Store, { size: 29 })
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { children: branch.name }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MapPin, {}), branch.city || "Ort nicht hinterlegt"] })] })]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "branch-report",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FileCheckCorner, {}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "status-label",
+											children: "Monatsmeldung"
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "status-pill pending",
+											children: "Offen"
+										})] })]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "branch-review",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "status-label",
+											children: "Verbrauchsprüfung"
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+											className: "status-pill unknown",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Hourglass, {}), "Noch nicht möglich"]
+										})]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+										variant: "branch",
+										"aria-expanded": expanded === branch.id,
+										onClick: () => setExpanded(expanded === branch.id ? null : branch.id),
+										children: [expanded === branch.id ? "Schließen" : "Zur Filiale", expanded === branch.id ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronDown, {}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ArrowRight, {})]
+									})
+								]
+							}), expanded === branch.id && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "branch-details",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Fläche" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: Number.isFinite(areaNum) && areaNum > 0 ? `${areaNum.toLocaleString("de-DE")} m²` : "–" })] }),
+									numbers.map((v) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: v.label }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: v.value })] }, v.label)),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "Noch keine Verbrauchsdaten gemeldet. Eine Verbrauchsprüfung ist daher nicht möglich." }),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+										type: "button",
+										variant: "link",
+										onClick: () => setEditingStep(2),
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pencil, {}), "Filialdaten bearbeiten"]
+									})
+								]
+							})]
+						}, branch.id);
+					})
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("footer", {
+				className: "dashboard-footer",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "setup-top-actions",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+						type: "button",
+						variant: "link",
+						onClick: () => setEditingStep(2),
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pencil, {}), "Filialen bearbeiten"]
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+						type: "button",
+						variant: "link",
+						onClick: () => setEditingStep(3),
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pencil, {}), "Kennzahlen bearbeiten"]
+					})]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "demo-note",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Info, { size: 15 }),
+						"Zentral für ",
+						companySetup.companyName,
+						" gespeichert"
+					]
+				})]
 			})
 		] });
 	}
@@ -53009,7 +54781,7 @@ function Dashboard() {
 }
 //#endregion
 //#region src/routes/einladungen.tsx
-var Route$13 = createFileRoute("/einladungen")({
+var Route$14 = createFileRoute("/einladungen")({
 	head: () => ({ meta: [
 		{ title: "TheNumbersCheck – Einladungen" },
 		{
@@ -53038,7 +54810,7 @@ var Route$13 = createFileRoute("/einladungen")({
 //#endregion
 //#region src/routes/einrichtung.tsx
 var demoSearch = { demo: 1 };
-var Route$12 = createFileRoute("/einrichtung")({
+var Route$13 = createFileRoute("/einrichtung")({
 	head: () => ({ meta: [
 		{ title: "TheNumbersCheck – Unternehmen einrichten" },
 		{
@@ -53066,6 +54838,10 @@ var Route$12 = createFileRoute("/einrichtung")({
 });
 function EinrichtungPage() {
 	const navigate = useNavigate();
+	const [access, setAccess] = (0, import_react.useState)(null);
+	const [companySetup, setCompanySetup] = (0, import_react.useState)(null);
+	const [companySetupError, setCompanySetupError] = (0, import_react.useState)("");
+	const [signingOut, setSigningOut] = (0, import_react.useState)(false);
 	const [form, setForm] = (0, import_react.useState)({
 		name: "",
 		industry: "",
@@ -53099,12 +54875,62 @@ function EinrichtungPage() {
 		} catch {}
 		setComplete(loadSetup().status === "complete");
 		setReady(true);
+		checkAccountAccess().then(setAccess).catch(() => setAccess({ kind: "anonymous" }));
 	}, []);
+	(0, import_react.useEffect)(() => {
+		if (access?.kind !== "company_member" || access.role !== "leitung") return;
+		setCompanySetupError("");
+		loadCompanySetup(access.companyId, access.companyName).then(setCompanySetup).catch((err) => setCompanySetupError(err instanceof Error ? err.message : "Die Einrichtung konnte nicht geladen werden."));
+	}, [access]);
 	(0, import_react.useEffect)(() => {
 		if (ready) try {
 			localStorage.setItem(draftKey, JSON.stringify(form));
 		} catch {}
 	}, [form, ready]);
+	const handleSignOut = async () => {
+		setSigningOut(true);
+		await supabase.auth.signOut();
+		setSigningOut(false);
+		navigate({
+			to: "/anmelden",
+			replace: true
+		});
+	};
+	if (access?.kind === "pending" || access?.kind === "rejected" || access?.kind === "no_access") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AppShell, {
+		setup: true,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "auth-stage auth-stage-centered",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AccessStatusCard, {
+				access,
+				onSignOut: handleSignOut,
+				signingOut
+			})
+		})
+	});
+	if (access?.kind === "company_member" && access.role === "filialleiter") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AppShell, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CompanyBranchesView, {
+		access,
+		onSignOut: handleSignOut
+	}) });
+	if (access?.kind === "company_member" && access.role === "leitung") {
+		if (companySetupError) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AppShell, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			className: "field-error",
+			role: "alert",
+			children: companySetupError
+		}) });
+		if (!companySetup) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AppShell, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			className: "loading-note",
+			children: "Einrichtung wird geladen …"
+		}) });
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CompanySetupWizard, {
+			state: companySetup,
+			initialStep: 1,
+			onStateChange: setCompanySetup,
+			onCompleted: () => navigate({ to: "/dashboard" }),
+			onCancelEdit: companySetup.setupCompleted ? () => navigate({ to: "/dashboard" }) : void 0,
+			onSignOut: handleSignOut,
+			signingOut
+		});
+	}
 	const change = (key, value) => {
 		setForm((previous) => ({
 			...previous,
@@ -53375,7 +55201,7 @@ function EinrichtungPage() {
 }
 //#endregion
 //#region src/routes/filialen.tsx
-var Route$11 = createFileRoute("/filialen")({
+var Route$12 = createFileRoute("/filialen")({
 	head: () => ({ meta: [
 		{ title: "TheNumbersCheck – Filialen erfassen" },
 		{
@@ -53405,6 +55231,8 @@ function Filialen() {
 	const navigate = useNavigate();
 	const [loaded, setLoaded] = (0, import_react.useState)(false);
 	const [access, setAccess] = (0, import_react.useState)(null);
+	const [companySetup, setCompanySetup] = (0, import_react.useState)(null);
+	const [companySetupError, setCompanySetupError] = (0, import_react.useState)("");
 	const [signingOut, setSigningOut] = (0, import_react.useState)(false);
 	const [company, setCompany] = (0, import_react.useState)(null);
 	const [store, setStore] = (0, import_react.useState)(null);
@@ -53421,6 +55249,11 @@ function Filialen() {
 		if (store) saveBranches(store);
 		setSaveMessage("");
 	}, [store]);
+	(0, import_react.useEffect)(() => {
+		if (access?.kind !== "company_member" || access.role !== "leitung") return;
+		setCompanySetupError("");
+		loadCompanySetup(access.companyId, access.companyName).then(setCompanySetup).catch((err) => setCompanySetupError(err instanceof Error ? err.message : "Die Einrichtung konnte nicht geladen werden."));
+	}, [access]);
 	const handleSignOut = async () => {
 		setSigningOut(true);
 		await supabase.auth.signOut();
@@ -53445,10 +55278,30 @@ function Filialen() {
 			})
 		})
 	});
-	if (access.kind === "company_member") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AppShell, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CompanyBranchesView, {
+	if (access.kind === "company_member" && access.role === "filialleiter") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AppShell, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CompanyBranchesView, {
 		access,
 		onSignOut: handleSignOut
 	}) });
+	if (access.kind === "company_member" && access.role === "leitung") {
+		if (companySetupError) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AppShell, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			className: "field-error",
+			role: "alert",
+			children: companySetupError
+		}) });
+		if (!companySetup) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AppShell, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			className: "loading-note",
+			children: "Einrichtung wird geladen …"
+		}) });
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CompanySetupWizard, {
+			state: companySetup,
+			initialStep: companySetup.industry ? 2 : 1,
+			onStateChange: setCompanySetup,
+			onCompleted: () => navigate({ to: "/dashboard" }),
+			onCancelEdit: companySetup.setupCompleted ? () => navigate({ to: "/dashboard" }) : void 0,
+			onSignOut: handleSignOut,
+			signingOut
+		});
+	}
 	if (!company || !store) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(AppShell, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SetupProgress, { current: 2 }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 		className: "coming-soon",
 		children: [
@@ -53767,7 +55620,7 @@ function Field({ id, label, error, optional, children }) {
 }
 //#endregion
 //#region src/routes/kennzahlen.tsx
-var Route$10 = createFileRoute("/kennzahlen")({
+var Route$11 = createFileRoute("/kennzahlen")({
 	head: () => ({ meta: [
 		{ title: "TheNumbersCheck – Kennzahlen festlegen" },
 		{
@@ -53802,6 +55655,10 @@ var icons = {
 function Kennzahlen() {
 	const navigate = useNavigate();
 	const [loaded, setLoaded] = (0, import_react.useState)(false);
+	const [access, setAccess] = (0, import_react.useState)(null);
+	const [companySetup, setCompanySetup] = (0, import_react.useState)(null);
+	const [companySetupError, setCompanySetupError] = (0, import_react.useState)("");
+	const [signingOut, setSigningOut] = (0, import_react.useState)(false);
 	const [company, setCompany] = (0, import_react.useState)(null);
 	const [branchesOk, setBranchesOk] = (0, import_react.useState)(false);
 	const [config, setConfig] = (0, import_react.useState)(null);
@@ -53812,15 +55669,65 @@ function Kennzahlen() {
 		const b = loadBranches();
 		setBranchesOk(!!c && !!b && b.branches.length > 0 && Object.keys(validateBranches(b, c.industry)).length === 0);
 		if (c) setConfig(loadMetrics() ?? defaultMetrics(c.industry));
-		setLoaded(true);
+		checkAccountAccess().then(setAccess).catch(() => setAccess({ kind: "anonymous" })).finally(() => setLoaded(true));
 	}, []);
+	(0, import_react.useEffect)(() => {
+		if (access?.kind !== "company_member" || access.role !== "leitung") return;
+		setCompanySetupError("");
+		loadCompanySetup(access.companyId, access.companyName).then(setCompanySetup).catch((err) => setCompanySetupError(err instanceof Error ? err.message : "Die Einrichtung konnte nicht geladen werden."));
+	}, [access]);
 	(0, import_react.useEffect)(() => {
 		if (config) saveMetrics(config);
 	}, [config]);
-	if (!loaded) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AppShell, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+	const handleSignOut = async () => {
+		setSigningOut(true);
+		await supabase.auth.signOut();
+		setSigningOut(false);
+		navigate({
+			to: "/anmelden",
+			replace: true
+		});
+	};
+	if (!loaded || !access) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AppShell, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 		className: "loading-note",
 		children: "Einrichtung wird geladen …"
 	}) });
+	if (access.kind === "pending" || access.kind === "rejected" || access.kind === "no_access") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AppShell, {
+		setup: true,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "auth-stage auth-stage-centered",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AccessStatusCard, {
+				access,
+				onSignOut: handleSignOut,
+				signingOut
+			})
+		})
+	});
+	if (access.kind === "company_member" && access.role === "filialleiter") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AppShell, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CompanyBranchesView, {
+		access,
+		onSignOut: handleSignOut
+	}) });
+	if (access.kind === "company_member" && access.role === "leitung") {
+		if (companySetupError) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AppShell, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			className: "field-error",
+			role: "alert",
+			children: companySetupError
+		}) });
+		if (!companySetup) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AppShell, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			className: "loading-note",
+			children: "Einrichtung wird geladen …"
+		}) });
+		const startStep = companySetup.branches.some((b) => b.persisted) ? 3 : companySetup.industry ? 2 : 1;
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CompanySetupWizard, {
+			state: companySetup,
+			initialStep: startStep,
+			onStateChange: setCompanySetup,
+			onCompleted: () => navigate({ to: "/dashboard" }),
+			onCancelEdit: companySetup.setupCompleted ? () => navigate({ to: "/dashboard" }) : void 0,
+			onSignOut: handleSignOut,
+			signingOut
+		});
+	}
 	if (!company || !config || !branchesOk) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(AppShell, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SetupProgress, { current: 3 }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 		className: "coming-soon",
 		children: [
@@ -54200,7 +56107,7 @@ function setSelectedBranch(id) {
 }
 //#endregion
 //#region src/routes/monatsmeldung.tsx
-var Route$9 = createFileRoute("/monatsmeldung")({
+var Route$10 = createFileRoute("/monatsmeldung")({
 	head: () => ({ meta: [{ title: "TheNumbersCheck – Monatsmeldung" }, {
 		name: "description",
 		content: "Monatliche Verbrauchswerte je Filiale lokal erfassen."
@@ -54526,7 +56433,7 @@ function Monatsmeldung() {
 }
 //#endregion
 //#region src/routes/passwort-neu.tsx
-var Route$8 = createFileRoute("/passwort-neu")({
+var Route$9 = createFileRoute("/passwort-neu")({
 	ssr: false,
 	head: () => ({ meta: [
 		{ title: "TheNumbersCheck – Neues Passwort setzen" },
@@ -54610,7 +56517,7 @@ function PasswordResetPage() {
 			if (parsed.kind === "token_hash") {
 				const { data, error } = await supabase.auth.verifyOtp({
 					token_hash: parsed.tokenHash,
-					type: "recovery"
+					type: parsed.otpType
 				});
 				cleanUrl();
 				if (!active) return;
@@ -54856,7 +56763,7 @@ function PasswordResetPage() {
 }
 //#endregion
 //#region src/routes/uebersichten.tsx
-var Route$7 = createFileRoute("/uebersichten")({
+var Route$8 = createFileRoute("/uebersichten")({
 	head: () => ({ meta: [
 		{ title: "TheNumbersCheck – Übersichten" },
 		{
@@ -54907,7 +56814,7 @@ async function checkTncCloudConnection(signal) {
 }
 //#endregion
 //#region src/routes/verbindung.tsx
-var Route$6 = createFileRoute("/verbindung")({
+var Route$7 = createFileRoute("/verbindung")({
 	head: () => ({ meta: [
 		{ title: "TheNumbersCheck – Cloud-Verbindung" },
 		{
@@ -55008,7 +56915,7 @@ function CloudConnection() {
 }
 //#endregion
 //#region src/routes/verlauf.tsx
-var Route$5 = createFileRoute("/verlauf")({
+var Route$6 = createFileRoute("/verlauf")({
 	head: () => ({ meta: [{ title: "TheNumbersCheck – Verlauf" }, {
 		name: "description",
 		content: "Lokal gespeicherte Monatsmeldungen Ihrer Filiale."
@@ -55153,7 +57060,7 @@ function Verlauf() {
 }
 //#endregion
 //#region src/routes/administrator.index.tsx
-var Route$4 = createFileRoute("/administrator/")({
+var Route$5 = createFileRoute("/administrator/")({
 	ssr: false,
 	head: () => ({ meta: [
 		{ title: "TheNumbersCheck – Administrator-Einstieg" },
@@ -55188,7 +57095,7 @@ var Route$4 = createFileRoute("/administrator/")({
 });
 //#endregion
 //#region src/routes/administrator.registrierungsantraege.tsx
-var Route$3 = createFileRoute("/administrator/registrierungsantraege")({
+var Route$4 = createFileRoute("/administrator/registrierungsantraege")({
 	ssr: false,
 	head: () => ({ meta: [
 		{ title: "TheNumbersCheck – Registrierungsanträge" },
@@ -55478,6 +57385,126 @@ function AdminRegistrationRequestsPage() {
 				})] })] })
 			})
 		]
+	});
+}
+//#endregion
+//#region src/routes/administrator.stellvertretung.tsx
+var Route$3 = createFileRoute("/administrator/stellvertretung")({
+	ssr: false,
+	head: () => ({ meta: [
+		{ title: "TheNumbersCheck – Stellvertretung" },
+		{
+			name: "description",
+			content: "Stellvertretende Administratoren verwalten."
+		},
+		{
+			property: "og:title",
+			content: "TheNumbersCheck – Stellvertretung"
+		},
+		{
+			property: "og:description",
+			content: "Geschützte Verwaltung der Stellvertretung."
+		},
+		{
+			property: "og:type",
+			content: "website"
+		},
+		{
+			name: "twitter:card",
+			content: "summary"
+		},
+		{
+			name: "robots",
+			content: "noindex"
+		}
+	] }),
+	component: DeputyPage
+});
+function DeputyPage() {
+	const qc = useQueryClient();
+	const role = useQuery({
+		queryKey: ["tnc-admin-role"],
+		queryFn: () => fetchAdminRole(),
+		retry: false
+	});
+	const deputies = useQuery({
+		queryKey: ["tnc-deputies"],
+		enabled: role.data === "owner",
+		retry: false,
+		queryFn: async () => {
+			const { data, error } = await supabase.rpc("tnc_owner_list_deputies");
+			if (error) throw new Error("Die Stellvertretung konnte nicht geladen werden.");
+			return data ?? [];
+		}
+	});
+	const revoke = useMutation({
+		mutationFn: async (userId) => {
+			const { error } = await supabase.rpc("tnc_owner_revoke_deputy", { p_user_id: userId });
+			if (error) throw new Error("Die Rechte konnten nicht entzogen werden.");
+		},
+		onSuccess: () => void qc.invalidateQueries({ queryKey: ["tnc-deputies"] })
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(AppShell, {
+		adminOnlyNav: true,
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("header", {
+			className: "admin-page-head",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "admin-page-title",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BrandMonogram, {}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", { children: "Stellvertretung" })]
+			})
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+			className: "admin-companies-section",
+			"aria-label": "Stellvertretende Administratoren",
+			children: [role.isPending ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				role: "status",
+				className: "admin-empty-state",
+				children: "Rolle wird geprüft …"
+			}) : role.data !== "owner" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				role: "alert",
+				className: "admin-empty-state",
+				children: "Nur der Hauptadministrator kann die Stellvertretung verwalten."
+			}) : deputies.isPending ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				role: "status",
+				className: "admin-empty-state",
+				children: "Wird geladen …"
+			}) : deputies.isError ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				role: "alert",
+				className: "field-error",
+				children: deputies.error.message
+			}) : deputies.data.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				role: "status",
+				className: "admin-empty-state",
+				children: "Noch keine aktive Stellvertretung. Eine Einladung wird erst nach bestätigter E-Mail-Adresse aktiv."
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", {
+				className: "admin-company-table",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: "Benutzername" }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: "Seit" }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: "Aktion" })
+				] }) }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tbody", { children: deputies.data.map((d) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
+						scope: "row",
+						children: d.alias ?? "Stellvertretung"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+						"data-label": "Seit",
+						children: new Date(d.created_at).toLocaleDateString("de-DE")
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						variant: "outline",
+						disabled: revoke.isPending,
+						onClick: () => {
+							if (window.confirm("Administratorrechte sofort entziehen?")) revoke.mutate(d.user_id);
+						},
+						children: "Rechte entziehen"
+					}) })
+				] }, d.user_id)) })]
+			}), revoke.isError && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				role: "alert",
+				className: "field-error",
+				children: revoke.error.message
+			})]
+		})]
 	});
 }
 //#endregion
@@ -55997,79 +58024,84 @@ function BranchCorrection({ branch, companyId }) {
 }
 //#endregion
 //#region src/routeTree.gen.ts
-var IndexRoute = Route$17.update({
+var IndexRoute = Route$18.update({
 	id: "/",
 	path: "/",
-	getParentRoute: () => Route$18
+	getParentRoute: () => Route$19
 });
-var AdministratorRoute = Route$16.update({
+var AdministratorRoute = Route$17.update({
 	id: "/administrator",
 	path: "/administrator",
-	getParentRoute: () => Route$18
+	getParentRoute: () => Route$19
 });
-var AnmeldenRoute = Route$15.update({
+var AnmeldenRoute = Route$16.update({
 	id: "/anmelden",
 	path: "/anmelden",
-	getParentRoute: () => Route$18
+	getParentRoute: () => Route$19
 });
-var DashboardRoute = Route$14.update({
+var DashboardRoute = Route$15.update({
 	id: "/dashboard",
 	path: "/dashboard",
-	getParentRoute: () => Route$18
+	getParentRoute: () => Route$19
 });
-var EinladungenRoute = Route$13.update({
+var EinladungenRoute = Route$14.update({
 	id: "/einladungen",
 	path: "/einladungen",
-	getParentRoute: () => Route$18
+	getParentRoute: () => Route$19
 });
-var EinrichtungRoute = Route$12.update({
+var EinrichtungRoute = Route$13.update({
 	id: "/einrichtung",
 	path: "/einrichtung",
-	getParentRoute: () => Route$18
+	getParentRoute: () => Route$19
 });
-var FilialenRoute = Route$11.update({
+var FilialenRoute = Route$12.update({
 	id: "/filialen",
 	path: "/filialen",
-	getParentRoute: () => Route$18
+	getParentRoute: () => Route$19
 });
-var KennzahlenRoute = Route$10.update({
+var KennzahlenRoute = Route$11.update({
 	id: "/kennzahlen",
 	path: "/kennzahlen",
-	getParentRoute: () => Route$18
+	getParentRoute: () => Route$19
 });
-var MonatsmeldungRoute = Route$9.update({
+var MonatsmeldungRoute = Route$10.update({
 	id: "/monatsmeldung",
 	path: "/monatsmeldung",
-	getParentRoute: () => Route$18
+	getParentRoute: () => Route$19
 });
-var PasswortNeuRoute = Route$8.update({
+var PasswortNeuRoute = Route$9.update({
 	id: "/passwort-neu",
 	path: "/passwort-neu",
-	getParentRoute: () => Route$18
+	getParentRoute: () => Route$19
 });
-var UebersichtenRoute = Route$7.update({
+var UebersichtenRoute = Route$8.update({
 	id: "/uebersichten",
 	path: "/uebersichten",
-	getParentRoute: () => Route$18
+	getParentRoute: () => Route$19
 });
-var VerbindungRoute = Route$6.update({
+var VerbindungRoute = Route$7.update({
 	id: "/verbindung",
 	path: "/verbindung",
-	getParentRoute: () => Route$18
+	getParentRoute: () => Route$19
 });
-var VerlaufRoute = Route$5.update({
+var VerlaufRoute = Route$6.update({
 	id: "/verlauf",
 	path: "/verlauf",
-	getParentRoute: () => Route$18
+	getParentRoute: () => Route$19
 });
-var AdministratorIndexRoute = Route$4.update({
+var AdministratorIndexRoute = Route$5.update({
 	id: "/",
 	path: "/",
 	getParentRoute: () => AdministratorRoute
 });
-var AdministratorRegistrierungsantraegeRoute = Route$3.update({
+var AdministratorRegistrierungsantraegeRoute = Route$4.update({
 	id: "/registrierungsantraege",
 	path: "/registrierungsantraege",
+	getParentRoute: () => AdministratorRoute
+});
+var AdministratorStellvertretungRoute = Route$3.update({
+	id: "/stellvertretung",
+	path: "/stellvertretung",
 	getParentRoute: () => AdministratorRoute
 });
 var AdministratorUnternehmenRoute = Route$2.update({
@@ -56092,6 +58124,7 @@ var AdministratorUnternehmenRouteChildren = {
 };
 var AdministratorRouteChildren = {
 	AdministratorRegistrierungsantraegeRoute,
+	AdministratorStellvertretungRoute,
 	AdministratorUnternehmenRoute: AdministratorUnternehmenRoute._addFileChildren(AdministratorUnternehmenRouteChildren),
 	AdministratorIndexRoute
 };
@@ -56111,7 +58144,7 @@ var rootRouteChildren = {
 	VerlaufRoute
 };
 var router = createRouter({
-	routeTree: Route$18._addFileChildren(rootRouteChildren)._addFileTypes(),
+	routeTree: Route$19._addFileChildren(rootRouteChildren)._addFileTypes(),
 	context: { queryClient: new QueryClient() },
 	basepath: "/",
 	scrollRestoration: true,

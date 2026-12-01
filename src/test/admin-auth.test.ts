@@ -22,7 +22,7 @@ describe("admin access", () => {
   it("rpc false means no admin", async () => expect(await checkAdminAccess(client({ id: "u" }, { data: false, error: null }))).toEqual({ signedIn: true, isAdmin: false }));
   it("rpc error means no admin", async () => expect(await checkAdminAccess(client({ id: "u" }, { data: true, error: { message: "x" } }))).toEqual({ signedIn: true, isAdmin: false }));
   it("validates login input", () => {
-    expect(validateLogin("bad", "")).toEqual({ email: expect.any(String), password: expect.any(String) });
+    expect(validateLogin("b a", "")).toEqual({ email: expect.any(String), password: expect.any(String) });
     expect(validateLogin("a@b.de", "x")).toEqual({});
   });
 });

@@ -38,7 +38,7 @@ export function AppShell({
   const badgeCount = pendingRequestCount !== undefined ? pendingRequestCount : (fetchedPendingCount ?? null);
   const isAdminRequestsActive = location.pathname === "/administrator/registrierungsantraege";
   const visibleNavigation = adminOnlyNav
-    ? [{ name: "Dashboard", to: "/dashboard" as const, icon: LayoutGrid }, { name: "Unternehmen", to: "/administrator/unternehmen" as const, icon: Building2 }]
+    ? [{ name: "Dashboard", to: "/dashboard" as const, icon: LayoutGrid }, { name: "Unternehmen", to: "/administrator/unternehmen" as const, icon: Building2 }, { name: "Stellvertretung", to: "/administrator/stellvertretung" as const, icon: Building2 }]
     : navigation;
 
   return (

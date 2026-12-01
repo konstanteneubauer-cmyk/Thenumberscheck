@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { AppShell } from "@/components/app-shell";
 import { AccessStatusCard } from "@/components/cloud-workspace";
-import { validateLogin } from "@/lib/admin-auth";
+import { isEmailIdentifier, resolveLoginEmail, validateLogin } from "@/lib/admin-auth";
 import { checkAccountAccess, validateRegistration, type AccountAccess } from "@/lib/account-auth";
 import { getConfirmationRedirectUrl, needsEmailConfirmation, requestAuthEmail } from "@/lib/auth-email";
 import {
@@ -236,14 +236,17 @@ function LoginPage() {
     if (found.email || found.password) return;
 
     setLoading(true);
-    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    const loginEmail = await resolveLoginEmail(email, password).catch(() => null);
+    const { error } = loginEmail
+      ? await supabase.auth.signInWithPassword({ email: loginEmail, password })
+      : { error: { code: "invalid_credentials" } as { code?: string } };
     if (error) {
       setLoading(false);
-      if (needsEmailConfirmation(error)) {
+      if (needsEmailConfirmation(error) && isEmailIdentifier(email)) {
         setConfirmationEmail(email.trim());
         setFormError("Ihre E-Mail-Adresse ist noch nicht bestätigt. Bitte öffnen Sie den Link in Ihrer Bestätigungs-E-Mail und prüfen Sie auch den Spamordner. Danach ist für den Unternehmenszugang zusätzlich die separate Adminfreigabe erforderlich.");
       } else {
-        setFormError("Anmeldung fehlgeschlagen. Bitte E-Mail und Passwort prüfen oder es später erneut versuchen.");
+        setFormError("Anmeldung fehlgeschlagen. Bitte E-Mail bzw. Benutzernamen und Passwort prüfen oder es später erneut versuchen.");
       }
       return;
     }
@@ -440,11 +443,12 @@ function LoginPage() {
                 )}
 
                 <div className="auth-field">
-                  <label htmlFor="auth-email">E-Mail</label>
+                  <label htmlFor="auth-email">{tab === "login" ? "E-Mail oder Benutzername" : "E-Mail"}</label>
                   <input
                     id="auth-email"
-                    type="email"
-                    autoComplete="email"
+                    type={tab === "login" ? "text" : "email"}
+                    autoComplete={tab === "login" ? "username" : "email"}
+                    autoCapitalize="none"
                     value={email}
                     onChange={(e) => { setEmail(e.target.value); setConfirmationEmail(""); setFormError(""); setNotice(""); setErrors(({ email: _, ...rest }) => rest); }}
                     disabled={loading}

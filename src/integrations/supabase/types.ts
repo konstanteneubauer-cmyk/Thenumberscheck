@@ -400,6 +400,7 @@ export type Database = {
           name: string
         }[]
       }
+      tnc_admin_role: { Args: Record<PropertyKey, never>; Returns: string }
       tnc_approve_registration_request: {
         Args: { p_request_id: string }
         Returns: string
@@ -426,10 +427,27 @@ export type Database = {
           user_id: string
         }[]
       }
+      tnc_owner_list_deputies: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          alias: string
+          created_at: string
+          user_id: string
+        }[]
+      }
+      tnc_owner_revoke_deputy: {
+        Args: { p_user_id: string }
+        Returns: undefined
+      }
       tnc_reject_registration_request: {
         Args: { p_request_id: string }
         Returns: undefined
       }
+      tnc_resolve_login_alias: {
+        Args: { p_alias: string; p_password: string }
+        Returns: string
+      }
+      tnc_set_own_login_alias: { Args: { p_alias: string }; Returns: undefined }
       tnc_submit_registration_request: {
         Args: { p_company_name: string }
         Returns: string

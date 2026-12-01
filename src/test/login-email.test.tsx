@@ -18,8 +18,8 @@ async function openLogin() {
   const Component = Route.options.component;
   if (!Component) throw new Error("Login component missing");
   render(<Component />);
-  await screen.findByLabelText("E-Mail");
-  fireEvent.change(screen.getByLabelText("E-Mail"), { target: { value: "test@example.com" } });
+  await screen.findByLabelText(/^E-Mail( oder Benutzername)?$/);
+  fireEvent.change(screen.getByLabelText(/^E-Mail( oder Benutzername)?$/), { target: { value: "test@example.com" } });
   fireEvent.change(screen.getByLabelText("Passwort"), { target: { value: "Testpassword123" } });
 }
 
@@ -59,7 +59,7 @@ describe("login email actions", () => {
     expect(auth.resend).toHaveBeenCalledWith({ type: "signup", email: "test@example.com", options: { emailRedirectTo: "http://localhost:3000/anmelden" } });
     await act(async () => { finish?.({ error: null }); });
     await waitFor(() => expect(resend).not.toBeDisabled());
-    fireEvent.change(screen.getByLabelText("E-Mail"), { target: { value: "other@example.com" } });
+    fireEvent.change(screen.getByLabelText(/^E-Mail( oder Benutzername)?$/), { target: { value: "other@example.com" } });
     expect(screen.queryByRole("button", { name: "Bestätigungsmail erneut senden" })).toBeNull();
   });
 
@@ -68,7 +68,7 @@ describe("login email actions", () => {
     auth.resetPasswordForEmail.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
     await openLogin();
     fireEvent.click(screen.getByRole("button", { name: "Passwort vergessen?" }));
-    const form = screen.getByLabelText("E-Mail").closest("form");
+    const form = screen.getByLabelText(/^E-Mail( oder Benutzername)?$/).closest("form");
     if (!form) throw new Error("Reset form missing");
     fireEvent.submit(form);
     fireEvent.submit(form);

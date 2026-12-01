@@ -545,6 +545,10 @@
     z-index: 1;
   }
 
+  .m-1 {
+    margin: var(--spacing);
+  }
+
   .-mx-1 {
     margin-inline: calc(var(--spacing) * -1);
   }
@@ -4952,11 +4956,27 @@
   font-weight: 650;
 }
 
-.setup-progress li span:not(.progress-dot), .setup-progress li a {
+.setup-progress li span:not(.progress-dot), .setup-progress li a, .setup-progress li button {
   color: inherit;
+  font: inherit;
+  cursor: pointer;
+  background: none;
+  border: 0;
   align-items: center;
   gap: 7px;
+  padding: 0;
   display: inline-flex;
+}
+
+.setup-progress li span:not(.progress-dot) {
+  cursor: default;
+}
+
+.setup-top-actions {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  display: flex;
 }
 
 .setup-progress .current {

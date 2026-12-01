@@ -83,7 +83,7 @@ function PasswordResetPage() {
       if (parsed.kind === "token_hash") {
         const { data, error } = await supabase.auth.verifyOtp({
           token_hash: parsed.tokenHash,
-          type: "recovery",
+          type: parsed.otpType,
         });
         cleanUrl();
         if (!active) return;

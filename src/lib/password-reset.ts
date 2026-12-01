@@ -9,7 +9,7 @@ export const PASSWORD_RESET_SUCCESS_NOTICE =
 export type RecoveryLinkParams =
   | { kind: "error"; code: string; description: string }
   | { kind: "pkce_code"; code: string }
-  | { kind: "token_hash"; tokenHash: string }
+  | { kind: "token_hash"; tokenHash: string; otpType: "recovery" | "invite" }
   | { kind: "implicit_recovery" }
   | { kind: "none" };
 
@@ -68,12 +68,12 @@ export function parseRecoveryLinkParams(search: string, hash: string): RecoveryL
 
   const tokenHash = queryParams.get("token_hash");
   const queryType = queryParams.get("type");
-  if (tokenHash && queryType === "recovery") {
-    return { kind: "token_hash", tokenHash };
+  if (tokenHash && (queryType === "recovery" || queryType === "invite")) {
+    return { kind: "token_hash", tokenHash, otpType: queryType };
   }
 
   const hashType = hashParams.get("type");
-  if (hashType === "recovery") {
+  if (hashType === "recovery" || hashType === "invite") {
     return { kind: "implicit_recovery" };
   }
 

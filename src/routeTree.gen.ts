@@ -24,6 +24,7 @@ import { Route as VerbindungRouteImport } from './routes/verbindung'
 import { Route as VerlaufRouteImport } from './routes/verlauf'
 import { Route as AdministratorIndexRouteImport } from './routes/administrator.index'
 import { Route as AdministratorRegistrierungsantraegeRouteImport } from './routes/administrator.registrierungsantraege'
+import { Route as AdministratorStellvertretungRouteImport } from './routes/administrator.stellvertretung'
 import { Route as AdministratorUnternehmenRouteImport } from './routes/administrator.unternehmen'
 import { Route as AdministratorUnternehmenIndexRouteImport } from './routes/administrator.unternehmen.index'
 import { Route as AdministratorUnternehmenCompanyIdRouteImport } from './routes/administrator.unternehmen.$companyId'
@@ -104,6 +105,12 @@ const AdministratorRegistrierungsantraegeRoute =
     path: '/registrierungsantraege',
     getParentRoute: () => AdministratorRoute,
   } as any)
+const AdministratorStellvertretungRoute =
+  AdministratorStellvertretungRouteImport.update({
+    id: '/stellvertretung',
+    path: '/stellvertretung',
+    getParentRoute: () => AdministratorRoute,
+  } as any)
 const AdministratorUnternehmenRoute =
   AdministratorUnternehmenRouteImport.update({
     id: '/unternehmen',
@@ -138,6 +145,7 @@ export interface FileRoutesByFullPath {
   '/verbindung': typeof VerbindungRoute
   '/verlauf': typeof VerlaufRoute
   '/administrator/registrierungsantraege': typeof AdministratorRegistrierungsantraegeRoute
+  '/administrator/stellvertretung': typeof AdministratorStellvertretungRoute
   '/administrator/unternehmen': typeof AdministratorUnternehmenRouteWithChildren
   '/administrator/': typeof AdministratorIndexRoute
   '/administrator/unternehmen/$companyId': typeof AdministratorUnternehmenCompanyIdRoute
@@ -157,6 +165,7 @@ export interface FileRoutesByTo {
   '/verbindung': typeof VerbindungRoute
   '/verlauf': typeof VerlaufRoute
   '/administrator/registrierungsantraege': typeof AdministratorRegistrierungsantraegeRoute
+  '/administrator/stellvertretung': typeof AdministratorStellvertretungRoute
   '/administrator': typeof AdministratorIndexRoute
   '/administrator/unternehmen/$companyId': typeof AdministratorUnternehmenCompanyIdRoute
   '/administrator/unternehmen': typeof AdministratorUnternehmenIndexRoute
@@ -177,6 +186,7 @@ export interface FileRoutesById {
   '/verbindung': typeof VerbindungRoute
   '/verlauf': typeof VerlaufRoute
   '/administrator/registrierungsantraege': typeof AdministratorRegistrierungsantraegeRoute
+  '/administrator/stellvertretung': typeof AdministratorStellvertretungRoute
   '/administrator/unternehmen': typeof AdministratorUnternehmenRouteWithChildren
   '/administrator/': typeof AdministratorIndexRoute
   '/administrator/unternehmen/$companyId': typeof AdministratorUnternehmenCompanyIdRoute
@@ -199,6 +209,7 @@ export interface FileRouteTypes {
     | '/verbindung'
     | '/verlauf'
     | '/administrator/registrierungsantraege'
+    | '/administrator/stellvertretung'
     | '/administrator/unternehmen'
     | '/administrator/'
     | '/administrator/unternehmen/$companyId'
@@ -218,6 +229,7 @@ export interface FileRouteTypes {
     | '/verbindung'
     | '/verlauf'
     | '/administrator/registrierungsantraege'
+    | '/administrator/stellvertretung'
     | '/administrator'
     | '/administrator/unternehmen/$companyId'
     | '/administrator/unternehmen'
@@ -237,6 +249,7 @@ export interface FileRouteTypes {
     | '/verbindung'
     | '/verlauf'
     | '/administrator/registrierungsantraege'
+    | '/administrator/stellvertretung'
     | '/administrator/unternehmen'
     | '/administrator/'
     | '/administrator/unternehmen/$companyId'
@@ -366,6 +379,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdministratorRegistrierungsantraegeRouteImport
       parentRoute: typeof AdministratorRoute
     }
+    '/administrator/stellvertretung': {
+      id: '/administrator/stellvertretung'
+      path: '/stellvertretung'
+      fullPath: '/administrator/stellvertretung'
+      preLoaderRoute: typeof AdministratorStellvertretungRouteImport
+      parentRoute: typeof AdministratorRoute
+    }
     '/administrator/unternehmen': {
       id: '/administrator/unternehmen'
       path: '/unternehmen'
@@ -409,6 +429,7 @@ const AdministratorUnternehmenRouteWithChildren =
 
 interface AdministratorRouteChildren {
   AdministratorRegistrierungsantraegeRoute: typeof AdministratorRegistrierungsantraegeRoute
+  AdministratorStellvertretungRoute: typeof AdministratorStellvertretungRoute
   AdministratorUnternehmenRoute: typeof AdministratorUnternehmenRouteWithChildren
   AdministratorIndexRoute: typeof AdministratorIndexRoute
 }
@@ -416,6 +437,7 @@ interface AdministratorRouteChildren {
 const AdministratorRouteChildren: AdministratorRouteChildren = {
   AdministratorRegistrierungsantraegeRoute:
     AdministratorRegistrierungsantraegeRoute,
+  AdministratorStellvertretungRoute: AdministratorStellvertretungRoute,
   AdministratorUnternehmenRoute: AdministratorUnternehmenRouteWithChildren,
   AdministratorIndexRoute: AdministratorIndexRoute,
 }

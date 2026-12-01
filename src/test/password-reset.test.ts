@@ -43,6 +43,7 @@ describe("password reset helpers", () => {
     expect(parseRecoveryLinkParams("?token_hash=tok-1&type=recovery", "")).toEqual({
       kind: "token_hash",
       tokenHash: "tok-1",
+      otpType: "recovery",
     });
     expect(
       parseRecoveryLinkParams("", "#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid"),
