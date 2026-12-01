@@ -700,7 +700,7 @@ function LoginPage() {
               <form onSubmit={submit} noValidate className="auth-form">
                 {tab === "register" && (
                   <div className="auth-field">
-                    <label htmlFor="auth-company">Unternehmensname</label>
+                    <label htmlFor="auth-company">Name des Unternehmens</label>
                     <input
                       id="auth-company"
                       type="text"
@@ -751,7 +751,7 @@ function LoginPage() {
                       aria-describedby={errors.alias ? "auth-register-alias-error" : "auth-register-alias-hint"}
                     />
                     <span id="auth-register-alias-hint" className="auth-field-hint">
-                      Optional · wird nach Bestätigung Ihrer E-Mail-Adresse aktiviert. Die Anmeldung per E-Mail bleibt immer möglich.
+                      Optional · Die Anmeldung per E-Mail bleibt immer möglich.
                     </span>
                     {errors.alias && (
                       <span id="auth-register-alias-error" role="alert" className="field-error">
