@@ -33,3 +33,6 @@ use the editor.
 - Keep prototype setup drafts in browser storage only and use an independent typed demo dataset; no backend or authentication is implied.
 - Derive dashboard counts and review states from the same demo records so incomplete reports cannot appear healthy.
 - Use shared shell and semantic CSS tokens for all pages, with dedicated routes for prepared navigation destinations.
+
+- Admin access is decided only by the `tnc_is_platform_admin` RPC (src/lib/admin-auth.ts); errors count as non-admin, so no client-side role can grant access.
+- /anmelden and /administrator use `ssr: false` because the session lives in browser storage and must also work on the static GitHub Pages build.

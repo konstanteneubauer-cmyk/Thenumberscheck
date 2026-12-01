@@ -10,6 +10,8 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AdministratorRouteImport } from './routes/administrator'
+import { Route as AnmeldenRouteImport } from './routes/anmelden'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as EinladungenRouteImport } from './routes/einladungen'
 import { Route as FilialenRouteImport } from './routes/filialen'
@@ -22,6 +24,16 @@ import { Route as VerlaufRouteImport } from './routes/verlauf'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdministratorRoute = AdministratorRouteImport.update({
+  id: '/administrator',
+  path: '/administrator',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AnmeldenRoute = AnmeldenRouteImport.update({
+  id: '/anmelden',
+  path: '/anmelden',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DashboardRoute = DashboardRouteImport.update({
@@ -67,6 +79,8 @@ const VerlaufRoute = VerlaufRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/administrator': typeof AdministratorRoute
+  '/anmelden': typeof AnmeldenRoute
   '/dashboard': typeof DashboardRoute
   '/einladungen': typeof EinladungenRoute
   '/filialen': typeof FilialenRoute
@@ -78,6 +92,8 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/administrator': typeof AdministratorRoute
+  '/anmelden': typeof AnmeldenRoute
   '/dashboard': typeof DashboardRoute
   '/einladungen': typeof EinladungenRoute
   '/filialen': typeof FilialenRoute
@@ -90,6 +106,8 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/administrator': typeof AdministratorRoute
+  '/anmelden': typeof AnmeldenRoute
   '/dashboard': typeof DashboardRoute
   '/einladungen': typeof EinladungenRoute
   '/filialen': typeof FilialenRoute
@@ -103,6 +121,8 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/administrator'
+    | '/anmelden'
     | '/dashboard'
     | '/einladungen'
     | '/filialen'
@@ -114,6 +134,8 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/administrator'
+    | '/anmelden'
     | '/dashboard'
     | '/einladungen'
     | '/filialen'
@@ -125,6 +147,8 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/administrator'
+    | '/anmelden'
     | '/dashboard'
     | '/einladungen'
     | '/filialen'
@@ -137,6 +161,8 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AdministratorRoute: typeof AdministratorRoute
+  AnmeldenRoute: typeof AnmeldenRoute
   DashboardRoute: typeof DashboardRoute
   EinladungenRoute: typeof EinladungenRoute
   FilialenRoute: typeof FilialenRoute
@@ -154,6 +180,20 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/administrator': {
+      id: '/administrator'
+      path: '/administrator'
+      fullPath: '/administrator'
+      preLoaderRoute: typeof AdministratorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/anmelden': {
+      id: '/anmelden'
+      path: '/anmelden'
+      fullPath: '/anmelden'
+      preLoaderRoute: typeof AnmeldenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/dashboard': {
@@ -217,6 +257,8 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AdministratorRoute: AdministratorRoute,
+  AnmeldenRoute: AnmeldenRoute,
   DashboardRoute: DashboardRoute,
   EinladungenRoute: EinladungenRoute,
   FilialenRoute: FilialenRoute,
@@ -229,13 +271,3 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { startInstance } from './start.ts'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-    config: Awaited<ReturnType<typeof startInstance.getOptions>>
-  }
-}
