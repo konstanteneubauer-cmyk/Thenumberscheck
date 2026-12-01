@@ -1,6 +1,6 @@
 import { Link, useLocation } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Check, House, LayoutGrid, MapPin, Layers, ChartNoAxesColumnIncreasing, Users, ArrowLeft, Info, ClipboardList, History } from "lucide-react";
+import { Check, House, LayoutGrid, MapPin, Layers, ChartNoAxesColumnIncreasing, Users, ArrowLeft, Info, ClipboardList, History, Building2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ADMIN_NAV_ACCESS_QUERY_KEY, ADMIN_PENDING_COUNT_QUERY_KEY, checkAdminAccess, fetchAdminPendingRequestCount } from "@/lib/admin-auth";
 import { BrandLogo, BrandMonogramLight } from "./brand-logo";
@@ -38,7 +38,7 @@ export function AppShell({
   const badgeCount = pendingRequestCount !== undefined ? pendingRequestCount : (fetchedPendingCount ?? null);
   const isAdminRequestsActive = location.pathname === "/administrator/registrierungsantraege";
   const visibleNavigation = adminOnlyNav
-    ? [{ name: "Dashboard", to: "/dashboard" as const, icon: LayoutGrid }]
+    ? [{ name: "Dashboard", to: "/dashboard" as const, icon: LayoutGrid }, { name: "Unternehmen", to: "/administrator/unternehmen" as const, icon: Building2 }]
     : navigation;
 
   return (
@@ -71,7 +71,7 @@ export function AppShell({
                 key={item.to}
                 variant="nav"
                 asChild
-                className={location.pathname === item.to ? "active" : ""}
+                className={item.to === "/administrator/unternehmen" && location.pathname.startsWith(item.to) ? "active-admin" : location.pathname === item.to ? "active" : ""}
               >
                 <Link to={item.to}>
                   <item.icon aria-hidden="true" />

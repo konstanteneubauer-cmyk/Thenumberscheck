@@ -925,6 +925,36 @@
   display: grid;
   gap: 24px;
 }
+
+.admin-companies-section { padding: 24px 0; display: grid; gap: 20px; }
+.admin-company-search { display: flex; align-items: center; gap: 12px; max-width: 500px; padding: 8px 14px; border: 1px solid var(--gold); border-radius: 8px; background: var(--card); color: var(--muted-foreground); }
+.admin-company-search input { width: 100%; min-width: 0; border: 0; background: transparent; outline: none; color: var(--foreground); }
+.admin-company-search:focus-within { outline: 2px solid var(--ring); outline-offset: 2px; }
+.admin-company-table { width: 100%; border-collapse: collapse; text-align: left; }
+.admin-company-table th, .admin-company-table td { padding: 18px 22px; border-bottom: 1px solid var(--border); }
+.admin-company-table thead { background: var(--muted); }
+.admin-company-table tbody th { overflow-wrap: anywhere; }
+.admin-company-table th:nth-child(2), .admin-company-table td:nth-child(2) { text-align: center; }
+.admin-company-table td:last-child { width: 210px; }
+.admin-company-table .button-gold { width: 100%; }
+.admin-company-access { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 0 20px; border-bottom: 1px solid var(--gold); margin-bottom: 24px; overflow-wrap: anywhere; }
+.admin-company-access .button-link { white-space: normal; height: auto; }
+.admin-company-tabs { display: flex; flex-wrap: wrap; gap: 10px; margin: 24px 0; }
+.admin-company-overview { display: grid; gap: 20px; padding: 20px 0; }
+.admin-company-overview h2 { display: flex; gap: 10px; align-items: center; }
+.admin-company-overview dl { display: flex; flex-wrap: wrap; gap: 36px; margin: 0; }
+.admin-company-overview dd { margin: 4px 0 0; font-size: 28px; font-weight: 700; }
+.admin-correction-form { display: flex; flex-wrap: wrap; align-items: end; gap: 16px; }
+.admin-correction-form .setup-field { flex: 1 1 180px; max-width: 500px; }
+.admin-branch-correction { padding: 20px; display: grid; gap: 16px; }
+@media (max-width: 700px) {
+  .admin-company-table thead { display: none; }
+  .admin-company-table tr { display: grid; gap: 8px; padding: 18px 0; border-bottom: 1px solid var(--border); }
+  .admin-company-table th, .admin-company-table td { padding: 4px; border: 0; text-align: left; }
+  .admin-company-table td:nth-child(2) { text-align: left; }
+  .admin-company-table td[data-label]::before { content: attr(data-label) ": "; }
+  .admin-company-table td:last-child { width: 100%; }
+}
 .cloud-empty {
   padding: 28px 20px;
   display: flex;

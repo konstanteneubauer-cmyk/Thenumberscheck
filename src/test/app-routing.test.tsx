@@ -40,4 +40,12 @@ describe("App routing", () => {
     expect(router.matchRoutes("/einrichtung").at(-1)?.routeId).toBe("/einrichtung");
     expect(router.matchRoutes("/anmelden").at(-1)?.routeId).toBe("/anmelden");
   });
+
+  it("keeps company listing and detail under the existing administrator gate", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+    const matches = router.matchRoutes("/administrator/unternehmen/00000000-0000-4000-8000-000000000001");
+    expect(matches.map(match => match.routeId)).toContain("/administrator");
+    expect(matches.at(-1)?.routeId).toBe("/administrator/unternehmen/$companyId");
+    expect(router.matchRoutes("/administrator/unternehmen").at(-1)?.routeId).toBe("/administrator/unternehmen/");
+  });
 });
