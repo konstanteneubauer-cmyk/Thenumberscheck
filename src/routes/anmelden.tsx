@@ -29,6 +29,13 @@ export const Route = createFileRoute("/anmelden")({
       { name: "robots", content: "noindex" },
     ],
   }),
+  pendingComponent: () => (
+    <AppShell setup>
+      <div className="auth-stage auth-stage-centered">
+        <p role="status" className="loading-note">Anmeldestatus wird geprüft …</p>
+      </div>
+    </AppShell>
+  ),
   component: LoginPage,
 });
 

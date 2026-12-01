@@ -18,6 +18,13 @@ export const Route = createFileRoute("/passwort-neu")({
       { name: "robots", content: "noindex" },
     ],
   }),
+  pendingComponent: () => (
+    <AppShell setup>
+      <div className="auth-stage auth-stage-centered">
+        <p role="status" className="loading-note">Wiederherstellungslink wird geprüft …</p>
+      </div>
+    </AppShell>
+  ),
   component: PasswordResetPage,
 });
 
