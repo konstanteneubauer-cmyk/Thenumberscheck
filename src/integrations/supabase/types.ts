@@ -277,10 +277,27 @@ export type Database = {
         Args: { p_request_id: string }
         Returns: string
       }
+      tnc_count_pending_registration_requests: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       tnc_create_company: { Args: { company_name: string }; Returns: string }
       tnc_is_platform_admin: {
         Args: Record<PropertyKey, never>
         Returns: boolean
+      }
+      tnc_list_registration_requests: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          company_id: string
+          company_name: string
+          created_at: string
+          email: string
+          id: string
+          reviewed_at: string
+          status: string
+          user_id: string
+        }[]
       }
       tnc_reject_registration_request: {
         Args: { p_request_id: string }
