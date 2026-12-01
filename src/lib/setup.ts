@@ -38,10 +38,15 @@ function newId() {
 }
 export function emptyBranch(): BranchDraft { return { id: newId(), name: "", city: "", area: "", counts: {} }; }
 
-/** Adds missing cards up to the stated count; never removes stored branches. */
+/** Matches the requested count where possible without discarding entered values. */
 export function prepareBranches(stored: BranchStore | null, count: number): BranchStore {
   const base = stored ?? { branches: [], otherLabel: "" };
   const branches = [...base.branches];
+  for (let index = branches.length - 1; index >= 0 && branches.length > count; index--) {
+    const branch = branches[index];
+    const values = [branch.name, branch.city, branch.area, ...Object.values(branch.counts)];
+    if (values.every(value => !value.trim())) branches.splice(index, 1);
+  }
   while (branches.length < count) branches.push(emptyBranch());
   return { ...base, branches };
 }
@@ -101,7 +106,7 @@ export function getSetupSummary(store: BranchStore) {
 }
 
 function read(key: string): unknown { try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : null; } catch { return null; } }
-function write(key: string, value: unknown) { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* Storage may be unavailable. */ } }
+function write(key: string, value: unknown) { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; } }
 
 /** Reads the company draft, including the older string-based form shape. */
 export function loadCompany(): Company | null {
