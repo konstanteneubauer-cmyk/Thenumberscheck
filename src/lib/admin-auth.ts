@@ -102,3 +102,116 @@ export async function fetchAdminRole(client: AuthClient = supabase as unknown as
   const { data, error } = await client.rpc("tnc_admin_role");
   return !error && (data === "owner" || data === "deputy") ? data : null;
 }
+
+export type DeputyStatus = "active" | "pending" | "revoked";
+
+export type DeputyRecord = {
+  user_id: string;
+  alias: string | null;
+  email: string | null;
+  status: DeputyStatus;
+  created_at: string;
+  activated_at: string | null;
+};
+
+type SessionAuthClient = AuthClient & {
+  auth: AuthClient["auth"] & {
+    getSession: () => Promise<{ data: { session: { access_token: string } | null } }>;
+  };
+};
+
+export function validateLoginAlias(alias: string): string | null {
+  const trimmed = alias.trim();
+  if (!LOGIN_ALIAS_PATTERN.test(trimmed)) {
+    return "Bitte 3 bis 30 Zeichen verwenden (Buchstaben, Ziffern, Punkt, Bindestrich oder Unterstrich).";
+  }
+  return null;
+}
+
+export async function fetchOwnerDeputies(
+  client: AuthClient = supabase as unknown as AuthClient,
+): Promise<DeputyRecord[]> {
+  const { data, error } = await client.rpc("tnc_owner_list_deputies");
+  if (error) throw new Error("Die Stellvertretung konnte nicht geladen werden.");
+  return Array.isArray(data) ? (data as DeputyRecord[]) : [];
+}
+
+export async function revokeOwnerDeputy(
+  userId: string,
+  client: AuthClient = supabase as unknown as AuthClient,
+): Promise<void> {
+  const { error } = await client.rpc("tnc_owner_revoke_deputy", { p_user_id: userId });
+  if (error) {
+    const msg =
+      typeof error === "object" && error !== null && "message" in error && typeof error.message === "string"
+        ? error.message.toLowerCase()
+        : "";
+    if (msg.includes("owner is protected")) {
+      throw new Error("Der Hauptadministrator ist geschützt.");
+    }
+    throw new Error("Die Stellvertretung konnte nicht widerrufen werden.");
+  }
+}
+
+export async function updateOwnerDeputyAlias(
+  userId: string,
+  alias: string,
+  client: AuthClient = supabase as unknown as AuthClient,
+): Promise<void> {
+  const validationError = validateLoginAlias(alias);
+  if (validationError) throw new Error(validationError);
+  const { error } = await client.rpc("tnc_owner_update_deputy_alias", {
+    p_user_id: userId,
+    p_alias: alias.trim(),
+  });
+  if (error) {
+    const msg =
+      typeof error === "object" && error !== null && "message" in error && typeof error.message === "string"
+        ? error.message.toLowerCase()
+        : "";
+    if (msg.includes("alias unavailable")) {
+      throw new Error("Dieser Benutzername ist bereits vergeben.");
+    }
+    if (msg.includes("owner is protected")) {
+      throw new Error("Der Hauptadministrator ist geschützt.");
+    }
+    throw new Error("Der Benutzername konnte nicht geändert werden.");
+  }
+}
+
+export async function deleteOwnerDeputyAccount(
+  userId: string,
+  client: SessionAuthClient = supabase as unknown as SessionAuthClient,
+  fetchImpl: typeof fetch = fetch,
+): Promise<void> {
+  if (import.meta.env["VITE_TNC_STATIC"] === "true") {
+    throw new Error(
+      "Das dauerhafte Entfernen eines Benutzerkontos steht nur in der Server-Ansicht (thenumberscheck.lovable.app) zur Verfügung. Rechte und Einladung können hier sofort widerrufen werden.",
+    );
+  }
+  const { data: sessionData } = await client.auth.getSession();
+  const token = sessionData.session?.access_token;
+  if (!token) {
+    throw new Error("Anmeldung erforderlich.");
+  }
+  const response = await fetchImpl("/api/owner-delete-deputy", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ userId }),
+  });
+  if (!response.ok) {
+    let message = "Das Stellvertreterkonto konnte nicht entfernt werden.";
+    try {
+      const payload = (await response.json()) as { error?: unknown };
+      if (typeof payload?.error === "string" && payload.error) {
+        message = payload.error;
+      }
+    } catch {
+      // Keep generic message when response is not JSON.
+    }
+    throw new Error(message);
+  }
+}

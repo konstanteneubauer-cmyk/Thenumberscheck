@@ -430,13 +430,24 @@ export type Database = {
       tnc_owner_list_deputies: {
         Args: Record<PropertyKey, never>
         Returns: {
+          activated_at: string
           alias: string
           created_at: string
+          email: string
+          status: string
           user_id: string
         }[]
       }
+      tnc_owner_prepare_delete_deputy: {
+        Args: { p_user_id: string }
+        Returns: boolean
+      }
       tnc_owner_revoke_deputy: {
         Args: { p_user_id: string }
+        Returns: undefined
+      }
+      tnc_owner_update_deputy_alias: {
+        Args: { p_alias: string; p_user_id: string }
         Returns: undefined
       }
       tnc_reject_registration_request: {

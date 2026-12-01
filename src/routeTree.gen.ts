@@ -26,6 +26,7 @@ import { Route as AdministratorIndexRouteImport } from './routes/administrator.i
 import { Route as AdministratorRegistrierungsantraegeRouteImport } from './routes/administrator.registrierungsantraege'
 import { Route as AdministratorStellvertretungRouteImport } from './routes/administrator.stellvertretung'
 import { Route as AdministratorUnternehmenRouteImport } from './routes/administrator.unternehmen'
+import { Route as ApiOwnerDeleteDeputyRouteImport } from './routes/api/owner-delete-deputy'
 import { Route as AdministratorUnternehmenIndexRouteImport } from './routes/administrator.unternehmen.index'
 import { Route as AdministratorUnternehmenCompanyIdRouteImport } from './routes/administrator.unternehmen.$companyId'
 
@@ -117,6 +118,11 @@ const AdministratorUnternehmenRoute =
     path: '/unternehmen',
     getParentRoute: () => AdministratorRoute,
   } as any)
+const ApiOwnerDeleteDeputyRoute = ApiOwnerDeleteDeputyRouteImport.update({
+  id: '/api/owner-delete-deputy',
+  path: '/api/owner-delete-deputy',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AdministratorUnternehmenIndexRoute =
   AdministratorUnternehmenIndexRouteImport.update({
     id: '/',
@@ -147,6 +153,7 @@ export interface FileRoutesByFullPath {
   '/administrator/registrierungsantraege': typeof AdministratorRegistrierungsantraegeRoute
   '/administrator/stellvertretung': typeof AdministratorStellvertretungRoute
   '/administrator/unternehmen': typeof AdministratorUnternehmenRouteWithChildren
+  '/api/owner-delete-deputy': typeof ApiOwnerDeleteDeputyRoute
   '/administrator/': typeof AdministratorIndexRoute
   '/administrator/unternehmen/$companyId': typeof AdministratorUnternehmenCompanyIdRoute
   '/administrator/unternehmen/': typeof AdministratorUnternehmenIndexRoute
@@ -166,6 +173,7 @@ export interface FileRoutesByTo {
   '/verlauf': typeof VerlaufRoute
   '/administrator/registrierungsantraege': typeof AdministratorRegistrierungsantraegeRoute
   '/administrator/stellvertretung': typeof AdministratorStellvertretungRoute
+  '/api/owner-delete-deputy': typeof ApiOwnerDeleteDeputyRoute
   '/administrator': typeof AdministratorIndexRoute
   '/administrator/unternehmen/$companyId': typeof AdministratorUnternehmenCompanyIdRoute
   '/administrator/unternehmen': typeof AdministratorUnternehmenIndexRoute
@@ -188,6 +196,7 @@ export interface FileRoutesById {
   '/administrator/registrierungsantraege': typeof AdministratorRegistrierungsantraegeRoute
   '/administrator/stellvertretung': typeof AdministratorStellvertretungRoute
   '/administrator/unternehmen': typeof AdministratorUnternehmenRouteWithChildren
+  '/api/owner-delete-deputy': typeof ApiOwnerDeleteDeputyRoute
   '/administrator/': typeof AdministratorIndexRoute
   '/administrator/unternehmen/$companyId': typeof AdministratorUnternehmenCompanyIdRoute
   '/administrator/unternehmen/': typeof AdministratorUnternehmenIndexRoute
@@ -211,6 +220,7 @@ export interface FileRouteTypes {
     | '/administrator/registrierungsantraege'
     | '/administrator/stellvertretung'
     | '/administrator/unternehmen'
+    | '/api/owner-delete-deputy'
     | '/administrator/'
     | '/administrator/unternehmen/$companyId'
     | '/administrator/unternehmen/'
@@ -230,6 +240,7 @@ export interface FileRouteTypes {
     | '/verlauf'
     | '/administrator/registrierungsantraege'
     | '/administrator/stellvertretung'
+    | '/api/owner-delete-deputy'
     | '/administrator'
     | '/administrator/unternehmen/$companyId'
     | '/administrator/unternehmen'
@@ -251,6 +262,7 @@ export interface FileRouteTypes {
     | '/administrator/registrierungsantraege'
     | '/administrator/stellvertretung'
     | '/administrator/unternehmen'
+    | '/api/owner-delete-deputy'
     | '/administrator/'
     | '/administrator/unternehmen/$companyId'
     | '/administrator/unternehmen/'
@@ -270,6 +282,7 @@ export interface RootRouteChildren {
   UebersichtenRoute: typeof UebersichtenRoute
   VerbindungRoute: typeof VerbindungRoute
   VerlaufRoute: typeof VerlaufRoute
+  ApiOwnerDeleteDeputyRoute: typeof ApiOwnerDeleteDeputyRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -393,6 +406,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdministratorUnternehmenRouteImport
       parentRoute: typeof AdministratorRoute
     }
+    '/api/owner-delete-deputy': {
+      id: '/api/owner-delete-deputy'
+      path: '/api/owner-delete-deputy'
+      fullPath: '/api/owner-delete-deputy'
+      preLoaderRoute: typeof ApiOwnerDeleteDeputyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/administrator/unternehmen/': {
       id: '/administrator/unternehmen/'
       path: '/'
@@ -460,6 +480,7 @@ const rootRouteChildren: RootRouteChildren = {
   UebersichtenRoute: UebersichtenRoute,
   VerbindungRoute: VerbindungRoute,
   VerlaufRoute: VerlaufRoute,
+  ApiOwnerDeleteDeputyRoute: ApiOwnerDeleteDeputyRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

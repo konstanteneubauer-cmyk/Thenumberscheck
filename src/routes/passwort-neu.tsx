@@ -3,7 +3,13 @@ import { useEffect, useState, type FormEvent } from "react";
 import { AlertTriangle, Eye, EyeOff } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/app-shell";
-import { parseRecoveryLinkParams, validateNewPassword } from "@/lib/password-reset";
+import {
+  extractImplicitSessionTokens,
+  getPasswordLinkLocation,
+  isInviteLinkParams,
+  parseRecoveryLinkParams,
+  validateNewPassword,
+} from "@/lib/password-reset";
 
 export const Route = createFileRoute("/passwort-neu")({
   ssr: false,
@@ -33,6 +39,7 @@ type RecoveryState = "checking" | "ready" | "invalid";
 function PasswordResetPage() {
   const navigate = useNavigate();
   const [recoveryState, setRecoveryState] = useState<RecoveryState>("checking");
+  const [isInviteFlow, setIsInviteFlow] = useState(false);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -44,7 +51,10 @@ function PasswordResetPage() {
   useEffect(() => {
     let active = true;
     let recoveredByEvent = false;
-    const parsed = parseRecoveryLinkParams(window.location.search, window.location.hash);
+    const loc = getPasswordLinkLocation(window.location.pathname, window.location.search, window.location.hash);
+    const parsed = parseRecoveryLinkParams(loc.search, loc.hash);
+    const inviteLink = isInviteLinkParams(loc.search, loc.hash);
+    if (inviteLink) setIsInviteFlow(true);
 
     const cleanUrl = () => {
       if (window.location.hash || window.location.search) {
@@ -60,7 +70,11 @@ function PasswordResetPage() {
     };
 
     const { data: authSub } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === "PASSWORD_RECOVERY" && session) {
+      if (
+        session &&
+        (event === "PASSWORD_RECOVERY" ||
+          (parsed.kind === "implicit_recovery" && (event === "SIGNED_IN" || event === "INITIAL_SESSION")))
+      ) {
         markReady();
       }
     });
@@ -92,6 +106,7 @@ function PasswordResetPage() {
       }
 
       if (parsed.kind === "implicit_recovery") {
+        const tokens = extractImplicitSessionTokens(loc.hash);
         const { data: sessionData } = await supabase.auth.getSession();
         if (!active || recoveredByEvent) return;
         if (sessionData.session) {
@@ -100,6 +115,21 @@ function PasswordResetPage() {
           if (!userError && userData.user) {
             markReady();
             return;
+          }
+        }
+        if (tokens) {
+          const { data: setData, error: setError } = await supabase.auth.setSession({
+            access_token: tokens.accessToken,
+            refresh_token: tokens.refreshToken,
+          });
+          if (!active || recoveredByEvent) return;
+          if (!setError && setData.session) {
+            const { data: userData, error: userError } = await supabase.auth.getUser();
+            if (!active || recoveredByEvent) return;
+            if (!userError && userData.user) {
+              markReady();
+              return;
+            }
           }
         }
         // Give Supabase's async URL hash initialization a brief moment to emit PASSWORD_RECOVERY
@@ -218,8 +248,12 @@ function PasswordResetPage() {
 
         <section className="auth-card" aria-label="Neues Passwort festlegen">
           <div className="auth-card-head">
-            <h2>Neues Passwort setzen</h2>
-            <p>Wählen Sie ein neues Passwort mit mindestens 8 Zeichen.</p>
+            <h2>{isInviteFlow ? "Erstpasswort festlegen" : "Neues Passwort setzen"}</h2>
+            <p>
+              {isInviteFlow
+                ? "Wählen Sie Ihr persönliches Passwort mit mindestens 8 Zeichen, um Ihre Einladung abzuschließen."
+                : "Wählen Sie ein neues Passwort mit mindestens 8 Zeichen."}
+            </p>
           </div>
 
           <form onSubmit={submit} noValidate className="auth-form">

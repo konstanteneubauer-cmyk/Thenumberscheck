@@ -17477,7 +17477,7 @@ function areLinkPropsEqual(prev, next) {
 }
 //#endregion
 //#region ../persist/node_modules/@tanstack/react-router/dist/esm/route.js
-var Route$20 = class extends BaseRoute {
+var Route$21 = class extends BaseRoute {
 	/**
 	* @deprecated Use the `createRoute` function instead.
 	*/
@@ -17543,7 +17543,7 @@ var Route$20 = class extends BaseRoute {
 * @link https://tanstack.com/router/latest/docs/framework/react/api/router/createRouteFunction
 */
 function createRoute(options) {
-	return new Route$20(options);
+	return new Route$21(options);
 }
 /**
 * Creates a root route factory that requires a router context type.
@@ -18357,7 +18357,7 @@ function ErrorComponent({ error, reset }) {
 		})
 	});
 }
-var Route$19 = createRootRouteWithContext()({
+var Route$20 = createRootRouteWithContext()({
 	head: () => ({
 		meta: [
 			{ charSet: "utf-8" },
@@ -18434,7 +18434,7 @@ function RootShell({ children }) {
 	});
 }
 function RootComponent() {
-	const { queryClient } = Route$19.useRouteContext();
+	const { queryClient } = Route$20.useRouteContext();
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(QueryClientProvider, {
 		client: queryClient,
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Outlet, {})
@@ -18442,7 +18442,7 @@ function RootComponent() {
 }
 //#endregion
 //#region src/routes/index.tsx
-var Route$18 = createFileRoute("/")({
+var Route$19 = createFileRoute("/")({
 	beforeLoad: () => {
 		throw redirect({
 			to: "/anmelden",
@@ -45076,6 +45076,71 @@ async function fetchAdminRole(client = supabase) {
 	const { data, error } = await client.rpc("tnc_admin_role");
 	return !error && (data === "owner" || data === "deputy") ? data : null;
 }
+function validateLoginAlias(alias) {
+	const trimmed = alias.trim();
+	if (!LOGIN_ALIAS_PATTERN.test(trimmed)) return "Bitte 3 bis 30 Zeichen verwenden (Buchstaben, Ziffern, Punkt, Bindestrich oder Unterstrich).";
+	return null;
+}
+async function fetchOwnerDeputies(client = supabase) {
+	const { data, error } = await client.rpc("tnc_owner_list_deputies");
+	if (error) throw new Error("Die Stellvertretung konnte nicht geladen werden.");
+	return Array.isArray(data) ? data : [];
+}
+async function revokeOwnerDeputy(userId, client = supabase) {
+	const { error } = await client.rpc("tnc_owner_revoke_deputy", { p_user_id: userId });
+	if (error) {
+		if ((typeof error === "object" && error !== null && "message" in error && typeof error.message === "string" ? error.message.toLowerCase() : "").includes("owner is protected")) throw new Error("Der Hauptadministrator ist geschützt.");
+		throw new Error("Die Stellvertretung konnte nicht widerrufen werden.");
+	}
+}
+async function updateOwnerDeputyAlias(userId, alias, client = supabase) {
+	const validationError = validateLoginAlias(alias);
+	if (validationError) throw new Error(validationError);
+	const { error } = await client.rpc("tnc_owner_update_deputy_alias", {
+		p_user_id: userId,
+		p_alias: alias.trim()
+	});
+	if (error) {
+		const msg = typeof error === "object" && error !== null && "message" in error && typeof error.message === "string" ? error.message.toLowerCase() : "";
+		if (msg.includes("alias unavailable")) throw new Error("Dieser Benutzername ist bereits vergeben.");
+		if (msg.includes("owner is protected")) throw new Error("Der Hauptadministrator ist geschützt.");
+		throw new Error("Der Benutzername konnte nicht geändert werden.");
+	}
+}
+async function deleteOwnerDeputyAccount(userId, client = supabase, fetchImpl = fetch) {
+	if ({
+		"BASE_URL": "/",
+		"DEV": false,
+		"MODE": "production",
+		"PROD": true,
+		"SSR": false,
+		"TSS_INLINE_CSS_ENABLED": "false",
+		"VITE_SUPABASE_ANON_KEY": "sb_publishable_X4UNDlPzCkKKEffDgsT9pw_URjCT4Sp",
+		"VITE_SUPABASE_PROJECT_ID": "ykrwcqrcaxibnawoymcx",
+		"VITE_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_X4UNDlPzCkKKEffDgsT9pw_URjCT4Sp",
+		"VITE_SUPABASE_URL": "https://ykrwcqrcaxibnawoymcx.supabase.co",
+		"VITE_TNC_STATIC": "true"
+	}["VITE_TNC_STATIC"] === "true") throw new Error("Das dauerhafte Entfernen eines Benutzerkontos steht nur in der Server-Ansicht (thenumberscheck.lovable.app) zur Verfügung. Rechte und Einladung können hier sofort widerrufen werden.");
+	const { data: sessionData } = await client.auth.getSession();
+	const token = sessionData.session?.access_token;
+	if (!token) throw new Error("Anmeldung erforderlich.");
+	const response = await fetchImpl("/api/owner-delete-deputy", {
+		method: "POST",
+		headers: {
+			"Content-Type": "application/json",
+			Authorization: `Bearer ${token}`
+		},
+		body: JSON.stringify({ userId })
+	});
+	if (!response.ok) {
+		let message = "Das Stellvertreterkonto konnte nicht entfernt werden.";
+		try {
+			const payload = await response.json();
+			if (typeof payload?.error === "string" && payload.error) message = payload.error;
+		} catch {}
+		throw new Error(message);
+	}
+}
 //#endregion
 //#region src/assets/thenumberscheck-logo.png
 var thenumberscheck_logo_default = "/assets/thenumberscheck-logo-BEwcXLpM.png";
@@ -45361,7 +45426,7 @@ function SetupProgress({ current, onSelectStep, allowAllSteps = false }) {
 }
 //#endregion
 //#region src/routes/administrator.tsx
-var Route$17 = createFileRoute("/administrator")({
+var Route$18 = createFileRoute("/administrator")({
 	ssr: false,
 	head: () => ({ meta: [
 		{ title: "TheNumbersCheck – Administrator" },
@@ -45415,7 +45480,7 @@ function AdminCheckingView() {
 	});
 }
 function AdminLayout() {
-	const { isAdmin } = Route$17.useRouteContext();
+	const { isAdmin } = Route$18.useRouteContext();
 	const navigate = useNavigate();
 	const queryClient = useQueryClient();
 	if (isAdmin) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Outlet, {});
@@ -48183,9 +48248,47 @@ function parseRecoveryLinkParams(search, hash) {
 	if (hashType === "recovery" || hashType === "invite") return { kind: "implicit_recovery" };
 	return { kind: "none" };
 }
+function isInviteLinkParams(search, hash) {
+	const queryParams = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
+	const hashParams = new URLSearchParams(hash.startsWith("#") ? hash.slice(1) : hash);
+	return queryParams.get("type") === "invite" || hashParams.get("type") === "invite";
+}
+function extractImplicitSessionTokens(hash) {
+	const hashParams = new URLSearchParams(hash.startsWith("#") ? hash.slice(1) : hash);
+	const accessToken = hashParams.get("access_token");
+	const refreshToken = hashParams.get("refresh_token");
+	if (!accessToken || !refreshToken) return null;
+	return {
+		accessToken,
+		refreshToken
+	};
+}
+var INITIAL_URL_CAPTURE = typeof window !== "undefined" ? {
+	pathname: window.location.pathname,
+	search: window.location.search,
+	hash: window.location.hash
+} : null;
+/**
+* Returns the current URL search/hash, falling back to the initial capture from module load
+* if Supabase's URL session detector already stripped the hash before the route mounted.
+*/
+function getPasswordLinkLocation(currentPathname, currentSearch, currentHash) {
+	if (currentSearch || currentHash) return {
+		search: currentSearch,
+		hash: currentHash
+	};
+	if (INITIAL_URL_CAPTURE && INITIAL_URL_CAPTURE.pathname === currentPathname && (INITIAL_URL_CAPTURE.search || INITIAL_URL_CAPTURE.hash)) return {
+		search: INITIAL_URL_CAPTURE.search,
+		hash: INITIAL_URL_CAPTURE.hash
+	};
+	return {
+		search: currentSearch,
+		hash: currentHash
+	};
+}
 //#endregion
 //#region src/routes/anmelden.tsx
-var Route$16 = createFileRoute("/anmelden")({
+var Route$17 = createFileRoute("/anmelden")({
 	ssr: false,
 	validateSearch: (search) => search["reset"] === "request" || search["reset"] === "success" ? { reset: search["reset"] } : {},
 	head: () => ({ meta: [
@@ -48230,7 +48333,7 @@ var Route$16 = createFileRoute("/anmelden")({
 });
 function LoginPage() {
 	const navigate = useNavigate();
-	const { reset } = Route$16.useSearch();
+	const { reset } = Route$17.useSearch();
 	const [tab, setTab] = (0, import_react.useState)("login");
 	const [forgotOpen, setForgotOpen] = (0, import_react.useState)(reset === "request");
 	const [company, setCompany] = (0, import_react.useState)("");
@@ -54110,7 +54213,7 @@ var fitness_studio_default = "/assets/fitness-studio-e0r8jqZq.jpg";
 //#endregion
 //#region src/routes/dashboard.tsx
 var demoSearch$1 = { demo: 1 };
-var Route$15 = createFileRoute("/dashboard")({
+var Route$16 = createFileRoute("/dashboard")({
 	validateSearch: (search) => search["demo"] === 1 || search["demo"] === "1" ? { demo: 1 } : {},
 	head: () => ({ meta: [
 		{ title: "TheNumbersCheck – Startseite" },
@@ -54131,7 +54234,7 @@ var Route$15 = createFileRoute("/dashboard")({
 });
 function Dashboard() {
 	const navigate = useNavigate();
-	const { demo } = Route$15.useSearch();
+	const { demo } = Route$16.useSearch();
 	const isDemo = demo === 1;
 	const [access, setAccess] = (0, import_react.useState)(null);
 	const [companySetup, setCompanySetup] = (0, import_react.useState)(null);
@@ -54781,7 +54884,7 @@ function Dashboard() {
 }
 //#endregion
 //#region src/routes/einladungen.tsx
-var Route$14 = createFileRoute("/einladungen")({
+var Route$15 = createFileRoute("/einladungen")({
 	head: () => ({ meta: [
 		{ title: "TheNumbersCheck – Einladungen" },
 		{
@@ -54810,7 +54913,7 @@ var Route$14 = createFileRoute("/einladungen")({
 //#endregion
 //#region src/routes/einrichtung.tsx
 var demoSearch = { demo: 1 };
-var Route$13 = createFileRoute("/einrichtung")({
+var Route$14 = createFileRoute("/einrichtung")({
 	head: () => ({ meta: [
 		{ title: "TheNumbersCheck – Unternehmen einrichten" },
 		{
@@ -55201,7 +55304,7 @@ function EinrichtungPage() {
 }
 //#endregion
 //#region src/routes/filialen.tsx
-var Route$12 = createFileRoute("/filialen")({
+var Route$13 = createFileRoute("/filialen")({
 	head: () => ({ meta: [
 		{ title: "TheNumbersCheck – Filialen erfassen" },
 		{
@@ -55620,7 +55723,7 @@ function Field({ id, label, error, optional, children }) {
 }
 //#endregion
 //#region src/routes/kennzahlen.tsx
-var Route$11 = createFileRoute("/kennzahlen")({
+var Route$12 = createFileRoute("/kennzahlen")({
 	head: () => ({ meta: [
 		{ title: "TheNumbersCheck – Kennzahlen festlegen" },
 		{
@@ -56107,7 +56210,7 @@ function setSelectedBranch(id) {
 }
 //#endregion
 //#region src/routes/monatsmeldung.tsx
-var Route$10 = createFileRoute("/monatsmeldung")({
+var Route$11 = createFileRoute("/monatsmeldung")({
 	head: () => ({ meta: [{ title: "TheNumbersCheck – Monatsmeldung" }, {
 		name: "description",
 		content: "Monatliche Verbrauchswerte je Filiale lokal erfassen."
@@ -56433,7 +56536,7 @@ function Monatsmeldung() {
 }
 //#endregion
 //#region src/routes/passwort-neu.tsx
-var Route$9 = createFileRoute("/passwort-neu")({
+var Route$10 = createFileRoute("/passwort-neu")({
 	ssr: false,
 	head: () => ({ meta: [
 		{ title: "TheNumbersCheck – Neues Passwort setzen" },
@@ -56478,6 +56581,7 @@ var Route$9 = createFileRoute("/passwort-neu")({
 function PasswordResetPage() {
 	const navigate = useNavigate();
 	const [recoveryState, setRecoveryState] = (0, import_react.useState)("checking");
+	const [isInviteFlow, setIsInviteFlow] = (0, import_react.useState)(false);
 	const [password, setPassword] = (0, import_react.useState)("");
 	const [confirmPassword, setConfirmPassword] = (0, import_react.useState)("");
 	const [showPassword, setShowPassword] = (0, import_react.useState)(false);
@@ -56488,7 +56592,9 @@ function PasswordResetPage() {
 	(0, import_react.useEffect)(() => {
 		let active = true;
 		let recoveredByEvent = false;
-		const parsed = parseRecoveryLinkParams(window.location.search, window.location.hash);
+		const loc = getPasswordLinkLocation(window.location.pathname, window.location.search, window.location.hash);
+		const parsed = parseRecoveryLinkParams(loc.search, loc.hash);
+		if (isInviteLinkParams(loc.search, loc.hash)) setIsInviteFlow(true);
 		const cleanUrl = () => {
 			if (window.location.hash || window.location.search) window.history.replaceState(null, "", window.location.pathname);
 		};
@@ -56499,7 +56605,7 @@ function PasswordResetPage() {
 			setRecoveryState("ready");
 		};
 		const { data: authSub } = supabase.auth.onAuthStateChange((event, session) => {
-			if (event === "PASSWORD_RECOVERY" && session) markReady();
+			if (session && (event === "PASSWORD_RECOVERY" || parsed.kind === "implicit_recovery" && (event === "SIGNED_IN" || event === "INITIAL_SESSION"))) markReady();
 		});
 		const verifyRecovery = async () => {
 			if (parsed.kind === "error") {
@@ -56525,6 +56631,7 @@ function PasswordResetPage() {
 				return;
 			}
 			if (parsed.kind === "implicit_recovery") {
+				const tokens = extractImplicitSessionTokens(loc.hash);
 				const { data: sessionData } = await supabase.auth.getSession();
 				if (!active || recoveredByEvent) return;
 				if (sessionData.session) {
@@ -56533,6 +56640,21 @@ function PasswordResetPage() {
 					if (!userError && userData.user) {
 						markReady();
 						return;
+					}
+				}
+				if (tokens) {
+					const { data: setData, error: setError } = await supabase.auth.setSession({
+						access_token: tokens.accessToken,
+						refresh_token: tokens.refreshToken
+					});
+					if (!active || recoveredByEvent) return;
+					if (!setError && setData.session) {
+						const { data: userData, error: userError } = await supabase.auth.getUser();
+						if (!active || recoveredByEvent) return;
+						if (!userError && userData.user) {
+							markReady();
+							return;
+						}
 					}
 				}
 				await new Promise((resolve) => setTimeout(resolve, 400));
@@ -56652,7 +56774,7 @@ function PasswordResetPage() {
 				"aria-label": "Neues Passwort festlegen",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "auth-card-head",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "Neues Passwort setzen" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "Wählen Sie ein neues Passwort mit mindestens 8 Zeichen." })]
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: isInviteFlow ? "Erstpasswort festlegen" : "Neues Passwort setzen" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: isInviteFlow ? "Wählen Sie Ihr persönliches Passwort mit mindestens 8 Zeichen, um Ihre Einladung abzuschließen." : "Wählen Sie ein neues Passwort mit mindestens 8 Zeichen." })]
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
 					onSubmit: submit,
 					noValidate: true,
@@ -56763,7 +56885,7 @@ function PasswordResetPage() {
 }
 //#endregion
 //#region src/routes/uebersichten.tsx
-var Route$8 = createFileRoute("/uebersichten")({
+var Route$9 = createFileRoute("/uebersichten")({
 	head: () => ({ meta: [
 		{ title: "TheNumbersCheck – Übersichten" },
 		{
@@ -56814,7 +56936,7 @@ async function checkTncCloudConnection(signal) {
 }
 //#endregion
 //#region src/routes/verbindung.tsx
-var Route$7 = createFileRoute("/verbindung")({
+var Route$8 = createFileRoute("/verbindung")({
 	head: () => ({ meta: [
 		{ title: "TheNumbersCheck – Cloud-Verbindung" },
 		{
@@ -56915,7 +57037,7 @@ function CloudConnection() {
 }
 //#endregion
 //#region src/routes/verlauf.tsx
-var Route$6 = createFileRoute("/verlauf")({
+var Route$7 = createFileRoute("/verlauf")({
 	head: () => ({ meta: [{ title: "TheNumbersCheck – Verlauf" }, {
 		name: "description",
 		content: "Lokal gespeicherte Monatsmeldungen Ihrer Filiale."
@@ -57060,7 +57182,7 @@ function Verlauf() {
 }
 //#endregion
 //#region src/routes/administrator.index.tsx
-var Route$5 = createFileRoute("/administrator/")({
+var Route$6 = createFileRoute("/administrator/")({
 	ssr: false,
 	head: () => ({ meta: [
 		{ title: "TheNumbersCheck – Administrator-Einstieg" },
@@ -57095,7 +57217,7 @@ var Route$5 = createFileRoute("/administrator/")({
 });
 //#endregion
 //#region src/routes/administrator.registrierungsantraege.tsx
-var Route$4 = createFileRoute("/administrator/registrierungsantraege")({
+var Route$5 = createFileRoute("/administrator/registrierungsantraege")({
 	ssr: false,
 	head: () => ({ meta: [
 		{ title: "TheNumbersCheck – Registrierungsanträge" },
@@ -57389,7 +57511,7 @@ function AdminRegistrationRequestsPage() {
 }
 //#endregion
 //#region src/routes/administrator.stellvertretung.tsx
-var Route$3 = createFileRoute("/administrator/stellvertretung")({
+var Route$4 = createFileRoute("/administrator/stellvertretung")({
 	ssr: false,
 	head: () => ({ meta: [
 		{ title: "TheNumbersCheck – Stellvertretung" },
@@ -57420,8 +57542,20 @@ var Route$3 = createFileRoute("/administrator/stellvertretung")({
 	] }),
 	component: DeputyPage
 });
+var STATUS_LABELS = {
+	active: "Aktiv",
+	pending: "Eingeladen (ausstehend)",
+	revoked: "Widerrufen (ohne Rechte)"
+};
 function DeputyPage() {
 	const qc = useQueryClient();
+	const [actionError, setActionError] = (0, import_react.useState)("");
+	const [statusNote, setStatusNote] = (0, import_react.useState)("");
+	const [revokeTarget, setRevokeTarget] = (0, import_react.useState)(null);
+	const [deleteTarget, setDeleteTarget] = (0, import_react.useState)(null);
+	const [aliasTarget, setAliasTarget] = (0, import_react.useState)(null);
+	const [aliasInput, setAliasInput] = (0, import_react.useState)("");
+	const [aliasError, setAliasError] = (0, import_react.useState)("");
 	const role = useQuery({
 		queryKey: ["tnc-admin-role"],
 		queryFn: () => fetchAdminRole(),
@@ -57431,88 +57565,397 @@ function DeputyPage() {
 		queryKey: ["tnc-deputies"],
 		enabled: role.data === "owner",
 		retry: false,
-		queryFn: async () => {
-			const { data, error } = await supabase.rpc("tnc_owner_list_deputies");
-			if (error) throw new Error("Die Stellvertretung konnte nicht geladen werden.");
-			return data ?? [];
-		}
+		queryFn: () => fetchOwnerDeputies()
 	});
 	const revoke = useMutation({
-		mutationFn: async (userId) => {
-			const { error } = await supabase.rpc("tnc_owner_revoke_deputy", { p_user_id: userId });
-			if (error) throw new Error("Die Rechte konnten nicht entzogen werden.");
+		mutationFn: (userId) => revokeOwnerDeputy(userId),
+		onSuccess: () => {
+			setRevokeTarget(null);
+			setActionError("");
+			setStatusNote("Die Stellvertretung wurde widerrufen.");
+			qc.invalidateQueries({ queryKey: ["tnc-deputies"] });
 		},
-		onSuccess: () => void qc.invalidateQueries({ queryKey: ["tnc-deputies"] })
+		onError: (err) => {
+			setRevokeTarget(null);
+			setActionError(err instanceof Error ? err.message : "Die Stellvertretung konnte nicht widerrufen werden.");
+		}
 	});
+	const updateAlias = useMutation({
+		mutationFn: ({ userId, alias }) => updateOwnerDeputyAlias(userId, alias),
+		onSuccess: () => {
+			setAliasTarget(null);
+			setAliasInput("");
+			setAliasError("");
+			setActionError("");
+			setStatusNote("Der Benutzername wurde aktualisiert.");
+			qc.invalidateQueries({ queryKey: ["tnc-deputies"] });
+		},
+		onError: (err) => {
+			setAliasError(err instanceof Error ? err.message : "Der Benutzername konnte nicht geändert werden.");
+		}
+	});
+	const removeAccount = useMutation({
+		mutationFn: (userId) => deleteOwnerDeputyAccount(userId),
+		onSuccess: () => {
+			setDeleteTarget(null);
+			setActionError("");
+			setStatusNote("Das Stellvertreterkonto wurde dauerhaft entfernt.");
+			qc.invalidateQueries({ queryKey: ["tnc-deputies"] });
+		},
+		onError: (err) => {
+			setDeleteTarget(null);
+			setActionError(err instanceof Error ? err.message : "Das Stellvertreterkonto konnte nicht entfernt werden.");
+		}
+	});
+	const busy = revoke.isPending || updateAlias.isPending || removeAccount.isPending;
+	const openAliasDialog = (deputy) => {
+		setAliasTarget(deputy);
+		setAliasInput(deputy.alias ?? "");
+		setAliasError("");
+		setActionError("");
+		setStatusNote("");
+	};
+	const submitAlias = () => {
+		if (!aliasTarget) return;
+		const err = validateLoginAlias(aliasInput);
+		if (err) {
+			setAliasError(err);
+			return;
+		}
+		updateAlias.mutate({
+			userId: aliasTarget.user_id,
+			alias: aliasInput.trim()
+		});
+	};
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(AppShell, {
 		adminOnlyNav: true,
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("header", {
-			className: "admin-page-head",
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "admin-page-title",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BrandMonogram, {}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", { children: "Stellvertretung" })]
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("header", {
+				className: "admin-page-head",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "admin-page-title",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BrandMonogram, {}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", { children: "Stellvertretung" })]
+				})
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+				className: "admin-companies-section",
+				"aria-label": "Stellvertretende Administratoren",
+				children: [
+					role.isPending ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						role: "status",
+						className: "admin-empty-state",
+						children: "Rolle wird geprüft …"
+					}) : role.data !== "owner" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						role: "alert",
+						className: "admin-empty-state",
+						children: "Nur der Hauptadministrator kann die Stellvertretung verwalten."
+					}) : deputies.isPending ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						role: "status",
+						className: "admin-empty-state",
+						children: "Wird geladen …"
+					}) : deputies.isError ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						role: "alert",
+						className: "field-error",
+						children: deputies.error.message
+					}) : deputies.data.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						role: "status",
+						className: "admin-empty-state",
+						children: "Keine ausstehende oder aktive Stellvertretung vorhanden."
+					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", {
+						className: "admin-company-table",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: "Benutzername" }),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: "E-Mail" }),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: "Status" }),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: "Eingeladen" }),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: "Aktionen" })
+						] }) }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tbody", { children: deputies.data.map((d) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
+								scope: "row",
+								children: d.alias ?? "–"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+								"data-label": "E-Mail",
+								children: d.email ?? "–"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+								"data-label": "Status",
+								children: STATUS_LABELS[d.status]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+								"data-label": "Eingeladen",
+								children: formatDateShortDe(d.created_at)
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex flex-wrap gap-2",
+								children: [
+									d.status !== "revoked" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+										variant: "outline",
+										size: "sm",
+										disabled: busy,
+										onClick: () => openAliasDialog(d),
+										children: "Alias ändern"
+									}),
+									d.status !== "revoked" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+										variant: "outline",
+										size: "sm",
+										disabled: busy,
+										onClick: () => {
+											setActionError("");
+											setStatusNote("");
+											setRevokeTarget(d);
+										},
+										children: d.status === "pending" ? "Einladung widerrufen" : "Rechte entziehen"
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+										variant: "destructive",
+										size: "sm",
+										disabled: busy,
+										onClick: () => {
+											setActionError("");
+											setStatusNote("");
+											setDeleteTarget(d);
+										},
+										children: "Konto entfernen"
+									})
+								]
+							}) })
+						] }, d.user_id)) })]
+					}),
+					statusNote && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						role: "status",
+						className: "admin-empty-state",
+						children: statusNote
+					}),
+					actionError && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						role: "alert",
+						className: "field-error",
+						children: actionError
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AlertDialog, {
+				open: !!aliasTarget,
+				onOpenChange: (open) => {
+					if (!open && !updateAlias.isPending) setAliasTarget(null);
+				},
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(AlertDialogContent, { children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(AlertDialogHeader, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AlertDialogTitle, { children: "Benutzernamen ändern" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(AlertDialogDescription, { children: [
+						"Neuer Benutzername für ",
+						aliasTarget?.email ?? "diese Stellvertretung",
+						" (3–30 Zeichen)."
+					] })] }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "auth-field",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+								htmlFor: "deputy-alias-input",
+								children: "Benutzername"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+								id: "deputy-alias-input",
+								type: "text",
+								value: aliasInput,
+								onChange: (e) => {
+									setAliasInput(e.target.value);
+									setAliasError("");
+								},
+								disabled: updateAlias.isPending
+							}),
+							aliasError && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								role: "alert",
+								className: "field-error",
+								children: aliasError
+							})
+						]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(AlertDialogFooter, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AlertDialogCancel, {
+						disabled: updateAlias.isPending,
+						children: "Abbrechen"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						type: "button",
+						disabled: updateAlias.isPending,
+						onClick: submitAlias,
+						children: updateAlias.isPending ? "Wird gespeichert …" : "Speichern"
+					})] })
+				] })
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AlertDialog, {
+				open: !!revokeTarget,
+				onOpenChange: (open) => {
+					if (!open && !revoke.isPending) setRevokeTarget(null);
+				},
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(AlertDialogContent, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(AlertDialogHeader, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AlertDialogTitle, { children: revokeTarget?.status === "pending" ? "Einladung widerrufen?" : "Stellvertretung widerrufen?" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AlertDialogDescription, { children: revokeTarget?.status === "pending" ? `Die Einladung für ${revokeTarget.alias ?? revokeTarget.email ?? "diese Person"} wird sofort ungültig und kann nicht mehr aktiviert werden.` : `Die Administratorrechte für ${revokeTarget?.alias ?? revokeTarget?.email ?? "diese Person"} werden sofort entzogen und leben nicht wieder auf.` })] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(AlertDialogFooter, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AlertDialogCancel, {
+					disabled: revoke.isPending,
+					children: "Abbrechen"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AlertDialogAction, {
+					disabled: revoke.isPending,
+					onClick: (e) => {
+						e.preventDefault();
+						if (revokeTarget) revoke.mutate(revokeTarget.user_id);
+					},
+					children: revoke.isPending ? "Wird widerrufen …" : revokeTarget?.status === "pending" ? "Einladung widerrufen" : "Rechte entziehen"
+				})] })] })
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AlertDialog, {
+				open: !!deleteTarget,
+				onOpenChange: (open) => {
+					if (!open && !removeAccount.isPending) setDeleteTarget(null);
+				},
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(AlertDialogContent, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(AlertDialogHeader, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AlertDialogTitle, { children: "Stellvertreterkonto dauerhaft entfernen?" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(AlertDialogDescription, { children: [
+					"Das Benutzerkonto ",
+					deleteTarget?.email ?? "",
+					" (",
+					deleteTarget?.alias ?? "Stellvertretung",
+					") wird unwiderruflich gelöscht. Einladung, Rechte und Benutzername werden vollständig entfernt. Der Hauptadministrator bleibt unverändert."
+				] })] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(AlertDialogFooter, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AlertDialogCancel, {
+					disabled: removeAccount.isPending,
+					children: "Abbrechen"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AlertDialogAction, {
+					disabled: removeAccount.isPending,
+					onClick: (e) => {
+						e.preventDefault();
+						if (deleteTarget) removeAccount.mutate(deleteTarget.user_id);
+					},
+					children: removeAccount.isPending ? "Wird entfernt …" : "Konto dauerhaft entfernen"
+				})] })] })
 			})
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-			className: "admin-companies-section",
-			"aria-label": "Stellvertretende Administratoren",
-			children: [role.isPending ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-				role: "status",
-				className: "admin-empty-state",
-				children: "Rolle wird geprüft …"
-			}) : role.data !== "owner" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-				role: "alert",
-				className: "admin-empty-state",
-				children: "Nur der Hauptadministrator kann die Stellvertretung verwalten."
-			}) : deputies.isPending ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-				role: "status",
-				className: "admin-empty-state",
-				children: "Wird geladen …"
-			}) : deputies.isError ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-				role: "alert",
-				className: "field-error",
-				children: deputies.error.message
-			}) : deputies.data.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-				role: "status",
-				className: "admin-empty-state",
-				children: "Noch keine aktive Stellvertretung. Eine Einladung wird erst nach bestätigter E-Mail-Adresse aktiv."
-			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", {
-				className: "admin-company-table",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: "Benutzername" }),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: "Seit" }),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: "Aktion" })
-				] }) }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tbody", { children: deputies.data.map((d) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
-						scope: "row",
-						children: d.alias ?? "Stellvertretung"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
-						"data-label": "Seit",
-						children: new Date(d.created_at).toLocaleDateString("de-DE")
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-						variant: "outline",
-						disabled: revoke.isPending,
-						onClick: () => {
-							if (window.confirm("Administratorrechte sofort entziehen?")) revoke.mutate(d.user_id);
-						},
-						children: "Rechte entziehen"
-					}) })
-				] }, d.user_id)) })]
-			}), revoke.isError && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-				role: "alert",
-				className: "field-error",
-				children: revoke.error.message
-			})]
-		})]
+		]
 	});
 }
 //#endregion
 //#region src/routes/administrator.unternehmen.tsx
-var Route$2 = createFileRoute("/administrator/unternehmen")({
+var Route$3 = createFileRoute("/administrator/unternehmen")({
 	ssr: false,
 	component: Outlet
 });
+//#endregion
+//#region \0vite/preload-helper.js
+var scriptRel = "modulepreload";
+var assetsURL = function(dep) {
+	return "/" + dep;
+};
+var seen = {};
+var __vitePreload = function preload(baseModule, deps, importerUrl) {
+	let promise = Promise.resolve();
+	if (deps && deps.length > 0) {
+		const links = document.getElementsByTagName("link");
+		const cspNonceMeta = document.querySelector("meta[property=csp-nonce]");
+		const cspNonce = cspNonceMeta?.nonce || cspNonceMeta?.getAttribute("nonce");
+		function allSettled(promises) {
+			return Promise.all(promises.map((p) => Promise.resolve(p).then((value) => ({
+				status: "fulfilled",
+				value
+			}), (reason) => ({
+				status: "rejected",
+				reason
+			}))));
+		}
+		function importMetaResolve(specifier) {
+			if (import.meta.resolve) return import.meta.resolve(specifier);
+			return new URL(
+				specifier,
+				/** #__KEEP__ */
+				import.meta.url
+			).href;
+		}
+		promise = allSettled(deps.map((dep) => {
+			dep = assetsURL(dep, importerUrl);
+			dep = importMetaResolve(dep);
+			if (dep in seen) return;
+			seen[dep] = true;
+			const isCss = dep.endsWith(".css");
+			for (let i = links.length - 1; i >= 0; i--) {
+				const link = links[i];
+				if (link.href === dep && (!isCss || link.rel === "stylesheet")) return;
+			}
+			const link = document.createElement("link");
+			link.rel = isCss ? "stylesheet" : scriptRel;
+			if (!isCss) link.as = "script";
+			link.crossOrigin = "";
+			link.href = dep;
+			if (cspNonce) link.setAttribute("nonce", cspNonce);
+			document.head.appendChild(link);
+			if (isCss) return new Promise((res, rej) => {
+				link.addEventListener("load", res);
+				link.addEventListener("error", () => rej(/* @__PURE__ */ new Error(`Unable to preload CSS for ${dep}`)));
+			});
+		}));
+	}
+	function handlePreloadError(err) {
+		const e = new Event("vite:preloadError", { cancelable: true });
+		e.payload = err;
+		window.dispatchEvent(e);
+		if (!e.defaultPrevented) throw err;
+	}
+	return promise.then((res) => {
+		for (const item of res || []) {
+			if (item.status !== "rejected") continue;
+			handlePreloadError(item.reason);
+		}
+		return baseModule().catch(handlePreloadError);
+	});
+};
+//#endregion
+//#region src/routes/api/owner-delete-deputy.ts
+var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function createPublishableFetch(publishableKey) {
+	return (input, init) => {
+		const headers = new Headers(typeof Request !== "undefined" && input instanceof Request ? input.headers : void 0);
+		if (init?.headers) new Headers(init.headers).forEach((value, key) => headers.set(key, value));
+		if (publishableKey.startsWith("sb_") && headers.get("Authorization") === `Bearer ${publishableKey}`) headers.delete("Authorization");
+		headers.set("apikey", publishableKey);
+		return fetch(input, {
+			...init,
+			headers
+		});
+	};
+}
+var Route$2 = createFileRoute("/api/owner-delete-deputy")({ server: { handlers: { POST: async ({ request }) => {
+	const authHeader = request.headers.get("authorization");
+	if (!authHeader || !authHeader.startsWith("Bearer ")) return Response.json({ error: "Anmeldung erforderlich." }, { status: 401 });
+	const token = authHeader.slice(7).trim();
+	if (!token || token.split(".").length !== 3) return Response.json({ error: "Ungültige Sitzung." }, { status: 401 });
+	let targetUserId = "";
+	try {
+		const body = await request.json();
+		targetUserId = typeof body?.userId === "string" ? body.userId.trim() : "";
+	} catch {
+		return Response.json({ error: "Ungültige Anfrage." }, { status: 400 });
+	}
+	if (!UUID_RE.test(targetUserId)) return Response.json({ error: "Ungültige Benutzer-ID." }, { status: 400 });
+	const supabaseUrl = {}["SUPABASE_URL"];
+	const publishableKey = {}["SUPABASE_PUBLISHABLE_KEY"] ?? {}["SUPABASE_ANON_KEY"];
+	if (!supabaseUrl || !publishableKey) return Response.json({ error: "Serverkonfiguration unvollständig." }, { status: 500 });
+	const callerClient = createClient(supabaseUrl, publishableKey, {
+		global: {
+			fetch: createPublishableFetch(publishableKey),
+			headers: { Authorization: `Bearer ${token}` }
+		},
+		auth: {
+			storage: void 0,
+			persistSession: false,
+			autoRefreshToken: false
+		}
+	});
+	const { data: userData, error: userError } = await callerClient.auth.getUser(token);
+	if (userError || !userData?.user) return Response.json({ error: "Ungültige Sitzung." }, { status: 401 });
+	if (userData.user.id === targetUserId) return Response.json({ error: "Der Hauptadministrator kann nicht entfernt werden." }, { status: 403 });
+	const { data: allowed, error: prepError } = await callerClient.rpc("tnc_owner_prepare_delete_deputy", { p_user_id: targetUserId });
+	if (prepError || allowed !== true) {
+		const msg = prepError?.message?.toLowerCase() ?? "";
+		if (msg.includes("owner is protected")) return Response.json({ error: "Der Hauptadministrator ist geschützt und kann nicht entfernt werden." }, { status: 403 });
+		if (msg.includes("deputy not found") || msg.includes("not a deputy")) return Response.json({ error: "Das ausgewählte Konto ist keine Stellvertretung." }, { status: 404 });
+		return Response.json({ error: "Nur der Hauptadministrator kann ein Stellvertreterkonto entfernen." }, { status: 403 });
+	}
+	const { supabaseAdmin } = await __vitePreload(async () => {
+		const { supabaseAdmin } = await import("./client.server-BRzWePfF.js");
+		return { supabaseAdmin };
+	}, []);
+	const { error: deleteError } = await supabaseAdmin.auth.admin.deleteUser(targetUserId);
+	if (deleteError && !deleteError.message.toLowerCase().includes("not found")) return Response.json({ error: "Das Benutzerkonto konnte nicht vollständig entfernt werden." }, { status: 500 });
+	return Response.json({ ok: true }, { status: 200 });
+} } } });
 //#endregion
 //#region src/lib/admin-companies.ts
 var companySchema = objectType({
@@ -58024,90 +58467,95 @@ function BranchCorrection({ branch, companyId }) {
 }
 //#endregion
 //#region src/routeTree.gen.ts
-var IndexRoute = Route$18.update({
+var IndexRoute = Route$19.update({
 	id: "/",
 	path: "/",
-	getParentRoute: () => Route$19
+	getParentRoute: () => Route$20
 });
-var AdministratorRoute = Route$17.update({
+var AdministratorRoute = Route$18.update({
 	id: "/administrator",
 	path: "/administrator",
-	getParentRoute: () => Route$19
+	getParentRoute: () => Route$20
 });
-var AnmeldenRoute = Route$16.update({
+var AnmeldenRoute = Route$17.update({
 	id: "/anmelden",
 	path: "/anmelden",
-	getParentRoute: () => Route$19
+	getParentRoute: () => Route$20
 });
-var DashboardRoute = Route$15.update({
+var DashboardRoute = Route$16.update({
 	id: "/dashboard",
 	path: "/dashboard",
-	getParentRoute: () => Route$19
+	getParentRoute: () => Route$20
 });
-var EinladungenRoute = Route$14.update({
+var EinladungenRoute = Route$15.update({
 	id: "/einladungen",
 	path: "/einladungen",
-	getParentRoute: () => Route$19
+	getParentRoute: () => Route$20
 });
-var EinrichtungRoute = Route$13.update({
+var EinrichtungRoute = Route$14.update({
 	id: "/einrichtung",
 	path: "/einrichtung",
-	getParentRoute: () => Route$19
+	getParentRoute: () => Route$20
 });
-var FilialenRoute = Route$12.update({
+var FilialenRoute = Route$13.update({
 	id: "/filialen",
 	path: "/filialen",
-	getParentRoute: () => Route$19
+	getParentRoute: () => Route$20
 });
-var KennzahlenRoute = Route$11.update({
+var KennzahlenRoute = Route$12.update({
 	id: "/kennzahlen",
 	path: "/kennzahlen",
-	getParentRoute: () => Route$19
+	getParentRoute: () => Route$20
 });
-var MonatsmeldungRoute = Route$10.update({
+var MonatsmeldungRoute = Route$11.update({
 	id: "/monatsmeldung",
 	path: "/monatsmeldung",
-	getParentRoute: () => Route$19
+	getParentRoute: () => Route$20
 });
-var PasswortNeuRoute = Route$9.update({
+var PasswortNeuRoute = Route$10.update({
 	id: "/passwort-neu",
 	path: "/passwort-neu",
-	getParentRoute: () => Route$19
+	getParentRoute: () => Route$20
 });
-var UebersichtenRoute = Route$8.update({
+var UebersichtenRoute = Route$9.update({
 	id: "/uebersichten",
 	path: "/uebersichten",
-	getParentRoute: () => Route$19
+	getParentRoute: () => Route$20
 });
-var VerbindungRoute = Route$7.update({
+var VerbindungRoute = Route$8.update({
 	id: "/verbindung",
 	path: "/verbindung",
-	getParentRoute: () => Route$19
+	getParentRoute: () => Route$20
 });
-var VerlaufRoute = Route$6.update({
+var VerlaufRoute = Route$7.update({
 	id: "/verlauf",
 	path: "/verlauf",
-	getParentRoute: () => Route$19
+	getParentRoute: () => Route$20
 });
-var AdministratorIndexRoute = Route$5.update({
+var AdministratorIndexRoute = Route$6.update({
 	id: "/",
 	path: "/",
 	getParentRoute: () => AdministratorRoute
 });
-var AdministratorRegistrierungsantraegeRoute = Route$4.update({
+var AdministratorRegistrierungsantraegeRoute = Route$5.update({
 	id: "/registrierungsantraege",
 	path: "/registrierungsantraege",
 	getParentRoute: () => AdministratorRoute
 });
-var AdministratorStellvertretungRoute = Route$3.update({
+var AdministratorStellvertretungRoute = Route$4.update({
 	id: "/stellvertretung",
 	path: "/stellvertretung",
 	getParentRoute: () => AdministratorRoute
 });
-var AdministratorUnternehmenRoute = Route$2.update({
+var AdministratorUnternehmenRoute = Route$3.update({
 	id: "/unternehmen",
 	path: "/unternehmen",
 	getParentRoute: () => AdministratorRoute
+});
+var ApiOwnerDeleteDeputyRoute = Route$2.update({
+	id: "/api/owner-delete-deputy",
+	path: "/api/owner-delete-deputy",
+	getParentRoute: () => Route$20
 });
 var AdministratorUnternehmenIndexRoute = Route$1.update({
 	id: "/",
@@ -58141,10 +58589,11 @@ var rootRouteChildren = {
 	PasswortNeuRoute,
 	UebersichtenRoute,
 	VerbindungRoute,
-	VerlaufRoute
+	VerlaufRoute,
+	ApiOwnerDeleteDeputyRoute
 };
 var router = createRouter({
-	routeTree: Route$19._addFileChildren(rootRouteChildren)._addFileTypes(),
+	routeTree: Route$20._addFileChildren(rootRouteChildren)._addFileTypes(),
 	context: { queryClient: new QueryClient() },
 	basepath: "/",
 	scrollRestoration: true,
@@ -58154,3 +58603,4 @@ var root = document.getElementById("root");
 if (!root) throw new Error("Missing #root element");
 (0, import_client.createRoot)(root).render(/* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_react.StrictMode, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RouterProvider, { router }) }));
 //#endregion
+export { createClient as t };

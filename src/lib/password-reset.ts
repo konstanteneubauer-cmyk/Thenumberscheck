@@ -79,3 +79,44 @@ export function parseRecoveryLinkParams(search: string, hash: string): RecoveryL
 
   return { kind: "none" };
 }
+
+export function isInviteLinkParams(search: string, hash: string): boolean {
+  const queryParams = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
+  const hashParams = new URLSearchParams(hash.startsWith("#") ? hash.slice(1) : hash);
+  return queryParams.get("type") === "invite" || hashParams.get("type") === "invite";
+}
+
+export function extractImplicitSessionTokens(hash: string): { accessToken: string; refreshToken: string } | null {
+  const hashParams = new URLSearchParams(hash.startsWith("#") ? hash.slice(1) : hash);
+  const accessToken = hashParams.get("access_token");
+  const refreshToken = hashParams.get("refresh_token");
+  if (!accessToken || !refreshToken) return null;
+  return { accessToken, refreshToken };
+}
+
+const INITIAL_URL_CAPTURE =
+  typeof window !== "undefined"
+    ? { pathname: window.location.pathname, search: window.location.search, hash: window.location.hash }
+    : null;
+
+/**
+ * Returns the current URL search/hash, falling back to the initial capture from module load
+ * if Supabase's URL session detector already stripped the hash before the route mounted.
+ */
+export function getPasswordLinkLocation(
+  currentPathname: string,
+  currentSearch: string,
+  currentHash: string,
+): { search: string; hash: string } {
+  if (currentSearch || currentHash) {
+    return { search: currentSearch, hash: currentHash };
+  }
+  if (
+    INITIAL_URL_CAPTURE &&
+    INITIAL_URL_CAPTURE.pathname === currentPathname &&
+    (INITIAL_URL_CAPTURE.search || INITIAL_URL_CAPTURE.hash)
+  ) {
+    return { search: INITIAL_URL_CAPTURE.search, hash: INITIAL_URL_CAPTURE.hash };
+  }
+  return { search: currentSearch, hash: currentHash };
+}
