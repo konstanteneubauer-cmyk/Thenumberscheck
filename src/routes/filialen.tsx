@@ -59,7 +59,7 @@ function Filialen() {
     );
   }
 
-  if (!company || !store) return <AppShell><SetupProgress current={2}/><section className="coming-soon"><Info/><h2>Bitte zuerst Ihr Unternehmen anlegen</h2><p>Filialen können Sie erfassen, sobald Schritt 1 ausgefüllt ist.</p><Button variant="branch" asChild><Link to="/"><ArrowLeft/>Zu Schritt 1</Link></Button></section></AppShell>;
+  if (!company || !store) return <AppShell><SetupProgress current={2}/><section className="coming-soon"><Info/><h2>Bitte zuerst Ihr Unternehmen anlegen</h2><p>Filialen können Sie erfassen, sobald Schritt 1 ausgefüllt ist.</p><Button variant="branch" asChild><Link to="/einrichtung"><ArrowLeft/>Zu Schritt 1</Link></Button></section></AppShell>;
 
   const denominators = denominatorsFor(company.industry, store.otherLabel);
   const update = (id: string, patch: Partial<BranchDraft>) => { setStore(s => s && ({ ...s, branches: s.branches.map(b => b.id === id ? { ...b, ...patch } : b) })); setErrors(e => { const { [id]: _removed, ...rest } = e; return rest; }); };
@@ -91,7 +91,7 @@ function Filialen() {
       </div></article>; })}</div>
     <Button type="button" variant="outline" className="add-button" onClick={add}><Plus/>Weitere Filiale hinzufügen</Button>
     {Object.keys(errors).length > 0 && <p className="field-error" role="alert">Bitte prüfen Sie die markierten Angaben.</p>}
-    <div className="setup-actions"><Button variant="outline" asChild><Link to="/"><ArrowLeft/>Zurück</Link></Button><Button variant="outline" onClick={() => setSaveMessage(saveBranches(store) ? "Entwurf in diesem Browser gespeichert." : "Der Entwurf konnte nicht gespeichert werden.")}>Entwurf speichern</Button><Button variant="gold" className="setup-submit" disabled={extra} onClick={next}>Weiter: Kennzahlen festlegen<ArrowRight/></Button></div>
+    <div className="setup-actions"><Button variant="outline" asChild><Link to="/einrichtung"><ArrowLeft/>Zurück</Link></Button><Button variant="outline" onClick={() => setSaveMessage(saveBranches(store) ? "Entwurf in diesem Browser gespeichert." : "Der Entwurf konnte nicht gespeichert werden.")}>Entwurf speichern</Button><Button variant="gold" className="setup-submit" disabled={extra} onClick={next}>Weiter: Kennzahlen festlegen<ArrowRight/></Button></div>
     <p role="status">{saveMessage}</p>
     <p className="form-footnote">Ihre Angaben werden automatisch nur in diesem Browser gespeichert.</p></AppShell>;
 }

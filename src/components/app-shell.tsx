@@ -44,7 +44,7 @@ export function AppShell({
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <Link to="/" className="brand" aria-label="TheNumbersCheck – Einrichtung">
+        <Link to="/" className="brand" aria-label="TheNumbersCheck – Startseite">
           <span className="brand-plate"><BrandLogo /></span>
         </Link>
         {!setup && (
@@ -102,7 +102,7 @@ export function ComingSoon({ title }: { title: string }) {
   return <AppShell><div className="page-heading"><h1>{title}</h1><p>Dieser Bereich folgt in einer späteren Phase.</p></div><section className="coming-soon"><Info/><h2>Noch nicht verfügbar</h2><p>Im Prototyp sind die Einrichtung und die Startseite verfügbar.</p><Button variant="branch" asChild><Link to="/dashboard"><ArrowLeft/>Zur Startseite</Link></Button></section><DemoNote/></AppShell>;
 }
 export function DemoNote() { return <div className="demo-note"><Info size={15}/>Demonstrationsmodus · ausschließlich fiktive Daten</div>; }
-const setupSteps = [{ n: 1, label: "Unternehmen", to: "/" }, { n: 2, label: "Filialen", to: "/filialen" }, { n: 3, label: "Kennzahlen", to: "/kennzahlen" }] as const;
+const setupSteps = [{ n: 1, label: "Unternehmen", to: "/einrichtung" }, { n: 2, label: "Filialen", to: "/filialen" }, { n: 3, label: "Kennzahlen", to: "/kennzahlen" }] as const;
 export function SetupProgress({ current }: { current: 1 | 2 | 3 }) {
   return <ol className="setup-progress" aria-label="Einrichtungsschritte">{setupSteps.map(step => <li key={step.n} className={step.n === current ? "current" : step.n < current ? "done" : ""} aria-current={step.n === current ? "step" : undefined}>{step.n < current ? <Link to={step.to}><span className="progress-dot"><Check size={13}/></span>{step.label}</Link> : <span><span className="progress-dot">{step.n}</span>{step.label}</span>}</li>)}</ol>;
 }

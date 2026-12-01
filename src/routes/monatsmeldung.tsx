@@ -50,7 +50,7 @@ function Monatsmeldung() {
   if (setup.status !== "complete") return <AppShell><section className="setup-card dashboard-empty">
     <Info size={30}/><h1>Einrichtung zuerst abschließen</h1>
     <p>Bitte legen Sie Unternehmen, Filialen und Kennzahlen fest, bevor Sie eine Monatsmeldung erfassen.</p>
-    <Button variant="gold" asChild><Link to={setup.status === "none" ? "/" : setup.next}>Einrichtung öffnen<ArrowRight/></Link></Button>
+    <Button variant="gold" asChild><Link to={setup.status === "none" ? "/einrichtung" : setup.next}>Einrichtung öffnen<ArrowRight/></Link></Button>
   </section></AppShell>;
   const branches = setup.branches.branches;
   const branch = branches.find(b => b.id === branchId);

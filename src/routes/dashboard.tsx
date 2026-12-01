@@ -125,7 +125,7 @@ function Dashboard() {
   if (!isDemo && !setup) return <AppShell><p className="loading-note">Ihre Startseite wird geladen …</p></AppShell>;
 
   if (!isDemo && setup && setup.status !== "complete") {
-    const next = setup.status === "none" ? "/" : setup.next;
+    const next = setup.status === "none" ? "/einrichtung" : setup.next;
     return <AppShell>
       <header className="page-heading"><h1>Ihre Startseite</h1><p>Schließen Sie die Einrichtung ab.</p></header>
       <section className="setup-card dashboard-empty">
@@ -168,7 +168,7 @@ function Dashboard() {
       <div className="header-actions">
         <div className="company-menu">
           <Button variant="outline" className="company-button" onClick={() => setMenu(!menu)} aria-expanded={menu}><Building2/><span>{companyName}</span><ChevronDown/></Button>
-          {menu && <div className="header-popover"><strong>{companyName}</strong><p>{isDemo ? "Fiktives Beispielunternehmen" : "Unternehmen und Standorte lokal gespeichert"}</p><Button variant="link" asChild><Link to="/"><Pencil/>Unternehmen bearbeiten</Link></Button></div>}
+          {menu && <div className="header-popover"><strong>{companyName}</strong><p>{isDemo ? "Fiktives Beispielunternehmen" : "Unternehmen und Standorte lokal gespeichert"}</p><Button variant="link" asChild><Link to="/einrichtung"><Pencil/>Unternehmen bearbeiten</Link></Button></div>}
         </div>
         <div className="action-container">
           <Button variant="ghost" size="icon" className="notification-button" aria-label="Benachrichtigungen" onClick={() => setNotice(!notice)}><Bell/>{isDemo && <span/>}</Button>
@@ -176,7 +176,7 @@ function Dashboard() {
         </div>
         <div className="action-container">
           <Button variant="ghost" size="icon" className="user-button" aria-label="Konto" onClick={() => setProfile(!profile)}><UserRound/></Button>
-          {profile && <div className="header-popover"><strong>{isDemo ? "Demonstration" : "Lokaler Prototyp"}</strong><p>Es ist noch kein Benutzerkonto angemeldet.</p><Button variant="link" asChild><Link to="/">Zur Einrichtung</Link></Button></div>}
+          {profile && <div className="header-popover"><strong>{isDemo ? "Demonstration" : "Lokaler Prototyp"}</strong><p>Es ist noch kein Benutzerkonto angemeldet.</p><Button variant="link" asChild><Link to="/einrichtung">Zur Einrichtung</Link></Button></div>}
         </div>
       </div>
     </header>
@@ -224,7 +224,7 @@ function Dashboard() {
       </article>)}</div>
     </section>
     <footer className="dashboard-footer">
-      {isDemo ? <Button variant="link" asChild><Link to="/"><ArrowLeft/>Demo verlassen</Link></Button> :
+      {isDemo ? <Button variant="link" asChild><Link to="/einrichtung"><ArrowLeft/>Demo verlassen</Link></Button> :
         <Button variant="link" asChild><Link to="/filialen"><Pencil/>Filialen bearbeiten</Link></Button>}
       {isDemo ? <DemoNote/> : <div className="demo-note"><Info size={15}/>Einrichtungsdaten nur in diesem Browser · noch keine gemeinsame Datenbank</div>}
     </footer>

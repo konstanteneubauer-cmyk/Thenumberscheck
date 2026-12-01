@@ -27,7 +27,7 @@ function Kennzahlen() {
   useEffect(() => { if (config) saveMetrics(config); }, [config]);
 
   if (!loaded) return <AppShell><p className="loading-note">Einrichtung wird geladen …</p></AppShell>;
-  if (!company || !config || !branchesOk) return <AppShell><SetupProgress current={3}/><section className="coming-soon"><Info/><h2>Bitte zuerst Ihre Filialen erfassen</h2><p>Kennzahlen legen Sie fest, sobald Schritt {company ? 2 : 1} vollständig ist.</p><Button variant="branch" asChild><Link to={company ? "/filialen" : "/"}><ArrowLeft/>Zu Schritt {company ? 2 : 1}</Link></Button></section></AppShell>;
+  if (!company || !config || !branchesOk) return <AppShell><SetupProgress current={3}/><section className="coming-soon"><Info/><h2>Bitte zuerst Ihre Filialen erfassen</h2><p>Kennzahlen legen Sie fest, sobald Schritt {company ? 2 : 1} vollständig ist.</p><Button variant="branch" asChild><Link to={company ? "/filialen" : "/einrichtung"}><ArrowLeft/>Zu Schritt {company ? 2 : 1}</Link></Button></section></AppShell>;
 
   const toggleGroup = (g: MetricGroup) => { setConfig(c => c && ({ ...c, groups: { ...c.groups, [g]: !c.groups[g] } })); setError(null); };
   const setItems = (fn: (items: MetricItem[]) => MetricItem[]) => setConfig(c => c && ({ ...c, items: fn(c.items) }));

@@ -14,6 +14,7 @@ import { Route as AdministratorRouteImport } from './routes/administrator'
 import { Route as AnmeldenRouteImport } from './routes/anmelden'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as EinladungenRouteImport } from './routes/einladungen'
+import { Route as EinrichtungRouteImport } from './routes/einrichtung'
 import { Route as FilialenRouteImport } from './routes/filialen'
 import { Route as KennzahlenRouteImport } from './routes/kennzahlen'
 import { Route as MonatsmeldungRouteImport } from './routes/monatsmeldung'
@@ -47,6 +48,11 @@ const DashboardRoute = DashboardRouteImport.update({
 const EinladungenRoute = EinladungenRouteImport.update({
   id: '/einladungen',
   path: '/einladungen',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EinrichtungRoute = EinrichtungRouteImport.update({
+  id: '/einrichtung',
+  path: '/einrichtung',
   getParentRoute: () => rootRouteImport,
 } as any)
 const FilialenRoute = FilialenRouteImport.update({
@@ -102,6 +108,7 @@ export interface FileRoutesByFullPath {
   '/anmelden': typeof AnmeldenRoute
   '/dashboard': typeof DashboardRoute
   '/einladungen': typeof EinladungenRoute
+  '/einrichtung': typeof EinrichtungRoute
   '/filialen': typeof FilialenRoute
   '/kennzahlen': typeof KennzahlenRoute
   '/monatsmeldung': typeof MonatsmeldungRoute
@@ -117,6 +124,7 @@ export interface FileRoutesByTo {
   '/anmelden': typeof AnmeldenRoute
   '/dashboard': typeof DashboardRoute
   '/einladungen': typeof EinladungenRoute
+  '/einrichtung': typeof EinrichtungRoute
   '/filialen': typeof FilialenRoute
   '/kennzahlen': typeof KennzahlenRoute
   '/monatsmeldung': typeof MonatsmeldungRoute
@@ -134,6 +142,7 @@ export interface FileRoutesById {
   '/anmelden': typeof AnmeldenRoute
   '/dashboard': typeof DashboardRoute
   '/einladungen': typeof EinladungenRoute
+  '/einrichtung': typeof EinrichtungRoute
   '/filialen': typeof FilialenRoute
   '/kennzahlen': typeof KennzahlenRoute
   '/monatsmeldung': typeof MonatsmeldungRoute
@@ -152,6 +161,7 @@ export interface FileRouteTypes {
     | '/anmelden'
     | '/dashboard'
     | '/einladungen'
+    | '/einrichtung'
     | '/filialen'
     | '/kennzahlen'
     | '/monatsmeldung'
@@ -167,6 +177,7 @@ export interface FileRouteTypes {
     | '/anmelden'
     | '/dashboard'
     | '/einladungen'
+    | '/einrichtung'
     | '/filialen'
     | '/kennzahlen'
     | '/monatsmeldung'
@@ -183,6 +194,7 @@ export interface FileRouteTypes {
     | '/anmelden'
     | '/dashboard'
     | '/einladungen'
+    | '/einrichtung'
     | '/filialen'
     | '/kennzahlen'
     | '/monatsmeldung'
@@ -200,6 +212,7 @@ export interface RootRouteChildren {
   AnmeldenRoute: typeof AnmeldenRoute
   DashboardRoute: typeof DashboardRoute
   EinladungenRoute: typeof EinladungenRoute
+  EinrichtungRoute: typeof EinrichtungRoute
   FilialenRoute: typeof FilialenRoute
   KennzahlenRoute: typeof KennzahlenRoute
   MonatsmeldungRoute: typeof MonatsmeldungRoute
@@ -244,6 +257,13 @@ declare module '@tanstack/react-router' {
       path: '/einladungen'
       fullPath: '/einladungen'
       preLoaderRoute: typeof EinladungenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/einrichtung': {
+      id: '/einrichtung'
+      path: '/einrichtung'
+      fullPath: '/einrichtung'
+      preLoaderRoute: typeof EinrichtungRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/filialen': {
@@ -333,6 +353,7 @@ const rootRouteChildren: RootRouteChildren = {
   AnmeldenRoute: AnmeldenRoute,
   DashboardRoute: DashboardRoute,
   EinladungenRoute: EinladungenRoute,
+  EinrichtungRoute: EinrichtungRoute,
   FilialenRoute: FilialenRoute,
   KennzahlenRoute: KennzahlenRoute,
   MonatsmeldungRoute: MonatsmeldungRoute,

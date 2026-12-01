@@ -79,6 +79,10 @@ try {
   await cmd("Runtime.enable");
   await cmd("Debugger.enable");
   await cmd("Page.navigate",{url:(previewUrl + "?utm_source=chatgpt.com")});
+  await waitFor(async () => (await evaluate("location.pathname.includes('/anmelden') && !!document.querySelector('#auth-email')")),18000);
+  console.log("PASS: / redirects to /anmelden login/registration screen");
+
+  await cmd("Page.navigate",{url:(previewUrl + "einrichtung?utm_source=chatgpt.com")});
   await waitFor(async () => (await evaluate("!!document.querySelector('#company')")),18000);
   await evaluate("document.querySelector('#company').focus()");
   const pauseTimer=setTimeout(()=>cmd("Debugger.pause").catch(e=>console.warn("pause failed:",String(e))),1500);

@@ -27,7 +27,7 @@ function Verlauf() {
   useEffect(() => { if (branchId) { setRecords(reportsForBranch(branchId)); setExpanded(null); } },[branchId]);
   if(!ready || !setup) return <AppShell><p className="loading-note">Verlauf wird geladen …</p></AppShell>;
   if(setup.status!=="complete") return <AppShell><div className="setup-card dashboard-empty"><Info/><h1>Noch kein Unternehmen eingerichtet</h1>
-    <Button variant="gold" asChild><Link to={setup.status==="none"?"/":setup.next}>Einrichtung öffnen</Link></Button>
+    <Button variant="gold" asChild><Link to={setup.status==="none"?"/einrichtung":setup.next}>Einrichtung öffnen</Link></Button>
   </div></AppShell>;
   const branches=setup.branches.branches;
   const branch=branches.find(b=>b.id===branchId);
