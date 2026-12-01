@@ -17,6 +17,7 @@ import { Route as EinladungenRouteImport } from './routes/einladungen'
 import { Route as FilialenRouteImport } from './routes/filialen'
 import { Route as KennzahlenRouteImport } from './routes/kennzahlen'
 import { Route as MonatsmeldungRouteImport } from './routes/monatsmeldung'
+import { Route as PasswortNeuRouteImport } from './routes/passwort-neu'
 import { Route as UebersichtenRouteImport } from './routes/uebersichten'
 import { Route as VerbindungRouteImport } from './routes/verbindung'
 import { Route as VerlaufRouteImport } from './routes/verlauf'
@@ -63,6 +64,11 @@ const MonatsmeldungRoute = MonatsmeldungRouteImport.update({
   path: '/monatsmeldung',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PasswortNeuRoute = PasswortNeuRouteImport.update({
+  id: '/passwort-neu',
+  path: '/passwort-neu',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const UebersichtenRoute = UebersichtenRouteImport.update({
   id: '/uebersichten',
   path: '/uebersichten',
@@ -99,6 +105,7 @@ export interface FileRoutesByFullPath {
   '/filialen': typeof FilialenRoute
   '/kennzahlen': typeof KennzahlenRoute
   '/monatsmeldung': typeof MonatsmeldungRoute
+  '/passwort-neu': typeof PasswortNeuRoute
   '/uebersichten': typeof UebersichtenRoute
   '/verbindung': typeof VerbindungRoute
   '/verlauf': typeof VerlaufRoute
@@ -113,6 +120,7 @@ export interface FileRoutesByTo {
   '/filialen': typeof FilialenRoute
   '/kennzahlen': typeof KennzahlenRoute
   '/monatsmeldung': typeof MonatsmeldungRoute
+  '/passwort-neu': typeof PasswortNeuRoute
   '/uebersichten': typeof UebersichtenRoute
   '/verbindung': typeof VerbindungRoute
   '/verlauf': typeof VerlaufRoute
@@ -129,6 +137,7 @@ export interface FileRoutesById {
   '/filialen': typeof FilialenRoute
   '/kennzahlen': typeof KennzahlenRoute
   '/monatsmeldung': typeof MonatsmeldungRoute
+  '/passwort-neu': typeof PasswortNeuRoute
   '/uebersichten': typeof UebersichtenRoute
   '/verbindung': typeof VerbindungRoute
   '/verlauf': typeof VerlaufRoute
@@ -146,6 +155,7 @@ export interface FileRouteTypes {
     | '/filialen'
     | '/kennzahlen'
     | '/monatsmeldung'
+    | '/passwort-neu'
     | '/uebersichten'
     | '/verbindung'
     | '/verlauf'
@@ -160,6 +170,7 @@ export interface FileRouteTypes {
     | '/filialen'
     | '/kennzahlen'
     | '/monatsmeldung'
+    | '/passwort-neu'
     | '/uebersichten'
     | '/verbindung'
     | '/verlauf'
@@ -175,6 +186,7 @@ export interface FileRouteTypes {
     | '/filialen'
     | '/kennzahlen'
     | '/monatsmeldung'
+    | '/passwort-neu'
     | '/uebersichten'
     | '/verbindung'
     | '/verlauf'
@@ -191,6 +203,7 @@ export interface RootRouteChildren {
   FilialenRoute: typeof FilialenRoute
   KennzahlenRoute: typeof KennzahlenRoute
   MonatsmeldungRoute: typeof MonatsmeldungRoute
+  PasswortNeuRoute: typeof PasswortNeuRoute
   UebersichtenRoute: typeof UebersichtenRoute
   VerbindungRoute: typeof VerbindungRoute
   VerlaufRoute: typeof VerlaufRoute
@@ -252,6 +265,13 @@ declare module '@tanstack/react-router' {
       path: '/monatsmeldung'
       fullPath: '/monatsmeldung'
       preLoaderRoute: typeof MonatsmeldungRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/passwort-neu': {
+      id: '/passwort-neu'
+      path: '/passwort-neu'
+      fullPath: '/passwort-neu'
+      preLoaderRoute: typeof PasswortNeuRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/uebersichten': {
@@ -316,6 +336,7 @@ const rootRouteChildren: RootRouteChildren = {
   FilialenRoute: FilialenRoute,
   KennzahlenRoute: KennzahlenRoute,
   MonatsmeldungRoute: MonatsmeldungRoute,
+  PasswortNeuRoute: PasswortNeuRoute,
   UebersichtenRoute: UebersichtenRoute,
   VerbindungRoute: VerbindungRoute,
   VerlaufRoute: VerlaufRoute,

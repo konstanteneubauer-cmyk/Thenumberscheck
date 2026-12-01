@@ -35,5 +35,5 @@ use the editor.
 - Use shared shell and semantic CSS tokens for all pages, with dedicated routes for prepared navigation destinations.
 
 - Admin access is decided only by the `tnc_is_platform_admin` RPC (src/lib/admin-auth.ts); errors count as non-admin, so no client-side role can grant access.
-- /anmelden and /administrator use `ssr: false` because the session lives in browser storage and must also work on the static GitHub Pages build.
+- /anmelden, /passwort-neu, and /administrator use `ssr: false` because the session lives in browser storage and must also work on the static GitHub Pages build.
 - Company self-registration creates a server-side pending row in `public.registration_requests`; only platform admins can approve/reject via transactional RPCs (`tnc_approve_registration_request`, `tnc_reject_registration_request`), and `tnc_create_company` is restricted to platform admins. Account access (src/lib/account-auth.ts) is resolved strictly from database rows/RPCs, never user_metadata.

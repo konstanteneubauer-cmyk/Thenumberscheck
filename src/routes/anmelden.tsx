@@ -1,15 +1,23 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
-import { Eye, EyeOff, Info, LogOut } from "lucide-react";
+import { CheckCircle2, Eye, EyeOff, Info, LogOut } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { AppShell } from "@/components/app-shell";
 import { AccessStatusCard } from "@/components/cloud-workspace";
 import { validateLogin } from "@/lib/admin-auth";
 import { checkAccountAccess, validateRegistration, type AccountAccess } from "@/lib/account-auth";
+import {
+  getPasswordResetRedirectUrl,
+  PASSWORD_RESET_REQUEST_NOTICE,
+  PASSWORD_RESET_SUCCESS_NOTICE,
+  validateResetEmail,
+} from "@/lib/password-reset";
 
 export const Route = createFileRoute("/anmelden")({
   ssr: false,
+  validateSearch: (search: Record<string, unknown>): { reset?: "request" | "success" } =>
+    search["reset"] === "request" || search["reset"] === "success" ? { reset: search["reset"] } : {},
   head: () => ({
     meta: [
       { title: "TheNumbersCheck – Anmelden & Registrieren" },
@@ -26,14 +34,18 @@ export const Route = createFileRoute("/anmelden")({
 
 function LoginPage() {
   const navigate = useNavigate();
+  const { reset } = Route.useSearch();
   const [tab, setTab] = useState<"login" | "register">("login");
+  const [forgotOpen, setForgotOpen] = useState(reset === "request");
   const [company, setCompany] = useState("");
   const [email, setEmail] = useState("");
+  const [resetEmail, setResetEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState<{ company?: string; email?: string; password?: string }>({});
   const [formError, setFormError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState(reset === "success" ? PASSWORD_RESET_SUCCESS_NOTICE : "");
+  const [noticeTone, setNoticeTone] = useState<"info" | "success">(reset === "success" ? "success" : "info");
   const [loading, setLoading] = useState(false);
   const [access, setAccess] = useState<AccountAccess | null>(null);
 
@@ -41,11 +53,78 @@ function LoginPage() {
     checkAccountAccess().then(setAccess).catch(() => setAccess({ kind: "anonymous" }));
   }, []);
 
+  useEffect(() => {
+    if (reset === "request") {
+      setTab("login");
+      setForgotOpen(true);
+      setErrors({});
+      setFormError("");
+      setNotice("");
+      setNoticeTone("info");
+    } else if (reset === "success") {
+      setTab("login");
+      setForgotOpen(false);
+      setErrors({});
+      setFormError("");
+      setNotice(PASSWORD_RESET_SUCCESS_NOTICE);
+      setNoticeTone("success");
+    }
+  }, [reset]);
+
   const switchTab = (next: "login" | "register") => {
     setTab(next);
+    setForgotOpen(false);
     setErrors({});
     setFormError("");
     setNotice("");
+    setNoticeTone("info");
+  };
+
+  const openForgotPassword = () => {
+    setResetEmail(email.trim());
+    setForgotOpen(true);
+    setErrors({});
+    setFormError("");
+    setNotice("");
+    setNoticeTone("info");
+  };
+
+  const closeForgotPassword = () => {
+    setForgotOpen(false);
+    setErrors({});
+    setFormError("");
+    setNotice("");
+    setNoticeTone("info");
+    if (reset) {
+      navigate({ to: "/anmelden", replace: true });
+    }
+  };
+
+  const submitForgotPassword = async (e: FormEvent) => {
+    e.preventDefault();
+    setFormError("");
+    setNotice("");
+    setNoticeTone("info");
+
+    const emailError = validateResetEmail(resetEmail);
+    if (emailError) {
+      setErrors({ email: emailError });
+      return;
+    }
+    setErrors({});
+    setLoading(true);
+
+    const redirectTo = getPasswordResetRedirectUrl(window.location.origin, import.meta.env.BASE_URL);
+    const { error } = await supabase.auth.resetPasswordForEmail(resetEmail.trim(), { redirectTo });
+    setLoading(false);
+
+    if (error && error.status === 429) {
+      setFormError("Zu viele Anfragen in kurzer Zeit. Bitte versuchen Sie es in einigen Minuten erneut.");
+      return;
+    }
+
+    setNotice(PASSWORD_RESET_REQUEST_NOTICE);
+    setNoticeTone("info");
   };
 
   const redirectForAccess = (result: AccountAccess) => {
@@ -94,6 +173,7 @@ function LoginPage() {
       setNotice(
         "Ihr Registrierungsantrag wurde eingereicht. Bitte bestätigen Sie Ihre E-Mail-Adresse über den zugesandten Link. Der Zugang wird nach Prüfung durch TheNumbersCheck freigeschaltet.",
       );
+      setNoticeTone("info");
       return;
     }
 
@@ -193,106 +273,168 @@ function LoginPage() {
         </div>
 
         <section className="auth-card" aria-label="Anmeldung und Registrierung">
-          <div className="auth-tabs" role="tablist" aria-label="Zugangsart">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === "login"}
-              className={"auth-tab" + (tab === "login" ? " is-active" : "")}
-              onClick={() => switchTab("login")}
-            >
-              Anmelden
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === "register"}
-              className={"auth-tab" + (tab === "register" ? " is-active" : "")}
-              onClick={() => switchTab("register")}
-            >
-              Registrieren
-            </button>
-          </div>
-
-          {notice && (
-            <p className="auth-notice" role="status">
-              <Info size={17} aria-hidden="true" />
-              <span>{notice}</span>
-            </p>
-          )}
-
-          <form onSubmit={submit} noValidate className="auth-form">
-            {tab === "register" && (
-              <div className="auth-field">
-                <label htmlFor="auth-company">Unternehmensname</label>
-                <input
-                  id="auth-company"
-                  type="text"
-                  autoComplete="organization"
-                  maxLength={120}
-                  value={company}
-                  onChange={(e) => { setCompany(e.target.value); setErrors(({ company: _, ...rest }) => rest); }}
-                  aria-invalid={!!errors.company}
-                  aria-describedby={errors.company ? "auth-company-error" : undefined}
-                />
-                {errors.company && <span id="auth-company-error" role="alert" className="field-error">{errors.company}</span>}
+          {forgotOpen ? (
+            <>
+              <div className="auth-card-head">
+                <h2>Passwort vergessen?</h2>
+                <p>Geben Sie Ihre E-Mail-Adresse ein. Wir senden Ihnen einen Link für ein neues Passwort.</p>
               </div>
-            )}
 
-            <div className="auth-field">
-              <label htmlFor="auth-email">E-Mail</label>
-              <input
-                id="auth-email"
-                type="email"
-                autoComplete="email"
-                value={email}
-                onChange={(e) => { setEmail(e.target.value); setErrors(({ email: _, ...rest }) => rest); }}
-                aria-invalid={!!errors.email}
-                aria-describedby={errors.email ? "auth-email-error" : undefined}
-              />
-              {errors.email && <span id="auth-email-error" role="alert" className="field-error">{errors.email}</span>}
-            </div>
+              {notice && (
+                <p className="auth-notice" role="status">
+                  <Info size={17} aria-hidden="true" />
+                  <span>{notice}</span>
+                </p>
+              )}
 
-            <div className="auth-field">
-              <label htmlFor="auth-password">Passwort</label>
-              <div className="auth-password-wrap">
-                <input
-                  id="auth-password"
-                  type={showPassword ? "text" : "password"}
-                  autoComplete={tab === "register" ? "new-password" : "current-password"}
-                  value={password}
-                  onChange={(e) => { setPassword(e.target.value); setErrors(({ password: _, ...rest }) => rest); }}
-                  aria-invalid={!!errors.password}
-                  aria-describedby={errors.password ? "auth-password-error" : undefined}
-                />
+              <form onSubmit={submitForgotPassword} noValidate className="auth-form">
+                <div className="auth-field">
+                  <label htmlFor="auth-reset-email">E-Mail</label>
+                  <input
+                    id="auth-reset-email"
+                    type="email"
+                    autoComplete="email"
+                    value={resetEmail}
+                    onChange={(e) => {
+                      setResetEmail(e.target.value);
+                      setErrors(({ email: _, ...rest }) => rest);
+                    }}
+                    aria-invalid={!!errors.email}
+                    aria-describedby={errors.email ? "auth-reset-email-error" : undefined}
+                  />
+                  {errors.email && (
+                    <span id="auth-reset-email-error" role="alert" className="field-error">
+                      {errors.email}
+                    </span>
+                  )}
+                </div>
+
+                {formError && <p role="alert" className="field-error">{formError}</p>}
+
+                <button type="submit" className="auth-submit" disabled={loading}>
+                  {loading ? "Link wird angefordert …" : "Link anfordern"}
+                </button>
+
+                <button type="button" className="auth-text-link auth-back-link" onClick={closeForgotPassword}>
+                  Zurück zur Anmeldung
+                </button>
+              </form>
+            </>
+          ) : (
+            <>
+              <div className="auth-tabs" role="tablist" aria-label="Zugangsart">
                 <button
                   type="button"
-                  className="auth-eye-btn"
-                  aria-label={showPassword ? "Passwort verbergen" : "Passwort anzeigen"}
-                  aria-pressed={showPassword}
-                  onClick={() => setShowPassword((v) => !v)}
+                  role="tab"
+                  aria-selected={tab === "login"}
+                  className={"auth-tab" + (tab === "login" ? " is-active" : "")}
+                  onClick={() => switchTab("login")}
                 >
-                  {showPassword ? <EyeOff size={20} aria-hidden="true" /> : <Eye size={20} aria-hidden="true" />}
+                  Anmelden
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === "register"}
+                  className={"auth-tab" + (tab === "register" ? " is-active" : "")}
+                  onClick={() => switchTab("register")}
+                >
+                  Registrieren
                 </button>
               </div>
-              {errors.password && <span id="auth-password-error" role="alert" className="field-error">{errors.password}</span>}
-            </div>
 
-            {tab === "register" && (
-              <p className="auth-approval-hint">
-                <Info size={16} aria-hidden="true" />
-                <span>Der Zugang wird nach Prüfung durch TheNumbersCheck freigeschaltet.</span>
-              </p>
-            )}
+              {notice && (
+                <p className={"auth-notice" + (noticeTone === "success" ? " is-success" : "")} role="status">
+                  {noticeTone === "success" ? (
+                    <CheckCircle2 size={17} aria-hidden="true" />
+                  ) : (
+                    <Info size={17} aria-hidden="true" />
+                  )}
+                  <span>{notice}</span>
+                </p>
+              )}
 
-            {formError && <p role="alert" className="field-error">{formError}</p>}
+              <form onSubmit={submit} noValidate className="auth-form">
+                {tab === "register" && (
+                  <div className="auth-field">
+                    <label htmlFor="auth-company">Unternehmensname</label>
+                    <input
+                      id="auth-company"
+                      type="text"
+                      autoComplete="organization"
+                      maxLength={120}
+                      value={company}
+                      onChange={(e) => { setCompany(e.target.value); setErrors(({ company: _, ...rest }) => rest); }}
+                      aria-invalid={!!errors.company}
+                      aria-describedby={errors.company ? "auth-company-error" : undefined}
+                    />
+                    {errors.company && <span id="auth-company-error" role="alert" className="field-error">{errors.company}</span>}
+                  </div>
+                )}
 
-            <button type="submit" className="auth-submit" disabled={loading}>
-              {loading
-                ? tab === "register" ? "Antrag wird gesendet …" : "Anmeldung läuft …"
-                : tab === "register" ? "Registrieren" : "Anmelden"}
-            </button>
-          </form>
+                <div className="auth-field">
+                  <label htmlFor="auth-email">E-Mail</label>
+                  <input
+                    id="auth-email"
+                    type="email"
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => { setEmail(e.target.value); setErrors(({ email: _, ...rest }) => rest); }}
+                    aria-invalid={!!errors.email}
+                    aria-describedby={errors.email ? "auth-email-error" : undefined}
+                  />
+                  {errors.email && <span id="auth-email-error" role="alert" className="field-error">{errors.email}</span>}
+                </div>
+
+                <div className="auth-field">
+                  <label htmlFor="auth-password">Passwort</label>
+                  <div className="auth-password-wrap">
+                    <input
+                      id="auth-password"
+                      type={showPassword ? "text" : "password"}
+                      autoComplete={tab === "register" ? "new-password" : "current-password"}
+                      value={password}
+                      onChange={(e) => { setPassword(e.target.value); setErrors(({ password: _, ...rest }) => rest); }}
+                      aria-invalid={!!errors.password}
+                      aria-describedby={errors.password ? "auth-password-error" : undefined}
+                    />
+                    <button
+                      type="button"
+                      className="auth-eye-btn"
+                      aria-label={showPassword ? "Passwort verbergen" : "Passwort anzeigen"}
+                      aria-pressed={showPassword}
+                      onClick={() => setShowPassword((v) => !v)}
+                    >
+                      {showPassword ? <EyeOff size={20} aria-hidden="true" /> : <Eye size={20} aria-hidden="true" />}
+                    </button>
+                  </div>
+                  {errors.password && <span id="auth-password-error" role="alert" className="field-error">{errors.password}</span>}
+                  {tab === "login" && (
+                    <div className="auth-forgot-row">
+                      <button type="button" className="auth-text-link" onClick={openForgotPassword}>
+                        Passwort vergessen?
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {tab === "register" && (
+                  <p className="auth-approval-hint">
+                    <Info size={16} aria-hidden="true" />
+                    <span>Der Zugang wird nach Prüfung durch TheNumbersCheck freigeschaltet.</span>
+                  </p>
+                )}
+
+                {formError && <p role="alert" className="field-error">{formError}</p>}
+
+                <button type="submit" className="auth-submit" disabled={loading}>
+                  {loading
+                    ? tab === "register" ? "Antrag wird gesendet …" : "Anmeldung läuft …"
+                    : tab === "register" ? "Registrieren" : "Anmelden"}
+                </button>
+              </form>
+            </>
+          )}
         </section>
       </div>
     </AppShell>
