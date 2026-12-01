@@ -6,7 +6,14 @@ import { Button } from "@/components/ui/button";
 import { checkTncCloudConnection } from "@/lib/tnc-cloud";
 
 export const Route = createFileRoute("/verbindung")({
-  head: () => ({ meta: [{ title: "TheNumbersCheck – Cloud-Verbindung" }] }),
+  head: () => ({ meta: [
+    { title: "TheNumbersCheck – Cloud-Verbindung" },
+    { name: "description", content: "Verbindung zum eigenen TheNumbersCheck-Dienst prüfen." },
+    { property: "og:title", content: "TheNumbersCheck – Cloud-Verbindung" },
+    { property: "og:description", content: "Verbindungsstatus für TheNumbersCheck." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: CloudConnection,
 });
 

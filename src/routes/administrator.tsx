@@ -11,6 +11,11 @@ export const Route = createFileRoute("/administrator")({
   head: () => ({
     meta: [
       { title: "TheNumbersCheck – Administrator" },
+      { name: "description", content: "Geschützter Administratorbereich von TheNumbersCheck." },
+      { property: "og:title", content: "TheNumbersCheck – Administrator" },
+      { property: "og:description", content: "Zugang für bestätigte Plattformadministratoren." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex" },
     ],
   }),

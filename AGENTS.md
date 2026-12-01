@@ -30,6 +30,7 @@ use the editor.
 <!-- LOVABLE:END -->
 
 ## Application architecture
+- Authentication email requests use the existing browser Supabase client and shared error classification; synchronous in-flight guards prevent duplicate user submissions without automatic retries.
 - Keep prototype setup drafts in browser storage only and use an independent typed demo dataset; no backend or authentication is implied.
 - Derive dashboard counts and review states from the same demo records so incomplete reports cannot appear healthy.
 - Use shared shell and semantic CSS tokens for all pages, with dedicated routes for prepared navigation destinations.

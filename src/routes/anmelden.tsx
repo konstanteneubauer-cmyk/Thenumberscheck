@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CheckCircle2, Eye, EyeOff, Info, LogOut } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -7,6 +7,7 @@ import { AppShell } from "@/components/app-shell";
 import { AccessStatusCard } from "@/components/cloud-workspace";
 import { validateLogin } from "@/lib/admin-auth";
 import { checkAccountAccess, validateRegistration, type AccountAccess } from "@/lib/account-auth";
+import { getConfirmationRedirectUrl, needsEmailConfirmation, requestAuthEmail } from "@/lib/auth-email";
 import {
   getPasswordResetRedirectUrl,
   PASSWORD_RESET_REQUEST_NOTICE,
@@ -55,6 +56,8 @@ function LoginPage() {
   const [noticeTone, setNoticeTone] = useState<"info" | "success">(reset === "success" ? "success" : "info");
   const [loading, setLoading] = useState(false);
   const [access, setAccess] = useState<AccountAccess | null>(null);
+  const [confirmationEmail, setConfirmationEmail] = useState("");
+  const requestInFlight = useRef(false);
 
   useEffect(() => {
     checkAccountAccess().then(setAccess).catch(() => setAccess({ kind: "anonymous" }));
@@ -79,6 +82,8 @@ function LoginPage() {
   }, [reset]);
 
   const switchTab = (next: "login" | "register") => {
+    if (requestInFlight.current) return;
+    setConfirmationEmail("");
     setTab(next);
     setForgotOpen(false);
     setErrors({});
@@ -88,6 +93,8 @@ function LoginPage() {
   };
 
   const openForgotPassword = () => {
+    if (requestInFlight.current) return;
+    setConfirmationEmail("");
     setResetEmail(email.trim());
     setForgotOpen(true);
     setErrors({});
@@ -97,6 +104,7 @@ function LoginPage() {
   };
 
   const closeForgotPassword = () => {
+    if (requestInFlight.current) return;
     setForgotOpen(false);
     setErrors({});
     setFormError("");
@@ -109,6 +117,7 @@ function LoginPage() {
 
   const submitForgotPassword = async (e: FormEvent) => {
     e.preventDefault();
+    if (requestInFlight.current) return;
     setFormError("");
     setNotice("");
     setNoticeTone("info");
@@ -119,19 +128,38 @@ function LoginPage() {
       return;
     }
     setErrors({});
+    requestInFlight.current = true;
     setLoading(true);
-
-    const redirectTo = getPasswordResetRedirectUrl(window.location.origin, import.meta.env.BASE_URL);
-    const { error } = await supabase.auth.resetPasswordForEmail(resetEmail.trim(), { redirectTo });
-    setLoading(false);
-
-    if (error && error.status === 429) {
-      setFormError("Zu viele Anfragen in kurzer Zeit. Bitte versuchen Sie es in einigen Minuten erneut.");
-      return;
+    try {
+      const redirectTo = getPasswordResetRedirectUrl(window.location.origin, import.meta.env.BASE_URL);
+      const error = await requestAuthEmail(supabase.auth, "recovery", resetEmail, redirectTo);
+      if (error) {
+        setFormError(error);
+        return;
+      }
+      setNotice(`${PASSWORD_RESET_REQUEST_NOTICE} Bitte prüfen Sie auch Ihren Spamordner.`);
+      setNoticeTone("info");
+    } finally {
+      requestInFlight.current = false;
+      setLoading(false);
     }
+  };
 
-    setNotice(PASSWORD_RESET_REQUEST_NOTICE);
+  const resendConfirmation = async () => {
+    if (requestInFlight.current || confirmationEmail !== email.trim() || !confirmationEmail) return;
+    requestInFlight.current = true;
+    setLoading(true);
+    setFormError("");
+    setNotice("");
     setNoticeTone("info");
+    try {
+      const error = await requestAuthEmail(supabase.auth, "signup", confirmationEmail, getConfirmationRedirectUrl(window.location.origin));
+      if (error) setFormError(error);
+      else setNotice("Wenn für diese E-Mail-Adresse eine Bestätigung aussteht, erhalten Sie eine Bestätigungs-E-Mail. Bitte prüfen Sie auch Ihren Spamordner. Die Adminfreigabe erfolgt unabhängig davon.");
+    } finally {
+      requestInFlight.current = false;
+      setLoading(false);
+    }
   };
 
   const redirectForAccess = (result: AccountAccess) => {
@@ -142,8 +170,13 @@ function LoginPage() {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (requestInFlight.current) return;
     setFormError("");
     setNotice("");
+    setConfirmationEmail("");
+
+    requestInFlight.current = true;
+    try {
 
     if (tab === "register") {
       const found = validateRegistration(company, email, password);
@@ -157,7 +190,7 @@ function LoginPage() {
         password,
         options: {
           data: { tnc_registration_company: trimmedCompany },
-          emailRedirectTo: new URL("/anmelden", window.location.origin).href,
+          emailRedirectTo: getConfirmationRedirectUrl(window.location.origin),
         },
       });
       if (error) {
@@ -178,8 +211,9 @@ function LoginPage() {
       setCompany("");
       setTab("login");
       setNotice(
-        "Ihr Registrierungsantrag wurde eingereicht. Bitte bestätigen Sie Ihre E-Mail-Adresse über den zugesandten Link. Der Zugang wird nach Prüfung durch TheNumbersCheck freigeschaltet.",
+        "Wenn Ihre Registrierung eine E-Mail-Bestätigung benötigt, erhalten Sie eine Bestätigungs-E-Mail. Bitte öffnen Sie den Link und prüfen Sie auch Ihren Spamordner. Anschließend ist zusätzlich eine separate Freigabe durch den TheNumbersCheck-Administrator erforderlich; die E-Mail-Bestätigung allein schaltet den Unternehmenszugang nicht frei.",
       );
+      setConfirmationEmail(email.trim());
       setNoticeTone("info");
       return;
     }
@@ -192,7 +226,12 @@ function LoginPage() {
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
     if (error) {
       setLoading(false);
-      setFormError("Anmeldung fehlgeschlagen. Bitte E-Mail, Passwort und E-Mail-Bestätigung prüfen.");
+      if (needsEmailConfirmation(error)) {
+        setConfirmationEmail(email.trim());
+        setFormError("Ihre E-Mail-Adresse ist noch nicht bestätigt. Bitte öffnen Sie den Link in Ihrer Bestätigungs-E-Mail und prüfen Sie auch den Spamordner. Danach ist für den Unternehmenszugang zusätzlich die separate Adminfreigabe erforderlich.");
+      } else {
+        setFormError("Anmeldung fehlgeschlagen. Bitte E-Mail und Passwort prüfen oder es später erneut versuchen.");
+      }
       return;
     }
     const result = await checkAccountAccess().catch((): AccountAccess => ({ kind: "no_access", userId: "" }));
@@ -200,6 +239,12 @@ function LoginPage() {
     setPassword("");
     setAccess(result);
     redirectForAccess(result);
+    } catch {
+      setFormError("Die Anfrage konnte nicht abgeschlossen werden. Bitte prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut.");
+    } finally {
+      requestInFlight.current = false;
+      setLoading(false);
+    }
   };
 
   const signOut = async () => {
@@ -302,6 +347,7 @@ function LoginPage() {
                     type="email"
                     autoComplete="email"
                     value={resetEmail}
+                    disabled={loading}
                     onChange={(e) => {
                       setResetEmail(e.target.value);
                       setErrors(({ email: _, ...rest }) => rest);
@@ -318,9 +364,9 @@ function LoginPage() {
 
                 {formError && <p role="alert" className="field-error">{formError}</p>}
 
-                <button type="submit" className="auth-submit" disabled={loading}>
+                <Button type="submit" variant="gold" className="auth-submit" disabled={loading}>
                   {loading ? "Link wird angefordert …" : "Link anfordern"}
-                </button>
+                </Button>
 
                 <button type="button" className="auth-text-link auth-back-link" onClick={closeForgotPassword}>
                   Zurück zur Anmeldung
@@ -386,7 +432,8 @@ function LoginPage() {
                     type="email"
                     autoComplete="email"
                     value={email}
-                    onChange={(e) => { setEmail(e.target.value); setErrors(({ email: _, ...rest }) => rest); }}
+                    onChange={(e) => { setEmail(e.target.value); setConfirmationEmail(""); setFormError(""); setNotice(""); setErrors(({ email: _, ...rest }) => rest); }}
+                    disabled={loading}
                     aria-invalid={!!errors.email}
                     aria-describedby={errors.email ? "auth-email-error" : undefined}
                   />
@@ -434,11 +481,17 @@ function LoginPage() {
 
                 {formError && <p role="alert" className="field-error">{formError}</p>}
 
-                <button type="submit" className="auth-submit" disabled={loading}>
+                {confirmationEmail && confirmationEmail === email.trim() && (
+                  <Button type="button" variant="outline" disabled={loading} onClick={resendConfirmation}>
+                    Bestätigungsmail erneut senden
+                  </Button>
+                )}
+
+                <Button type="submit" variant="gold" className="auth-submit" disabled={loading}>
                   {loading
                     ? tab === "register" ? "Antrag wird gesendet …" : "Anmeldung läuft …"
                     : tab === "register" ? "Registrieren" : "Anmelden"}
-                </button>
+                </Button>
               </form>
             </>
           )}
