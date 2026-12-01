@@ -1,8 +1,16 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { CheckCircle2, Eye, EyeOff, Info, LogOut } from "lucide-react";
+import { CheckCircle2, Eye, EyeOff, Info, LogOut, MailCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { AppShell } from "@/components/app-shell";
 import { AccessStatusCard } from "@/components/cloud-workspace";
 import { validateLogin } from "@/lib/admin-auth";
@@ -57,6 +65,7 @@ function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [access, setAccess] = useState<AccountAccess | null>(null);
   const [confirmationEmail, setConfirmationEmail] = useState("");
+  const [confirmationModalOpen, setConfirmationModalOpen] = useState(false);
   const requestInFlight = useRef(false);
 
   useEffect(() => {
@@ -83,6 +92,7 @@ function LoginPage() {
 
   const switchTab = (next: "login" | "register") => {
     if (requestInFlight.current) return;
+    setConfirmationModalOpen(false);
     setConfirmationEmail("");
     setTab(next);
     setForgotOpen(false);
@@ -94,6 +104,7 @@ function LoginPage() {
 
   const openForgotPassword = () => {
     if (requestInFlight.current) return;
+    setConfirmationModalOpen(false);
     setConfirmationEmail("");
     setResetEmail(email.trim());
     setForgotOpen(true);
@@ -105,6 +116,7 @@ function LoginPage() {
 
   const closeForgotPassword = () => {
     if (requestInFlight.current) return;
+    setConfirmationModalOpen(false);
     setForgotOpen(false);
     setErrors({});
     setFormError("");
@@ -215,6 +227,7 @@ function LoginPage() {
       );
       setConfirmationEmail(email.trim());
       setNoticeTone("info");
+      setConfirmationModalOpen(true);
       return;
     }
 
@@ -252,6 +265,7 @@ function LoginPage() {
     await supabase.auth.signOut();
     setLoading(false);
     setAccess({ kind: "anonymous" });
+    setConfirmationModalOpen(false);
     setNotice("");
     setFormError("");
   };
@@ -497,6 +511,21 @@ function LoginPage() {
           )}
         </section>
       </div>
+
+      <AlertDialog open={confirmationModalOpen} onOpenChange={setConfirmationModalOpen}>
+        <AlertDialogContent className="auth-confirm-dialog">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="auth-confirm-title">
+              <MailCheck size={26} aria-hidden="true" />
+              <span>Bitte bestätigen Sie Ihre E-Mail-Adresse in Ihrem Postfach.</span>
+            </AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <p className="auth-confirm-spam-note">Noch nicht angekommen? Bitte im Spam-Ordner nachsehen.</p>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogAction className="button-gold auth-confirm-ok">Verstanden</AlertDialogAction>
+        </AlertDialogContent>
+      </AlertDialog>
     </AppShell>
   );
 }

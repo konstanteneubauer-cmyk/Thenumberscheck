@@ -35,6 +35,10 @@ describe("login email actions", () => {
     const form = screen.getByLabelText("Passwort").closest("form");
     if (!form) throw new Error("Registration form missing");
     fireEvent.submit(form);
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Bitte bestätigen Sie Ihre E-Mail-Adresse in Ihrem Postfach.");
+    fireEvent.click(screen.getByRole("button", { name: "Verstanden" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     await screen.findByRole("button", { name: "Bestätigungsmail erneut senden" });
     expect(auth.signUp).toHaveBeenCalledTimes(1);
     expect(auth.resend).not.toHaveBeenCalled();
