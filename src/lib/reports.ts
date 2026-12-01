@@ -67,7 +67,7 @@ export function activeItems(metrics: MetricConfig): MetricItem[] {
 }
 export function validateReport(draft: ReportDraft, metrics: MetricConfig, previous = {water:null as string|null, electricity:null as string|null}) {
   const issues: Record<string,string> = {};
-  if (!draft.branchId || !isMonth(draft.month)) issues.month = "Bitte einen gültigen Monat und Standort auswählen.";
+  if (!draft.branchId || !isMonth(draft.month)) issues["month"] = "Bitte einen gültigen Monat und Standort auswählen.";
   for (const [group, field] of [["wasser","water"], ["strom","electricity"]] as const) {
     if (!metrics.groups[group]) continue;
     const value = draft[field] ?? "";
@@ -83,7 +83,7 @@ export function validateReport(draft: ReportDraft, metrics: MetricConfig, previo
       issues[item.id] = "Bitte nur ganze " + item.unit + " zählen.";
     }
   }
-  if (draft.notes.length > 2000) issues.notes = "Bitte maximal 2.000 Zeichen eingeben.";
+  if (draft.notes.length > 2000) issues["notes"] = "Bitte maximal 2.000 Zeichen eingeben.";
   return issues;
 }
 /** Never overwrite a submitted report. Return false on storage failure or locked report. */

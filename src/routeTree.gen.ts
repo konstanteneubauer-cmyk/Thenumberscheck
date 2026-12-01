@@ -14,7 +14,10 @@ import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as EinladungenRouteImport } from './routes/einladungen'
 import { Route as FilialenRouteImport } from './routes/filialen'
 import { Route as KennzahlenRouteImport } from './routes/kennzahlen'
+import { Route as MonatsmeldungRouteImport } from './routes/monatsmeldung'
 import { Route as UebersichtenRouteImport } from './routes/uebersichten'
+import { Route as VerbindungRouteImport } from './routes/verbindung'
+import { Route as VerlaufRouteImport } from './routes/verlauf'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -41,9 +44,24 @@ const KennzahlenRoute = KennzahlenRouteImport.update({
   path: '/kennzahlen',
   getParentRoute: () => rootRouteImport,
 } as any)
+const MonatsmeldungRoute = MonatsmeldungRouteImport.update({
+  id: '/monatsmeldung',
+  path: '/monatsmeldung',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const UebersichtenRoute = UebersichtenRouteImport.update({
   id: '/uebersichten',
   path: '/uebersichten',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const VerbindungRoute = VerbindungRouteImport.update({
+  id: '/verbindung',
+  path: '/verbindung',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const VerlaufRoute = VerlaufRouteImport.update({
+  id: '/verlauf',
+  path: '/verlauf',
   getParentRoute: () => rootRouteImport,
 } as any)
 
@@ -53,7 +71,10 @@ export interface FileRoutesByFullPath {
   '/einladungen': typeof EinladungenRoute
   '/filialen': typeof FilialenRoute
   '/kennzahlen': typeof KennzahlenRoute
+  '/monatsmeldung': typeof MonatsmeldungRoute
   '/uebersichten': typeof UebersichtenRoute
+  '/verbindung': typeof VerbindungRoute
+  '/verlauf': typeof VerlaufRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -61,7 +82,10 @@ export interface FileRoutesByTo {
   '/einladungen': typeof EinladungenRoute
   '/filialen': typeof FilialenRoute
   '/kennzahlen': typeof KennzahlenRoute
+  '/monatsmeldung': typeof MonatsmeldungRoute
   '/uebersichten': typeof UebersichtenRoute
+  '/verbindung': typeof VerbindungRoute
+  '/verlauf': typeof VerlaufRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -70,7 +94,10 @@ export interface FileRoutesById {
   '/einladungen': typeof EinladungenRoute
   '/filialen': typeof FilialenRoute
   '/kennzahlen': typeof KennzahlenRoute
+  '/monatsmeldung': typeof MonatsmeldungRoute
   '/uebersichten': typeof UebersichtenRoute
+  '/verbindung': typeof VerbindungRoute
+  '/verlauf': typeof VerlaufRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -80,7 +107,10 @@ export interface FileRouteTypes {
     | '/einladungen'
     | '/filialen'
     | '/kennzahlen'
+    | '/monatsmeldung'
     | '/uebersichten'
+    | '/verbindung'
+    | '/verlauf'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -88,7 +118,10 @@ export interface FileRouteTypes {
     | '/einladungen'
     | '/filialen'
     | '/kennzahlen'
+    | '/monatsmeldung'
     | '/uebersichten'
+    | '/verbindung'
+    | '/verlauf'
   id:
     | '__root__'
     | '/'
@@ -96,7 +129,10 @@ export interface FileRouteTypes {
     | '/einladungen'
     | '/filialen'
     | '/kennzahlen'
+    | '/monatsmeldung'
     | '/uebersichten'
+    | '/verbindung'
+    | '/verlauf'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -105,7 +141,10 @@ export interface RootRouteChildren {
   EinladungenRoute: typeof EinladungenRoute
   FilialenRoute: typeof FilialenRoute
   KennzahlenRoute: typeof KennzahlenRoute
+  MonatsmeldungRoute: typeof MonatsmeldungRoute
   UebersichtenRoute: typeof UebersichtenRoute
+  VerbindungRoute: typeof VerbindungRoute
+  VerlaufRoute: typeof VerlaufRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -145,11 +184,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof KennzahlenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/monatsmeldung': {
+      id: '/monatsmeldung'
+      path: '/monatsmeldung'
+      fullPath: '/monatsmeldung'
+      preLoaderRoute: typeof MonatsmeldungRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/uebersichten': {
       id: '/uebersichten'
       path: '/uebersichten'
       fullPath: '/uebersichten'
       preLoaderRoute: typeof UebersichtenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/verbindung': {
+      id: '/verbindung'
+      path: '/verbindung'
+      fullPath: '/verbindung'
+      preLoaderRoute: typeof VerbindungRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/verlauf': {
+      id: '/verlauf'
+      path: '/verlauf'
+      fullPath: '/verlauf'
+      preLoaderRoute: typeof VerlaufRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -161,7 +221,10 @@ const rootRouteChildren: RootRouteChildren = {
   EinladungenRoute: EinladungenRoute,
   FilialenRoute: FilialenRoute,
   KennzahlenRoute: KennzahlenRoute,
+  MonatsmeldungRoute: MonatsmeldungRoute,
   UebersichtenRoute: UebersichtenRoute,
+  VerbindungRoute: VerbindungRoute,
+  VerlaufRoute: VerlaufRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

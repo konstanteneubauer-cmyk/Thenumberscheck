@@ -101,7 +101,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   }),
   // GitHub Pages mounts inside #root and must not render html/head/body again.
   // Lovable SSR keeps the full document shell.
-  shellComponent: import.meta.env.VITE_TNC_STATIC === "true" ? StaticShell : RootShell,
+  shellComponent: import.meta.env["VITE_TNC_STATIC"] === "true" ? StaticShell : RootShell,
   component: RootComponent,
   notFoundComponent: NotFoundComponent,
   errorComponent: ErrorComponent,

@@ -15,7 +15,7 @@ export async function checkTncCloudConnection(signal?: AbortSignal): Promise<boo
       "Accept": "application/json",
     },
     cache: "no-store",
-    signal,
+    signal: signal ?? null,
   });
   if (!response.ok) throw new Error(`Supabase hat HTTP ${response.status} zurückgegeben.`);
   return true;

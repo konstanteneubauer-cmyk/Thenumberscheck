@@ -46,8 +46,8 @@ describe("Filialerfassung – ausschließlich lokale Meldungen", () => {
     saveReport(base("kita1","2026-09"),"submitted");
     const previous=previousReadings(loadReports(),"kita1","2026-10");
     expect(previous).toEqual({water:"120,5",electricity:"2000"});
-    expect(validateReport({...base(),water:"119"},metrics,previous).water).toContain("kleiner");
-    expect(previousReadings(loadReports(),"kita2","2026-10").water).toBeNull();
+    expect(validateReport({...base(),water:"119"},metrics,previous)["water"]).toContain("kleiner");
+    expect(previousReadings(loadReports(),"kita2","2026-10")["water"]).toBeNull();
   });
   it("formats month labels for German", () => {
     expect(monthLabel("2026-11")).toContain("November");

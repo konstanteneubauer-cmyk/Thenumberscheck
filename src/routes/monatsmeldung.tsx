@@ -138,7 +138,7 @@ function Monatsmeldung() {
       <label className="report-field report-notes"><span className="report-field-label">Notiz / Besonderheiten</span>
         <textarea rows={3} maxLength={2000} placeholder="z. B. besondere Verbräuche oder Abweichungen …"
           value={report.notes} disabled={submitted} onChange={e => update({notes:e.target.value})}/>
-        {errors.notes && <span className="field-error">{errors.notes}</span>}
+        {errors["notes"] && <span className="field-error">{errors["notes"]}</span>}
       </label>
       {feedback && <p className="report-feedback" role="status">{feedback}</p>}
       {submitted ? <p className="report-locked"><CheckCircle2 size={19}/>Diese Monatsmeldung ist lokal abgeschlossen und schreibgeschützt. Für eine andere Meldung wählen Sie einen neuen Monat.</p> :

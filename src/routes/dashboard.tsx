@@ -14,9 +14,8 @@ import studioImage from "@/assets/fitness-studio.jpg";
 const demoSearch = { demo: 1 } as const;
 
 export const Route = createFileRoute("/dashboard")({
-  validateSearch: (search: Record<string, unknown>) => ({
-    demo: search.demo === 1 || search.demo === "1" ? 1 : undefined,
-  }),
+  validateSearch: (search: Record<string, unknown>): { demo?: 1 } =>
+    search["demo"] === 1 || search["demo"] === "1" ? { demo: 1 } : {},
   head: () => ({ meta: [
     { title: "TheNumbersCheck – Startseite" },
     { name: "description", content: "Übersicht über Ihre eigenen Standorte und Meldungen." },

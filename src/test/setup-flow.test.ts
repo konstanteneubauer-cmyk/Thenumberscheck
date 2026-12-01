@@ -18,7 +18,7 @@ describe("local first company setup", () => {
   it("enforces required branch details before completing the setup", () => {
     expect(validateBranches(branches,company.industry)).toEqual({});
     expect(resolveSetup(company,branches,defaultMetrics(company.industry),true).status).toBe("complete");
-    const broken = { ...branches, branches:[{...branches.branches[0],area:"0"}] };
+    const broken = { ...branches, branches:[{...branches.branches[0]!,area:"0"}] };
     expect(resolveSetup(company,broken,defaultMetrics(company.industry),true).status).toBe("incomplete");
   });
   it("requires a selected metric group", () => {
