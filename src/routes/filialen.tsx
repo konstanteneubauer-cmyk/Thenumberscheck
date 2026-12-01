@@ -16,7 +16,8 @@ function Filialen() {
   const [errors, setErrors] = useState<Record<string, Record<string, string>>>({});
   const [removeId, setRemoveId] = useState<string | null>(null);
   useEffect(() => { const c = loadCompany(); setCompany(c); if (c) setStore(prepareBranches(loadBranches(), c.branches)); setLoaded(true); }, []);
-  useEffect(() => { if (store) saveBranches(store); }, [store]);
+  const [saveMessage, setSaveMessage] = useState("");
+  useEffect(() => { if (store) saveBranches(store); setSaveMessage(""); }, [store]);
 
   if (!loaded) return <AppShell><p className="loading-note">Einrichtung wird geladen …</p></AppShell>;
   if (!company || !store) return <AppShell><SetupProgress current={2}/><section className="coming-soon"><Info/><h2>Bitte zuerst Ihr Unternehmen anlegen</h2><p>Filialen können Sie erfassen, sobald Schritt 1 ausgefüllt ist.</p><Button variant="branch" asChild><Link to="/"><ArrowLeft/>Zu Schritt 1</Link></Button></section></AppShell>;
@@ -24,18 +25,20 @@ function Filialen() {
   const denominators = denominatorsFor(company.industry, store.otherLabel);
   const update = (id: string, patch: Partial<BranchDraft>) => { setStore(s => s && ({ ...s, branches: s.branches.map(b => b.id === id ? { ...b, ...patch } : b) })); setErrors(e => { const { [id]: _removed, ...rest } = e; return rest; }); };
   const add = () => { const updated = { ...store, branches: [...store.branches, emptyBranch()] }; saveBranches(updated); saveCompanyCount(company, updated.branches.length); setStore(updated); setCompany({ ...company, branches: updated.branches.length }); };
-  const remove = (id: string) => { const updated = { ...store, branches: store.branches.filter(b => b.id !== id) }; saveBranches(updated); saveCompanyCount(company, updated.branches.length); setStore(updated); setCompany({ ...company, branches: updated.branches.length }); setRemoveId(null); };
+  const remove = (id: string) => { const updated = { ...store, branches: store.branches.filter(b => b.id !== id) }; saveBranches(updated); const count = Math.min(company.branches, updated.branches.length); saveCompanyCount(company, count); setStore(updated); setCompany({ ...company, branches: count }); setRemoveId(null); };
   const next = () => {
+    if (store.branches.length !== company.branches) return;
     const found = validateBranches(store, company.industry);
     setErrors(found);
     if (Object.keys(found).length) { document.querySelector(".setup-field [aria-invalid=true]")?.scrollIntoView({ block: "center" }); return; }
-    saveBranches(store); saveCompanyCount(company, store.branches.length); navigate({ to: "/kennzahlen" });
+    if (!saveBranches(store)) { setSaveMessage("Der Entwurf konnte nicht gespeichert werden."); return; }
+    navigate({ to: "/kennzahlen" });
   };
   const extra = store.branches.length !== company.branches;
 
   return <AppShell><SetupProgress current={2}/><header className="page-heading setup-heading"><h1>Filialen erfassen</h1><p>{company.name} · {company.industry}</p></header>
     <p className="setup-hint"><Info size={16}/>Bitte nur Gesamtzahlen eintragen – keine Angaben zu einzelnen Personen.</p>
-    {extra && <p className="setup-hint"><Info size={16}/>Sie haben {store.branches.length} Filialen erfasst, in Schritt 1 waren {company.branches} angegeben. Beim Speichern wird die Anzahl auf {store.branches.length} gesetzt.</p>}
+    {extra && <p className="setup-hint"><Info size={16}/>Sie haben {store.branches.length} Filialen erfasst, in Schritt 1 waren {company.branches} angegeben. Entfernen Sie die überzähligen Filialentwürfe gezielt oder korrigieren Sie die Anzahl in Schritt 1.</p>}
     {company.regional && <p className="setup-hint"><Info size={16}/>Regionalleiter laden Sie später ein – Zugänge und Berechtigungen gibt es in diesem Prototyp noch nicht.</p>}
     {company.industry === "Sonstige Branche" && <div className="setup-card"><div className="setup-field"><label htmlFor="other-label">Bezeichnung Ihrer Vergleichsgröße <span className="required">*</span></label><input id="other-label" placeholder="z. B. Arbeitsplätze" value={store.otherLabel} maxLength={40} aria-invalid={!!errors["_label"]} onChange={e => { const v = e.target.value; setStore(s => s && ({ ...s, otherLabel: v })); setErrors(({ _label: _x, ...rest }) => rest); }}/>{errors["_label"] && <p className="field-error">{errors["_label"]["otherLabel"]}</p>}</div></div>}
     <div className="setup-cards">{store.branches.map((branch, index) => { const e = errors[branch.id] ?? {}; const fid = (k: string) => `${branch.id}-${k}`; return <article className="setup-card" key={branch.id} aria-label={`Filiale ${index + 1}`}>
@@ -49,7 +52,8 @@ function Filialen() {
       </div></article>; })}</div>
     <Button type="button" variant="outline" className="add-button" onClick={add}><Plus/>Weitere Filiale hinzufügen</Button>
     {Object.keys(errors).length > 0 && <p className="field-error" role="alert">Bitte prüfen Sie die markierten Angaben.</p>}
-    <div className="setup-actions"><Button variant="outline" asChild><Link to="/"><ArrowLeft/>Zurück</Link></Button><Button variant="gold" className="setup-submit" onClick={next}>Weiter: Kennzahlen festlegen<ArrowRight/></Button></div>
+    <div className="setup-actions"><Button variant="outline" asChild><Link to="/"><ArrowLeft/>Zurück</Link></Button><Button variant="outline" onClick={() => setSaveMessage(saveBranches(store) ? "Entwurf in diesem Browser gespeichert." : "Der Entwurf konnte nicht gespeichert werden.")}>Entwurf speichern</Button><Button variant="gold" className="setup-submit" disabled={extra} onClick={next}>Weiter: Kennzahlen festlegen<ArrowRight/></Button></div>
+    <p role="status">{saveMessage}</p>
     <p className="form-footnote">Ihre Angaben werden automatisch nur in diesem Browser gespeichert.</p></AppShell>;
 }
 
