@@ -14,6 +14,48 @@ export type Database = {
   }
   public: {
     Tables: {
+      admin_company_audit: {
+        Row: {
+          action: string
+          actor_user_id: string
+          after_values: NonNullable<Json>
+          before_values: NonNullable<Json>
+          company_id: string
+          created_at: string
+          id: string
+          target_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor_user_id: string
+          after_values: NonNullable<Json>
+          before_values: NonNullable<Json>
+          company_id: string
+          created_at?: string
+          id?: string
+          target_id: string
+        }
+        Update: {
+          action?: string
+          actor_user_id?: string
+          after_values?: NonNullable<Json>
+          before_values?: NonNullable<Json>
+          company_id?: string
+          created_at?: string
+          id?: string
+          target_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "admin_company_audit_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       branch_members: {
         Row: {
           branch_id: string
@@ -273,6 +315,31 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      tnc_admin_company_workspace: {
+        Args: { p_company_id: string }
+        Returns: Json
+      }
+      tnc_admin_correct_branch: {
+        Args: {
+          p_area_sqm: number
+          p_branch_id: string
+          p_city: string
+          p_company_id: string
+        }
+        Returns: undefined
+      }
+      tnc_admin_correct_company: {
+        Args: { p_company_id: string; p_name: string }
+        Returns: undefined
+      }
+      tnc_admin_list_companies: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          branch_count: number
+          id: string
+          name: string
+        }[]
+      }
       tnc_approve_registration_request: {
         Args: { p_request_id: string }
         Returns: string
