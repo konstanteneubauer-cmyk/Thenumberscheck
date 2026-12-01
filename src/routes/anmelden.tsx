@@ -49,7 +49,7 @@ function LoginPage() {
   };
 
   const redirectForAccess = (result: AccountAccess) => {
-    if (result.kind === "admin") navigate({ to: "/administrator" });
+    if (result.kind === "admin") navigate({ to: "/administrator/registrierungsantraege" });
     else if (result.kind === "company_member" && result.role === "leitung") navigate({ to: "/dashboard" });
     else if (result.kind === "company_member" && result.role === "filialleiter") navigate({ to: "/filialen" });
   };
@@ -158,7 +158,7 @@ function LoginPage() {
             <div className="auth-status-actions">
               {access.kind === "admin" ? (
                 <Button variant="gold" asChild>
-                  <Link to="/administrator">Zur Administrator-Startseite</Link>
+                  <Link to="/administrator/registrierungsantraege">Zu den Registrierungsanträgen</Link>
                 </Button>
               ) : access.role === "leitung" ? (
                 <Button variant="gold" asChild>

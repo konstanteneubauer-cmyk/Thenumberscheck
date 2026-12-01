@@ -1,13 +1,102 @@
 import { Link, useLocation } from "@tanstack/react-router";
-import { Check, House, MapPin, Layers, ChartNoAxesColumnIncreasing, Users, ArrowLeft, Info, ClipboardList, History } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Check, House, LayoutGrid, MapPin, Layers, ChartNoAxesColumnIncreasing, Users, ArrowLeft, Info, ClipboardList, History } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ADMIN_NAV_ACCESS_QUERY_KEY, ADMIN_PENDING_COUNT_QUERY_KEY, checkAdminAccess, fetchAdminPendingRequestCount } from "@/lib/admin-auth";
 import { BrandLogo, BrandMonogramLight } from "./brand-logo";
 import type { ReactNode } from "react";
 
 const navigation = [{ name: "Dashboard", to: "/dashboard", icon: House }, { name: "Filialen", to: "/filialen", icon: MapPin }, { name: "Monatsmeldung", to: "/monatsmeldung", icon: ClipboardList }, { name: "Verlauf", to: "/verlauf", icon: History }, { name: "Übersichten", to: "/uebersichten", icon: Layers }, { name: "Kennzahlen", to: "/kennzahlen", icon: ChartNoAxesColumnIncreasing }, { name: "Einladungen", to: "/einladungen", icon: Users }] as const;
-export function AppShell({ children, setup = false }: { children: ReactNode; setup?: boolean }) {
+
+export function AppShell({
+  children,
+  setup = false,
+  adminOnlyNav = false,
+  pendingRequestCount,
+}: {
+  children: ReactNode;
+  setup?: boolean;
+  adminOnlyNav?: boolean;
+  pendingRequestCount?: number | null;
+}) {
   const location = useLocation();
-  return <div className="app-shell"><aside className="sidebar"><Link to="/" className="brand" aria-label="TheNumbersCheck – Einrichtung"><span className="brand-plate"><BrandLogo/></span></Link>{!setup && <nav aria-label="Hauptnavigation">{navigation.map(item => <Button key={item.to} variant="nav" asChild className={location.pathname === item.to ? "active" : ""}><Link to={item.to}><item.icon/><span>{item.name}</span>{(item.to === "/uebersichten" || item.to === "/einladungen") && <span className="nav-later">Später</span>}</Link></Button>)}</nav>}<div className="sidebar-bottom"><span className="sidebar-seal"><BrandMonogramLight/></span><span>Mit Überblick. Mit Weitblick.</span></div><svg className="sidebar-wave" viewBox="0 0 240 160" preserveAspectRatio="none" aria-hidden="true"><path d="M0 35C100-35 112 110 240 45V160H0Z" className="wave-back"/><path d="M0 105C95 75 150 35 240 45V160H0Z" className="wave-front"/><path d="M0 35C100-35 112 110 240 45" className="wave-line"/></svg></aside><main className={setup ? "main-content setup-content" : "main-content"}>{children}</main></div>;
+  const { data: adminAccess } = useQuery({
+    queryKey: ADMIN_NAV_ACCESS_QUERY_KEY,
+    queryFn: () => checkAdminAccess().catch(() => ({ signedIn: false as const })),
+    enabled: !setup && !adminOnlyNav,
+    staleTime: 30_000,
+    retry: false,
+  });
+  const showAdminNav = adminOnlyNav || (adminAccess?.signedIn === true && adminAccess.isAdmin);
+  const { data: fetchedPendingCount } = useQuery({
+    queryKey: ADMIN_PENDING_COUNT_QUERY_KEY,
+    queryFn: () => fetchAdminPendingRequestCount(),
+    enabled: !setup && showAdminNav && pendingRequestCount === undefined,
+    staleTime: 15_000,
+    retry: false,
+  });
+  const badgeCount = pendingRequestCount !== undefined ? pendingRequestCount : (fetchedPendingCount ?? null);
+  const isAdminRequestsActive = location.pathname === "/administrator/registrierungsantraege";
+  const visibleNavigation = adminOnlyNav
+    ? [{ name: "Dashboard", to: "/dashboard" as const, icon: LayoutGrid }]
+    : navigation;
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <Link to="/" className="brand" aria-label="TheNumbersCheck – Einrichtung">
+          <span className="brand-plate"><BrandLogo /></span>
+        </Link>
+        {!setup && (
+          <nav aria-label="Hauptnavigation">
+            {showAdminNav && (
+              <Button
+                variant="nav"
+                asChild
+                className={isAdminRequestsActive ? "nav-admin-item active-admin" : "nav-admin-item"}
+              >
+                <Link to="/administrator/registrierungsantraege">
+                  <Users aria-hidden="true" />
+                  <span className="nav-label">Registrierungsanträge</span>
+                  {badgeCount !== null && (
+                    <span className="nav-badge" aria-label={`${badgeCount} offene Registrierungsanträge`}>
+                      {badgeCount}
+                    </span>
+                  )}
+                </Link>
+              </Button>
+            )}
+            {visibleNavigation.map((item) => (
+              <Button
+                key={item.to}
+                variant="nav"
+                asChild
+                className={location.pathname === item.to ? "active" : ""}
+              >
+                <Link to={item.to}>
+                  <item.icon aria-hidden="true" />
+                  <span>{item.name}</span>
+                  {(item.to === "/uebersichten" || item.to === "/einladungen") && (
+                    <span className="nav-later">Später</span>
+                  )}
+                </Link>
+              </Button>
+            ))}
+          </nav>
+        )}
+        <div className="sidebar-bottom">
+          <span className="sidebar-seal"><BrandMonogramLight /></span>
+          <span>Mit Überblick. Mit Weitblick.</span>
+        </div>
+        <svg className="sidebar-wave" viewBox="0 0 240 160" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M0 35C100-35 112 110 240 45V160H0Z" className="wave-back" />
+          <path d="M0 105C95 75 150 35 240 45V160H0Z" className="wave-front" />
+          <path d="M0 35C100-35 112 110 240 45" className="wave-line" />
+        </svg>
+      </aside>
+      <main className={setup ? "main-content setup-content" : "main-content"}>{children}</main>
+    </div>
+  );
 }
 export function ComingSoon({ title }: { title: string }) {
   return <AppShell><div className="page-heading"><h1>{title}</h1><p>Dieser Bereich folgt in einer späteren Phase.</p></div><section className="coming-soon"><Info/><h2>Noch nicht verfügbar</h2><p>Im Prototyp sind die Einrichtung und die Startseite verfügbar.</p><Button variant="branch" asChild><Link to="/dashboard"><ArrowLeft/>Zur Startseite</Link></Button></section><DemoNote/></AppShell>;

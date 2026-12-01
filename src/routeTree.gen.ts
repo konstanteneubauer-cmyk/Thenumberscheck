@@ -20,6 +20,8 @@ import { Route as MonatsmeldungRouteImport } from './routes/monatsmeldung'
 import { Route as UebersichtenRouteImport } from './routes/uebersichten'
 import { Route as VerbindungRouteImport } from './routes/verbindung'
 import { Route as VerlaufRouteImport } from './routes/verlauf'
+import { Route as AdministratorIndexRouteImport } from './routes/administrator.index'
+import { Route as AdministratorRegistrierungsantraegeRouteImport } from './routes/administrator.registrierungsantraege'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -76,10 +78,21 @@ const VerlaufRoute = VerlaufRouteImport.update({
   path: '/verlauf',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdministratorIndexRoute = AdministratorIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AdministratorRoute,
+} as any)
+const AdministratorRegistrierungsantraegeRoute =
+  AdministratorRegistrierungsantraegeRouteImport.update({
+    id: '/registrierungsantraege',
+    path: '/registrierungsantraege',
+    getParentRoute: () => AdministratorRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/administrator': typeof AdministratorRoute
+  '/administrator': typeof AdministratorRouteWithChildren
   '/anmelden': typeof AnmeldenRoute
   '/dashboard': typeof DashboardRoute
   '/einladungen': typeof EinladungenRoute
@@ -89,10 +102,11 @@ export interface FileRoutesByFullPath {
   '/uebersichten': typeof UebersichtenRoute
   '/verbindung': typeof VerbindungRoute
   '/verlauf': typeof VerlaufRoute
+  '/administrator/registrierungsantraege': typeof AdministratorRegistrierungsantraegeRoute
+  '/administrator/': typeof AdministratorIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/administrator': typeof AdministratorRoute
   '/anmelden': typeof AnmeldenRoute
   '/dashboard': typeof DashboardRoute
   '/einladungen': typeof EinladungenRoute
@@ -102,11 +116,13 @@ export interface FileRoutesByTo {
   '/uebersichten': typeof UebersichtenRoute
   '/verbindung': typeof VerbindungRoute
   '/verlauf': typeof VerlaufRoute
+  '/administrator/registrierungsantraege': typeof AdministratorRegistrierungsantraegeRoute
+  '/administrator': typeof AdministratorIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/administrator': typeof AdministratorRoute
+  '/administrator': typeof AdministratorRouteWithChildren
   '/anmelden': typeof AnmeldenRoute
   '/dashboard': typeof DashboardRoute
   '/einladungen': typeof EinladungenRoute
@@ -116,6 +132,8 @@ export interface FileRoutesById {
   '/uebersichten': typeof UebersichtenRoute
   '/verbindung': typeof VerbindungRoute
   '/verlauf': typeof VerlaufRoute
+  '/administrator/registrierungsantraege': typeof AdministratorRegistrierungsantraegeRoute
+  '/administrator/': typeof AdministratorIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -131,10 +149,11 @@ export interface FileRouteTypes {
     | '/uebersichten'
     | '/verbindung'
     | '/verlauf'
+    | '/administrator/registrierungsantraege'
+    | '/administrator/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/administrator'
     | '/anmelden'
     | '/dashboard'
     | '/einladungen'
@@ -144,6 +163,8 @@ export interface FileRouteTypes {
     | '/uebersichten'
     | '/verbindung'
     | '/verlauf'
+    | '/administrator/registrierungsantraege'
+    | '/administrator'
   id:
     | '__root__'
     | '/'
@@ -157,11 +178,13 @@ export interface FileRouteTypes {
     | '/uebersichten'
     | '/verbindung'
     | '/verlauf'
+    | '/administrator/registrierungsantraege'
+    | '/administrator/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  AdministratorRoute: typeof AdministratorRoute
+  AdministratorRoute: typeof AdministratorRouteWithChildren
   AnmeldenRoute: typeof AnmeldenRoute
   DashboardRoute: typeof DashboardRoute
   EinladungenRoute: typeof EinladungenRoute
@@ -252,12 +275,41 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof VerlaufRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/administrator/': {
+      id: '/administrator/'
+      path: '/'
+      fullPath: '/administrator/'
+      preLoaderRoute: typeof AdministratorIndexRouteImport
+      parentRoute: typeof AdministratorRoute
+    }
+    '/administrator/registrierungsantraege': {
+      id: '/administrator/registrierungsantraege'
+      path: '/registrierungsantraege'
+      fullPath: '/administrator/registrierungsantraege'
+      preLoaderRoute: typeof AdministratorRegistrierungsantraegeRouteImport
+      parentRoute: typeof AdministratorRoute
+    }
   }
 }
 
+interface AdministratorRouteChildren {
+  AdministratorRegistrierungsantraegeRoute: typeof AdministratorRegistrierungsantraegeRoute
+  AdministratorIndexRoute: typeof AdministratorIndexRoute
+}
+
+const AdministratorRouteChildren: AdministratorRouteChildren = {
+  AdministratorRegistrierungsantraegeRoute:
+    AdministratorRegistrierungsantraegeRoute,
+  AdministratorIndexRoute: AdministratorIndexRoute,
+}
+
+const AdministratorRouteWithChildren = AdministratorRoute._addFileChildren(
+  AdministratorRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  AdministratorRoute: AdministratorRoute,
+  AdministratorRoute: AdministratorRouteWithChildren,
   AnmeldenRoute: AnmeldenRoute,
   DashboardRoute: DashboardRoute,
   EinladungenRoute: EinladungenRoute,
@@ -271,13 +323,3 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { startInstance } from './start.ts'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-    config: Awaited<ReturnType<typeof startInstance.getOptions>>
-  }
-}
