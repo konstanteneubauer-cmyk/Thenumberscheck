@@ -2,7 +2,12 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { ArrowLeft, Check, Droplets, Info, Package, Plus, Sparkles, Trash2, Zap } from "lucide-react";
 import { AppShell, SetupProgress } from "@/components/app-shell";
+import { AccessStatusCard, CompanyBranchesView } from "@/components/cloud-workspace";
+import { CompanySetupWizard } from "@/components/company-setup-wizard";
 import { Button } from "@/components/ui/button";
+import { supabase } from "@/integrations/supabase/client";
+import { checkAccountAccess, type AccountAccess } from "@/lib/account-auth";
+import { loadCompanySetup, type CompanySetupState } from "@/lib/company-setup";
 import type { Company } from "@/lib/demo";
 import { customItem, defaultMetrics, groupLabels, loadBranches, loadCompany, loadMetrics, markComplete, saveMetrics, units, validateBranches, validateMetrics, type MetricConfig, type MetricGroup, type MetricItem } from "@/lib/setup";
 
@@ -13,6 +18,10 @@ const icons = { strom: Zap, wasser: Droplets, betriebsmittel: Package, zusatz: S
 function Kennzahlen() {
   const navigate = useNavigate();
   const [loaded, setLoaded] = useState(false);
+  const [access, setAccess] = useState<AccountAccess | null>(null);
+  const [companySetup, setCompanySetup] = useState<CompanySetupState | null>(null);
+  const [companySetupError, setCompanySetupError] = useState("");
+  const [signingOut, setSigningOut] = useState(false);
   const [company, setCompany] = useState<Company | null>(null);
   const [branchesOk, setBranchesOk] = useState(false);
   const [config, setConfig] = useState<MetricConfig | null>(null);
@@ -22,11 +31,70 @@ function Kennzahlen() {
     const b = loadBranches();
     setBranchesOk(!!c && !!b && b.branches.length > 0 && Object.keys(validateBranches(b, c.industry)).length === 0);
     if (c) setConfig(loadMetrics() ?? defaultMetrics(c.industry));
-    setLoaded(true);
+    checkAccountAccess()
+      .then(setAccess)
+      .catch(() => setAccess({ kind: "anonymous" }))
+      .finally(() => setLoaded(true));
   }, []);
+
+  useEffect(() => {
+    if (access?.kind !== "company_member" || access.role !== "leitung") return;
+    setCompanySetupError("");
+    loadCompanySetup(access.companyId, access.companyName)
+      .then(setCompanySetup)
+      .catch((err) => setCompanySetupError(err instanceof Error ? err.message : "Die Einrichtung konnte nicht geladen werden."));
+  }, [access]);
+
   useEffect(() => { if (config) saveMetrics(config); }, [config]);
 
-  if (!loaded) return <AppShell><p className="loading-note">Einrichtung wird geladen …</p></AppShell>;
+  const handleSignOut = async () => {
+    setSigningOut(true);
+    await supabase.auth.signOut();
+    setSigningOut(false);
+    navigate({ to: "/anmelden", replace: true });
+  };
+
+  if (!loaded || !access) return <AppShell><p className="loading-note">Einrichtung wird geladen …</p></AppShell>;
+
+  if (access.kind === "pending" || access.kind === "rejected" || access.kind === "no_access") {
+    return (
+      <AppShell setup>
+        <div className="auth-stage auth-stage-centered">
+          <AccessStatusCard access={access} onSignOut={handleSignOut} signingOut={signingOut} />
+        </div>
+      </AppShell>
+    );
+  }
+
+  if (access.kind === "company_member" && access.role === "filialleiter") {
+    return (
+      <AppShell>
+        <CompanyBranchesView access={access} onSignOut={handleSignOut} />
+      </AppShell>
+    );
+  }
+
+  if (access.kind === "company_member" && access.role === "leitung") {
+    if (companySetupError) {
+      return <AppShell><p className="field-error" role="alert">{companySetupError}</p></AppShell>;
+    }
+    if (!companySetup) {
+      return <AppShell><p className="loading-note">Einrichtung wird geladen …</p></AppShell>;
+    }
+    const startStep: 1 | 2 | 3 = companySetup.branches.some((b) => b.persisted) ? 3 : companySetup.industry ? 2 : 1;
+    return (
+      <CompanySetupWizard
+        state={companySetup}
+        initialStep={startStep}
+        onStateChange={setCompanySetup}
+        onCompleted={() => navigate({ to: "/dashboard" })}
+        onCancelEdit={companySetup.setupCompleted ? () => navigate({ to: "/dashboard" }) : undefined}
+        onSignOut={handleSignOut}
+        signingOut={signingOut}
+      />
+    );
+  }
+
   if (!company || !config || !branchesOk) return <AppShell><SetupProgress current={3}/><section className="coming-soon"><Info/><h2>Bitte zuerst Ihre Filialen erfassen</h2><p>Kennzahlen legen Sie fest, sobald Schritt {company ? 2 : 1} vollständig ist.</p><Button variant="branch" asChild><Link to={company ? "/filialen" : "/einrichtung"}><ArrowLeft/>Zu Schritt {company ? 2 : 1}</Link></Button></section></AppShell>;
 
   const toggleGroup = (g: MetricGroup) => { setConfig(c => c && ({ ...c, groups: { ...c.groups, [g]: !c.groups[g] } })); setError(null); };

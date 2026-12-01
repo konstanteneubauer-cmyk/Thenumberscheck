@@ -86,6 +86,7 @@ export type Database = {
       branches: {
         Row: {
           area_sqm: number | null
+          capacity_counts: NonNullable<Json>
           city: string | null
           company_id: string
           created_at: string | null
@@ -96,6 +97,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           area_sqm?: number | null
+          capacity_counts?: NonNullable<Json>
           city?: string | null
           company_id: string
           created_at?: string | null
@@ -105,6 +107,7 @@ export type Database = {
         }
         Update: {
           area_sqm?: number | null
+          capacity_counts?: NonNullable<Json>
           city?: string | null
           company_id?: string
           created_at?: string | null
@@ -166,6 +169,63 @@ export type Database = {
             foreignKeyName: "company_members_company_id_fkey"
             columns: ["company_id"]
             isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      company_setup: {
+        Row: {
+          branch_drafts: NonNullable<Json>
+          company_id: string
+          completed_at: string | null
+          created_at: string
+          current_step: number
+          industry: string | null
+          metric_config: Json | null
+          other_capacity_label: string
+          planned_branch_count: number | null
+          setup_completed: boolean
+          updated_at: string
+          use_branch_managers: boolean
+          use_regional_managers: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          branch_drafts?: NonNullable<Json>
+          company_id: string
+          completed_at?: string | null
+          created_at?: string
+          current_step?: number
+          industry?: string | null
+          metric_config?: Json | null
+          other_capacity_label?: string
+          planned_branch_count?: number | null
+          setup_completed?: boolean
+          updated_at?: string
+          use_branch_managers?: boolean
+          use_regional_managers?: boolean
+        }
+        Update: {
+          branch_drafts?: NonNullable<Json>
+          company_id?: string
+          completed_at?: string | null
+          created_at?: string
+          current_step?: number
+          industry?: string | null
+          metric_config?: Json | null
+          other_capacity_label?: string
+          planned_branch_count?: number | null
+          setup_completed?: boolean
+          updated_at?: string
+          use_branch_managers?: boolean
+          use_regional_managers?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "company_setup_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: true
             referencedRelation: "companies"
             referencedColumns: ["id"]
           },

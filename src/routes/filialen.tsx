@@ -3,9 +3,11 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, ArrowRight, Info, MapPin, Plus, Trash2 } from "lucide-react";
 import { AppShell, SetupProgress } from "@/components/app-shell";
 import { AccessStatusCard, CompanyBranchesView } from "@/components/cloud-workspace";
+import { CompanySetupWizard } from "@/components/company-setup-wizard";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { checkAccountAccess, type AccountAccess } from "@/lib/account-auth";
+import { loadCompanySetup, type CompanySetupState } from "@/lib/company-setup";
 import type { Company } from "@/lib/demo";
 import { denominatorsFor, emptyBranch, loadBranches, loadCompany, prepareBranches, saveBranches, saveCompanyCount, validateBranches, type BranchDraft, type BranchStore } from "@/lib/setup";
 
@@ -15,6 +17,8 @@ function Filialen() {
   const navigate = useNavigate();
   const [loaded, setLoaded] = useState(false);
   const [access, setAccess] = useState<AccountAccess | null>(null);
+  const [companySetup, setCompanySetup] = useState<CompanySetupState | null>(null);
+  const [companySetupError, setCompanySetupError] = useState("");
   const [signingOut, setSigningOut] = useState(false);
   const [company, setCompany] = useState<Company | null>(null);
   const [store, setStore] = useState<BranchStore | null>(null);
@@ -31,6 +35,14 @@ function Filialen() {
   }, []);
   const [saveMessage, setSaveMessage] = useState("");
   useEffect(() => { if (store) saveBranches(store); setSaveMessage(""); }, [store]);
+
+  useEffect(() => {
+    if (access?.kind !== "company_member" || access.role !== "leitung") return;
+    setCompanySetupError("");
+    loadCompanySetup(access.companyId, access.companyName)
+      .then(setCompanySetup)
+      .catch((err) => setCompanySetupError(err instanceof Error ? err.message : "Die Einrichtung konnte nicht geladen werden."));
+  }, [access]);
 
   const handleSignOut = async () => {
     setSigningOut(true);
@@ -51,11 +63,31 @@ function Filialen() {
     );
   }
 
-  if (access.kind === "company_member") {
+  if (access.kind === "company_member" && access.role === "filialleiter") {
     return (
       <AppShell>
         <CompanyBranchesView access={access} onSignOut={handleSignOut} />
       </AppShell>
+    );
+  }
+
+  if (access.kind === "company_member" && access.role === "leitung") {
+    if (companySetupError) {
+      return <AppShell><p className="field-error" role="alert">{companySetupError}</p></AppShell>;
+    }
+    if (!companySetup) {
+      return <AppShell><p className="loading-note">Einrichtung wird geladen …</p></AppShell>;
+    }
+    return (
+      <CompanySetupWizard
+        state={companySetup}
+        initialStep={companySetup.industry ? 2 : 1}
+        onStateChange={setCompanySetup}
+        onCompleted={() => navigate({ to: "/dashboard" })}
+        onCancelEdit={companySetup.setupCompleted ? () => navigate({ to: "/dashboard" }) : undefined}
+        onSignOut={handleSignOut}
+        signingOut={signingOut}
+      />
     );
   }
 

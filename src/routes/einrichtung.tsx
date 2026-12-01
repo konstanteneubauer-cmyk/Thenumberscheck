@@ -3,7 +3,12 @@ import { useEffect, useState } from "react";
 import { Building2, Layers, MapPin, Users, ArrowRight, Store, ChartNoAxesColumnIncreasing, Check, UserRound, ChevronRight, Info } from "lucide-react";
 import { AppShell, SetupProgress } from "@/components/app-shell";
 import { BrandMonogram } from "@/components/brand-logo";
+import { AccessStatusCard, CompanyBranchesView } from "@/components/cloud-workspace";
+import { CompanySetupWizard } from "@/components/company-setup-wizard";
 import { Button } from "@/components/ui/button";
+import { supabase } from "@/integrations/supabase/client";
+import { checkAccountAccess, type AccountAccess } from "@/lib/account-auth";
+import { loadCompanySetup, type CompanySetupState } from "@/lib/company-setup";
 import { companySchema, industries, draftKey } from "@/lib/demo";
 import { loadSetup } from "@/lib/setup";
 
@@ -16,6 +21,10 @@ export const Route = createFileRoute("/einrichtung")({
 
 function EinrichtungPage() {
   const navigate = useNavigate();
+  const [access, setAccess] = useState<AccountAccess | null>(null);
+  const [companySetup, setCompanySetup] = useState<CompanySetupState | null>(null);
+  const [companySetupError, setCompanySetupError] = useState("");
+  const [signingOut, setSigningOut] = useState(false);
   const [form, setForm] = useState({ name: "", industry: "", branches: "", regional: false });
   const [ready, setReady] = useState(false);
   const [errors, setErrors] = useState<Partial<Record<"name" | "industry" | "branches", string>>>({});
@@ -26,8 +35,64 @@ function EinrichtungPage() {
     try { const raw = localStorage.getItem(draftKey); if (raw) { const result = companySchema.safeParse(JSON.parse(raw)); if (result.success) { setForm({ ...result.data, branches: String(result.data.branches) }); setSaved(true); } else { const partial = JSON.parse(raw); if (typeof partial.name === "string" && typeof partial.industry === "string" && typeof partial.branches === "string" && typeof partial.regional === "boolean") { setForm(partial); setSaved(true); } } } } catch { /* An unavailable local draft does not block setup. */ }
     setComplete(loadSetup().status === "complete");
     setReady(true);
+    checkAccountAccess().then(setAccess).catch(() => setAccess({ kind: "anonymous" }));
   }, []);
+
+  useEffect(() => {
+    if (access?.kind !== "company_member" || access.role !== "leitung") return;
+    setCompanySetupError("");
+    loadCompanySetup(access.companyId, access.companyName)
+      .then(setCompanySetup)
+      .catch((err) => setCompanySetupError(err instanceof Error ? err.message : "Die Einrichtung konnte nicht geladen werden."));
+  }, [access]);
+
   useEffect(() => { if (ready) { try { localStorage.setItem(draftKey, JSON.stringify(form)); } catch { /* The prototype remains usable without storage. */ } } }, [form, ready]);
+
+  const handleSignOut = async () => {
+    setSigningOut(true);
+    await supabase.auth.signOut();
+    setSigningOut(false);
+    navigate({ to: "/anmelden", replace: true });
+  };
+
+  if (access?.kind === "pending" || access?.kind === "rejected" || access?.kind === "no_access") {
+    return (
+      <AppShell setup>
+        <div className="auth-stage auth-stage-centered">
+          <AccessStatusCard access={access} onSignOut={handleSignOut} signingOut={signingOut} />
+        </div>
+      </AppShell>
+    );
+  }
+
+  if (access?.kind === "company_member" && access.role === "filialleiter") {
+    return (
+      <AppShell>
+        <CompanyBranchesView access={access} onSignOut={handleSignOut} />
+      </AppShell>
+    );
+  }
+
+  if (access?.kind === "company_member" && access.role === "leitung") {
+    if (companySetupError) {
+      return <AppShell><p className="field-error" role="alert">{companySetupError}</p></AppShell>;
+    }
+    if (!companySetup) {
+      return <AppShell><p className="loading-note">Einrichtung wird geladen …</p></AppShell>;
+    }
+    return (
+      <CompanySetupWizard
+        state={companySetup}
+        initialStep={1}
+        onStateChange={setCompanySetup}
+        onCompleted={() => navigate({ to: "/dashboard" })}
+        onCancelEdit={companySetup.setupCompleted ? () => navigate({ to: "/dashboard" }) : undefined}
+        onSignOut={handleSignOut}
+        signingOut={signingOut}
+      />
+    );
+  }
+
   const change = (key: "name" | "industry" | "branches", value: string) => { setForm(previous => ({ ...previous, [key]: value })); setErrors(previous => ({ ...previous, [key]: "" })); };
   const submit = (event: React.FormEvent) => { event.preventDefault(); const result = companySchema.safeParse(form); if (!result.success) { setErrors(Object.fromEntries(result.error.issues.map(issue => [String(issue.path[0]), issue.message]))); return; } try { localStorage.setItem(draftKey, JSON.stringify(form)); } catch { /* Continue without storage. */ } navigate({ to: "/filialen" }); };
   const steps = [{ icon: Building2, title: "Unternehmen anlegen", text: "Grunddaten erfassen." }, { icon: Store, title: "Filialen erfassen", text: "Standorte und Vergleichsgrößen hinterlegen." }, { icon: ChartNoAxesColumnIncreasing, title: "Kennzahlen festlegen", text: "Verbrauchswerte bestimmen." }];

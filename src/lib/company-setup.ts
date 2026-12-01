@@ -1,0 +1,637 @@
+import { supabase } from "@/integrations/supabase/client";
+import type { Json } from "@/integrations/supabase/types";
+import { industries } from "./demo";
+import {
+  defaultMetrics,
+  denominatorsFor,
+  emptyBranch,
+  toNumber,
+  validateBranches,
+  validateMetrics,
+  type BranchDraft,
+  type MetricConfig,
+  type MetricGroup,
+  type MetricItem,
+} from "./setup";
+
+export type CompanySetupBranch = BranchDraft & {
+  persisted: boolean;
+};
+
+export type CompanySetupMetricItem = MetricItem & {
+  materialId?: string;
+};
+
+export type CompanySetupMetricConfig = {
+  industry: string;
+  groups: Record<MetricGroup, boolean>;
+  items: CompanySetupMetricItem[];
+};
+
+export type CompanySetupState = {
+  companyId: string;
+  companyName: string;
+  industry: string;
+  plannedBranchCount: number | null;
+  useRegionalManagers: boolean;
+  useBranchManagers: boolean;
+  otherCapacityLabel: string;
+  branches: CompanySetupBranch[];
+  metrics: CompanySetupMetricConfig | null;
+  currentStep: 1 | 2 | 3;
+  setupCompleted: boolean;
+  hasSavedSetupRow: boolean;
+};
+
+export type DbCompanyRow = {
+  id: string;
+  name: string;
+};
+
+export type DbBranchRow = {
+  id: string;
+  company_id: string;
+  name: string;
+  city: string | null;
+  area_sqm: number | null;
+  capacity_counts?: unknown;
+  created_at?: string | null;
+};
+
+export type DbMaterialRow = {
+  id: string;
+  company_id: string;
+  name: string;
+  unit: string;
+  active: boolean;
+};
+
+export type DbCompanySetupRow = {
+  company_id: string;
+  industry: string | null;
+  planned_branch_count: number | null;
+  use_regional_managers: boolean;
+  use_branch_managers: boolean;
+  other_capacity_label: string;
+  branch_drafts: unknown;
+  metric_config: unknown;
+  current_step: number;
+  setup_completed: boolean;
+};
+
+export function parseCapacityCounts(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const result: Record<string, string> = {};
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof value === "number" && Number.isFinite(value)) result[key] = String(value);
+    else if (typeof value === "string" && value.trim() !== "") result[key] = value.trim();
+  }
+  return result;
+}
+
+export function serializeCapacityCounts(counts: Record<string, string>, industry: string): Record<string, number> {
+  const result: Record<string, number> = {};
+  for (const denom of denominatorsFor(industry)) {
+    const raw = counts[denom.key] ?? "";
+    if (raw.trim() === "") continue;
+    const num = toNumber(raw);
+    if (Number.isFinite(num) && Number.isInteger(num) && num >= denom.min) {
+      result[denom.key] = num;
+    }
+  }
+  return result;
+}
+
+function parseDraftBranches(raw: unknown): CompanySetupBranch[] {
+  if (!Array.isArray(raw)) return [];
+  const drafts: CompanySetupBranch[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+    const rec = entry as Record<string, unknown>;
+    const id = typeof rec["id"] === "string" && rec["id"].trim() ? rec["id"] : emptyBranch().id;
+    drafts.push({
+      id,
+      persisted: false,
+      name: typeof rec["name"] === "string" ? rec["name"] : "",
+      city: typeof rec["city"] === "string" ? rec["city"] : "",
+      area: typeof rec["area"] === "string" ? rec["area"] : "",
+      counts: parseCapacityCounts(rec["counts"]),
+    });
+  }
+  return drafts;
+}
+
+function isBranchEmpty(branch: CompanySetupBranch): boolean {
+  const values = [branch.name, branch.city, branch.area, ...Object.values(branch.counts)];
+  return values.every((v) => !v.trim());
+}
+
+export function mergePersistedAndDraftBranches(
+  dbBranches: DbBranchRow[],
+  draftBranches: CompanySetupBranch[],
+  plannedCount: number | null,
+): CompanySetupBranch[] {
+  const persistedIds = new Set(dbBranches.map((b) => b.id));
+  const merged: CompanySetupBranch[] = dbBranches.map((b) => ({
+    id: b.id,
+    persisted: true,
+    name: b.name,
+    city: b.city ?? "",
+    area: b.area_sqm != null ? String(b.area_sqm) : "",
+    counts: parseCapacityCounts(b.capacity_counts),
+  }));
+
+  for (const draft of draftBranches) {
+    if (!persistedIds.has(draft.id)) {
+      merged.push({ ...draft, persisted: false });
+    }
+  }
+
+  if (plannedCount !== null && plannedCount >= 1) {
+    for (let index = merged.length - 1; index >= 0 && merged.length > plannedCount; index--) {
+      const branch = merged[index];
+      if (!branch || branch.persisted) continue;
+      if (isBranchEmpty(branch)) merged.splice(index, 1);
+    }
+    while (merged.length < plannedCount) {
+      merged.push({ ...emptyBranch(), persisted: false });
+    }
+  }
+
+  return merged;
+}
+
+function parseStoredMetricConfig(raw: unknown): CompanySetupMetricConfig | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const rec = raw as Record<string, unknown>;
+  const industry = typeof rec["industry"] === "string" ? rec["industry"] : "";
+  const groupsRaw = rec["groups"];
+  const itemsRaw = rec["items"];
+  if (!industries.includes(industry) || !groupsRaw || typeof groupsRaw !== "object" || !Array.isArray(itemsRaw)) {
+    return null;
+  }
+  const g = groupsRaw as Record<string, unknown>;
+  const groups: Record<MetricGroup, boolean> = {
+    strom: Boolean(g["strom"]),
+    wasser: Boolean(g["wasser"]),
+    betriebsmittel: Boolean(g["betriebsmittel"]),
+    zusatz: Boolean(g["zusatz"]),
+  };
+  const items: CompanySetupMetricItem[] = [];
+  for (const entry of itemsRaw) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+    const itemRec = entry as Record<string, unknown>;
+    const group = itemRec["group"] === "zusatz" ? "zusatz" : "betriebsmittel";
+    const name = typeof itemRec["name"] === "string" ? itemRec["name"] : "";
+    const unit = typeof itemRec["unit"] === "string" ? itemRec["unit"] : "";
+    const id = typeof itemRec["id"] === "string" && itemRec["id"] ? itemRec["id"] : `${group}-${name}`;
+    if (!name.trim()) continue;
+    const next: CompanySetupMetricItem = {
+      id,
+      group,
+      name,
+      unit,
+      active: Boolean(itemRec["active"]),
+    };
+    if (itemRec["custom"] === true) next.custom = true;
+    if (typeof itemRec["materialId"] === "string" && itemRec["materialId"]) {
+      next.materialId = itemRec["materialId"];
+    }
+    items.push(next);
+  }
+  return { industry, groups, items };
+}
+
+export function mergeMaterialsIntoMetrics(
+  industry: string,
+  storedConfig: CompanySetupMetricConfig | null,
+  dbMaterials: DbMaterialRow[],
+): CompanySetupMetricConfig {
+  const base: CompanySetupMetricConfig = storedConfig
+    ? {
+        industry: storedConfig.industry,
+        groups: { ...storedConfig.groups },
+        items: storedConfig.items.map((item) => ({ ...item })),
+      }
+    : defaultMetrics(industry || industries[0]!);
+
+  const matchedMaterialIds = new Set<string>();
+
+  for (const item of base.items) {
+    const match =
+      (item.materialId ? dbMaterials.find((m) => m.id === item.materialId) : undefined) ??
+      dbMaterials.find(
+        (m) =>
+          !matchedMaterialIds.has(m.id) &&
+          m.name.trim().toLowerCase() === item.name.trim().toLowerCase() &&
+          m.unit.trim().toLowerCase() === item.unit.trim().toLowerCase(),
+      );
+    if (match) {
+      matchedMaterialIds.add(match.id);
+      item.materialId = match.id;
+      item.name = match.name;
+      item.unit = match.unit;
+      item.active = match.active;
+    }
+  }
+
+  for (const material of dbMaterials) {
+    if (matchedMaterialIds.has(material.id)) continue;
+    base.items.push({
+      id: `mat-${material.id}`,
+      group: "betriebsmittel",
+      name: material.name,
+      unit: material.unit,
+      active: material.active,
+      custom: true,
+      materialId: material.id,
+    });
+  }
+
+  return base;
+}
+
+export function resolveInitialCompanySetup(
+  company: DbCompanyRow,
+  setupRow: DbCompanySetupRow | null,
+  dbBranches: DbBranchRow[],
+  dbMaterials: DbMaterialRow[],
+): CompanySetupState {
+  if (!setupRow) {
+    const hasExistingBranches = dbBranches.length > 0;
+    const branches = mergePersistedAndDraftBranches(dbBranches, [], hasExistingBranches ? dbBranches.length : null);
+    return {
+      companyId: company.id,
+      companyName: company.name,
+      industry: "",
+      plannedBranchCount: hasExistingBranches ? dbBranches.length : null,
+      useRegionalManagers: false,
+      useBranchManagers: false,
+      otherCapacityLabel: "",
+      branches,
+      metrics: dbMaterials.length > 0 ? mergeMaterialsIntoMetrics(industries[0]!, null, dbMaterials) : null,
+      currentStep: hasExistingBranches ? 3 : 1,
+      setupCompleted: hasExistingBranches,
+      hasSavedSetupRow: false,
+    };
+  }
+
+  const industry = setupRow.industry && industries.includes(setupRow.industry) ? setupRow.industry : "";
+  const plannedBranchCount =
+    typeof setupRow.planned_branch_count === "number" && setupRow.planned_branch_count >= 1
+      ? setupRow.planned_branch_count
+      : dbBranches.length > 0
+        ? dbBranches.length
+        : null;
+  const draftBranches = parseDraftBranches(setupRow.branch_drafts);
+  const branches = mergePersistedAndDraftBranches(dbBranches, draftBranches, plannedBranchCount);
+  const storedMetrics = parseStoredMetricConfig(setupRow.metric_config);
+  const metrics =
+    industry || storedMetrics || dbMaterials.length > 0
+      ? mergeMaterialsIntoMetrics(industry || storedMetrics?.industry || industries[0]!, storedMetrics, dbMaterials)
+      : null;
+  const stepRaw = setupRow.current_step;
+  const currentStep: 1 | 2 | 3 = stepRaw === 3 ? 3 : stepRaw === 2 ? 2 : 1;
+
+  return {
+    companyId: company.id,
+    companyName: company.name,
+    industry,
+    plannedBranchCount,
+    useRegionalManagers: Boolean(setupRow.use_regional_managers),
+    useBranchManagers: Boolean(setupRow.use_branch_managers),
+    otherCapacityLabel: typeof setupRow.other_capacity_label === "string" ? setupRow.other_capacity_label : "",
+    branches,
+    metrics,
+    currentStep,
+    setupCompleted: Boolean(setupRow.setup_completed),
+    hasSavedSetupRow: true,
+  };
+}
+
+export function validateCompanyStep1(form: {
+  name: string;
+  industry: string;
+  branches: string;
+}): Partial<Record<"name" | "industry" | "branches", string>> {
+  const errors: Partial<Record<"name" | "industry" | "branches", string>> = {};
+  const trimmedName = form.name.trim();
+  if (trimmedName.length < 2) errors.name = "Bitte geben Sie einen Unternehmensnamen ein.";
+  else if (trimmedName.length > 120) errors.name = "Bitte verwenden Sie höchstens 120 Zeichen.";
+
+  if (!industries.includes(form.industry)) {
+    errors.industry = "Bitte wählen Sie eine Branche aus.";
+  }
+
+  const parsedBranches = Number(form.branches.trim());
+  if (!form.branches.trim() || !Number.isInteger(parsedBranches) || parsedBranches < 1) {
+    errors.branches = "Bitte geben Sie mindestens 1 Filiale als ganze Zahl an.";
+  }
+
+  return errors;
+}
+
+export async function loadCompanySetup(companyId: string, fallbackName: string): Promise<CompanySetupState> {
+  const [companyRes, setupRes, branchesRes, materialsRes] = await Promise.all([
+    supabase.from("companies").select("id, name").eq("id", companyId).single(),
+    supabase.from("company_setup").select("*").eq("company_id", companyId).maybeSingle(),
+    supabase
+      .from("branches")
+      .select("id, company_id, name, city, area_sqm, capacity_counts, created_at")
+      .eq("company_id", companyId)
+      .order("created_at", { ascending: true })
+      .order("name", { ascending: true }),
+    supabase
+      .from("materials")
+      .select("id, company_id, name, unit, active")
+      .eq("company_id", companyId)
+      .order("created_at", { ascending: true })
+      .order("name", { ascending: true }),
+  ]);
+
+  if (companyRes.error && !fallbackName) {
+    throw new Error("Unternehmensdaten konnten nicht geladen werden.");
+  }
+  if (setupRes.error) {
+    throw new Error("Einrichtungsstand konnte nicht geladen werden.");
+  }
+  if (branchesRes.error) {
+    throw new Error("Filialen konnten nicht geladen werden.");
+  }
+  if (materialsRes.error) {
+    throw new Error("Kennzahlen konnten nicht geladen werden.");
+  }
+
+  const company: DbCompanyRow = companyRes.data
+    ? { id: companyRes.data.id, name: companyRes.data.name }
+    : { id: companyId, name: fallbackName };
+
+  return resolveInitialCompanySetup(
+    company,
+    (setupRes.data as DbCompanySetupRow | null) ?? null,
+    (branchesRes.data ?? []) as DbBranchRow[],
+    (materialsRes.data ?? []) as DbMaterialRow[],
+  );
+}
+
+function serializeDraftBranches(branches: CompanySetupBranch[]): NonNullable<Json> {
+  return branches
+    .filter((b) => !b.persisted)
+    .map((b) => ({
+      id: b.id,
+      name: b.name,
+      city: b.city,
+      area: b.area,
+      counts: b.counts,
+    })) as unknown as NonNullable<Json>;
+}
+
+export async function saveCompanyStep1(
+  state: CompanySetupState,
+  input: {
+    name: string;
+    industry: string;
+    plannedBranchCount: number;
+    useRegionalManagers: boolean;
+    useBranchManagers: boolean;
+  },
+): Promise<CompanySetupState> {
+  const trimmedName = input.name.trim();
+  if (trimmedName !== state.companyName) {
+    const { error: companyError } = await supabase
+      .from("companies")
+      .update({ name: trimmedName })
+      .eq("id", state.companyId);
+    if (companyError) throw new Error("Der Unternehmensname konnte nicht gespeichert werden.");
+  }
+
+  const persistedRows: DbBranchRow[] = state.branches
+    .filter((b) => b.persisted)
+    .map((b) => ({
+      id: b.id,
+      company_id: state.companyId,
+      name: b.name,
+      city: b.city || null,
+      area_sqm: b.area.trim() ? toNumber(b.area) : null,
+      capacity_counts: b.counts,
+    }));
+  const unsavedDrafts = state.branches.filter((b) => !b.persisted);
+  const nextBranches = mergePersistedAndDraftBranches(persistedRows, unsavedDrafts, input.plannedBranchCount);
+  const nextStep: 1 | 2 | 3 = state.setupCompleted ? state.currentStep : 2;
+
+  const { error: setupError } = await supabase.from("company_setup").upsert(
+    {
+      company_id: state.companyId,
+      industry: input.industry,
+      planned_branch_count: input.plannedBranchCount,
+      use_regional_managers: input.useRegionalManagers,
+      use_branch_managers: input.useBranchManagers,
+      other_capacity_label: state.otherCapacityLabel,
+      branch_drafts: serializeDraftBranches(nextBranches),
+      metric_config: (state.metrics as unknown as Json) ?? null,
+      current_step: nextStep,
+      setup_completed: state.setupCompleted,
+    },
+    { onConflict: "company_id" },
+  );
+  if (setupError) throw new Error("Die Unternehmensdaten konnten nicht gespeichert werden.");
+
+  return {
+    ...state,
+    companyName: trimmedName,
+    industry: input.industry,
+    plannedBranchCount: input.plannedBranchCount,
+    useRegionalManagers: input.useRegionalManagers,
+    useBranchManagers: input.useBranchManagers,
+    branches: nextBranches,
+    currentStep: nextStep,
+    hasSavedSetupRow: true,
+  };
+}
+
+export async function saveCompanyStep2Draft(
+  state: CompanySetupState,
+  branches: CompanySetupBranch[],
+  otherCapacityLabel: string,
+  plannedBranchCount: number,
+): Promise<CompanySetupState> {
+  const { error } = await supabase.from("company_setup").upsert(
+    {
+      company_id: state.companyId,
+      industry: state.industry,
+      planned_branch_count: plannedBranchCount,
+      use_regional_managers: state.useRegionalManagers,
+      use_branch_managers: state.useBranchManagers,
+      other_capacity_label: otherCapacityLabel.trim(),
+      branch_drafts: serializeDraftBranches(branches),
+      metric_config: (state.metrics as unknown as Json) ?? null,
+      current_step: state.setupCompleted ? state.currentStep : 2,
+      setup_completed: state.setupCompleted,
+    },
+    { onConflict: "company_id" },
+  );
+  if (error) throw new Error("Der Filialentwurf konnte nicht gespeichert werden.");
+
+  return {
+    ...state,
+    plannedBranchCount,
+    otherCapacityLabel: otherCapacityLabel.trim(),
+    branches,
+    currentStep: state.setupCompleted ? state.currentStep : 2,
+    hasSavedSetupRow: true,
+  };
+}
+
+export async function saveCompanyStep2Complete(
+  state: CompanySetupState,
+  branches: CompanySetupBranch[],
+  otherCapacityLabel: string,
+): Promise<CompanySetupState> {
+  const validation = validateBranches({ branches, otherLabel: otherCapacityLabel }, state.industry);
+  if (Object.keys(validation).length > 0) {
+    throw new Error("Bitte prüfen Sie die markierten Filialangaben.");
+  }
+
+  const persistedBranches: CompanySetupBranch[] = [];
+
+  for (const branch of branches) {
+    const areaNum = toNumber(branch.area);
+    const serializedCounts = serializeCapacityCounts(branch.counts, state.industry) as unknown as NonNullable<Json>;
+    if (branch.persisted) {
+      const { error } = await supabase
+        .from("branches")
+        .update({
+          city: branch.city.trim(),
+          area_sqm: areaNum,
+          capacity_counts: serializedCounts,
+        })
+        .eq("id", branch.id)
+        .eq("company_id", state.companyId);
+      if (error) throw new Error(`Die Filiale „${branch.name}“ konnte nicht aktualisiert werden.`);
+      persistedBranches.push({
+        ...branch,
+        city: branch.city.trim(),
+        area: String(areaNum),
+        persisted: true,
+      });
+    } else {
+      const { data, error } = await supabase
+        .from("branches")
+        .insert({
+          company_id: state.companyId,
+          name: branch.name.trim(),
+          city: branch.city.trim(),
+          area_sqm: areaNum,
+          capacity_counts: serializedCounts,
+        })
+        .select("id, name, city, area_sqm, capacity_counts")
+        .single();
+      if (error || !data) throw new Error(`Die Filiale „${branch.name}“ konnte nicht gespeichert werden.`);
+      persistedBranches.push({
+        id: data.id,
+        persisted: true,
+        name: data.name,
+        city: data.city ?? "",
+        area: data.area_sqm != null ? String(data.area_sqm) : String(areaNum),
+        counts: parseCapacityCounts(data.capacity_counts),
+      });
+    }
+  }
+
+  const nextStep: 1 | 2 | 3 = 3;
+  const { error: setupError } = await supabase.from("company_setup").upsert(
+    {
+      company_id: state.companyId,
+      industry: state.industry,
+      planned_branch_count: persistedBranches.length,
+      use_regional_managers: state.useRegionalManagers,
+      use_branch_managers: state.useBranchManagers,
+      other_capacity_label: otherCapacityLabel.trim(),
+      branch_drafts: [] as unknown as NonNullable<Json>,
+      metric_config: (state.metrics as unknown as Json) ?? null,
+      current_step: nextStep,
+      setup_completed: state.setupCompleted,
+    },
+    { onConflict: "company_id" },
+  );
+  if (setupError) throw new Error("Der Einrichtungsstand konnte nicht gespeichert werden.");
+
+  return {
+    ...state,
+    plannedBranchCount: persistedBranches.length,
+    otherCapacityLabel: otherCapacityLabel.trim(),
+    branches: persistedBranches,
+    currentStep: nextStep,
+    hasSavedSetupRow: true,
+  };
+}
+
+export async function saveCompanyStep3Complete(
+  state: CompanySetupState,
+  config: CompanySetupMetricConfig,
+): Promise<CompanySetupState> {
+  const metricError = validateMetrics(config as MetricConfig);
+  if (metricError) throw new Error(metricError);
+
+  const updatedItems: CompanySetupMetricItem[] = [];
+
+  for (const item of config.items) {
+    const isEffectiveActive = Boolean(config.groups[item.group] && item.active);
+    if (item.materialId) {
+      const { error } = await supabase
+        .from("materials")
+        .update({ active: isEffectiveActive })
+        .eq("id", item.materialId)
+        .eq("company_id", state.companyId);
+      if (error) throw new Error(`Der Artikel „${item.name}“ konnte nicht aktualisiert werden.`);
+      updatedItems.push({ ...item, active: item.active });
+    } else if (isEffectiveActive) {
+      const { data, error } = await supabase
+        .from("materials")
+        .insert({
+          company_id: state.companyId,
+          name: item.name.trim(),
+          unit: item.unit.trim(),
+          active: true,
+        })
+        .select("id")
+        .single();
+      if (error || !data) throw new Error(`Der Artikel „${item.name}“ konnte nicht gespeichert werden.`);
+      updatedItems.push({ ...item, name: item.name.trim(), unit: item.unit.trim(), materialId: data.id });
+    } else {
+      updatedItems.push({ ...item });
+    }
+  }
+
+  const nextConfig: CompanySetupMetricConfig = {
+    industry: config.industry,
+    groups: { ...config.groups },
+    items: updatedItems,
+  };
+
+  const { error: setupError } = await supabase.from("company_setup").upsert(
+    {
+      company_id: state.companyId,
+      industry: state.industry,
+      planned_branch_count: state.plannedBranchCount ?? state.branches.length,
+      use_regional_managers: state.useRegionalManagers,
+      use_branch_managers: state.useBranchManagers,
+      other_capacity_label: state.otherCapacityLabel,
+      branch_drafts: serializeDraftBranches(state.branches),
+      metric_config: nextConfig as unknown as Json,
+      current_step: 3,
+      setup_completed: true,
+      completed_at: new Date().toISOString(),
+    },
+    { onConflict: "company_id" },
+  );
+  if (setupError) throw new Error("Die Einrichtung konnte nicht abgeschlossen werden.");
+
+  return {
+    ...state,
+    metrics: nextConfig,
+    currentStep: 3,
+    setupCompleted: true,
+    hasSavedSetupRow: true,
+  };
+}

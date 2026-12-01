@@ -103,6 +103,38 @@ export function ComingSoon({ title }: { title: string }) {
 }
 export function DemoNote() { return <div className="demo-note"><Info size={15}/>Demonstrationsmodus · ausschließlich fiktive Daten</div>; }
 const setupSteps = [{ n: 1, label: "Unternehmen", to: "/einrichtung" }, { n: 2, label: "Filialen", to: "/filialen" }, { n: 3, label: "Kennzahlen", to: "/kennzahlen" }] as const;
-export function SetupProgress({ current }: { current: 1 | 2 | 3 }) {
-  return <ol className="setup-progress" aria-label="Einrichtungsschritte">{setupSteps.map(step => <li key={step.n} className={step.n === current ? "current" : step.n < current ? "done" : ""} aria-current={step.n === current ? "step" : undefined}>{step.n < current ? <Link to={step.to}><span className="progress-dot"><Check size={13}/></span>{step.label}</Link> : <span><span className="progress-dot">{step.n}</span>{step.label}</span>}</li>)}</ol>;
+export function SetupProgress({
+  current,
+  onSelectStep,
+  allowAllSteps = false,
+}: {
+  current: 1 | 2 | 3;
+  onSelectStep?: ((step: 1 | 2 | 3) => void) | undefined;
+  allowAllSteps?: boolean | undefined;
+}) {
+  return (
+    <ol className="setup-progress" aria-label="Einrichtungsschritte">
+      {setupSteps.map((step) => {
+        const isCurrent = step.n === current;
+        const isDone = step.n < current || (allowAllSteps && !isCurrent);
+        const canClick = isDone && !isCurrent;
+        return (
+          <li key={step.n} className={isCurrent ? "current" : isDone ? "done" : ""} aria-current={isCurrent ? "step" : undefined}>
+            {canClick ? (
+              onSelectStep ? (
+                <button type="button" onClick={() => onSelectStep(step.n)}>
+                  <span className="progress-dot"><Check size={13} /></span>
+                  {step.label}
+                </button>
+              ) : (
+                <Link to={step.to}><span className="progress-dot"><Check size={13} /></span>{step.label}</Link>
+              )
+            ) : (
+              <span><span className="progress-dot">{step.n}</span>{step.label}</span>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
 }

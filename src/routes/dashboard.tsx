@@ -6,10 +6,12 @@ import {
   CalendarDays, Pencil, Store, LogOut,
 } from "lucide-react";
 import { AppShell, DemoNote } from "@/components/app-shell";
-import { AccessStatusCard, CompanyBranchesView, type CloudBranch } from "@/components/cloud-workspace";
+import { AccessStatusCard, CompanyBranchesView } from "@/components/cloud-workspace";
+import { CompanySetupWizard } from "@/components/company-setup-wizard";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { checkAccountAccess, type AccountAccess } from "@/lib/account-auth";
+import { loadCompanySetup, type CompanySetupState } from "@/lib/company-setup";
 import { demoBranches, getSummary } from "@/lib/demo";
 import { denominatorsFor, getSetupSummary, loadSetup, type SetupState } from "@/lib/setup";
 import studioImage from "@/assets/fitness-studio.jpg";
@@ -44,7 +46,10 @@ function Dashboard() {
   const { demo } = Route.useSearch();
   const isDemo = demo === 1;
   const [access, setAccess] = useState<AccountAccess | null>(null);
-  const [cloudBranches, setCloudBranches] = useState<CloudBranch[]>([]);
+  const [companySetup, setCompanySetup] = useState<CompanySetupState | null>(null);
+  const [companySetupLoading, setCompanySetupLoading] = useState(false);
+  const [companySetupError, setCompanySetupError] = useState("");
+  const [editingStep, setEditingStep] = useState<1 | 2 | 3 | null>(null);
   const [signingOut, setSigningOut] = useState(false);
   const [setup, setSetup] = useState<SetupState | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -56,6 +61,33 @@ function Dashboard() {
     setSetup(loadSetup());
     checkAccountAccess().then(setAccess).catch(() => setAccess({ kind: "anonymous" }));
   }, []);
+
+  const reloadCompanySetup = (companyId: string, companyName: string) => {
+    setCompanySetupLoading(true);
+    setCompanySetupError("");
+    loadCompanySetup(companyId, companyName)
+      .then((loaded) => {
+        setCompanySetup(loaded);
+        setEditingStep(null);
+      })
+      .catch((err) => {
+        setCompanySetupError(
+          err instanceof Error ? err.message : "Die Unternehmensdaten konnten nicht geladen werden.",
+        );
+      })
+      .finally(() => setCompanySetupLoading(false));
+  };
+
+  useEffect(() => {
+    if (access?.kind === "company_member" && access.role === "leitung") {
+      reloadCompanySetup(access.companyId, access.companyName);
+    } else {
+      setCompanySetup(null);
+      setCompanySetupError("");
+      setCompanySetupLoading(false);
+      setEditingStep(null);
+    }
+  }, [access]);
 
   const handleSignOut = async () => {
     setSigningOut(true);
@@ -85,26 +117,85 @@ function Dashboard() {
   }
 
   if (access.kind === "company_member" && access.role === "leitung") {
+    if (companySetupLoading || (!companySetup && !companySetupError)) {
+      return <AppShell><p className="loading-note">Ihre Startseite wird geladen …</p></AppShell>;
+    }
+
+    if (companySetupError || !companySetup) {
+      return (
+        <AppShell>
+          <section className="setup-card dashboard-empty" role="alert">
+            <Info size={30} />
+            <h2>Startseite konnte nicht geladen werden</h2>
+            <p>{companySetupError || "Die Unternehmensdaten stehen aktuell nicht zur Verfügung."}</p>
+            <div className="setup-top-actions">
+              <Button type="button" variant="gold" onClick={() => reloadCompanySetup(access.companyId, access.companyName)}>
+                Erneut versuchen
+              </Button>
+              <Button type="button" variant="outline" disabled={signingOut} onClick={handleSignOut}>
+                <LogOut size={16} aria-hidden="true" />
+                {signingOut ? "Wird abgemeldet …" : "Abmelden"}
+              </Button>
+            </div>
+          </section>
+        </AppShell>
+      );
+    }
+
+    if (!companySetup.setupCompleted || editingStep !== null) {
+      return (
+        <CompanySetupWizard
+          state={companySetup}
+          initialStep={editingStep ?? companySetup.currentStep}
+          onStateChange={setCompanySetup}
+          onCompleted={(next) => {
+            setCompanySetup(next);
+            setEditingStep(null);
+          }}
+          onCancelEdit={companySetup.setupCompleted ? () => setEditingStep(null) : undefined}
+          onSignOut={handleSignOut}
+          signingOut={signingOut}
+        />
+      );
+    }
+
+    const persistedBranches = companySetup.branches.filter((b) => b.persisted);
+    const cloudDenominators = denominatorsFor(companySetup.industry, companySetup.otherCapacityLabel);
     const cloudStats = [
-      { title: "Filialen gesamt", value: cloudBranches.length, icon: MapPin, decoration: Building2, tone: "gold" },
+      { title: "Filialen gesamt", value: persistedBranches.length, icon: MapPin, decoration: Building2, tone: "gold" },
       { title: "Meldungen eingegangen", value: 0, icon: FileCheck2, decoration: CircleCheck, tone: "blue" },
-      { title: "Fehlende Meldungen", value: cloudBranches.length, icon: Hourglass, decoration: Hourglass, tone: "gold" },
+      { title: "Fehlende Meldungen", value: persistedBranches.length, icon: Hourglass, decoration: Hourglass, tone: "gold" },
       { title: "Auffällige Filialen", value: 0, icon: TriangleAlert, decoration: TriangleAlert, tone: "red" },
     ];
+
     return (
       <AppShell>
         <header className="dashboard-header">
           <div className="page-heading">
             <h1>Startseite</h1>
-            <p>{access.companyName} · Unternehmensleitung</p>
+            <p>{companySetup.companyName} · Unternehmensleitung</p>
           </div>
           <div className="header-actions">
+            <Button type="button" variant="outline" onClick={() => setEditingStep(1)}>
+              <Pencil size={16} aria-hidden="true" />
+              Einrichtung bearbeiten
+            </Button>
             <Button type="button" variant="outline" disabled={signingOut} onClick={handleSignOut}>
               <LogOut size={16} aria-hidden="true" />
               {signingOut ? "Wird abgemeldet …" : "Abmelden"}
             </Button>
           </div>
         </header>
+        <div className="period-row">
+          <span className="prototype-label">
+            <span />
+            {companySetup.industry ? `${companySetup.industry} · ${companySetup.companyName}` : companySetup.companyName}
+          </span>
+          <div className="period-display">
+            <CalendarDays size={15} />
+            Noch keine Verbrauchsmeldungen
+          </div>
+        </div>
         <section className="stat-grid" aria-label="Übersicht">
           {cloudStats.map((stat) => (
             <div key={stat.title} className={"stat-card tone-" + stat.tone}>
@@ -117,7 +208,96 @@ function Dashboard() {
             </div>
           ))}
         </section>
-        <CompanyBranchesView access={access} onBranchesLoaded={setCloudBranches} compactHeader />
+        <section className="important-section">
+          <h2><Megaphone />Heute wichtig</h2>
+          <div className="important-info">
+            <Info />
+            <span>
+              Ihre Standorte sind zentral gespeichert. Sobald Monatsmeldungen eingehen, erscheinen hier Ihre aktuellen Hinweise.
+            </span>
+          </div>
+        </section>
+        <section className="branch-section">
+          <div className="section-heading">
+            <h2>Filialstatus</h2>
+            <span>{persistedBranches.length} {persistedBranches.length === 1 ? "Filiale" : "Filialen"}</span>
+          </div>
+          {persistedBranches.length === 0 ? (
+            <div className="setup-card cloud-empty">
+              <Store size={26} aria-hidden="true" />
+              <p>Es sind noch keine Filialen angelegt.</p>
+              <Button type="button" variant="gold" onClick={() => setEditingStep(2)}>
+                Filialen erfassen <ArrowRight />
+              </Button>
+            </div>
+          ) : (
+            <div className="branch-list">
+              {persistedBranches.map((branch) => {
+                const areaNum = Number(branch.area.replace(",", "."));
+                const numbers = cloudDenominators
+                  .filter((d) => !d.optional || !!branch.counts[d.key])
+                  .map((d) => ({ label: d.label, value: branch.counts[d.key] || "–" }));
+                return (
+                  <article key={branch.id} className="branch-card">
+                    <div className="branch-main">
+                      <div className="branch-identity">
+                        <span className="branch-placeholder" aria-hidden="true"><Store size={29} /></span>
+                        <div>
+                          <h3>{branch.name}</h3>
+                          <p><MapPin />{branch.city || "Ort nicht hinterlegt"}</p>
+                        </div>
+                      </div>
+                      <div className="branch-report">
+                        <FileCheck2 />
+                        <div>
+                          <span className="status-label">Monatsmeldung</span>
+                          <span className="status-pill pending">Offen</span>
+                        </div>
+                      </div>
+                      <div className="branch-review">
+                        <span className="status-label">Verbrauchsprüfung</span>
+                        <span className="status-pill unknown">
+                          <Hourglass />
+                          Noch nicht möglich
+                        </span>
+                      </div>
+                      <Button
+                        variant="branch"
+                        aria-expanded={expanded === branch.id}
+                        onClick={() => setExpanded(expanded === branch.id ? null : branch.id)}
+                      >
+                        {expanded === branch.id ? "Schließen" : "Zur Filiale"}
+                        {expanded === branch.id ? <ChevronDown /> : <ArrowRight />}
+                      </Button>
+                    </div>
+                    {expanded === branch.id && (
+                      <div className="branch-details">
+                        <div>
+                          <span>Fläche</span>
+                          <strong>{Number.isFinite(areaNum) && areaNum > 0 ? `${areaNum.toLocaleString("de-DE")} m²` : "–"}</strong>
+                        </div>
+                        {numbers.map((v) => (
+                          <div key={v.label}><span>{v.label}</span><strong>{v.value}</strong></div>
+                        ))}
+                        <p>Noch keine Verbrauchsdaten gemeldet. Eine Verbrauchsprüfung ist daher nicht möglich.</p>
+                        <Button type="button" variant="link" onClick={() => setEditingStep(2)}>
+                          <Pencil />Filialdaten bearbeiten
+                        </Button>
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+        <footer className="dashboard-footer">
+          <div className="setup-top-actions">
+            <Button type="button" variant="link" onClick={() => setEditingStep(2)}><Pencil />Filialen bearbeiten</Button>
+            <Button type="button" variant="link" onClick={() => setEditingStep(3)}><Pencil />Kennzahlen bearbeiten</Button>
+          </div>
+          <div className="demo-note"><Info size={15} />Zentral für {companySetup.companyName} gespeichert</div>
+        </footer>
       </AppShell>
     );
   }

@@ -1,0 +1,969 @@
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Building2,
+  ChartNoAxesColumnIncreasing,
+  Check,
+  ChevronRight,
+  Droplets,
+  Info,
+  Layers,
+  LogOut,
+  MapPin,
+  Package,
+  Plus,
+  Sparkles,
+  Store,
+  Trash2,
+  Users,
+  Zap,
+} from "lucide-react";
+import { AppShell, SetupProgress } from "@/components/app-shell";
+import { BrandMonogram } from "@/components/brand-logo";
+import { Button } from "@/components/ui/button";
+import { industries } from "@/lib/demo";
+import {
+  customItem,
+  defaultMetrics,
+  denominatorsFor,
+  emptyBranch,
+  groupLabels,
+  units,
+  validateBranches,
+  validateMetrics,
+  type MetricConfig,
+  type MetricGroup,
+} from "@/lib/setup";
+import {
+  saveCompanyStep1,
+  saveCompanyStep2Complete,
+  saveCompanyStep2Draft,
+  saveCompanyStep3Complete,
+  validateCompanyStep1,
+  type CompanySetupBranch,
+  type CompanySetupMetricConfig,
+  type CompanySetupMetricItem,
+  type CompanySetupState,
+} from "@/lib/company-setup";
+
+const metricIcons = { strom: Zap, wasser: Droplets, betriebsmittel: Package, zusatz: Sparkles };
+
+export function CompanySetupWizard({
+  state,
+  initialStep,
+  onStateChange,
+  onCompleted,
+  onCancelEdit,
+  onSignOut,
+  signingOut = false,
+}: {
+  state: CompanySetupState;
+  initialStep?: 1 | 2 | 3 | undefined;
+  onStateChange: (next: CompanySetupState) => void;
+  onCompleted: (next: CompanySetupState) => void;
+  onCancelEdit?: (() => void) | undefined;
+  onSignOut: () => void;
+  signingOut?: boolean | undefined;
+}) {
+  const [step, setStep] = useState<1 | 2 | 3>(initialStep ?? state.currentStep);
+
+  // Step 1 local form state
+  const [name, setName] = useState(state.companyName);
+  const [industry, setIndustry] = useState(state.industry);
+  const [branchCountInput, setBranchCountInput] = useState(
+    state.plannedBranchCount ? String(state.plannedBranchCount) : "",
+  );
+  const [useRegional, setUseRegional] = useState(state.useRegionalManagers);
+  const [useBranchManagers, setUseBranchManagers] = useState(state.useBranchManagers);
+  const [step1Errors, setStep1Errors] = useState<Partial<Record<"name" | "industry" | "branches", string>>>({});
+
+  // Step 2 local form state
+  const [branches, setBranches] = useState<CompanySetupBranch[]>(state.branches);
+  const [otherLabel, setOtherLabel] = useState(state.otherCapacityLabel);
+  const [plannedCount, setPlannedCount] = useState<number>(state.plannedBranchCount ?? Math.max(1, state.branches.length));
+  const [step2Errors, setStep2Errors] = useState<Record<string, Record<string, string>>>({});
+  const [removeId, setRemoveId] = useState<string | null>(null);
+
+  // Step 3 local form state
+  const [metrics, setMetrics] = useState<CompanySetupMetricConfig>(() =>
+    state.metrics ?? defaultMetrics(state.industry || industries[0]!),
+  );
+  const [step3Error, setStep3Error] = useState<string | null>(null);
+
+  // Shared submission feedback
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const [statusMessage, setStatusMessage] = useState("");
+
+  useEffect(() => {
+    setName(state.companyName);
+    setIndustry(state.industry);
+    setBranchCountInput(state.plannedBranchCount ? String(state.plannedBranchCount) : "");
+    setUseRegional(state.useRegionalManagers);
+    setUseBranchManagers(state.useBranchManagers);
+    setBranches(state.branches);
+    setOtherLabel(state.otherCapacityLabel);
+    setPlannedCount(state.plannedBranchCount ?? Math.max(1, state.branches.length));
+    if (state.metrics) {
+      setMetrics(state.metrics);
+    } else if (state.industry) {
+      setMetrics(defaultMetrics(state.industry));
+    }
+  }, [state]);
+
+  const handleStepSelect = (target: 1 | 2 | 3) => {
+    setSaveError("");
+    setStatusMessage("");
+    setStep(target);
+  };
+
+  const submitStep1 = async (event: FormEvent) => {
+    event.preventDefault();
+    if (saving) return;
+    const errs = validateCompanyStep1({ name, industry, branches: branchCountInput });
+    setStep1Errors(errs);
+    setSaveError("");
+    setStatusMessage("");
+    if (Object.keys(errs).length > 0) return;
+
+    setSaving(true);
+    try {
+      const next = await saveCompanyStep1(state, {
+        name: name.trim(),
+        industry,
+        plannedBranchCount: Number(branchCountInput.trim()),
+        useRegionalManagers: useRegional,
+        useBranchManagers,
+      });
+      onStateChange(next);
+      setBranches(next.branches);
+      setPlannedCount(next.plannedBranchCount ?? next.branches.length);
+      if (!next.metrics) setMetrics(defaultMetrics(next.industry));
+      setStep(2);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "Die Unternehmensdaten konnten nicht gespeichert werden.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const updateBranch = (id: string, patch: Partial<CompanySetupBranch>) => {
+    setBranches((prev) => prev.map((b) => (b.id === id ? { ...b, ...patch } : b)));
+    setStep2Errors((prev) => {
+      const { [id]: _removed, ...rest } = prev;
+      return rest;
+    });
+    setStatusMessage("");
+    setSaveError("");
+  };
+
+  const addBranchCard = () => {
+    const nextBranches: CompanySetupBranch[] = [...branches, { ...emptyBranch(), persisted: false }];
+    setBranches(nextBranches);
+    setPlannedCount(nextBranches.length);
+    setStatusMessage("");
+    setSaveError("");
+  };
+
+  const removeBranchCard = (id: string) => {
+    const target = branches.find((b) => b.id === id);
+    if (!target || target.persisted) return;
+    const nextBranches = branches.filter((b) => b.id !== id);
+    setBranches(nextBranches);
+    setPlannedCount(Math.min(plannedCount, nextBranches.length));
+    setRemoveId(null);
+    setStatusMessage("");
+    setSaveError("");
+  };
+
+  const saveStep2DraftOnly = async (goBackToStep1 = false) => {
+    if (saving) return;
+    setSaving(true);
+    setSaveError("");
+    setStatusMessage("");
+    try {
+      const next = await saveCompanyStep2Draft(state, branches, otherLabel, plannedCount);
+      onStateChange(next);
+      if (goBackToStep1) {
+        setStep(1);
+      } else {
+        setStatusMessage("Entwurf zentral für Ihr Unternehmen gespeichert.");
+      }
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "Der Entwurf konnte nicht gespeichert werden.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const submitStep2 = async () => {
+    if (saving || branches.length !== plannedCount) return;
+    const found = validateBranches({ branches, otherLabel }, state.industry);
+    setStep2Errors(found);
+    setSaveError("");
+    setStatusMessage("");
+    if (Object.keys(found).length > 0) {
+      document.querySelector(".setup-field [aria-invalid=true]")?.scrollIntoView({ block: "center" });
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const next = await saveCompanyStep2Complete(state, branches, otherLabel);
+      onStateChange(next);
+      setBranches(next.branches);
+      setPlannedCount(next.branches.length);
+      if (!next.metrics) setMetrics(defaultMetrics(next.industry));
+      setStep(3);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "Die Filialen konnten nicht gespeichert werden.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const toggleGroup = (g: MetricGroup) => {
+    setMetrics((prev) => ({ ...prev, groups: { ...prev.groups, [g]: !prev.groups[g] } }));
+    setStep3Error(null);
+    setSaveError("");
+  };
+
+  const setMetricItems = (fn: (items: CompanySetupMetricItem[]) => CompanySetupMetricItem[]) => {
+    setMetrics((prev) => ({ ...prev, items: fn(prev.items) }));
+    setStep3Error(null);
+    setSaveError("");
+  };
+
+  const applyIndustryDefaults = () => {
+    const defaults = defaultMetrics(state.industry);
+    setMetrics((prev) => {
+      const preserved = prev.items.filter((i) => i.custom || i.materialId);
+      const preservedKeys = new Set(preserved.map((i) => `${i.name.toLowerCase()}::${i.unit.toLowerCase()}`));
+      const freshDefaults = defaults.items.filter(
+        (i) => !preservedKeys.has(`${i.name.toLowerCase()}::${i.unit.toLowerCase()}`),
+      );
+      return {
+        industry: state.industry,
+        groups: defaults.groups,
+        items: [...freshDefaults, ...preserved],
+      };
+    });
+  };
+
+  const submitStep3 = async () => {
+    if (saving) return;
+    const validationErr = validateMetrics(metrics as MetricConfig);
+    setStep3Error(validationErr);
+    setSaveError("");
+    if (validationErr) return;
+
+    setSaving(true);
+    try {
+      const next = await saveCompanyStep3Complete(state, metrics);
+      onStateChange(next);
+      onCompleted(next);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "Die Kennzahlen konnten nicht gespeichert werden.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const processSteps = [
+    { icon: Building2, title: "Unternehmen anlegen", text: "Grunddaten erfassen." },
+    { icon: Store, title: "Filialen erfassen", text: "Standorte und Vergleichsgrößen hinterlegen." },
+    { icon: ChartNoAxesColumnIncreasing, title: "Kennzahlen festlegen", text: "Verbrauchswerte bestimmen." },
+  ];
+
+  const denominators = denominatorsFor(state.industry || industry, otherLabel);
+  const branchCountMismatch = branches.length !== plannedCount;
+  const industryChanged = Boolean(state.industry) && metrics.industry !== state.industry;
+
+  return (
+    <AppShell setup={!state.setupCompleted}>
+      <div className="setup-top">
+        <span className="prototype-label">
+          <span />
+          {state.companyName} · Unternehmensleitung
+        </span>
+        <div className="setup-top-actions">
+          {onCancelEdit && (
+            <Button type="button" variant="outline" size="sm" onClick={onCancelEdit}>
+              <ArrowLeft size={15} aria-hidden="true" />
+              Zur Startseite
+            </Button>
+          )}
+          <Button type="button" variant="outline" size="sm" disabled={signingOut} onClick={onSignOut}>
+            <LogOut size={15} aria-hidden="true" />
+            {signingOut ? "Wird abgemeldet …" : "Abmelden"}
+          </Button>
+        </div>
+      </div>
+
+      <SetupProgress
+        current={step}
+        onSelectStep={handleStepSelect}
+        allowAllSteps={state.setupCompleted}
+      />
+
+      {step === 1 && (
+        <>
+          <header className="welcome-heading">
+            <BrandMonogram />
+            <h1>Willkommen bei TheNumbersCheck</h1>
+            <p>
+              <span />
+              Richten Sie Ihr Unternehmen in wenigen Schritten ein.
+              <span />
+            </p>
+          </header>
+
+          <form className="setup-form" onSubmit={submitStep1} noValidate>
+            <div className="form-fields">
+              <div className="form-row">
+                <Building2 className="field-icon" />
+                <label htmlFor="tnc-company">
+                  Unternehmensname <span className="required">*</span>
+                </label>
+                <div className="field-control">
+                  <input
+                    id="tnc-company"
+                    placeholder="z. B. FitLife Studios GmbH"
+                    maxLength={120}
+                    value={name}
+                    disabled={saving}
+                    onChange={(e) => {
+                      setName(e.target.value);
+                      setStep1Errors((p) => ({ ...p, name: "" }));
+                    }}
+                    aria-invalid={!!step1Errors.name}
+                    aria-describedby={step1Errors.name ? "error-tnc-name" : undefined}
+                  />
+                  {step1Errors.name && (
+                    <p id="error-tnc-name" className="field-error">
+                      {step1Errors.name}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="form-row">
+                <Layers className="field-icon" />
+                <label htmlFor="tnc-industry">
+                  Branche /<br />Unternehmensart <span className="required">*</span>
+                </label>
+                <div className="field-control">
+                  <select
+                    id="tnc-industry"
+                    value={industry}
+                    disabled={saving}
+                    onChange={(e) => {
+                      setIndustry(e.target.value);
+                      setStep1Errors((p) => ({ ...p, industry: "" }));
+                    }}
+                    aria-invalid={!!step1Errors.industry}
+                  >
+                    <option value="">Bitte auswählen</option>
+                    {industries.map((ind) => (
+                      <option key={ind} value={ind}>
+                        {ind}
+                      </option>
+                    ))}
+                  </select>
+                  {step1Errors.industry && <p className="field-error">{step1Errors.industry}</p>}
+                </div>
+              </div>
+
+              <div className="form-row">
+                <MapPin className="field-icon" />
+                <label htmlFor="tnc-branches">
+                  Anzahl Ihrer Filialen <span className="required">*</span>
+                </label>
+                <div className="field-control">
+                  <input
+                    id="tnc-branches"
+                    type="number"
+                    min="1"
+                    step="1"
+                    placeholder="z. B. 3"
+                    value={branchCountInput}
+                    disabled={saving}
+                    onChange={(e) => {
+                      setBranchCountInput(e.target.value);
+                      setStep1Errors((p) => ({ ...p, branches: "" }));
+                    }}
+                    aria-invalid={!!step1Errors.branches}
+                  />
+                  {step1Errors.branches && <p className="field-error">{step1Errors.branches}</p>}
+                </div>
+              </div>
+
+              <div className="form-row">
+                <Users className="field-icon" />
+                <span className="field-label" id="tnc-regional-label">
+                  Möchten Sie<br />Regionalleiter nutzen?
+                </span>
+                <div className="segmented" role="group" aria-labelledby="tnc-regional-label">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={saving}
+                    aria-pressed={useRegional}
+                    className={useRegional ? "selected" : ""}
+                    onClick={() => setUseRegional(true)}
+                  >
+                    {useRegional ? <Check /> : <span className="radio-dot" />}Ja
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={saving}
+                    aria-pressed={!useRegional}
+                    className={!useRegional ? "selected" : ""}
+                    onClick={() => setUseRegional(false)}
+                  >
+                    {!useRegional ? <Check /> : <span className="radio-dot" />}Nein
+                  </Button>
+                </div>
+              </div>
+
+              <div className="form-row">
+                <Users className="field-icon" />
+                <span className="field-label" id="tnc-branchmgr-label">
+                  Möchten Sie<br />Filialleiter nutzen?
+                </span>
+                <div className="segmented" role="group" aria-labelledby="tnc-branchmgr-label">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={saving}
+                    aria-pressed={useBranchManagers}
+                    className={useBranchManagers ? "selected" : ""}
+                    onClick={() => setUseBranchManagers(true)}
+                  >
+                    {useBranchManagers ? <Check /> : <span className="radio-dot" />}Ja
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={saving}
+                    aria-pressed={!useBranchManagers}
+                    className={!useBranchManagers ? "selected" : ""}
+                    onClick={() => setUseBranchManagers(false)}
+                  >
+                    {!useBranchManagers ? <Check /> : <span className="radio-dot" />}Nein
+                  </Button>
+                </div>
+              </div>
+            </div>
+
+            {saveError && (
+              <p className="field-error" role="alert">
+                {saveError}
+              </p>
+            )}
+
+            <Button variant="gold" className="setup-submit" type="submit" disabled={saving}>
+              {saving
+                ? "Wird gespeichert …"
+                : state.setupCompleted || state.hasSavedSetupRow
+                  ? "Speichern und weiter"
+                  : "Einrichtung starten"}
+              <ArrowRight />
+            </Button>
+
+            <div className="form-footnote">
+              {state.setupCompleted
+                ? "Ihre Einrichtung ist zentral gespeichert. Vorhandene Filialen und Kennzahlen bleiben beim Bearbeiten erhalten."
+                : "* Pflichtfelder · Ihre Angaben werden zentral für Ihr Unternehmen gespeichert."}
+            </div>
+          </form>
+
+          <div className="process-steps">
+            {processSteps.map((ps, index) => (
+              <div className="process-item" key={ps.title}>
+                <div className="process-card">
+                  <div className="step-icon">
+                    <ps.icon />
+                  </div>
+                  <h2>
+                    <span>{index + 1}</span>
+                    {ps.title}
+                  </h2>
+                  <p>{ps.text}</p>
+                </div>
+                {index < 2 && <ChevronRight className="step-arrow" />}
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      {step === 2 && (
+        <>
+          <header className="page-heading setup-heading">
+            <h1>Filialen erfassen</h1>
+            <p>
+              {state.companyName} · {state.industry}
+            </p>
+          </header>
+
+          <p className="setup-hint">
+            <Info size={16} />
+            Bitte nur Gesamtzahlen eintragen – keine Angaben zu einzelnen Personen.
+          </p>
+
+          {branchCountMismatch && (
+            <p className="setup-hint" role="alert">
+              <Info size={16} />
+              Sie haben {branches.length} Filialen erfasst, in Schritt 1 waren {plannedCount} angegeben. Entfernen Sie
+              überzählige noch nicht gespeicherte Entwürfe gezielt oder passen Sie die Anzahl in Schritt 1 an.
+            </p>
+          )}
+
+          {(state.useRegionalManagers || state.useBranchManagers) && (
+            <p className="setup-hint">
+              <Info size={16} />
+              {state.useRegionalManagers && state.useBranchManagers
+                ? "Regionalleiter und Filialleiter können Sie nach der Einrichtung separat einladen."
+                : state.useRegionalManagers
+                  ? "Regionalleiter können Sie nach der Einrichtung separat einladen."
+                  : "Filialleiter können Sie nach der Einrichtung separat einladen."}
+            </p>
+          )}
+
+          {state.industry === "Sonstige Branche" && (
+            <div className="setup-card">
+              <div className="setup-field">
+                <label htmlFor="tnc-other-label">
+                  Bezeichnung Ihrer Vergleichsgröße <span className="required">*</span>
+                </label>
+                <input
+                  id="tnc-other-label"
+                  placeholder="z. B. Arbeitsplätze"
+                  value={otherLabel}
+                  maxLength={40}
+                  disabled={saving}
+                  aria-invalid={!!step2Errors["_label"]}
+                  onChange={(e) => {
+                    setOtherLabel(e.target.value);
+                    setStep2Errors(({ _label: _x, ...rest }) => rest);
+                  }}
+                />
+                {step2Errors["_label"] && <p className="field-error">{step2Errors["_label"]["otherLabel"]}</p>}
+              </div>
+            </div>
+          )}
+
+          <div className="setup-cards">
+            {branches.map((branch, index) => {
+              const err = step2Errors[branch.id] ?? {};
+              const fid = (k: string) => `tnc-${branch.id}-${k}`;
+              return (
+                <article className="setup-card" key={branch.id} aria-label={`Filiale ${index + 1}`}>
+                  <div className="setup-card-head">
+                    <span className="branch-pin">
+                      <MapPin />
+                    </span>
+                    <h2>Filiale {index + 1}</h2>
+                    {!branch.persisted && branches.length > 1 && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="remove-button"
+                        disabled={saving}
+                        onClick={() => setRemoveId(branch.id)}
+                      >
+                        <Trash2 />
+                        Entfernen
+                      </Button>
+                    )}
+                  </div>
+
+                  {removeId === branch.id && !branch.persisted && (
+                    <div className="confirm-box" role="alertdialog" aria-label="Filiale entfernen">
+                      <p>„{branch.name || `Filiale ${index + 1}`}“ mit allen Angaben entfernen?</p>
+                      <div>
+                        <Button type="button" variant="outline" size="sm" onClick={() => setRemoveId(null)}>
+                          Abbrechen
+                        </Button>
+                        <Button type="button" variant="destructive" size="sm" onClick={() => removeBranchCard(branch.id)}>
+                          Ja, entfernen
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="setup-grid">
+                    <WizardField id={fid("name")} label="Filialname" error={err["name"]}>
+                      <input
+                        id={fid("name")}
+                        placeholder="z. B. Filiale Innenstadt"
+                        maxLength={80}
+                        value={branch.name}
+                        readOnly={branch.persisted}
+                        disabled={saving || branch.persisted}
+                        aria-invalid={!!err["name"]}
+                        onChange={(ev) => updateBranch(branch.id, { name: ev.target.value })}
+                      />
+                      {branch.persisted && (
+                        <span className="form-footnote">Gespeicherter Filialname bleibt unverändert.</span>
+                      )}
+                    </WizardField>
+
+                    <WizardField id={fid("city")} label="Ort" error={err["city"]}>
+                      <input
+                        id={fid("city")}
+                        placeholder="z. B. Magdeburg"
+                        maxLength={80}
+                        value={branch.city}
+                        disabled={saving}
+                        aria-invalid={!!err["city"]}
+                        onChange={(ev) => updateBranch(branch.id, { city: ev.target.value })}
+                      />
+                    </WizardField>
+
+                    <WizardField id={fid("area")} label="Fläche in m²" error={err["area"]}>
+                      <input
+                        id={fid("area")}
+                        inputMode="decimal"
+                        placeholder="z. B. 450"
+                        value={branch.area}
+                        disabled={saving}
+                        aria-invalid={!!err["area"]}
+                        onChange={(ev) => updateBranch(branch.id, { area: ev.target.value })}
+                      />
+                    </WizardField>
+
+                    {denominators.map((d) => (
+                      <WizardField key={d.key} id={fid(d.key)} label={d.label} optional={d.optional} error={err[d.key]}>
+                        <input
+                          id={fid(d.key)}
+                          inputMode="numeric"
+                          placeholder="z. B. 120"
+                          value={branch.counts[d.key] ?? ""}
+                          disabled={saving}
+                          aria-invalid={!!err[d.key]}
+                          onChange={(ev) =>
+                            updateBranch(branch.id, { counts: { ...branch.counts, [d.key]: ev.target.value } })
+                          }
+                        />
+                      </WizardField>
+                    ))}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+
+          <Button type="button" variant="outline" className="add-button" disabled={saving} onClick={addBranchCard}>
+            <Plus />
+            Weitere Filiale hinzufügen
+          </Button>
+
+          {Object.keys(step2Errors).length > 0 && (
+            <p className="field-error" role="alert">
+              Bitte prüfen Sie die markierten Angaben.
+            </p>
+          )}
+          {saveError && (
+            <p className="field-error" role="alert">
+              {saveError}
+            </p>
+          )}
+
+          <div className="setup-actions">
+            <Button type="button" variant="outline" disabled={saving} onClick={() => void saveStep2DraftOnly(true)}>
+              <ArrowLeft />
+              Zurück
+            </Button>
+            <Button type="button" variant="outline" disabled={saving} onClick={() => void saveStep2DraftOnly(false)}>
+              {saving ? "Wird gespeichert …" : "Entwurf speichern"}
+            </Button>
+            <Button
+              type="button"
+              variant="gold"
+              className="setup-submit"
+              disabled={saving || branchCountMismatch}
+              onClick={() => void submitStep2()}
+            >
+              {saving ? "Wird gespeichert …" : "Weiter: Kennzahlen festlegen"}
+              <ArrowRight />
+            </Button>
+          </div>
+
+          {statusMessage && <p role="status">{statusMessage}</p>}
+          <p className="form-footnote">Ihre Filialangaben werden zentral für Ihr Unternehmen gespeichert.</p>
+        </>
+      )}
+
+      {step === 3 && (
+        <>
+          <header className="page-heading setup-heading">
+            <h1>Kennzahlen festlegen</h1>
+            <p>Welche Artikel sollen Ihre Filialen erfassen – und in welcher Bestell- bzw. Verpackungseinheit?</p>
+          </header>
+
+          {industryChanged && (
+            <p className="setup-hint">
+              <Info size={16} />
+              Ihre Branche wurde geändert.{" "}
+              <Button type="button" variant="link" className="inline-link" onClick={applyIndustryDefaults}>
+                Vorschläge für {state.industry} übernehmen
+              </Button>
+            </p>
+          )}
+
+          <div className="metric-groups">
+            {(Object.keys(groupLabels) as MetricGroup[]).map((g) => {
+              const Icon = metricIcons[g];
+              const on = metrics.groups[g];
+              const list = metrics.items.filter((i) => i.group === g);
+              return (
+                <section key={g} className={`setup-card metric-group ${on ? "on" : ""}`}>
+                  <div className="setup-card-head">
+                    <span className="branch-pin">
+                      <Icon />
+                    </span>
+                    <div>
+                      <h2>{groupLabels[g].title}</h2>
+                      <p>{groupLabels[g].text}</p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={on}
+                      aria-label={`${groupLabels[g].title} erfassen`}
+                      className="switch"
+                      disabled={saving}
+                      onClick={() => toggleGroup(g)}
+                    >
+                      <span />
+                    </button>
+                  </div>
+
+                  {on && (g === "betriebsmittel" || g === "zusatz") && (
+                    <div className="metric-items">
+                      {list.length === 0 && <p className="muted">Noch keine Artikel – fügen Sie unten einen hinzu.</p>}
+                      {list.map((i) => {
+                        const locked = Boolean(i.materialId);
+                        return (
+                          <div key={i.id} className="metric-item">
+                            <input
+                              type="checkbox"
+                              aria-label={`${i.name} erfassen`}
+                              checked={i.active}
+                              disabled={saving}
+                              onChange={() =>
+                                setMetricItems((items) =>
+                                  items.map((x) => (x.id === i.id ? { ...x, active: !x.active } : x)),
+                                )
+                              }
+                            />
+                            <span>{i.name}</span>
+                            <select
+                              className="metric-unit-select"
+                              aria-label={`Erfassungseinheit für ${i.name}`}
+                              disabled={saving || !i.active || locked}
+                              title={locked ? "Einheit gespeicherter Artikel bleibt unverändert" : undefined}
+                              value={units.includes(i.unit) ? i.unit : "__custom"}
+                              onChange={(e) =>
+                                setMetricItems((items) =>
+                                  items.map((x) =>
+                                    x.id === i.id
+                                      ? { ...x, unit: e.target.value === "__custom" ? "" : e.target.value }
+                                      : x,
+                                  ),
+                                )
+                              }
+                            >
+                              {units.map((u) => (
+                                <option value={u} key={u}>
+                                  {u}
+                                </option>
+                              ))}
+                              <option value="__custom">Andere Einheit …</option>
+                            </select>
+                            {!units.includes(i.unit) && (
+                              <input
+                                className="metric-custom-unit"
+                                aria-label={`Eigene Einheit für ${i.name}`}
+                                placeholder="Einheit eingeben"
+                                maxLength={35}
+                                disabled={saving || !i.active || locked}
+                                value={i.unit}
+                                onChange={(e) =>
+                                  setMetricItems((items) =>
+                                    items.map((x) => (x.id === i.id ? { ...x, unit: e.target.value } : x)),
+                                  )
+                                }
+                              />
+                            )}
+                            {i.custom && !locked && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                disabled={saving}
+                                aria-label={`${i.name} entfernen`}
+                                onClick={() => setMetricItems((items) => items.filter((x) => x.id !== i.id))}
+                              >
+                                <Trash2 />
+                              </Button>
+                            )}
+                          </div>
+                        );
+                      })}
+                      <WizardAddItem
+                        disabled={saving}
+                        onAdd={(itemName, unit) => setMetricItems((items) => [...items, customItem(g, itemName, unit)])}
+                      />
+                    </div>
+                  )}
+                </section>
+              );
+            })}
+          </div>
+
+          <p className="setup-hint">
+            <Info size={16} />
+            Die Unternehmensleitung legt die Einheit pro Artikel fest (z. B. Rollen, Flaschen, Pakete, Kartons). Bereits
+            gespeicherte Artikel behalten ihre Einheit.
+          </p>
+
+          {step3Error && (
+            <p className="field-error" role="alert">
+              {step3Error}
+            </p>
+          )}
+          {saveError && (
+            <p className="field-error" role="alert">
+              {saveError}
+            </p>
+          )}
+
+          <div className="setup-actions">
+            <Button type="button" variant="outline" disabled={saving} onClick={() => setStep(2)}>
+              <ArrowLeft />
+              Zurück
+            </Button>
+            <Button
+              type="button"
+              variant="gold"
+              className="setup-submit"
+              disabled={saving}
+              onClick={() => void submitStep3()}
+            >
+              {saving
+                ? "Wird gespeichert …"
+                : state.setupCompleted
+                  ? "Änderungen speichern"
+                  : "Einrichtung abschließen"}
+              <Check />
+            </Button>
+          </div>
+
+          <p className="form-footnote">Ihre Kennzahlen werden zentral für Ihr Unternehmen gespeichert.</p>
+        </>
+      )}
+    </AppShell>
+  );
+}
+
+function WizardField({
+  id,
+  label,
+  error,
+  optional,
+  children,
+}: {
+  id: string;
+  label: string;
+  error?: string | undefined;
+  optional?: boolean | undefined;
+  children: ReactNode;
+}) {
+  return (
+    <div className="setup-field">
+      <label htmlFor={id}>
+        {label}
+        {!optional && <span className="required"> *</span>}
+      </label>
+      {children}
+      {error && <p className="field-error">{error}</p>}
+    </div>
+  );
+}
+
+function WizardAddItem({
+  disabled,
+  onAdd,
+}: {
+  disabled: boolean;
+  onAdd: (name: string, unit: string) => void;
+}) {
+  const [itemName, setItemName] = useState("");
+  const [unit, setUnit] = useState("Stück");
+  const [ownUnit, setOwnUnit] = useState("");
+  const [err, setErr] = useState(false);
+  const selectedUnit = unit === "__custom" ? ownUnit.trim() : unit;
+
+  return (
+    <div className="add-item">
+      <input
+        aria-label="Neuer Artikel"
+        placeholder="Eigener Artikel, z. B. Müllbeutel"
+        maxLength={50}
+        value={itemName}
+        disabled={disabled}
+        aria-invalid={err}
+        onChange={(e) => {
+          setItemName(e.target.value);
+          setErr(false);
+        }}
+      />
+      <select aria-label="Einheit" value={unit} disabled={disabled} onChange={(e) => setUnit(e.target.value)}>
+        {units.map((u) => (
+          <option key={u}>{u}</option>
+        ))}
+        <option value="__custom">Andere …</option>
+      </select>
+      {unit === "__custom" && (
+        <input
+          aria-label="Eigene Einheit"
+          placeholder="Einheit"
+          maxLength={35}
+          disabled={disabled}
+          value={ownUnit}
+          onChange={(e) => {
+            setOwnUnit(e.target.value);
+            setErr(false);
+          }}
+        />
+      )}
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={disabled}
+        onClick={() => {
+          if (itemName.trim().length < 2 || !selectedUnit || selectedUnit.length > 35) {
+            setErr(true);
+            return;
+          }
+          onAdd(itemName, selectedUnit);
+          setItemName("");
+          setUnit("Stück");
+          setOwnUnit("");
+          setErr(false);
+        }}
+      >
+        <Plus />
+        Hinzufügen
+      </Button>
+      {err && <p className="field-error">Bitte Artikel und Einheit angeben.</p>}
+    </div>
+  );
+}
