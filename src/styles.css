@@ -452,7 +452,7 @@
   background: var(--gold-dark);
 }
 .auth-intro h1 {
-  font: 700 clamp(32px, 3.6vw, 48px)/1.18 var(--font-heading);
+  font: 700 clamp(28px, 3vw, 42px)/1.18 var(--font-heading);
   color: var(--foreground);
 }
 .auth-card {
