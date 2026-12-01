@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Building2, Clock3, LogOut, MapPin, Plus, ShieldX, Store } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -17,10 +17,12 @@ export function AccessStatusCard({
   access,
   onSignOut,
   signingOut = false,
+  children,
 }: {
   access: Extract<AccountAccess, { kind: "pending" | "rejected" | "no_access" }>;
   onSignOut: () => void;
   signingOut?: boolean;
+  children?: ReactNode;
 }) {
   const isPending = access.kind === "pending";
   const isRejected = access.kind === "rejected";
@@ -72,6 +74,7 @@ export function AccessStatusCard({
           Für dieses Konto liegt weder eine Unternehmensfreigabe noch eine Filialzuordnung vor.
         </p>
       )}
+      {children}
       <div className="auth-status-actions">
         <Button type="button" variant="outline" disabled={signingOut} onClick={onSignOut}>
           <LogOut size={16} aria-hidden="true" />

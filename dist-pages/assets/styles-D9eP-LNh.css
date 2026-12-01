@@ -6045,7 +6045,10 @@
 }
 
 .auth-forgot-row {
-  justify-content: flex-end;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 14px;
   margin-top: 2px;
   display: flex;
 }
@@ -6063,6 +6066,63 @@
 
 .auth-text-link:hover {
   text-decoration: underline;
+}
+
+.auth-subtle-link {
+  color: var(--muted-foreground);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.auth-subtle-link:hover {
+  color: var(--primary);
+}
+
+.auth-field-hint {
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.own-alias-box {
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  gap: 12px;
+  padding: 14px 16px;
+  display: grid;
+}
+
+.own-alias-head {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 14px;
+  display: flex;
+}
+
+.own-alias-label {
+  color: var(--foreground);
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  display: inline-flex;
+}
+
+.own-alias-label svg {
+  color: var(--gold-dark);
+  flex-shrink: 0;
+}
+
+.own-alias-form {
+  gap: 12px;
+  display: grid;
+}
+
+.own-alias-actions {
+  flex-wrap: wrap;
+  gap: 10px;
+  display: flex;
 }
 
 .auth-back-link {

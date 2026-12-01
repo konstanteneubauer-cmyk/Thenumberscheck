@@ -410,6 +410,10 @@ export type Database = {
         Returns: number
       }
       tnc_create_company: { Args: { company_name: string }; Returns: string }
+      tnc_get_own_login_alias: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       tnc_is_platform_admin: {
         Args: Record<PropertyKey, never>
         Returns: boolean

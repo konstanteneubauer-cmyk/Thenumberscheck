@@ -13,7 +13,14 @@ import {
 } from "@/components/ui/alert-dialog";
 import { AppShell } from "@/components/app-shell";
 import { AccessStatusCard } from "@/components/cloud-workspace";
-import { isEmailIdentifier, resolveLoginEmail, validateLogin } from "@/lib/admin-auth";
+import { OwnAliasPanel } from "@/components/own-alias-panel";
+import {
+  isEmailIdentifier,
+  resolveLoginEmail,
+  setOwnLoginAlias,
+  validateAliasSetup,
+  validateLogin,
+} from "@/lib/admin-auth";
 import { checkAccountAccess, validateRegistration, type AccountAccess } from "@/lib/account-auth";
 import { getConfirmationRedirectUrl, needsEmailConfirmation, requestAuthEmail } from "@/lib/auth-email";
 import {
@@ -53,12 +60,22 @@ function LoginPage() {
   const { reset } = Route.useSearch();
   const [tab, setTab] = useState<"login" | "register">("login");
   const [forgotOpen, setForgotOpen] = useState(reset === "request");
+  const [aliasSetupOpen, setAliasSetupOpen] = useState(false);
   const [company, setCompany] = useState("");
   const [email, setEmail] = useState("");
   const [resetEmail, setResetEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [registerAlias, setRegisterAlias] = useState("");
+  const [aliasSetupEmail, setAliasSetupEmail] = useState("");
+  const [aliasSetupValue, setAliasSetupValue] = useState("");
+  const [signedInAliasSeed, setSignedInAliasSeed] = useState<{
+    editing: boolean;
+    input: string;
+    error: string;
+    success: string;
+  }>({ editing: false, input: "", error: "", success: "" });
   const [showPassword, setShowPassword] = useState(false);
-  const [errors, setErrors] = useState<{ company?: string; email?: string; password?: string }>({});
+  const [errors, setErrors] = useState<{ company?: string; email?: string; password?: string; alias?: string }>({});
   const [formError, setFormError] = useState("");
   const [notice, setNotice] = useState(reset === "success" ? PASSWORD_RESET_SUCCESS_NOTICE : "");
   const [noticeTone, setNoticeTone] = useState<"info" | "success">(reset === "success" ? "success" : "info");
@@ -96,6 +113,7 @@ function LoginPage() {
     setConfirmationEmail("");
     setTab(next);
     setForgotOpen(false);
+    setAliasSetupOpen(false);
     setErrors({});
     setFormError("");
     setNotice("");
@@ -108,6 +126,7 @@ function LoginPage() {
     setConfirmationEmail("");
     setResetEmail(email.trim());
     setForgotOpen(true);
+    setAliasSetupOpen(false);
     setErrors({});
     setFormError("");
     setNotice("");
@@ -125,6 +144,30 @@ function LoginPage() {
     if (reset) {
       navigate({ to: "/anmelden", replace: true });
     }
+  };
+
+  const openAliasSetup = () => {
+    if (requestInFlight.current) return;
+    setConfirmationModalOpen(false);
+    setConfirmationEmail("");
+    setAliasSetupEmail(isEmailIdentifier(email) ? email.trim() : "");
+    setAliasSetupValue("");
+    setAliasSetupOpen(true);
+    setForgotOpen(false);
+    setErrors({});
+    setFormError("");
+    setNotice("");
+    setNoticeTone("info");
+  };
+
+  const closeAliasSetup = () => {
+    if (requestInFlight.current) return;
+    setAliasSetupOpen(false);
+    setConfirmationEmail("");
+    setErrors({});
+    setFormError("");
+    setNotice("");
+    setNoticeTone("info");
   };
 
   const submitForgotPassword = async (e: FormEvent) => {
@@ -157,8 +200,75 @@ function LoginPage() {
     }
   };
 
+  const submitAliasSetup = async (e: FormEvent) => {
+    e.preventDefault();
+    if (requestInFlight.current) return;
+    setFormError("");
+    setNotice("");
+    setConfirmationEmail("");
+
+    const found = validateAliasSetup(aliasSetupEmail, password, aliasSetupValue);
+    setErrors(found);
+    if (found.email || found.password || found.alias) return;
+
+    requestInFlight.current = true;
+    setLoading(true);
+    try {
+      const trimmedEmail = aliasSetupEmail.trim();
+      const trimmedAlias = aliasSetupValue.trim();
+      const { error: signInError } = await supabase.auth.signInWithPassword({
+        email: trimmedEmail,
+        password,
+      });
+      if (signInError) {
+        if (needsEmailConfirmation(signInError)) {
+          setConfirmationEmail(trimmedEmail);
+          setFormError(
+            "Ihre E-Mail-Adresse ist noch nicht bestätigt. Bitte öffnen Sie den Link in Ihrer Bestätigungs-E-Mail und prüfen Sie auch den Spamordner. Danach können Sie Ihren Benutzernamen festlegen.",
+          );
+        } else {
+          setFormError("Anmeldung fehlgeschlagen. Bitte bestehende E-Mail-Adresse und Passwort prüfen.");
+        }
+        return;
+      }
+
+      const aliasResult = await setOwnLoginAlias(trimmedAlias);
+      const result = await checkAccountAccess().catch((): AccountAccess => ({ kind: "no_access", userId: "" }));
+      setPassword("");
+      setAliasSetupOpen(false);
+
+      if (aliasResult.error) {
+        setSignedInAliasSeed({
+          editing: true,
+          input: trimmedAlias,
+          error: aliasResult.error,
+          success: "",
+        });
+        setAccess(result);
+        return;
+      }
+
+      setSignedInAliasSeed({
+        editing: false,
+        input: aliasResult.alias ?? trimmedAlias,
+        error: "",
+        success: `Benutzername „${aliasResult.alias ?? trimmedAlias}“ wurde gespeichert.`,
+      });
+      setAccess(result);
+      redirectForAccess(result);
+    } catch {
+      setFormError(
+        "Die Anfrage konnte nicht abgeschlossen werden. Bitte prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut.",
+      );
+    } finally {
+      requestInFlight.current = false;
+      setLoading(false);
+    }
+  };
+
   const resendConfirmation = async () => {
-    if (requestInFlight.current || confirmationEmail !== email.trim() || !confirmationEmail) return;
+    const activeEmail = aliasSetupOpen ? aliasSetupEmail.trim() : email.trim();
+    if (requestInFlight.current || confirmationEmail !== activeEmail || !confirmationEmail) return;
     requestInFlight.current = true;
     setLoading(true);
     setFormError("");
@@ -191,17 +301,22 @@ function LoginPage() {
     try {
 
     if (tab === "register") {
-      const found = validateRegistration(company, email, password);
+      const found = validateRegistration(company, email, password, registerAlias);
       setErrors(found);
-      if (found.company || found.email || found.password) return;
+      if (found.company || found.email || found.password || found.alias) return;
 
       setLoading(true);
       const trimmedCompany = company.trim();
+      const trimmedAlias = registerAlias.trim();
+      const signUpData: Record<string, string> = { tnc_registration_company: trimmedCompany };
+      if (trimmedAlias) {
+        signUpData["tnc_registration_alias"] = trimmedAlias;
+      }
       const { data, error } = await supabase.auth.signUp({
         email: email.trim(),
         password,
         options: {
-          data: { tnc_registration_company: trimmedCompany },
+          data: signUpData,
           emailRedirectTo: getConfirmationRedirectUrl(window.location.origin),
         },
       });
@@ -212,15 +327,30 @@ function LoginPage() {
       }
       if (data.session) {
         await supabase.rpc("tnc_submit_registration_request", { p_company_name: trimmedCompany });
+        let seedError = "";
+        let seedSuccess = "";
+        if (trimmedAlias) {
+          const aliasResult = await setOwnLoginAlias(trimmedAlias);
+          if (aliasResult.error) seedError = aliasResult.error;
+          else if (aliasResult.alias) seedSuccess = `Benutzername „${aliasResult.alias}“ wurde gespeichert.`;
+        }
         const result = await checkAccountAccess().catch((): AccountAccess => ({ kind: "anonymous" }));
         setLoading(false);
         setPassword("");
+        setRegisterAlias("");
+        setSignedInAliasSeed({
+          editing: !!seedError,
+          input: trimmedAlias,
+          error: seedError,
+          success: seedSuccess,
+        });
         setAccess(result);
         return;
       }
       setLoading(false);
       setPassword("");
       setCompany("");
+      setRegisterAlias("");
       setTab("login");
       setNotice(
         "Wenn Ihre Registrierung eine E-Mail-Bestätigung benötigt, erhalten Sie eine Bestätigungs-E-Mail. Bitte öffnen Sie den Link und prüfen Sie auch Ihren Spamordner. Anschließend ist zusätzlich eine separate Freigabe durch den TheNumbersCheck-Administrator erforderlich; die E-Mail-Bestätigung allein schaltet den Unternehmenszugang nicht frei.",
@@ -268,6 +398,11 @@ function LoginPage() {
     await supabase.auth.signOut();
     setLoading(false);
     setAccess({ kind: "anonymous" });
+    setAliasSetupOpen(false);
+    setAliasSetupEmail("");
+    setAliasSetupValue("");
+    setRegisterAlias("");
+    setSignedInAliasSeed({ editing: false, input: "", error: "", success: "" });
     setConfirmationModalOpen(false);
     setNotice("");
     setFormError("");
@@ -287,7 +422,16 @@ function LoginPage() {
     return (
       <AppShell setup>
         <div className="auth-stage auth-stage-centered">
-          <AccessStatusCard access={access} onSignOut={signOut} signingOut={loading} />
+          <AccessStatusCard access={access} onSignOut={signOut} signingOut={loading}>
+            <OwnAliasPanel
+              key={access.userId}
+              userId={access.userId}
+              initialEditing={signedInAliasSeed.editing}
+              initialAliasInput={signedInAliasSeed.input}
+              initialError={signedInAliasSeed.error}
+              initialSuccess={signedInAliasSeed.success}
+            />
+          </AccessStatusCard>
         </div>
       </AppShell>
     );
@@ -304,6 +448,14 @@ function LoginPage() {
                 ? "Sie sind als Administrator angemeldet."
                 : `Sie sind für ${access.companyName} angemeldet.`}
             </p>
+            <OwnAliasPanel
+              key={access.userId}
+              userId={access.userId}
+              initialEditing={signedInAliasSeed.editing}
+              initialAliasInput={signedInAliasSeed.input}
+              initialError={signedInAliasSeed.error}
+              initialSuccess={signedInAliasSeed.success}
+            />
             <div className="auth-status-actions">
               {access.kind === "admin" ? (
                 <Button variant="gold" asChild>
@@ -342,7 +494,128 @@ function LoginPage() {
         </div>
 
         <section className="auth-card" aria-label="Anmeldung und Registrierung">
-          {forgotOpen ? (
+          {aliasSetupOpen ? (
+            <>
+              <div className="auth-card-head">
+                <h2>Benutzernamen festlegen</h2>
+                <p>
+                  Melden Sie sich mit Ihrer bestehenden E-Mail-Adresse und Ihrem Passwort an, um einen
+                  persönlichen Benutzernamen für Ihr eigenes Konto zu speichern.
+                </p>
+              </div>
+
+              {notice && (
+                <p className="auth-notice" role="status">
+                  <Info size={17} aria-hidden="true" />
+                  <span>{notice}</span>
+                </p>
+              )}
+
+              <form onSubmit={submitAliasSetup} noValidate className="auth-form">
+                <div className="auth-field">
+                  <label htmlFor="auth-alias-email">E-Mail</label>
+                  <input
+                    id="auth-alias-email"
+                    type="email"
+                    autoComplete="email"
+                    value={aliasSetupEmail}
+                    disabled={loading}
+                    onChange={(e) => {
+                      setAliasSetupEmail(e.target.value);
+                      setConfirmationEmail("");
+                      setFormError("");
+                      setErrors(({ email: _, ...rest }) => rest);
+                    }}
+                    aria-invalid={!!errors.email}
+                    aria-describedby={errors.email ? "auth-alias-email-error" : undefined}
+                  />
+                  {errors.email && (
+                    <span id="auth-alias-email-error" role="alert" className="field-error">
+                      {errors.email}
+                    </span>
+                  )}
+                </div>
+
+                <div className="auth-field">
+                  <label htmlFor="auth-alias-password">Passwort</label>
+                  <div className="auth-password-wrap">
+                    <input
+                      id="auth-alias-password"
+                      type={showPassword ? "text" : "password"}
+                      autoComplete="current-password"
+                      value={password}
+                      disabled={loading}
+                      onChange={(e) => {
+                        setPassword(e.target.value);
+                        setErrors(({ password: _, ...rest }) => rest);
+                      }}
+                      aria-invalid={!!errors.password}
+                      aria-describedby={errors.password ? "auth-alias-password-error" : undefined}
+                    />
+                    <button
+                      type="button"
+                      className="auth-eye-btn"
+                      aria-label={showPassword ? "Passwort verbergen" : "Passwort anzeigen"}
+                      aria-pressed={showPassword}
+                      onClick={() => setShowPassword((v) => !v)}
+                    >
+                      {showPassword ? <EyeOff size={20} aria-hidden="true" /> : <Eye size={20} aria-hidden="true" />}
+                    </button>
+                  </div>
+                  {errors.password && (
+                    <span id="auth-alias-password-error" role="alert" className="field-error">
+                      {errors.password}
+                    </span>
+                  )}
+                </div>
+
+                <div className="auth-field">
+                  <label htmlFor="auth-alias-name">Benutzername</label>
+                  <input
+                    id="auth-alias-name"
+                    type="text"
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    maxLength={30}
+                    placeholder="z. B. mein.betrieb"
+                    value={aliasSetupValue}
+                    disabled={loading}
+                    onChange={(e) => {
+                      setAliasSetupValue(e.target.value);
+                      setErrors(({ alias: _, ...rest }) => rest);
+                    }}
+                    aria-invalid={!!errors.alias}
+                    aria-describedby={errors.alias ? "auth-alias-name-error" : "auth-alias-name-hint"}
+                  />
+                  <span id="auth-alias-name-hint" className="auth-field-hint">
+                    3–30 Zeichen (Buchstaben, Ziffern, Punkt, Bindestrich oder Unterstrich). Groß- und
+                    Kleinschreibung werden nicht unterschieden.
+                  </span>
+                  {errors.alias && (
+                    <span id="auth-alias-name-error" role="alert" className="field-error">
+                      {errors.alias}
+                    </span>
+                  )}
+                </div>
+
+                {formError && <p role="alert" className="field-error">{formError}</p>}
+
+                {confirmationEmail && confirmationEmail === aliasSetupEmail.trim() && (
+                  <Button type="button" variant="outline" disabled={loading} onClick={resendConfirmation}>
+                    Bestätigungsmail erneut senden
+                  </Button>
+                )}
+
+                <Button type="submit" variant="gold" className="auth-submit" disabled={loading}>
+                  {loading ? "Wird gespeichert …" : "Anmelden & Benutzernamen speichern"}
+                </Button>
+
+                <button type="button" className="auth-text-link auth-back-link" onClick={closeAliasSetup}>
+                  Zurück zur Anmeldung
+                </button>
+              </form>
+            </>
+          ) : forgotOpen ? (
             <>
               <div className="auth-card-head">
                 <h2>Passwort vergessen?</h2>
@@ -458,6 +731,36 @@ function LoginPage() {
                   {errors.email && <span id="auth-email-error" role="alert" className="field-error">{errors.email}</span>}
                 </div>
 
+                {tab === "register" && (
+                  <div className="auth-field">
+                    <label htmlFor="auth-register-alias">Benutzername (optional)</label>
+                    <input
+                      id="auth-register-alias"
+                      type="text"
+                      autoComplete="username"
+                      autoCapitalize="none"
+                      maxLength={30}
+                      placeholder="z. B. mein.betrieb"
+                      value={registerAlias}
+                      disabled={loading}
+                      onChange={(e) => {
+                        setRegisterAlias(e.target.value);
+                        setErrors(({ alias: _, ...rest }) => rest);
+                      }}
+                      aria-invalid={!!errors.alias}
+                      aria-describedby={errors.alias ? "auth-register-alias-error" : "auth-register-alias-hint"}
+                    />
+                    <span id="auth-register-alias-hint" className="auth-field-hint">
+                      Optional · wird nach Bestätigung Ihrer E-Mail-Adresse aktiviert. Die Anmeldung per E-Mail bleibt immer möglich.
+                    </span>
+                    {errors.alias && (
+                      <span id="auth-register-alias-error" role="alert" className="field-error">
+                        {errors.alias}
+                      </span>
+                    )}
+                  </div>
+                )}
+
                 <div className="auth-field">
                   <label htmlFor="auth-password">Passwort</label>
                   <div className="auth-password-wrap">
@@ -483,6 +786,9 @@ function LoginPage() {
                   {errors.password && <span id="auth-password-error" role="alert" className="field-error">{errors.password}</span>}
                   {tab === "login" && (
                     <div className="auth-forgot-row">
+                      <button type="button" className="auth-text-link auth-subtle-link" onClick={openAliasSetup}>
+                        Benutzernamen festlegen
+                      </button>
                       <button type="button" className="auth-text-link" onClick={openForgotPassword}>
                         Passwort vergessen?
                       </button>

@@ -18253,7 +18253,7 @@ function renderScripts(scripts) {
 var import_client = require_client();
 //#endregion
 //#region src/styles.css?url
-var styles_default = "/assets/styles-DvS4Vmsk.css";
+var styles_default = "/assets/styles-D9eP-LNh.css";
 //#endregion
 //#region src/lib/lovable-error-reporting.ts
 function reportLovableError(error, context = {}) {
@@ -45081,6 +45081,66 @@ function validateLoginAlias(alias) {
 	if (!LOGIN_ALIAS_PATTERN.test(trimmed)) return "Bitte 3 bis 30 Zeichen verwenden (Buchstaben, Ziffern, Punkt, Bindestrich oder Unterstrich).";
 	return null;
 }
+function validateAliasSetup(email, password, alias) {
+	const errors = {};
+	if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) errors.email = "Bitte Ihre bestehende E-Mail-Adresse eingeben.";
+	if (!password) errors.password = "Bitte das Passwort eingeben.";
+	const aliasError = validateLoginAlias(alias);
+	if (aliasError) errors.alias = aliasError;
+	return errors;
+}
+async function fetchOwnLoginAlias(client = supabase) {
+	if (typeof client?.rpc !== "function") return {
+		alias: null,
+		requestedAlias: null
+	};
+	const { data, error } = await client.rpc("tnc_get_own_login_alias");
+	if (error || !data || typeof data !== "object") return {
+		alias: null,
+		requestedAlias: null
+	};
+	const record = data;
+	return {
+		alias: typeof record["alias"] === "string" && record["alias"] ? record["alias"] : null,
+		requestedAlias: typeof record["requested_alias"] === "string" && record["requested_alias"] ? record["requested_alias"] : null
+	};
+}
+async function setOwnLoginAlias(alias, client = supabase) {
+	const validationError = validateLoginAlias(alias);
+	if (validationError) return {
+		alias: null,
+		error: validationError
+	};
+	if (typeof client?.rpc !== "function") return {
+		alias: null,
+		error: "Der Benutzername konnte nicht gespeichert werden."
+	};
+	const trimmed = alias.trim();
+	const { error } = await client.rpc("tnc_set_own_login_alias", { p_alias: trimmed });
+	if (error) {
+		const msg = typeof error === "object" && error !== null && "message" in error && typeof error.message === "string" ? error.message.toLowerCase() : "";
+		if (msg.includes("alias unavailable")) return {
+			alias: null,
+			error: "Dieser Benutzername ist bereits vergeben. Bitte wählen Sie einen anderen Benutzernamen."
+		};
+		if (msg.includes("invalid alias")) return {
+			alias: null,
+			error: "Bitte 3 bis 30 Zeichen verwenden (Buchstaben, Ziffern, Punkt, Bindestrich oder Unterstrich)."
+		};
+		if (msg.includes("forbidden")) return {
+			alias: null,
+			error: "Bitte melden Sie sich zuerst mit Ihrer E-Mail-Adresse und Ihrem Passwort an."
+		};
+		return {
+			alias: null,
+			error: "Der Benutzername konnte nicht gespeichert werden. Bitte versuchen Sie es erneut."
+		};
+	}
+	return {
+		alias: trimmed,
+		error: null
+	};
+}
 async function fetchOwnerDeputies(client = supabase) {
 	const { data, error } = await client.rpc("tnc_owner_list_deputies");
 	if (error) throw new Error("Die Stellvertretung konnte nicht geladen werden.");
@@ -47799,13 +47859,15 @@ async function checkAccountAccess(client = supabase) {
 		userId: user.id
 	};
 }
-function validateRegistration(companyName, email, password) {
+function validateRegistration(companyName, email, password, alias = "") {
 	const errors = {};
 	const trimmed = companyName.trim();
 	if (trimmed.length < 2) errors.company = "Bitte einen Unternehmensnamen (mindestens 2 Zeichen) eingeben.";
 	else if (trimmed.length > 120) errors.company = "Der Unternehmensname darf höchstens 120 Zeichen lang sein.";
 	if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) errors.email = "Bitte eine gültige E-Mail-Adresse eingeben.";
 	if (password.length < 8) errors.password = "Bitte ein Passwort mit mindestens 8 Zeichen wählen.";
+	const trimmedAlias = alias.trim();
+	if (trimmedAlias && !/^[A-Za-z0-9._-]{3,30}$/.test(trimmedAlias)) errors.alias = "Bitte 3 bis 30 Zeichen verwenden (Buchstaben, Ziffern, Punkt, Bindestrich oder Unterstrich).";
 	return errors;
 }
 function validateBranchInput(name, city, areaRaw) {
@@ -47837,7 +47899,7 @@ function formatDateDe(iso) {
 }
 //#endregion
 //#region src/components/cloud-workspace.tsx
-function AccessStatusCard({ access, onSignOut, signingOut = false }) {
+function AccessStatusCard({ access, onSignOut, signingOut = false, children }) {
 	const isPending = access.kind === "pending";
 	const isRejected = access.kind === "rejected";
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
@@ -47894,6 +47956,7 @@ function AccessStatusCard({ access, onSignOut, signingOut = false }) {
 				})
 			] }),
 			access.kind === "no_access" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "Für dieses Konto liegt weder eine Unternehmensfreigabe noch eine Filialzuordnung vor." }),
+			children,
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 				className: "auth-status-actions",
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
@@ -48172,6 +48235,172 @@ function CompanyBranchesView({ access, onSignOut, onBranchesLoaded, compactHeade
 	});
 }
 //#endregion
+//#region src/components/own-alias-panel.tsx
+function OwnAliasPanel({ userId, initialEditing = false, initialAliasInput = "", initialError = "", initialSuccess = "" }) {
+	const [state, setState] = (0, import_react.useState)(null);
+	const [editing, setEditing] = (0, import_react.useState)(initialEditing);
+	const [aliasInput, setAliasInput] = (0, import_react.useState)(initialAliasInput);
+	const [error, setError] = (0, import_react.useState)(initialError);
+	const [success, setSuccess] = (0, import_react.useState)(initialSuccess);
+	const [saving, setSaving] = (0, import_react.useState)(false);
+	const inFlight = (0, import_react.useRef)(false);
+	(0, import_react.useEffect)(() => {
+		let active = true;
+		setState(null);
+		fetchOwnLoginAlias().then((loaded) => {
+			if (!active) return;
+			setState(loaded);
+			if (!initialAliasInput && loaded.alias) setAliasInput(loaded.alias);
+		}).catch(() => {
+			if (active) setState({
+				alias: null,
+				requestedAlias: null
+			});
+		});
+		return () => {
+			active = false;
+		};
+	}, [userId, initialAliasInput]);
+	const openEditor = () => {
+		setEditing(true);
+		setError("");
+		setSuccess("");
+		if (!aliasInput && state?.alias) setAliasInput(state.alias);
+	};
+	const cancelEditor = () => {
+		if (inFlight.current) return;
+		setEditing(false);
+		setError("");
+		setAliasInput(state?.alias ?? "");
+	};
+	const handleSubmit = async (e) => {
+		e.preventDefault();
+		if (inFlight.current) return;
+		setError("");
+		setSuccess("");
+		const validationError = validateLoginAlias(aliasInput);
+		if (validationError) {
+			setError(validationError);
+			return;
+		}
+		inFlight.current = true;
+		setSaving(true);
+		try {
+			const result = await setOwnLoginAlias(aliasInput);
+			if (result.error || !result.alias) {
+				setError(result.error ?? "Der Benutzername konnte nicht gespeichert werden.");
+				return;
+			}
+			setState({
+				alias: result.alias,
+				requestedAlias: null
+			});
+			setAliasInput(result.alias);
+			setEditing(false);
+			setSuccess(`Benutzername „${result.alias}“ wurde gespeichert.`);
+		} finally {
+			inFlight.current = false;
+			setSaving(false);
+		}
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "own-alias-box",
+		"aria-label": "Benutzername verwalten",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "own-alias-head",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "own-alias-label",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UserRound, {
+						size: 16,
+						"aria-hidden": "true"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: state === null ? "Benutzername wird geladen …" : state.alias ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["Benutzername: ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: state.alias })] }) : "Noch kein Benutzername festgelegt" })]
+				}), !editing && state !== null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "auth-text-link auth-subtle-link",
+					onClick: openEditor,
+					children: state.alias ? "Benutzernamen ändern" : "Benutzernamen festlegen"
+				})]
+			}),
+			state && !state.alias && state.requestedAlias && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "auth-notice",
+				role: "status",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Info, {
+					size: 17,
+					"aria-hidden": "true"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+					"Ihr bei der Registrierung gewünschter Benutzername „",
+					state.requestedAlias,
+					"“ ist bereits vergeben. Sie können sich weiterhin mit Ihrer E-Mail-Adresse anmelden oder hier direkt einen anderen Benutzernamen festlegen."
+				] })]
+			}),
+			success && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "auth-notice is-success",
+				role: "status",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CircleCheck, {
+					size: 17,
+					"aria-hidden": "true"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: success })]
+			}),
+			editing && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+				onSubmit: handleSubmit,
+				noValidate: true,
+				className: "own-alias-form",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "auth-field",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+							htmlFor: "own-alias-input",
+							children: "Eigener Benutzername"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							id: "own-alias-input",
+							type: "text",
+							autoComplete: "username",
+							autoCapitalize: "none",
+							maxLength: 30,
+							value: aliasInput,
+							disabled: saving,
+							placeholder: "z. B. mein.betrieb",
+							onChange: (e) => {
+								setAliasInput(e.target.value);
+								setError("");
+							},
+							"aria-invalid": !!error,
+							"aria-describedby": error ? "own-alias-error" : "own-alias-hint"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							id: "own-alias-hint",
+							className: "auth-field-hint",
+							children: "3–30 Zeichen (Buchstaben, Ziffern, Punkt, Bindestrich oder Unterstrich). Groß- und Kleinschreibung werden nicht unterschieden."
+						}),
+						error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							id: "own-alias-error",
+							role: "alert",
+							className: "field-error",
+							children: error
+						})
+					]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "own-alias-actions",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						type: "submit",
+						variant: "gold",
+						disabled: saving,
+						children: saving ? "Wird gespeichert …" : "Benutzernamen speichern"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						type: "button",
+						variant: "outline",
+						disabled: saving,
+						onClick: cancelEditor,
+						children: "Abbrechen"
+					})]
+				})]
+			})
+		]
+	});
+}
+//#endregion
 //#region src/lib/auth-email.ts
 function getConfirmationRedirectUrl(origin) {
 	return new URL("/anmelden", origin).href;
@@ -48336,10 +48565,20 @@ function LoginPage() {
 	const { reset } = Route$17.useSearch();
 	const [tab, setTab] = (0, import_react.useState)("login");
 	const [forgotOpen, setForgotOpen] = (0, import_react.useState)(reset === "request");
+	const [aliasSetupOpen, setAliasSetupOpen] = (0, import_react.useState)(false);
 	const [company, setCompany] = (0, import_react.useState)("");
 	const [email, setEmail] = (0, import_react.useState)("");
 	const [resetEmail, setResetEmail] = (0, import_react.useState)("");
 	const [password, setPassword] = (0, import_react.useState)("");
+	const [registerAlias, setRegisterAlias] = (0, import_react.useState)("");
+	const [aliasSetupEmail, setAliasSetupEmail] = (0, import_react.useState)("");
+	const [aliasSetupValue, setAliasSetupValue] = (0, import_react.useState)("");
+	const [signedInAliasSeed, setSignedInAliasSeed] = (0, import_react.useState)({
+		editing: false,
+		input: "",
+		error: "",
+		success: ""
+	});
 	const [showPassword, setShowPassword] = (0, import_react.useState)(false);
 	const [errors, setErrors] = (0, import_react.useState)({});
 	const [formError, setFormError] = (0, import_react.useState)("");
@@ -48376,6 +48615,7 @@ function LoginPage() {
 		setConfirmationEmail("");
 		setTab(next);
 		setForgotOpen(false);
+		setAliasSetupOpen(false);
 		setErrors({});
 		setFormError("");
 		setNotice("");
@@ -48387,6 +48627,7 @@ function LoginPage() {
 		setConfirmationEmail("");
 		setResetEmail(email.trim());
 		setForgotOpen(true);
+		setAliasSetupOpen(false);
 		setErrors({});
 		setFormError("");
 		setNotice("");
@@ -48404,6 +48645,28 @@ function LoginPage() {
 			to: "/anmelden",
 			replace: true
 		});
+	};
+	const openAliasSetup = () => {
+		if (requestInFlight.current) return;
+		setConfirmationModalOpen(false);
+		setConfirmationEmail("");
+		setAliasSetupEmail(isEmailIdentifier(email) ? email.trim() : "");
+		setAliasSetupValue("");
+		setAliasSetupOpen(true);
+		setForgotOpen(false);
+		setErrors({});
+		setFormError("");
+		setNotice("");
+		setNoticeTone("info");
+	};
+	const closeAliasSetup = () => {
+		if (requestInFlight.current) return;
+		setAliasSetupOpen(false);
+		setConfirmationEmail("");
+		setErrors({});
+		setFormError("");
+		setNotice("");
+		setNoticeTone("info");
 	};
 	const submitForgotPassword = async (e) => {
 		e.preventDefault();
@@ -48433,8 +48696,66 @@ function LoginPage() {
 			setLoading(false);
 		}
 	};
+	const submitAliasSetup = async (e) => {
+		e.preventDefault();
+		if (requestInFlight.current) return;
+		setFormError("");
+		setNotice("");
+		setConfirmationEmail("");
+		const found = validateAliasSetup(aliasSetupEmail, password, aliasSetupValue);
+		setErrors(found);
+		if (found.email || found.password || found.alias) return;
+		requestInFlight.current = true;
+		setLoading(true);
+		try {
+			const trimmedEmail = aliasSetupEmail.trim();
+			const trimmedAlias = aliasSetupValue.trim();
+			const { error: signInError } = await supabase.auth.signInWithPassword({
+				email: trimmedEmail,
+				password
+			});
+			if (signInError) {
+				if (needsEmailConfirmation(signInError)) {
+					setConfirmationEmail(trimmedEmail);
+					setFormError("Ihre E-Mail-Adresse ist noch nicht bestätigt. Bitte öffnen Sie den Link in Ihrer Bestätigungs-E-Mail und prüfen Sie auch den Spamordner. Danach können Sie Ihren Benutzernamen festlegen.");
+				} else setFormError("Anmeldung fehlgeschlagen. Bitte bestehende E-Mail-Adresse und Passwort prüfen.");
+				return;
+			}
+			const aliasResult = await setOwnLoginAlias(trimmedAlias);
+			const result = await checkAccountAccess().catch(() => ({
+				kind: "no_access",
+				userId: ""
+			}));
+			setPassword("");
+			setAliasSetupOpen(false);
+			if (aliasResult.error) {
+				setSignedInAliasSeed({
+					editing: true,
+					input: trimmedAlias,
+					error: aliasResult.error,
+					success: ""
+				});
+				setAccess(result);
+				return;
+			}
+			setSignedInAliasSeed({
+				editing: false,
+				input: aliasResult.alias ?? trimmedAlias,
+				error: "",
+				success: `Benutzername „${aliasResult.alias ?? trimmedAlias}“ wurde gespeichert.`
+			});
+			setAccess(result);
+			redirectForAccess(result);
+		} catch {
+			setFormError("Die Anfrage konnte nicht abgeschlossen werden. Bitte prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut.");
+		} finally {
+			requestInFlight.current = false;
+			setLoading(false);
+		}
+	};
 	const resendConfirmation = async () => {
-		if (requestInFlight.current || confirmationEmail !== email.trim() || !confirmationEmail) return;
+		const activeEmail = aliasSetupOpen ? aliasSetupEmail.trim() : email.trim();
+		if (requestInFlight.current || confirmationEmail !== activeEmail || !confirmationEmail) return;
 		requestInFlight.current = true;
 		setLoading(true);
 		setFormError("");
@@ -48463,16 +48784,19 @@ function LoginPage() {
 		requestInFlight.current = true;
 		try {
 			if (tab === "register") {
-				const found = validateRegistration(company, email, password);
+				const found = validateRegistration(company, email, password, registerAlias);
 				setErrors(found);
-				if (found.company || found.email || found.password) return;
+				if (found.company || found.email || found.password || found.alias) return;
 				setLoading(true);
 				const trimmedCompany = company.trim();
+				const trimmedAlias = registerAlias.trim();
+				const signUpData = { tnc_registration_company: trimmedCompany };
+				if (trimmedAlias) signUpData["tnc_registration_alias"] = trimmedAlias;
 				const { data, error } = await supabase.auth.signUp({
 					email: email.trim(),
 					password,
 					options: {
-						data: { tnc_registration_company: trimmedCompany },
+						data: signUpData,
 						emailRedirectTo: getConfirmationRedirectUrl(window.location.origin)
 					}
 				});
@@ -48483,15 +48807,30 @@ function LoginPage() {
 				}
 				if (data.session) {
 					await supabase.rpc("tnc_submit_registration_request", { p_company_name: trimmedCompany });
+					let seedError = "";
+					let seedSuccess = "";
+					if (trimmedAlias) {
+						const aliasResult = await setOwnLoginAlias(trimmedAlias);
+						if (aliasResult.error) seedError = aliasResult.error;
+						else if (aliasResult.alias) seedSuccess = `Benutzername „${aliasResult.alias}“ wurde gespeichert.`;
+					}
 					const result = await checkAccountAccess().catch(() => ({ kind: "anonymous" }));
 					setLoading(false);
 					setPassword("");
+					setRegisterAlias("");
+					setSignedInAliasSeed({
+						editing: !!seedError,
+						input: trimmedAlias,
+						error: seedError,
+						success: seedSuccess
+					});
 					setAccess(result);
 					return;
 				}
 				setLoading(false);
 				setPassword("");
 				setCompany("");
+				setRegisterAlias("");
 				setTab("login");
 				setNotice("Wenn Ihre Registrierung eine E-Mail-Bestätigung benötigt, erhalten Sie eine Bestätigungs-E-Mail. Bitte öffnen Sie den Link und prüfen Sie auch Ihren Spamordner. Anschließend ist zusätzlich eine separate Freigabe durch den TheNumbersCheck-Administrator erforderlich; die E-Mail-Bestätigung allein schaltet den Unternehmenszugang nicht frei.");
 				setConfirmationEmail(email.trim());
@@ -48536,6 +48875,16 @@ function LoginPage() {
 		await supabase.auth.signOut();
 		setLoading(false);
 		setAccess({ kind: "anonymous" });
+		setAliasSetupOpen(false);
+		setAliasSetupEmail("");
+		setAliasSetupValue("");
+		setRegisterAlias("");
+		setSignedInAliasSeed({
+			editing: false,
+			input: "",
+			error: "",
+			success: ""
+		});
 		setConfirmationModalOpen(false);
 		setNotice("");
 		setFormError("");
@@ -48558,7 +48907,14 @@ function LoginPage() {
 			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AccessStatusCard, {
 				access,
 				onSignOut: signOut,
-				signingOut: loading
+				signingOut: loading,
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OwnAliasPanel, {
+					userId: access.userId,
+					initialEditing: signedInAliasSeed.editing,
+					initialAliasInput: signedInAliasSeed.input,
+					initialError: signedInAliasSeed.error,
+					initialSuccess: signedInAliasSeed.success
+				}, access.userId)
 			})
 		})
 	});
@@ -48572,6 +48928,13 @@ function LoginPage() {
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", { children: "Bereits angemeldet" }),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: access.kind === "admin" ? "Sie sind als Administrator angemeldet." : `Sie sind für ${access.companyName} angemeldet.` }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(OwnAliasPanel, {
+						userId: access.userId,
+						initialEditing: signedInAliasSeed.editing,
+						initialAliasInput: signedInAliasSeed.input,
+						initialError: signedInAliasSeed.error,
+						initialSuccess: signedInAliasSeed.success
+					}, access.userId),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "auth-status-actions",
 						children: [access.kind === "admin" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
@@ -48627,7 +48990,162 @@ function LoginPage() {
 			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
 				className: "auth-card",
 				"aria-label": "Anmeldung und Registrierung",
-				children: forgotOpen ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+				children: aliasSetupOpen ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "auth-card-head",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "Benutzernamen festlegen" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "Melden Sie sich mit Ihrer bestehenden E-Mail-Adresse und Ihrem Passwort an, um einen persönlichen Benutzernamen für Ihr eigenes Konto zu speichern." })]
+					}),
+					notice && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+						className: "auth-notice",
+						role: "status",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Info, {
+							size: 17,
+							"aria-hidden": "true"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: notice })]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+						onSubmit: submitAliasSetup,
+						noValidate: true,
+						className: "auth-form",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "auth-field",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+										htmlFor: "auth-alias-email",
+										children: "E-Mail"
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+										id: "auth-alias-email",
+										type: "email",
+										autoComplete: "email",
+										value: aliasSetupEmail,
+										disabled: loading,
+										onChange: (e) => {
+											setAliasSetupEmail(e.target.value);
+											setConfirmationEmail("");
+											setFormError("");
+											setErrors(({ email: _, ...rest }) => rest);
+										},
+										"aria-invalid": !!errors.email,
+										"aria-describedby": errors.email ? "auth-alias-email-error" : void 0
+									}),
+									errors.email && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										id: "auth-alias-email-error",
+										role: "alert",
+										className: "field-error",
+										children: errors.email
+									})
+								]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "auth-field",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+										htmlFor: "auth-alias-password",
+										children: "Passwort"
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "auth-password-wrap",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+											id: "auth-alias-password",
+											type: showPassword ? "text" : "password",
+											autoComplete: "current-password",
+											value: password,
+											disabled: loading,
+											onChange: (e) => {
+												setPassword(e.target.value);
+												setErrors(({ password: _, ...rest }) => rest);
+											},
+											"aria-invalid": !!errors.password,
+											"aria-describedby": errors.password ? "auth-alias-password-error" : void 0
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+											type: "button",
+											className: "auth-eye-btn",
+											"aria-label": showPassword ? "Passwort verbergen" : "Passwort anzeigen",
+											"aria-pressed": showPassword,
+											onClick: () => setShowPassword((v) => !v),
+											children: showPassword ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EyeOff, {
+												size: 20,
+												"aria-hidden": "true"
+											}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Eye, {
+												size: 20,
+												"aria-hidden": "true"
+											})
+										})]
+									}),
+									errors.password && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										id: "auth-alias-password-error",
+										role: "alert",
+										className: "field-error",
+										children: errors.password
+									})
+								]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "auth-field",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+										htmlFor: "auth-alias-name",
+										children: "Benutzername"
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+										id: "auth-alias-name",
+										type: "text",
+										autoComplete: "username",
+										autoCapitalize: "none",
+										maxLength: 30,
+										placeholder: "z. B. mein.betrieb",
+										value: aliasSetupValue,
+										disabled: loading,
+										onChange: (e) => {
+											setAliasSetupValue(e.target.value);
+											setErrors(({ alias: _, ...rest }) => rest);
+										},
+										"aria-invalid": !!errors.alias,
+										"aria-describedby": errors.alias ? "auth-alias-name-error" : "auth-alias-name-hint"
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										id: "auth-alias-name-hint",
+										className: "auth-field-hint",
+										children: "3–30 Zeichen (Buchstaben, Ziffern, Punkt, Bindestrich oder Unterstrich). Groß- und Kleinschreibung werden nicht unterschieden."
+									}),
+									errors.alias && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										id: "auth-alias-name-error",
+										role: "alert",
+										className: "field-error",
+										children: errors.alias
+									})
+								]
+							}),
+							formError && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+								role: "alert",
+								className: "field-error",
+								children: formError
+							}),
+							confirmationEmail && confirmationEmail === aliasSetupEmail.trim() && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+								type: "button",
+								variant: "outline",
+								disabled: loading,
+								onClick: resendConfirmation,
+								children: "Bestätigungsmail erneut senden"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+								type: "submit",
+								variant: "gold",
+								className: "auth-submit",
+								disabled: loading,
+								children: loading ? "Wird gespeichert …" : "Anmelden & Benutzernamen speichern"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: "auth-text-link auth-back-link",
+								onClick: closeAliasSetup,
+								children: "Zurück zur Anmeldung"
+							})
+						]
+					})
+				] }) : forgotOpen ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "auth-card-head",
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "Passwort vergessen?" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "Geben Sie Ihre E-Mail-Adresse ein. Wir senden Ihnen einen Link für ein neues Passwort." })]
@@ -48790,6 +49308,42 @@ function LoginPage() {
 									})
 								]
 							}),
+							tab === "register" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "auth-field",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+										htmlFor: "auth-register-alias",
+										children: "Benutzername (optional)"
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+										id: "auth-register-alias",
+										type: "text",
+										autoComplete: "username",
+										autoCapitalize: "none",
+										maxLength: 30,
+										placeholder: "z. B. mein.betrieb",
+										value: registerAlias,
+										disabled: loading,
+										onChange: (e) => {
+											setRegisterAlias(e.target.value);
+											setErrors(({ alias: _, ...rest }) => rest);
+										},
+										"aria-invalid": !!errors.alias,
+										"aria-describedby": errors.alias ? "auth-register-alias-error" : "auth-register-alias-hint"
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										id: "auth-register-alias-hint",
+										className: "auth-field-hint",
+										children: "Optional · wird nach Bestätigung Ihrer E-Mail-Adresse aktiviert. Die Anmeldung per E-Mail bleibt immer möglich."
+									}),
+									errors.alias && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										id: "auth-register-alias-error",
+										role: "alert",
+										className: "field-error",
+										children: errors.alias
+									})
+								]
+							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 								className: "auth-field",
 								children: [
@@ -48831,14 +49385,19 @@ function LoginPage() {
 										className: "field-error",
 										children: errors.password
 									}),
-									tab === "login" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+									tab === "login" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 										className: "auth-forgot-row",
-										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+											type: "button",
+											className: "auth-text-link auth-subtle-link",
+											onClick: openAliasSetup,
+											children: "Benutzernamen festlegen"
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 											type: "button",
 											className: "auth-text-link",
 											onClick: openForgotPassword,
 											children: "Passwort vergessen?"
-										})
+										})]
 									})
 								]
 							}),
@@ -57949,7 +58508,7 @@ var Route$2 = createFileRoute("/api/owner-delete-deputy")({ server: { handlers: 
 		return Response.json({ error: "Nur der Hauptadministrator kann ein Stellvertreterkonto entfernen." }, { status: 403 });
 	}
 	const { supabaseAdmin } = await __vitePreload(async () => {
-		const { supabaseAdmin } = await import("./client.server-BRzWePfF.js");
+		const { supabaseAdmin } = await import("./client.server-ByjY0knH.js");
 		return { supabaseAdmin };
 	}, []);
 	const { error: deleteError } = await supabaseAdmin.auth.admin.deleteUser(targetUserId);

@@ -128,6 +128,97 @@ export function validateLoginAlias(alias: string): string | null {
   return null;
 }
 
+export function validateOptionalLoginAlias(alias: string): string | null {
+  if (!alias.trim()) return null;
+  return validateLoginAlias(alias);
+}
+
+export function validateAliasSetup(
+  email: string,
+  password: string,
+  alias: string,
+): { email?: string; password?: string; alias?: string } {
+  const errors: { email?: string; password?: string; alias?: string } = {};
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    errors.email = "Bitte Ihre bestehende E-Mail-Adresse eingeben.";
+  }
+  if (!password) {
+    errors.password = "Bitte das Passwort eingeben.";
+  }
+  const aliasError = validateLoginAlias(alias);
+  if (aliasError) {
+    errors.alias = aliasError;
+  }
+  return errors;
+}
+
+export type OwnLoginAliasState = {
+  alias: string | null;
+  requestedAlias: string | null;
+};
+
+export async function fetchOwnLoginAlias(
+  client: AuthClient = supabase as unknown as AuthClient,
+): Promise<OwnLoginAliasState> {
+  if (typeof client?.rpc !== "function") {
+    return { alias: null, requestedAlias: null };
+  }
+  const { data, error } = await client.rpc("tnc_get_own_login_alias");
+  if (error || !data || typeof data !== "object") {
+    return { alias: null, requestedAlias: null };
+  }
+  const record = data as Record<string, unknown>;
+  return {
+    alias: typeof record["alias"] === "string" && record["alias"] ? record["alias"] : null,
+    requestedAlias:
+      typeof record["requested_alias"] === "string" && record["requested_alias"]
+        ? record["requested_alias"]
+        : null,
+  };
+}
+
+export async function setOwnLoginAlias(
+  alias: string,
+  client: AuthClient = supabase as unknown as AuthClient,
+): Promise<{ alias: string | null; error: string | null }> {
+  const validationError = validateLoginAlias(alias);
+  if (validationError) return { alias: null, error: validationError };
+  if (typeof client?.rpc !== "function") {
+    return { alias: null, error: "Der Benutzername konnte nicht gespeichert werden." };
+  }
+  const trimmed = alias.trim();
+  const { error } = await client.rpc("tnc_set_own_login_alias", { p_alias: trimmed });
+  if (error) {
+    const msg =
+      typeof error === "object" && error !== null && "message" in error && typeof error.message === "string"
+        ? error.message.toLowerCase()
+        : "";
+    if (msg.includes("alias unavailable")) {
+      return {
+        alias: null,
+        error: "Dieser Benutzername ist bereits vergeben. Bitte wählen Sie einen anderen Benutzernamen.",
+      };
+    }
+    if (msg.includes("invalid alias")) {
+      return {
+        alias: null,
+        error: "Bitte 3 bis 30 Zeichen verwenden (Buchstaben, Ziffern, Punkt, Bindestrich oder Unterstrich).",
+      };
+    }
+    if (msg.includes("forbidden")) {
+      return {
+        alias: null,
+        error: "Bitte melden Sie sich zuerst mit Ihrer E-Mail-Adresse und Ihrem Passwort an.",
+      };
+    }
+    return {
+      alias: null,
+      error: "Der Benutzername konnte nicht gespeichert werden. Bitte versuchen Sie es erneut.",
+    };
+  }
+  return { alias: trimmed, error: null };
+}
+
 export async function fetchOwnerDeputies(
   client: AuthClient = supabase as unknown as AuthClient,
 ): Promise<DeputyRecord[]> {
