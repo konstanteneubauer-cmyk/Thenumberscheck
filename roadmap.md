@@ -3,7 +3,8 @@
 - [x] Sichere Ableser-Anlage, Startkennwort-Reset und bestätigten Entzug ohne Testkonten
 - [x] Erstlogin-/Reset-Kennwortwechsel und filialgebundene mobile Erfassung/Verlauf
 - [x] RLS/RPC/Auth-Provisionierung, Isolation und Fehlerfälle migrieren und testen
-- [ ] TNC-API veröffentlichen und Live-Assets nach GitHub-Synchronisierung bestätigen
+- [x] TNC-API veröffentlichen und mit CORS/Anmeldeschutz prüfen
+- [ ] Pages-Asset `index-CpA6mXua.js` auf tnc-insights.de bestätigen — blockiert: GitHub-Synchronisierung und Pages-Deployment laufen nach dem Abschluss
 
 # Phase 1
 - [x] Login-Bestätigung, bewusster Neuversand und technische Reset-Fehler prüfen (Tests und simulierte Vorschau; echte Zustellung nicht geprüft)
