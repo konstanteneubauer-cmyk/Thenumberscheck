@@ -122,6 +122,28 @@ describe("team QR handover", () => {
     expect(detail).not.toBeVisible();
   });
 
+  it("groups readers by branch, sorts by surname and filters by branch ID", async () => {
+    const nord = { ...workspace.branches[0], id: revokedId, name: "Nord" };
+    const reader = workspace.readers[0];
+    loadTeamWorkspace.mockResolvedValue({
+      ...workspace,
+      branches: [{ ...workspace.branches[0], name: "Innenstadt" }, nord],
+      readers: [
+        { ...reader, branch_id: nord.id, branch_name: "Nord", alias: "Anna.Abel" },
+        { ...reader, branch_name: "Innenstadt", alias: "Andy.Stachel" },
+        { ...reader, branch_name: "Innenstadt", user_id: revokedId, alias: "Dirk.Otto" },
+      ],
+    });
+    renderTeam();
+    const filter = await screen.findByRole("combobox", { name: "Nach Filiale filtern" });
+    const names = () => screen.getAllByRole("article").map(row => within(row).getAllByRole("button")[0]!.textContent);
+    expect(names()).toEqual(["Dirk Otto", "Andy Stachel", "Anna Abel"]);
+    fireEvent.change(filter, { target: { value: nord.id } });
+    expect(names()).toEqual(["Anna Abel"]);
+    fireEvent.change(filter, { target: { value: "" } });
+    expect(names()).toHaveLength(3);
+  });
+
   it("omits sharing actions from existing readers and confirms deletion", async () => {
     renderTeam();
     const remove = (await screen.findAllByRole("button", { name: "Löschen" }))[1]!;

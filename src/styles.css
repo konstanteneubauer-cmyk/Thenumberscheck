@@ -1130,6 +1130,13 @@
 .team-status.is-revoked { background:var(--danger-bg); color:var(--destructive); }
 .team-row-actions { display:flex; gap:7px; align-items:center; justify-content:flex-start; flex-wrap:wrap; }
 .team-row-actions > button { height:40px; min-height:40px; box-sizing:border-box; white-space:nowrap; }
+.team-row + .team-branch-start { border-top:7px solid var(--background); }
+.team-branch-filter { appearance:auto; width:fit-content; max-width:100%; min-height:32px; color:inherit; font:inherit; cursor:pointer; }
+.team-filter-empty { padding:16px 18px; }
+@media(max-width:1000px) {
+  .team-list .team-filter-head { display:flex; }
+  .team-filter-head > span { display:none; }
+}
 .team-row > [data-label] { min-width:0; overflow-wrap:anywhere; }
 .reader-login-share { display:grid; gap:8px; justify-items:start; min-width:0; }
 .reader-login-share > small { color:var(--muted-foreground); font-size:12px; line-height:1.35; }

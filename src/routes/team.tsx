@@ -66,12 +66,25 @@ export const Route = createFileRoute("/team")({
 
 type StartCredentials = { title: string; alias: string; branchName: string; password: string } | null;
 
+const teamCollator = new Intl.Collator("de", { sensitivity: "base", numeric: true });
+
+function compareReaders(left: TeamReader, right: TeamReader) {
+  const [leftFirst = "", leftLast = leftFirst] = left.alias?.split(".") ?? [];
+  const [rightFirst = "", rightLast = rightFirst] = right.alias?.split(".") ?? [];
+  return teamCollator.compare(left.branch_name, right.branch_name)
+    || left.branch_id.localeCompare(right.branch_id)
+    || teamCollator.compare(leftLast, rightLast)
+    || teamCollator.compare(leftFirst, rightFirst)
+    || left.user_id.localeCompare(right.user_id);
+}
+
 function TeamPage() {
   const navigate = useNavigate();
   const [access, setAccess] = useState<AccountAccess | null>(null);
   const [workspace, setWorkspace] = useState<TeamWorkspace | null>(null);
   const [loadError, setLoadError] = useState("");
   const [formOpen, setFormOpen] = useState(false);
+  const [branchFilter, setBranchFilter] = useState("");
   const [branchId, setBranchId] = useState("");
   const [first, setFirst] = useState("");
   const [last, setLast] = useState("");
@@ -239,6 +252,11 @@ function TeamPage() {
     );
   }
 
+  const branches = [...(workspace?.branches ?? [])].sort((a, b) => teamCollator.compare(a.name, b.name));
+  const filterId = branches.some(branch => branch.id === branchFilter) ? branchFilter : "";
+  const visibleReaders = (workspace?.readers ?? [])
+    .filter(reader => !filterId || reader.branch_id === filterId)
+    .sort(compareReaders);
   const activeCount = workspace?.readers.filter((reader) => reader.active).length ?? 0;
   return (
     <AppShell>
@@ -346,7 +364,7 @@ function TeamPage() {
                 Ableser
               </h2>
               <span>
-                {workspace.readers.length} {workspace.readers.length === 1 ? "Zugang" : "Zugänge"}
+                {visibleReaders.length} {visibleReaders.length === 1 ? "Zugang" : "Zugänge"}
               </span>
             </div>
             {!workspace.readers.length ? (
@@ -356,19 +374,24 @@ function TeamPage() {
               </div>
             ) : (
               <div className="team-list">
-                <div className="team-list-head" aria-hidden="true">
+                <div className="team-list-head team-filter-head">
                   <span>Name</span>
-                  <span>Filiale</span>
+                  <select className="team-branch-filter" aria-label="Nach Filiale filtern" value={filterId}
+                    onChange={event => { setBranchFilter(event.target.value); setExpandedReader(null); }}>
+                    <option value="">Alle Filialen</option>
+                    {branches.map(branch => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
+                  </select>
                   <span>Status</span>
                   <span>Aktionen</span>
                 </div>
-                {workspace.readers.map((reader) => {
+                {!visibleReaders.length && <p className="team-filter-empty">Keine Ableser in dieser Filiale.</p>}
+                {visibleReaders.map((reader, index) => {
                   const key = `${reader.user_id}-${reader.branch_id}`;
                   const expanded = expandedReader === key;
                   const [firstName, lastName] = reader.alias?.split(".") ?? [];
                   const displayName = [firstName, lastName].filter(Boolean).join(" ") || "Ableser";
                   return (
-                    <article className="team-row" key={key}>
+                    <article className={index > 0 && visibleReaders[index - 1]?.branch_id !== reader.branch_id ? "team-row team-branch-start" : "team-row"} key={key}>
                       <div data-label="Name">
                         <button type="button" className="team-reader-name" aria-expanded={expanded}
                           aria-controls={`reader-alias-${key}`}
