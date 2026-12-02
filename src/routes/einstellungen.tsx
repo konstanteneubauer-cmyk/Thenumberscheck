@@ -1,6 +1,6 @@
 import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChartNoAxesColumnIncreasing, LogOut, MapPin, Pencil } from "lucide-react";
+import { ChartNoAxesColumnIncreasing, LogOut, MapPin, Pencil, UserRound } from "lucide-react";
 import { useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { OwnAliasPanel } from "@/components/own-alias-panel";
@@ -25,6 +25,7 @@ function SettingsPage() {
   const { access } = Route.useRouteContext();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const [aliasOpen, setAliasOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState("");
 
@@ -51,22 +52,34 @@ function SettingsPage() {
           <p>{access.companyName} · Unternehmensleitung</p>
         </div>
         <div className="header-actions flex-wrap">
-          <Button variant="gold" asChild>
-            <Link to="/einrichtung"><Pencil aria-hidden="true" /> Unternehmen bearbeiten</Link>
-          </Button>
-          <Button variant="gold" asChild>
-            <Link to="/filialen"><MapPin aria-hidden="true" /> Standorte verwalten</Link>
-          </Button>
-          <Button variant="gold" asChild>
-            <Link to="/kennzahlen"><ChartNoAxesColumnIncreasing aria-hidden="true" /> Kennzahlen festlegen</Link>
-          </Button>
           <Button type="button" variant="gold" disabled={signingOut} onClick={signOut}>
             <LogOut aria-hidden="true" /> Abmelden
           </Button>
         </div>
       </header>
       {signOutError && <p role="alert" className="field-error">{signOutError}</p>}
-      <OwnAliasPanel key={access.userId} userId={access.userId} />
+      <section className="setup-card w-full" style={{ maxWidth: 608, marginLeft: 0 }} aria-labelledby="company-settings-title">
+        <h2 id="company-settings-title" className="font-heading text-xl font-bold">Unternehmensverwaltung</h2>
+        <div className="mt-4 grid gap-2">
+          <Button variant="gold" className="min-h-11 justify-start" asChild>
+            <Link to="/kennzahlen"><ChartNoAxesColumnIncreasing aria-hidden="true" /> Kennzahlen festlegen</Link>
+          </Button>
+          <Button variant="gold" className="min-h-11 justify-start" asChild>
+            <Link to="/filialen"><MapPin aria-hidden="true" /> Standorte verwalten</Link>
+          </Button>
+          <Button variant="gold" className="min-h-11 justify-start" asChild>
+            <Link to="/einrichtung"><Pencil aria-hidden="true" /> Unternehmen bearbeiten</Link>
+          </Button>
+          <Button type="button" variant="gold" className="min-h-11 justify-start"
+            aria-expanded={aliasOpen} aria-controls="personal-username-editor"
+            onClick={() => setAliasOpen(open => !open)}>
+            <UserRound aria-hidden="true" /> Persönlicher Benutzername
+          </Button>
+        </div>
+      </section>
+      <div id="personal-username-editor" hidden={!aliasOpen}>
+        <OwnAliasPanel key={access.userId} userId={access.userId} />
+      </div>
     </AppShell>
   );
 }
