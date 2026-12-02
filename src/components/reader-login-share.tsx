@@ -70,25 +70,11 @@ export function ReaderLoginShare({ alias, startPassword, active = true, size = "
     }
   };
 
-  const downloadEmail = async () => {
-    if (!shareText) return;
-    try {
-      const file = await readerEmail(shareText);
-      const url = URL.createObjectURL(file);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "TNC-Anmeldung.eml";
-      document.body.append(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 30000);
-      setFeedbackIsError(false);
-      setFeedback("Öffnen Sie TNC-Anmeldung.eml in Ihrem Mailprogramm und tragen Sie den Empfänger ein.");
-    } catch {
-      setFeedbackIsError(true);
-      setFeedback("Der E-Mail-Entwurf konnte nicht erstellt werden. Bitte versuchen Sie es erneut.");
-    }
-  };
+  const emailButton = shareText ? (
+    <Button type="button" variant={startPassword ? "outline" : "gold"} size={size} asChild>
+      <a href={readerEmail(shareText)}><Mail size={17} /> E-Mail mit QR-Code</a>
+    </Button>
+  ) : null;
 
   const copyText = async () => {
     if (!shareText) return;
@@ -118,9 +104,7 @@ export function ReaderLoginShare({ alias, startPassword, active = true, size = "
         </Button>
         {choicesOpen && shareText && (
           <div className="handover-channels" role="group" aria-label="Versandweg">
-            <Button type="button" variant="outline" onClick={() => void downloadEmail()}>
-              <Mail size={17} /> E-Mail mit QR-Code
-            </Button>
+            {emailButton}
             <Button type="button" variant="outline" asChild>
               <a href={`whatsapp://send?text=${encodeURIComponent(shareText)}`}>
                 <MessageCircle size={17} /> WhatsApp
@@ -135,9 +119,7 @@ export function ReaderLoginShare({ alias, startPassword, active = true, size = "
 
   return (
     <div className="reader-login-share">
-      <Button type="button" variant="gold" size={size} disabled={!shareText} onClick={() => void downloadEmail()}>
-        <Mail size={17} /> E-Mail mit QR-Code
-      </Button>
+      {emailButton}
       <Button
         type="button"
         variant="outline"

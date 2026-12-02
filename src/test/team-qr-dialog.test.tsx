@@ -71,7 +71,7 @@ async function checkHandover(alias: string, password: string) {
   const view = within(screen.getByRole("alertdialog"));
   expect(view.queryByRole("link", { name: "WhatsApp" })).toBeNull();
   fireEvent.click(view.getByRole("button", { name: "Teilen" }));
-  expect(view.getByRole("button", { name: "E-Mail mit QR-Code" })).toBeVisible();
+  expect(view.getByRole("link", { name: "E-Mail mit QR-Code" })).toBeVisible();
   const link = view.getByRole("link", { name: "WhatsApp" }) as HTMLAnchorElement;
   const target = new URL(link.href);
   expect(target.protocol).toBe("whatsapp:");
