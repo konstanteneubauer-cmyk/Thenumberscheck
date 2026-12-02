@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const loadTeamWorkspace = vi.hoisted(() => vi.fn());
 const createReaderAccess = vi.hoisted(() => vi.fn());
 const resetReaderPassword = vi.hoisted(() => vi.fn());
+const deleteReaderAccess = vi.hoisted(() => vi.fn());
 const revokeReaderAccess = vi.hoisted(() => vi.fn());
 const checkAccountAccess = vi.hoisted(() => vi.fn());
 const signOut = vi.hoisted(() => vi.fn());
@@ -21,6 +22,7 @@ vi.mock("@/lib/team-access", async () => ({
   createReaderAccess,
   resetReaderPassword,
   revokeReaderAccess,
+  deleteReaderAccess,
 }));
 vi.mock("@/components/app-shell", () => ({
   AppShell: ({ children }: { children: ReactNode }) => children,
@@ -102,6 +104,23 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("team QR handover", () => {
+  it("offers WhatsApp with a login link and a confirmed deletion", async () => {
+    renderTeam();
+    fireEvent.click(await screen.findByRole("button", { name: "Anmeldedaten teilen" }));
+    const whatsapp = screen.getByRole("link", { name: "WhatsApp" });
+    expect(new URL(whatsapp.getAttribute("href")!).searchParams.get("text")).toBe(
+      `Bitte rufe folgenden Link auf:\n${READER_LOGIN_URL}\n\nBenutzername: test.ablesung`,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Schließen" }));
+    const remove = screen.getAllByRole("button", { name: "Löschen" })[1]!;
+    fireEvent.click(remove);
+    fireEvent.click(screen.getByRole("button", { name: "Abbrechen" }));
+    expect(deleteReaderAccess).not.toHaveBeenCalled();
+    fireEvent.click(remove);
+    fireEvent.click(screen.getByRole("button", { name: "Endgültig löschen" }));
+    await waitFor(() => expect(deleteReaderAccess).toHaveBeenCalledWith(workspace.readers[1]));
+  });
+
   it("offers QR only for active readers and closes with Escape", async () => {
     renderTeam();
     const qrButtons = await screen.findAllByRole("button", { name: "Handy-QR" });

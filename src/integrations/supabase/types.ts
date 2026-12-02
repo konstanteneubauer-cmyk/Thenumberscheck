@@ -514,6 +514,10 @@ export type Database = {
         Args: { p_user_id: string }
         Returns: undefined
       }
+      tnc_delete_team_reader: {
+        Args: { p_branch_id: string; p_user_id: string }
+        Returns: undefined
+      }
       tnc_team_revoke_reader: {
         Args: { p_user_id: string }
         Returns: undefined

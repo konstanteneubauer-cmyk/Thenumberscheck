@@ -8,6 +8,8 @@ import {
   Plus,
   QrCode,
   ShieldX,
+  Share2,
+  Trash2,
   UserPlus,
   Users,
   UsersRound,
@@ -31,6 +33,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { checkAccountAccess, type AccountAccess } from "@/lib/account-auth";
 import {
   createReaderAccess,
+  deleteReaderAccess,
   loadTeamWorkspace,
   readerStatus,
   resetReaderPassword,
@@ -75,6 +78,9 @@ function TeamPage() {
   const [credentials, setCredentials] = useState<StartCredentials>(null);
   const [copied, setCopied] = useState(false);
   const [qrReader, setQrReader] = useState<TeamReader | null>(null);
+  const [shareReader, setShareReader] = useState<TeamReader | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<TeamReader | null>(null);
+  const [deleteError, setDeleteError] = useState("");
   const [revokeTarget, setRevokeTarget] = useState<TeamReader | null>(null);
   const [signingOut, setSigningOut] = useState(false);
 
@@ -417,7 +423,9 @@ function TeamPage() {
                     <div className="team-row-actions">
                       {reader.active && (
                         <>
-                          <ReaderLoginShare alias={reader.alias} size="sm" />
+                          <Button variant="gold" size="sm" disabled={busy} onClick={() => setShareReader(reader)}>
+                            <Share2 size={15} /> Anmeldedaten teilen
+                          </Button>
                           <Button
                             type="button"
                             variant="outline"
@@ -448,6 +456,9 @@ function TeamPage() {
                           </Button>
                         </>
                       )}
+                      <Button variant="outline" size="sm" disabled={busy} onClick={() => { setDeleteError(""); setDeleteTarget(reader); }}>
+                        <Trash2 size={15} /> Löschen
+                      </Button>
                     </div>
                   </article>
                 ))}
@@ -515,6 +526,45 @@ function TeamPage() {
             >
               Fertig – sicher übergeben
             </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={!!shareReader} onOpenChange={open => { if (!open) setShareReader(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Anmeldedaten teilen</AlertDialogTitle>
+            <AlertDialogDescription>Wählen Sie, wie Sie den Zugang für {shareReader?.alias} weitergeben möchten.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <ReaderLoginShare alias={shareReader?.alias} active={shareReader?.active} />
+          <AlertDialogFooter><AlertDialogAction>Schließen</AlertDialogAction></AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={!!deleteTarget} onOpenChange={open => { if (!open && !busy) setDeleteTarget(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Ableserzugang löschen?</AlertDialogTitle>
+            <AlertDialogDescription>Der Zugang von „{deleteTarget?.alias}“ für „{deleteTarget?.branch_name}“ wird endgültig gelöscht. Bisherige Ablesungen bleiben erhalten.</AlertDialogDescription>
+          </AlertDialogHeader>
+          {deleteError && <p role="alert" className="field-error">{deleteError}</p>}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>Abbrechen</AlertDialogCancel>
+            <AlertDialogAction className="button-destructive" disabled={busy} onClick={async event => {
+              event.preventDefault();
+              if (!deleteTarget || busy) return;
+              setBusy(true);
+              setDeleteError("");
+              try {
+                await deleteReaderAccess(deleteTarget);
+                setDeleteTarget(null);
+                await load();
+              } catch {
+                setDeleteError("Löschen fehlgeschlagen. Bitte prüfen Sie die Filialzuordnung und versuchen Sie es erneut.");
+              } finally {
+                setBusy(false);
+              }
+            }}>Endgültig löschen</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

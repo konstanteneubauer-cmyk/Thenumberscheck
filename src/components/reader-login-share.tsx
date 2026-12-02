@@ -1,5 +1,5 @@
 import { useId, useMemo, useRef, useState } from "react";
-import { Check, Copy, Mail, Share2 } from "lucide-react";
+import { Check, Copy, Mail, MessageCircle, Share2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   createReaderLoginShareText,
@@ -124,6 +124,14 @@ export function ReaderLoginShare({ alias, startPassword, active = true, size = "
         <Share2 size={size === "sm" ? 15 : 17} />
         {sharing ? "Teilen wird geöffnet …" : "Anmeldedaten teilen"}
       </Button>
+      {shareText && (
+        <Button type="button" variant="outline" size={size} asChild>
+          <a target="_blank" rel="noopener noreferrer" href={`https://wa.me/?text=${encodeURIComponent(createReaderLoginShareText(alias))}`}>
+            <MessageCircle size={17} /> WhatsApp
+          </a>
+        </Button>
+      )}
+      {startPassword && <small>Für WhatsApp können Sie das Startkennwort separat kopieren.</small>}
       {!shareText && (
         <small className="reader-login-share-unavailable">
           {!active ? "Gesperrte Zugänge können nicht geteilt werden." : "Gültiger Benutzername erforderlich."}

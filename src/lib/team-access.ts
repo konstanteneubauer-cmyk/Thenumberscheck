@@ -117,3 +117,11 @@ export async function revokeReaderAccess(userId: string): Promise<void> {
       "Der Zugriff konnte nicht entzogen werden. Der Ableser gehört nicht zu Ihrem aktiven Team.",
     );
 }
+
+export async function deleteReaderAccess(reader: TeamReader): Promise<void> {
+  const { error } = await supabase.rpc("tnc_delete_team_reader", {
+    p_branch_id: reader.branch_id,
+    p_user_id: reader.user_id,
+  });
+  if (error) throw error;
+}
