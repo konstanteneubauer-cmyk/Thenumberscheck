@@ -1,0 +1,135 @@
+import type { ComponentType, ReactNode } from "react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const loadTeamWorkspace = vi.hoisted(() => vi.fn());
+const createReaderAccess = vi.hoisted(() => vi.fn());
+const resetReaderPassword = vi.hoisted(() => vi.fn());
+const revokeReaderAccess = vi.hoisted(() => vi.fn());
+const checkAccountAccess = vi.hoisted(() => vi.fn());
+const signOut = vi.hoisted(() => vi.fn());
+const navigate = vi.hoisted(() => vi.fn());
+
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { auth: { signOut } } }));
+vi.mock("@/lib/account-auth", async () => ({
+  ...(await vi.importActual<typeof import("@/lib/account-auth")>("@/lib/account-auth")),
+  checkAccountAccess,
+}));
+vi.mock("@/lib/team-access", async () => ({
+  ...(await vi.importActual<typeof import("@/lib/team-access")>("@/lib/team-access")),
+  loadTeamWorkspace,
+  createReaderAccess,
+  resetReaderPassword,
+  revokeReaderAccess,
+}));
+vi.mock("@/components/app-shell", () => ({
+  AppShell: ({ children }: { children: ReactNode }) => children,
+}));
+vi.mock("@tanstack/react-router", () => ({
+  createFileRoute: () => (options: { component: ComponentType }) => ({ options }),
+  useNavigate: () => navigate,
+  Link: ({ children }: { children: ReactNode }) => children,
+}));
+
+import { Route } from "@/routes/team";
+import { READER_LOGIN_URL } from "@/components/reader-login-qr";
+
+const branchId = "11111111-1111-4111-8111-111111111111";
+const readerId = "22222222-2222-4222-8222-222222222222";
+const revokedId = "33333333-3333-4333-8333-333333333333";
+const workspace = {
+  company: { id: "44444444-4444-4444-8444-444444444444", name: "QR Testfirma" },
+  branches: [{ id: branchId, name: "Testfiliale Nord", city: null }],
+  readers: [
+    {
+      user_id: readerId,
+      alias: "test.ablesung",
+      branch_id: branchId,
+      branch_name: "Testfiliale Nord",
+      active: true,
+      must_change_password: false,
+      created_at: "2026-12-02T10:00:00Z",
+      revoked_at: null,
+    },
+    {
+      user_id: revokedId,
+      alias: "entzogen.test",
+      branch_id: branchId,
+      branch_name: "Testfiliale Nord",
+      active: false,
+      must_change_password: true,
+      created_at: "2026-12-02T09:00:00Z",
+      revoked_at: "2026-12-02T11:00:00Z",
+    },
+  ],
+};
+
+function renderTeam() {
+  const Component = Route.options.component;
+  if (!Component) throw new Error("Team component missing");
+  return render(<Component />);
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  checkAccountAccess.mockResolvedValue({
+    kind: "company_member",
+    userId: "55555555-5555-4555-8555-555555555555",
+    companyId: workspace.company.id,
+    companyName: workspace.company.name,
+    role: "leitung",
+  });
+  loadTeamWorkspace.mockResolvedValue(workspace);
+  createReaderAccess.mockResolvedValue({
+    userId: "66666666-6666-4666-8666-666666666666",
+    alias: "neu.test",
+    startPassword: "SyntheticStart!234",
+  });
+  resetReaderPassword.mockResolvedValue({ userId: readerId, startPassword: "SyntheticReset!234" });
+  revokeReaderAccess.mockResolvedValue(undefined);
+});
+
+afterEach(cleanup);
+
+describe("team QR handover", () => {
+  it("offers QR only for active readers and closes with Escape", async () => {
+    renderTeam();
+    const qrButtons = await screen.findAllByRole("button", { name: "Handy-QR" });
+    expect(qrButtons).toHaveLength(1);
+    qrButtons[0]!.focus();
+    expect(qrButtons[0]).toHaveFocus();
+    fireEvent.click(qrButtons[0]!);
+
+    expect(await screen.findByRole("heading", { name: "Anmeldung am Handy" })).toBeVisible();
+    expect(screen.getByRole("img", { name: `QR-Code für ${READER_LOGIN_URL}` })).toBeVisible();
+    expect(screen.getByText(/ersetzt weder Benutzername noch Kennwort/)).toBeVisible();
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+  });
+
+  it("shows the same safe QR directly after synthetic creation", async () => {
+    renderTeam();
+    fireEvent.click(await screen.findByRole("button", { name: "Ableser hinzufügen" }));
+    fireEvent.change(screen.getByLabelText(/Eindeutiger Benutzername/), {
+      target: { value: "neu.test" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Zugang erstellen" }));
+
+    expect(await screen.findByText("SyntheticStart!234")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Anmeldung am Handy" })).toBeVisible();
+    expect(createReaderAccess).toHaveBeenCalledWith(branchId, "neu.test");
+  });
+
+  it("shows the QR after reset and confirms simulated revocation", async () => {
+    renderTeam();
+    fireEvent.click(await screen.findByRole("button", { name: "Startkennwort neu" }));
+    expect(await screen.findByText("SyntheticReset!234")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Anmeldung am Handy" })).toBeVisible();
+    expect(resetReaderPassword).toHaveBeenCalledWith(readerId);
+    fireEvent.click(screen.getByRole("button", { name: "Fertig – sicher übergeben" }));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Zugriff entziehen" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Ja, Zugriff entziehen" }));
+    await waitFor(() => expect(revokeReaderAccess).toHaveBeenCalledWith(readerId));
+  });
+});

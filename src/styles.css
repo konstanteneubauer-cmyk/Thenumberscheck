@@ -1155,8 +1155,21 @@
 .team-status.is-pending { background:var(--pending-bg); color:var(--gold-dark); }
 .team-status.is-revoked { background:var(--danger-bg); color:var(--destructive); }
 .team-row-actions { display:flex; gap:7px; justify-content:flex-end; flex-wrap:wrap; }
-.team-credentials-dialog { max-width:590px; }
+.team-credentials-dialog { max-width:590px; max-height:calc(100dvh - 32px); overflow-y:auto; }
 .team-credentials-dialog [data-slot="alert-dialog-title"] { display:flex; align-items:center; gap:10px; }
+.reader-login-qr { display:grid; justify-items:center; gap:10px; padding:18px; border:1px solid var(--border); border-radius:14px; background:var(--secondary); text-align:center; }
+.reader-login-qr h3 { display:flex; align-items:center; gap:8px; font:700 20px/1.25 var(--font-heading); color:var(--primary); }
+.reader-login-qr-frame { width:220px; max-width:62vw; padding:10px; border:1px solid var(--gold); border-radius:12px; background:var(--card); box-shadow:var(--soft-shadow); }
+.reader-login-qr-frame svg { display:block; width:100%; height:auto; }
+.reader-login-qr-background { fill:var(--card); }
+.reader-login-qr-modules { fill:var(--foreground); }
+.reader-login-qr p { font-size:14px; color:var(--muted-foreground); }
+.reader-login-qr a { color:var(--primary); font-size:14px; font-weight:650; overflow-wrap:anywhere; text-decoration:underline; text-underline-offset:3px; }
+.reader-login-qr a:focus-visible { outline:2px solid var(--ring); outline-offset:4px; border-radius:3px; }
+.reader-login-qr small { color:var(--muted-foreground); font-size:12px; }
+.reader-login-qr .reader-login-qr-error { color:var(--destructive); }
+.team-qr-dialog { max-width:520px; }
+.team-qr-dialog [data-slot="alert-dialog-title"] { overflow-wrap:anywhere; }
 .team-credentials-copy { display:grid; gap:8px; }
 .team-password-box { display:grid; gap:10px; padding:16px; border:1px solid var(--gold); border-radius:12px; background:var(--pending-bg); }
 .team-password-box > span { font-size:13px; font-weight:650; color:var(--gold-dark); }

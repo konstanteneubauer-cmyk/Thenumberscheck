@@ -1,4 +1,4 @@
-import { t as createClient } from "./index-BZejc_XZ.js";
+import { t as createClient } from "./index-B1hlWoRo.js";
 //#region src/integrations/supabase/client.server.ts
 function isNewSupabaseApiKey(value) {
 	return value.startsWith("sb_publishable_") || value.startsWith("sb_secret_");

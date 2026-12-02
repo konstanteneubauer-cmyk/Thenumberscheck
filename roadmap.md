@@ -1,3 +1,9 @@
+# QR-Handy-Einstieg und Team-End-to-End
+- [x] Lokalen QR-Code für Übergabe nach Anlage/Reset und bestehende aktive Ableser ergänzen
+- [x] Tastatur, Mobilansicht, Fehlerfall und tatsächlich decodierten QR-Inhalt testen
+- [x] Vollständige Team-/Ableserkette ohne Kundenkonten oder Athos-Daten simuliert prüfen; echter isolierter Supabase-E2E blockiert: kein Docker und kein separates Testprojekt
+- [ ] Builds, Produktionsveröffentlichung, Pages-Liveabgleich und Commit abschließen
+
 # Härtung der Ableser-Kennwortfreigabe
 - [x] Direkte authenticated-Freigabe entfernen; serverseitiger Hash-, Generations- und Sitzungsnachweis
 - [x] Statischen Client auf geprüften Serverabschluss umstellen und Reset-Hinweis präzisieren

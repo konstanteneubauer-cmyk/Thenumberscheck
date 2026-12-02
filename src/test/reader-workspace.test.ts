@@ -124,6 +124,21 @@ describe("reader workspace rules", () => {
     ).rejects.toThrow("serverseitig abgelehnt");
   });
 
+  it("keeps a simulated foreign branch write blocked by server-side RLS", async () => {
+    insert.mockResolvedValue({ error: { message: "new row violates row-level security policy" } });
+    await expect(
+      saveReaderReading({
+        branchId: "99999999-9999-4999-8999-999999999999",
+        readingType: "strom",
+        materialId: null,
+        value: "99",
+        unit: "kWh",
+        recordedAt: past,
+        note: "",
+      }),
+    ).rejects.toThrow("serverseitig abgelehnt");
+  });
+
   it("reports revoked access and never turns it into an empty healthy workspace", async () => {
     rpc.mockResolvedValue({ data: null, error: { message: "reader access revoked" } });
     await expect(loadReaderWorkspace()).rejects.toThrow("nicht aktiv");

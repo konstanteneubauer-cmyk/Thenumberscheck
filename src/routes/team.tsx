@@ -6,6 +6,7 @@ import {
   KeyRound,
   LogOut,
   Plus,
+  QrCode,
   ShieldX,
   UserPlus,
   Users,
@@ -13,6 +14,7 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { AccessStatusCard } from "@/components/cloud-workspace";
+import { ReaderLoginQr } from "@/components/reader-login-qr";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -71,6 +73,7 @@ function TeamPage() {
   const [busy, setBusy] = useState(false);
   const [credentials, setCredentials] = useState<StartCredentials>(null);
   const [copied, setCopied] = useState(false);
+  const [qrReader, setQrReader] = useState<TeamReader | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<TeamReader | null>(null);
   const [signingOut, setSigningOut] = useState(false);
 
@@ -406,6 +409,16 @@ function TeamPage() {
                       {reader.active && (
                         <>
                           <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={busy}
+                            onClick={() => setQrReader(reader)}
+                          >
+                            <QrCode size={15} />
+                            Handy-QR
+                          </Button>
+                          <Button
                             variant="outline"
                             size="sm"
                             disabled={busy}
@@ -475,6 +488,7 @@ function TeamPage() {
             Beim ersten Anmelden oder nach diesem Reset muss der Ableser ein eigenes Kennwort
             setzen. Nach einem Reset ist dafür eine neue Anmeldung mit dem Startkennwort nötig.
           </p>
+          <ReaderLoginQr />
           <AlertDialogFooter>
             <AlertDialogAction
               onClick={() => {
@@ -484,6 +498,27 @@ function TeamPage() {
             >
               Fertig – sicher übergeben
             </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={!!qrReader}
+        onOpenChange={(open) => {
+          if (!open) setQrReader(null);
+        }}
+      >
+        <AlertDialogContent className="team-qr-dialog">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Handy-Zugang für {qrReader?.alias ?? "Ableser"}</AlertDialogTitle>
+            <AlertDialogDescription>
+              Normale Anmeldung für {qrReader?.branch_name ?? "die zugewiesene Filiale"}. Der
+              QR-Code ersetzt weder Benutzername noch Kennwort.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <ReaderLoginQr />
+          <AlertDialogFooter>
+            <AlertDialogAction>Schließen</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

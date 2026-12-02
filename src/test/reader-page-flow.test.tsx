@@ -1,0 +1,132 @@
+import type { ComponentType, ReactNode } from "react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const loadReaderWorkspace = vi.hoisted(() => vi.fn());
+const ensureReaderPasswordChangeSession = vi.hoisted(() => vi.fn());
+const completeReaderPasswordChange = vi.hoisted(() => vi.fn());
+const saveReaderReading = vi.hoisted(() => vi.fn());
+const checkAccountAccess = vi.hoisted(() => vi.fn());
+const updateUser = vi.hoisted(() => vi.fn());
+const signOut = vi.hoisted(() => vi.fn());
+const navigate = vi.hoisted(() => vi.fn());
+
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { auth: { updateUser, signOut } } }));
+vi.mock("@/lib/account-auth", async () => ({
+  ...(await vi.importActual<typeof import("@/lib/account-auth")>("@/lib/account-auth")),
+  checkAccountAccess,
+}));
+vi.mock("@/lib/reader-workspace", async () => ({
+  ...(await vi.importActual<typeof import("@/lib/reader-workspace")>("@/lib/reader-workspace")),
+  loadReaderWorkspace,
+  ensureReaderPasswordChangeSession,
+  completeReaderPasswordChange,
+  saveReaderReading,
+}));
+vi.mock("@/components/app-shell", () => ({
+  AppShell: ({ children }: { children: ReactNode }) => children,
+}));
+vi.mock("@tanstack/react-router", () => ({
+  createFileRoute: () => (options: { component: ComponentType }) => ({ options }),
+  useNavigate: () => navigate,
+  Link: ({ children }: { children: ReactNode }) => children,
+}));
+
+import { Route } from "@/routes/ablesung";
+
+const branchId = "11111111-1111-4111-8111-111111111111";
+const workspace = {
+  company: { id: "44444444-4444-4444-8444-444444444444", name: "Leser Testfirma" },
+  branch: { id: branchId, name: "Eigene Testfiliale", city: null },
+  alias: "test.ablesung",
+  must_change_password: true,
+  materials: [],
+  readings: [],
+};
+const completedWorkspace = { ...workspace, must_change_password: false };
+
+function renderReader() {
+  const Component = Route.options.component;
+  if (!Component) throw new Error("Reader component missing");
+  return render(<Component />);
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  checkAccountAccess.mockResolvedValue({
+    kind: "company_member",
+    userId: "22222222-2222-4222-8222-222222222222",
+    companyId: workspace.company.id,
+    companyName: workspace.company.name,
+    role: "filialleiter",
+  });
+  ensureReaderPasswordChangeSession.mockResolvedValue(undefined);
+  completeReaderPasswordChange.mockResolvedValue(undefined);
+  saveReaderReading.mockResolvedValue(undefined);
+  updateUser.mockResolvedValue({ error: null });
+});
+
+afterEach(cleanup);
+
+describe("simulated reader password and branch flow", () => {
+  it("verifies session, changes password and records only the assigned branch", async () => {
+    loadReaderWorkspace.mockResolvedValueOnce(workspace).mockResolvedValue(completedWorkspace);
+    renderReader();
+
+    fireEvent.change(await screen.findByLabelText("Eigenes Kennwort"), {
+      target: { value: "SyntheticOwn!234567" },
+    });
+    fireEvent.change(screen.getByLabelText("Kennwort wiederholen"), {
+      target: { value: "SyntheticOwn!234567" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Kennwort speichern & weiter" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "persönliches Kennwort ist gespeichert",
+    );
+    expect(ensureReaderPasswordChangeSession).toHaveBeenCalledTimes(1);
+    expect(updateUser).toHaveBeenCalledWith({ password: "SyntheticOwn!234567" });
+    expect(completeReaderPasswordChange).toHaveBeenCalledTimes(1);
+    expect(ensureReaderPasswordChangeSession.mock.invocationCallOrder[0]).toBeLessThan(
+      updateUser.mock.invocationCallOrder[0]!,
+    );
+    expect(updateUser.mock.invocationCallOrder[0]).toBeLessThan(
+      completeReaderPasswordChange.mock.invocationCallOrder[0]!,
+    );
+    expect(screen.getByText("Eigene Testfiliale", { exact: true })).toBeVisible();
+
+    fireEvent.change(screen.getByLabelText(/Zählerstand/), { target: { value: "123,45" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ablesung speichern" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "sicher für Ihre zugewiesene Filiale",
+    );
+    expect(saveReaderReading).toHaveBeenCalledWith(
+      expect.objectContaining({ branchId, readingType: "strom", unit: "kWh", value: "123,45" }),
+    );
+  });
+
+  it("blocks an old pre-reset session before Auth is changed", async () => {
+    loadReaderWorkspace.mockResolvedValue(workspace);
+    ensureReaderPasswordChangeSession.mockRejectedValue(
+      new Error("Bitte melden Sie sich nach dem Reset neu mit dem Startkennwort an."),
+    );
+    renderReader();
+    fireEvent.change(await screen.findByLabelText("Eigenes Kennwort"), {
+      target: { value: "SyntheticOwn!234567" },
+    });
+    fireEvent.change(screen.getByLabelText("Kennwort wiederholen"), {
+      target: { value: "SyntheticOwn!234567" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Kennwort speichern & weiter" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("neu mit dem Startkennwort");
+    expect(updateUser).not.toHaveBeenCalled();
+    expect(completeReaderPasswordChange).not.toHaveBeenCalled();
+  });
+
+  it("does not show capture after simulated revocation", async () => {
+    loadReaderWorkspace.mockRejectedValue(new Error("Ihr Filialzugriff ist nicht aktiv."));
+    renderReader();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Filialzugriff ist nicht aktiv");
+    expect(screen.queryByRole("button", { name: "Ablesung speichern" })).not.toBeInTheDocument();
+  });
+});
