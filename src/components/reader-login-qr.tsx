@@ -1,8 +1,9 @@
 import { useMemo } from "react";
 import QRCode from "qrcode";
 import { QrCode } from "lucide-react";
+import { READER_LOGIN_URL } from "@/lib/reader-login-share";
 
-export const READER_LOGIN_URL = "https://tnc-insights.de/anmelden";
+export { READER_LOGIN_URL } from "@/lib/reader-login-share";
 
 export type ReaderLoginQrMatrix = {
   size: number;

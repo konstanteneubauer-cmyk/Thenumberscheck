@@ -15,6 +15,7 @@ import {
 import { AppShell } from "@/components/app-shell";
 import { AccessStatusCard } from "@/components/cloud-workspace";
 import { ReaderLoginQr } from "@/components/reader-login-qr";
+import { ReaderLoginShare } from "@/components/reader-login-share";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -82,6 +83,14 @@ function TeamPage() {
     try {
       const next = await loadTeamWorkspace();
       setWorkspace(next);
+      setQrReader((current) =>
+        current
+          ? (next.readers.find(
+              (reader) =>
+                reader.user_id === current.user_id && reader.branch_id === current.branch_id,
+            ) ?? null)
+          : null,
+      );
       setBranchId((current) => current || next.branches[0]?.id || "");
     } catch (error) {
       setWorkspace(null);
@@ -408,6 +417,7 @@ function TeamPage() {
                     <div className="team-row-actions">
                       {reader.active && (
                         <>
+                          <ReaderLoginShare alias={reader.alias} size="sm" />
                           <Button
                             type="button"
                             variant="outline"
@@ -476,6 +486,7 @@ function TeamPage() {
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
+          <ReaderLoginShare alias={credentials?.alias} />
           <div className="team-password-box">
             <span>Startkennwort</span>
             <code>{credentials?.password}</code>
@@ -488,7 +499,13 @@ function TeamPage() {
             Beim ersten Anmelden oder nach diesem Reset muss der Ableser ein eigenes Kennwort
             setzen. Nach einem Reset ist dafür eine neue Anmeldung mit dem Startkennwort nötig.
           </p>
-          <ReaderLoginQr />
+          <details className="reader-login-qr-secondary">
+            <summary>
+              <QrCode size={17} />
+              QR-Code anzeigen
+            </summary>
+            <ReaderLoginQr />
+          </details>
           <AlertDialogFooter>
             <AlertDialogAction
               onClick={() => {
@@ -510,12 +527,13 @@ function TeamPage() {
       >
         <AlertDialogContent className="team-qr-dialog">
           <AlertDialogHeader>
-            <AlertDialogTitle>Handy-Zugang für {qrReader?.alias ?? "Ableser"}</AlertDialogTitle>
+            <AlertDialogTitle>Übergabe für {qrReader?.alias ?? "Ableser"}</AlertDialogTitle>
             <AlertDialogDescription>
-              Normale Anmeldung für {qrReader?.branch_name ?? "die zugewiesene Filiale"}. Der
-              QR-Code ersetzt weder Benutzername noch Kennwort.
+              Normale Anmeldung für {qrReader?.branch_name ?? "die zugewiesene Filiale"}. Das
+              Teilen enthält kein Kennwort; der QR-Code ersetzt weder Benutzername noch Kennwort.
             </AlertDialogDescription>
           </AlertDialogHeader>
+          <ReaderLoginShare alias={qrReader?.alias} active={qrReader?.active ?? false} />
           <ReaderLoginQr />
           <AlertDialogFooter>
             <AlertDialogAction>Schließen</AlertDialogAction>

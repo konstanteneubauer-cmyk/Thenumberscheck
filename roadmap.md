@@ -1,3 +1,9 @@
+# Anmeldedaten teilen
+- [ ] Primäres natives Teilen für neue, zurückgesetzte und aktive Ableser mit exakt begrenztem Text
+- [ ] Kopier- und manuellen Fallback ohne Aktion bei Abbruch sowie Alias-/Sperrschutz ergänzen
+- [ ] Mobil, Desktop, Tastatur, Payload, Erstellung und Reset ohne externe Nachrichten testen
+- [ ] Commit, Builds, reguläre Veröffentlichung und Live-Abgleich abschließen
+
 # QR-Handy-Einstieg und Team-End-to-End
 - [x] Lokalen QR-Code für Übergabe nach Anlage/Reset und bestehende aktive Ableser ergänzen
 - [x] Tastatur, Mobilansicht, Fehlerfall und tatsächlich decodierten QR-Inhalt testen
