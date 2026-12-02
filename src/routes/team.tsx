@@ -281,8 +281,8 @@ function TeamPage() {
         <div>
           <strong>{activeCount}</strong>
           <span>{activeCount === 1 ? "aktiver Ableser" : "aktive Ableser"}</span>
+          <p>Jeder Zugang ist persönlich und genau einer eigenen Filiale zugeordnet.</p>
         </div>
-        <p>Jeder Zugang ist persönlich und genau einer eigenen Filiale zugeordnet.</p>
       </section>
 
       {formOpen && workspace && (

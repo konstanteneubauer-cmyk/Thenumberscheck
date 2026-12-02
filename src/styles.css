@@ -1136,10 +1136,11 @@
 /* Persönliche Ableser und filialgebundene mobile Erfassung */
 .team-summary { display:flex; align-items:center; gap:16px; padding:20px 22px; margin:22px 0; background:var(--surface-gradient); border:1px solid var(--border); border-radius:16px; box-shadow:var(--soft-shadow); }
 .team-summary-icon { display:grid; place-items:center; width:52px; height:52px; flex:0 0 auto; border-radius:14px; background:var(--accent); color:var(--gold-dark); }
-.team-summary > div { display:flex; align-items:baseline; gap:9px; white-space:nowrap; }
+.team-summary > div { flex:1; min-width:0; display:grid; grid-template-columns:auto auto minmax(0,1fr); align-items:baseline; gap:9px; }
 .team-summary strong { font:700 36px/1 var(--font-heading); color:var(--gold-dark); }
-.team-summary span { font-weight:650; }
-.team-summary p { margin-left:auto; color:var(--muted-foreground); max-width:430px; }
+.team-summary > div > span,.team-summary p { color:var(--foreground); font:inherit; font-weight:650; }
+.team-summary > div > span { white-space:nowrap; }
+.team-summary p { margin:0; margin-inline-start:clamp(16px,8%,100px); }
 @media(min-width:1001px) { .team-create-card .cloud-branch-submit { padding-top:calc(1.5 * 14px + 5px); } }
 .team-create-card { max-width:none; }
 .team-create-card .setup-grid { grid-template-columns:1fr 1fr auto; align-items:start; }
@@ -1214,8 +1215,6 @@
 .reader-history article p { grid-column:1/-1; color:var(--muted-foreground); }
 
 @media(max-width:1000px) {
-  .team-summary { flex-wrap:wrap; }
-  .team-summary p { flex-basis:100%; margin-left:68px; max-width:none; }
   .team-create-card .setup-grid { grid-template-columns:1fr 1fr; }
   .team-create-card .cloud-branch-submit { grid-column:1/-1; }
   .team-list-head { display:none; }
@@ -1226,8 +1225,8 @@
   .sidebar nav { justify-content:flex-start; overflow-x:auto; scrollbar-width:thin; }
   .sidebar nav .button-nav { flex:0 0 64px; }
   .team-summary { padding:16px; gap:12px; }
-  .team-summary p { margin-left:0; }
-  .team-summary > div { display:grid; gap:4px; }
+  .team-summary p { grid-column:1/-1; margin:0; }
+  .team-summary > div { grid-template-columns:auto 1fr; gap:4px 9px; }
   .team-create-card .setup-grid,.reader-capture .setup-grid { grid-template-columns:1fr; }
   .team-list-head { display:none; }
   .team-row { grid-template-columns:1fr; gap:9px; padding:16px; }
