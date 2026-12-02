@@ -72,7 +72,7 @@ export function ReaderLoginShare({ alias, startPassword, active = true, size = "
 
   const emailButton = shareText ? (
     <Button type="button" variant={startPassword ? "outline" : "gold"} size={size} asChild>
-      <a href={readerEmail(shareText)}><Mail size={17} /> E-Mail mit QR-Code</a>
+      <a href={readerEmail(alias, startPassword)}><Mail size={17} /> E-Mail mit QR-Code</a>
     </Button>
   ) : null;
 
