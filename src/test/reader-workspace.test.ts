@@ -3,12 +3,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const rpc = vi.hoisted(() => vi.fn());
 const insert = vi.hoisted(() => vi.fn());
 const updateUser = vi.hoisted(() => vi.fn());
+const getSession = vi.hoisted(() => vi.fn());
 vi.mock("@/integrations/supabase/client", () => ({
-  supabase: { rpc, auth: { updateUser }, from: () => ({ insert }) },
+  supabase: { rpc, auth: { updateUser, getSession }, from: () => ({ insert }) },
 }));
 
 import {
   completeReaderPasswordChange,
+  ensureReaderPasswordChangeSession,
   loadReaderWorkspace,
   saveReaderReading,
   validateReaderPassword,
@@ -23,6 +25,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   insert.mockResolvedValue({ error: null });
   rpc.mockResolvedValue({ data: null, error: null });
+  getSession.mockResolvedValue({ data: { session: { access_token: "reader-token" } } });
 });
 
 describe("reader workspace rules", () => {
@@ -126,8 +129,28 @@ describe("reader workspace rules", () => {
     await expect(loadReaderWorkspace()).rejects.toThrow("nicht aktiv");
   });
 
-  it("clears mandatory password state only through the checked RPC", async () => {
+  it("checks a fresh post-reset session before changing the password", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true }) });
+    vi.stubGlobal("fetch", fetchMock);
+    await ensureReaderPasswordChangeSession();
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toEqual({ action: "prepare-password-change" });
+    expect(rpc).not.toHaveBeenCalledWith("tnc_reader_assert_password_change_session");
+  });
+
+  it("clears mandatory password state only through the authenticated server proof", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true }) });
+    vi.stubGlobal("fetch", fetchMock);
     await completeReaderPasswordChange();
-    expect(rpc).toHaveBeenCalledWith("tnc_reader_complete_password_change");
+    expect(rpc).not.toHaveBeenCalledWith("tnc_reader_complete_password_change");
+    const [endpoint, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(endpoint).toBe("/api/public/team-access");
+    expect(init.headers).toEqual({
+      "Content-Type": "application/json",
+      Authorization: "Bearer reader-token",
+    });
+    expect(JSON.parse(String(init.body))).toEqual({ action: "complete-password-change" });
+    expect(String(init.body)).not.toContain("userId");
+    expect(String(init.body)).not.toContain("sessionId");
   });
 });

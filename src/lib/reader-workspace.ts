@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
+import { invokeTeamAction } from "@/lib/team-access";
 
 const workspaceSchema = z.object({
   company: z.object({ id: z.string().uuid(), name: z.string() }),
@@ -83,10 +84,12 @@ export async function loadReaderWorkspace(): Promise<ReaderWorkspace> {
   return parsed.data;
 }
 
+export async function ensureReaderPasswordChangeSession(): Promise<void> {
+  await invokeTeamAction({ action: "prepare-password-change" });
+}
+
 export async function completeReaderPasswordChange(): Promise<void> {
-  const { error } = await supabase.rpc("tnc_reader_complete_password_change");
-  if (error)
-    throw new Error("Ihr Zugang ist nicht mehr aktiv oder das Kennwort wurde bereits bestätigt.");
+  await invokeTeamAction({ action: "complete-password-change" });
 }
 
 export async function saveReaderReading(input: ReadingInput): Promise<void> {

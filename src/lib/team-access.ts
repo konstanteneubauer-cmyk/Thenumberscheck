@@ -58,8 +58,12 @@ type TeamActionResponse = {
   error?: string;
 };
 
-async function invokeTeamAction(
-  body: { action: "create"; branchId: string; alias: string } | { action: "reset"; userId: string },
+export async function invokeTeamAction(
+  body:
+    | { action: "create"; branchId: string; alias: string }
+    | { action: "reset"; userId: string }
+    | { action: "prepare-password-change" }
+    | { action: "complete-password-change" },
 ): Promise<TeamActionResponse> {
   const { data: sessionData } = await supabase.auth.getSession();
   const token = sessionData.session?.access_token;

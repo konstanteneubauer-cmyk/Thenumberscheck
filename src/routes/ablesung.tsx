@@ -19,6 +19,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { checkAccountAccess, formatDateDe, type AccountAccess } from "@/lib/account-auth";
 import {
   completeReaderPasswordChange,
+  ensureReaderPasswordChangeSession,
   loadReaderWorkspace,
   localDateTimeValue,
   saveReaderReading,
@@ -119,6 +120,7 @@ function ReaderPage() {
     setLoadError("");
     setBusy(true);
     try {
+      await ensureReaderPasswordChangeSession();
       const { error } = await supabase.auth.updateUser({ password });
       if (error)
         throw new Error(

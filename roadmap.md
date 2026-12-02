@@ -1,3 +1,9 @@
+# Härtung der Ableser-Kennwortfreigabe
+- [x] Direkte authenticated-Freigabe entfernen; serverseitiger Hash-, Generations- und Sitzungsnachweis
+- [x] Statischen Client auf geprüften Serverabschluss umstellen und Reset-Hinweis präzisieren
+- [x] Direkte Datenzugriffe, alte Sitzungen und Rollen ohne reale Konten testen
+- [ ] Migration, Produktiv-API und Pages-Build synchronisieren — Migration und Builds abgeschlossen; Veröffentlichung und Live-Abgleich offen
+
 # Ableser-Team
 - [x] Team-Navigation und /team für freigegebene Unternehmensleitungen
 - [x] Sichere Ableser-Anlage, Startkennwort-Reset und bestätigten Entzug ohne Testkonten

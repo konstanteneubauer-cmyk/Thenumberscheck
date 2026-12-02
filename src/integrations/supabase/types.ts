@@ -64,6 +64,7 @@ export type Database = {
           created_by: string | null
           must_change_password: boolean
           password_changed_at: string | null
+          password_reset_generation: string | null
           revoked_at: string | null
           updated_at: string
           user_id: string
@@ -76,6 +77,7 @@ export type Database = {
           created_by?: string | null
           must_change_password?: boolean
           password_changed_at?: string | null
+          password_reset_generation?: string | null
           revoked_at?: string | null
           updated_at?: string
           user_id: string
@@ -87,6 +89,7 @@ export type Database = {
           created_by?: string | null
           must_change_password?: boolean
           password_changed_at?: string | null
+          password_reset_generation?: string | null
           revoked_at?: string | null
           updated_at?: string
           user_id?: string
@@ -472,8 +475,12 @@ export type Database = {
         Args: { p_alias: string; p_user_id: string }
         Returns: undefined
       }
+      tnc_reader_assert_password_change_session: {
+        Args: { p_session_id: string; p_user_id: string }
+        Returns: undefined
+      }
       tnc_reader_complete_password_change: {
-        Args: Record<PropertyKey, never>
+        Args: { p_session_id: string; p_user_id: string }
         Returns: undefined
       }
       tnc_reader_workspace: { Args: Record<PropertyKey, never>; Returns: Json }

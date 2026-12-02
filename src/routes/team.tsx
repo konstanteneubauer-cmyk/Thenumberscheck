@@ -473,7 +473,7 @@ function TeamPage() {
           </div>
           <p className="team-password-note">
             Beim ersten Anmelden oder nach diesem Reset muss der Ableser ein eigenes Kennwort
-            setzen.
+            setzen. Nach einem Reset ist dafür eine neue Anmeldung mit dem Startkennwort nötig.
           </p>
           <AlertDialogFooter>
             <AlertDialogAction
