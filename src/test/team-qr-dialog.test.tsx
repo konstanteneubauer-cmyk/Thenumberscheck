@@ -76,7 +76,7 @@ async function checkHandover(alias: string, password: string) {
   const target = new URL(link.href);
   expect(target.protocol).toBe("whatsapp:");
   expect(target.searchParams.get("text")).toBe(
-    `Bitte rufe folgenden Link auf:\n${READER_LOGIN_URL}\n\nBenutzername: ${alias}\nKennwort: ${password}`,
+    `Link öffnen: ${READER_LOGIN_URL}\n\nBenutzername: ${alias}\nKennwort: ${password}`,
   );
   fireEvent.click(view.getByText("QR-Code anzeigen"));
   expect(view.getByRole("heading", { name: "Anmeldung am Handy" })).toBeVisible();
@@ -115,7 +115,7 @@ describe("team QR handover", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Anmeldedaten teilen" }));
     const whatsapp = screen.getByRole("link", { name: "WhatsApp" });
     expect(new URL(whatsapp.getAttribute("href")!).searchParams.get("text")).toBe(
-      `Bitte rufe folgenden Link auf:\n${READER_LOGIN_URL}\n\nBenutzername: test.ablesung`,
+      `Link öffnen: ${READER_LOGIN_URL}\n\nBenutzername: test.ablesung`,
     );
     fireEvent.click(screen.getByRole("button", { name: "Schließen" }));
     const remove = screen.getAllByRole("button", { name: "Löschen" })[1]!;

@@ -21,7 +21,7 @@ afterEach(cleanup);
 describe("reader login sharing", () => {
   it("builds exactly the alias and normal login URL without any other account data", () => {
     expect(createReaderLoginShareText("  test.ablesung  ")).toBe(
-      `Bitte rufe folgenden Link auf:\n${READER_LOGIN_URL}\n\nBenutzername: test.ablesung`,
+      `Link öffnen: ${READER_LOGIN_URL}\n\nBenutzername: test.ablesung`,
     );
     expect(createReaderLoginShareText("test.ablesung")).not.toContain("Start!234");
   });
@@ -41,7 +41,7 @@ describe("reader login sharing", () => {
 
     await waitFor(() =>
       expect(share).toHaveBeenCalledWith({
-        text: `Bitte rufe folgenden Link auf:\n${READER_LOGIN_URL}\n\nBenutzername: test.ablesung`,
+        text: `Link öffnen: ${READER_LOGIN_URL}\n\nBenutzername: test.ablesung`,
       }),
     );
     expect(share.mock.calls[0]?.[0]).not.toHaveProperty("url");
@@ -116,5 +116,5 @@ describe("reader login sharing", () => {
 });
 
 function shareText(): string {
-  return `Bitte rufe folgenden Link auf:\n${READER_LOGIN_URL}\n\nBenutzername: test.ablesung`;
+  return `Link öffnen: ${READER_LOGIN_URL}\n\nBenutzername: test.ablesung`;
 }
