@@ -107,6 +107,21 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("team QR handover", () => {
+  it("reveals the full username only when the name is expanded", async () => {
+    loadTeamWorkspace.mockResolvedValue({
+      ...workspace,
+      readers: [{ ...workspace.readers[0], alias: "Andy.Stachel.Athos.Thale" }],
+    });
+    renderTeam();
+    const name = await screen.findByRole("button", { name: "Andy Stachel" });
+    const detail = screen.getByText("Andy.Stachel.Athos.Thale");
+    expect(detail).not.toBeVisible();
+    fireEvent.click(name);
+    expect(detail).toBeVisible();
+    fireEvent.click(name);
+    expect(detail).not.toBeVisible();
+  });
+
   it("omits sharing actions from existing readers and confirms deletion", async () => {
     renderTeam();
     const remove = (await screen.findAllByRole("button", { name: "Löschen" }))[1]!;

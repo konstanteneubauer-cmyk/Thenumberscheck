@@ -4,6 +4,7 @@ import {
   Check,
   Copy,
   KeyRound,
+  ChevronRight,
   LogOut,
   LockKeyhole,
   ArrowRight,
@@ -97,6 +98,7 @@ function TeamPage() {
   const [busy, setBusy] = useState(false);
   const [credentials, setCredentials] = useState<StartCredentials>(null);
   const [copied, setCopied] = useState(false);
+  const [expandedReader, setExpandedReader] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<TeamReader | null>(null);
   const [deleteError, setDeleteError] = useState("");
   const [signingOut, setSigningOut] = useState(false);
@@ -355,39 +357,55 @@ function TeamPage() {
             ) : (
               <div className="team-list">
                 <div className="team-list-head" aria-hidden="true">
-                  <span>Benutzername</span>
+                  <span>Name</span>
                   <span>Filiale</span>
                   <span>Status</span>
                   <span>Aktionen</span>
                 </div>
-                {workspace.readers.map((reader) => (
-                  <article className="team-row" key={`${reader.user_id}-${reader.branch_id}`}>
-                    <strong data-label="Benutzername">{reader.alias ?? "Nicht verfügbar"}</strong>
-                    <span data-label="Filiale">{reader.branch_name}</span>
-                    <span
-                      data-label="Status"
-                      className={`team-status ${reader.active ? (reader.must_change_password ? "is-pending" : "is-active") : "is-revoked"}`}
-                    >
-                      {readerStatus(reader)}
-                    </span>
-                    <div className="team-row-actions">
-                      {reader.active && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={busy}
-                          onClick={() => resetPassword(reader)}
-                        >
-                          <KeyRound size={15} />
-                          Kennwort neu vergeben
+                {workspace.readers.map((reader) => {
+                  const key = `${reader.user_id}-${reader.branch_id}`;
+                  const expanded = expandedReader === key;
+                  const [firstName, lastName] = reader.alias?.split(".") ?? [];
+                  const displayName = [firstName, lastName].filter(Boolean).join(" ") || "Ableser";
+                  return (
+                    <article className="team-row" key={key}>
+                      <div data-label="Name">
+                        <button type="button" className="team-reader-name" aria-expanded={expanded}
+                          aria-controls={`reader-alias-${key}`}
+                          onClick={() => setExpandedReader(expanded ? null : key)}>
+                          <ChevronRight size={17} aria-hidden="true" />
+                          {displayName}
+                        </button>
+                      </div>
+                      <span data-label="Filiale">{reader.branch_name}</span>
+                      <span
+                        data-label="Status"
+                        className={`team-status ${reader.active ? (reader.must_change_password ? "is-pending" : "is-active") : "is-revoked"}`}
+                      >
+                        {readerStatus(reader)}
+                      </span>
+                      <div className="team-row-actions">
+                        {reader.active && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={busy}
+                            onClick={() => resetPassword(reader)}
+                          >
+                            <KeyRound size={15} />
+                            Kennwort neu vergeben
+                          </Button>
+                        )}
+                        <Button variant="outline" size="sm" disabled={busy} onClick={() => { setDeleteError(""); setDeleteTarget(reader); }}>
+                          <Trash2 size={15} /> Löschen
                         </Button>
-                      )}
-                      <Button variant="outline" size="sm" disabled={busy} onClick={() => { setDeleteError(""); setDeleteTarget(reader); }}>
-                        <Trash2 size={15} /> Löschen
-                      </Button>
-                    </div>
-                  </article>
-                ))}
+                      </div>
+                      <div className="team-reader-detail" id={`reader-alias-${key}`} hidden={!expanded}>
+                        <span>Benutzername</span> <strong>{reader.alias ?? "Nicht verfügbar"}</strong>
+                      </div>
+                    </article>
+                  );
+                })}
               </div>
             )}
           </section>
