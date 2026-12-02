@@ -1,6 +1,6 @@
 import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChartNoAxesColumnIncreasing, LogOut, Pencil } from "lucide-react";
+import { ChartNoAxesColumnIncreasing, LogOut, MapPin, Pencil } from "lucide-react";
 import { useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { OwnAliasPanel } from "@/components/own-alias-panel";
@@ -53,6 +53,9 @@ function SettingsPage() {
         <div className="header-actions flex-wrap">
           <Button variant="gold" asChild>
             <Link to="/einrichtung"><Pencil aria-hidden="true" /> Unternehmen bearbeiten</Link>
+          </Button>
+          <Button variant="gold" asChild>
+            <Link to="/filialen"><MapPin aria-hidden="true" /> Standorte verwalten</Link>
           </Button>
           <Button variant="gold" asChild>
             <Link to="/kennzahlen"><ChartNoAxesColumnIncreasing aria-hidden="true" /> Kennzahlen festlegen</Link>

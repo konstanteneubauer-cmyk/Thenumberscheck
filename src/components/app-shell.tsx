@@ -15,6 +15,7 @@ const navigation = [
   { name: "Team", to: "/team", icon: UsersRound },
   { name: "Einstellungen", to: "/einstellungen", icon: Settings },
 ] as const;
+const companyNavigation = navigation.filter(item => item.to !== "/filialen");
 const readerNavigation = [{ name: "Zählerstände", to: "/ablesung", icon: ClipboardList }] as const;
 
 export function AppShell({
@@ -54,14 +55,14 @@ export function AppShell({
   const badgeCount = pendingRequestCount !== undefined ? pendingRequestCount : (fetchedPendingCount ?? null);
   const isAdminRequestsActive = location.pathname === "/administrator/registrierungsantraege";
   const sectionPath = location.pathname === "/verlauf" ? "/monatsmeldung"
-    : location.pathname === "/kennzahlen" || location.pathname === "/einrichtung" ? "/einstellungen"
+    : location.pathname === "/kennzahlen" || location.pathname === "/einrichtung" || (location.pathname === "/filialen" && accountAccess?.kind === "company_member" && accountAccess.role === "leitung") ? "/einstellungen"
     : location.pathname;
   const visibleNavigation = showAdminNav
     ? [{ name: "Unternehmen", to: "/administrator/unternehmen" as const, icon: Building2 }, { name: "Stellvertretung", to: "/administrator/stellvertretung" as const, icon: Building2 }]
     : accountAccess?.kind === "company_member" && accountAccess.role === "filialleiter"
       ? readerNavigation
       : accountAccess?.kind === "company_member" && accountAccess.role === "leitung"
-        ? navigation
+        ? companyNavigation
         : navigation.filter((item) => item.to !== "/team" && item.to !== "/einstellungen");
 
   return (
@@ -71,7 +72,7 @@ export function AppShell({
           <span className="brand-plate"><BrandLogo /></span>
         </Link>
         {!setup && (
-          <nav aria-label="Hauptnavigation" className={visibleNavigation === navigation ? "company-navigation" : undefined}>
+          <nav aria-label="Hauptnavigation" className={visibleNavigation === companyNavigation ? "company-navigation" : undefined}>
             {showAdminNav && (
               <Button
                 variant="nav"
