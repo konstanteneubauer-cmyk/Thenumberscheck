@@ -110,36 +110,17 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("team QR handover", () => {
-  it("offers WhatsApp with a login link and a confirmed deletion", async () => {
+  it("omits sharing actions from existing readers and confirms deletion", async () => {
     renderTeam();
-    fireEvent.click(await screen.findByRole("button", { name: "Anmeldedaten teilen" }));
-    const whatsapp = screen.getByRole("link", { name: "WhatsApp" });
-    expect(new URL(whatsapp.getAttribute("href")!).searchParams.get("text")).toBe(
-      `Link öffnen: ${READER_LOGIN_URL}\n\nBenutzername: test.ablesung`,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Schließen" }));
-    const remove = screen.getAllByRole("button", { name: "Löschen" })[1]!;
+    const remove = (await screen.findAllByRole("button", { name: "Löschen" }))[1]!;
+    expect(screen.queryByRole("button", { name: "Anmeldedaten teilen" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Handy-QR" })).toBeNull();
     fireEvent.click(remove);
     fireEvent.click(screen.getByRole("button", { name: "Abbrechen" }));
     expect(deleteReaderAccess).not.toHaveBeenCalled();
     fireEvent.click(remove);
     fireEvent.click(screen.getByRole("button", { name: "Endgültig löschen" }));
     await waitFor(() => expect(deleteReaderAccess).toHaveBeenCalledWith(workspace.readers[1]));
-  });
-
-  it("offers QR only for active readers and closes with Escape", async () => {
-    renderTeam();
-    const qrButtons = await screen.findAllByRole("button", { name: "Handy-QR" });
-    expect(qrButtons).toHaveLength(1);
-    qrButtons[0]!.focus();
-    expect(qrButtons[0]).toHaveFocus();
-    fireEvent.click(qrButtons[0]!);
-
-    expect(await screen.findByRole("heading", { name: "Anmeldung am Handy" })).toBeVisible();
-    expect(screen.getByRole("img", { name: `QR-Code für ${READER_LOGIN_URL}` })).toBeVisible();
-    expect(screen.getByText(/ersetzt weder Benutzername noch Kennwort/)).toBeVisible();
-    fireEvent.keyDown(document, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
   });
 
   it("shows the same safe QR directly after synthetic creation", async () => {

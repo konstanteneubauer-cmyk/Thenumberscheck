@@ -9,7 +9,6 @@ import {
   ArrowRight,
   QrCode,
   ShieldX,
-  Share2,
   Trash2,
   X,
   UserPlus,
@@ -99,8 +98,6 @@ function TeamPage() {
   const [busy, setBusy] = useState(false);
   const [credentials, setCredentials] = useState<StartCredentials>(null);
   const [copied, setCopied] = useState(false);
-  const [qrReader, setQrReader] = useState<TeamReader | null>(null);
-  const [shareReader, setShareReader] = useState<TeamReader | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<TeamReader | null>(null);
   const [deleteError, setDeleteError] = useState("");
   const [revokeTarget, setRevokeTarget] = useState<TeamReader | null>(null);
@@ -111,14 +108,6 @@ function TeamPage() {
     try {
       const next = await loadTeamWorkspace();
       setWorkspace(next);
-      setQrReader((current) =>
-        current
-          ? (next.readers.find(
-              (reader) =>
-                reader.user_id === current.user_id && reader.branch_id === current.branch_id,
-            ) ?? null)
-          : null,
-      );
       setBranchId((current) => current || next.branches[0]?.id || "");
     } catch (error) {
       setWorkspace(null);
@@ -403,19 +392,6 @@ function TeamPage() {
                     <div className="team-row-actions">
                       {reader.active && (
                         <>
-                          <Button variant="gold" size="sm" disabled={busy} onClick={() => setShareReader(reader)}>
-                            <Share2 size={15} /> Anmeldedaten teilen
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            disabled={busy}
-                            onClick={() => setQrReader(reader)}
-                          >
-                            <QrCode size={15} />
-                            Handy-QR
-                          </Button>
                           <Button
                             variant="outline"
                             size="sm"
@@ -492,17 +468,6 @@ function TeamPage() {
         </AlertDialogContent>
       </AlertDialog>
 
-      <AlertDialog open={!!shareReader} onOpenChange={open => { if (!open) setShareReader(null); }}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Anmeldedaten teilen</AlertDialogTitle>
-            <AlertDialogDescription>Wählen Sie, wie Sie den Zugang für {shareReader?.alias} weitergeben möchten.</AlertDialogDescription>
-          </AlertDialogHeader>
-          <ReaderLoginShare alias={shareReader?.alias} active={shareReader?.active} />
-          <AlertDialogFooter><AlertDialogAction>Schließen</AlertDialogAction></AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
       <AlertDialog open={!!deleteTarget} onOpenChange={open => { if (!open && !busy) setDeleteTarget(null); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -527,28 +492,6 @@ function TeamPage() {
                 setBusy(false);
               }
             }}>Endgültig löschen</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      <AlertDialog
-        open={!!qrReader}
-        onOpenChange={(open) => {
-          if (!open) setQrReader(null);
-        }}
-      >
-        <AlertDialogContent className="team-qr-dialog">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Übergabe für {qrReader?.alias ?? "Ableser"}</AlertDialogTitle>
-            <AlertDialogDescription>
-              Normale Anmeldung für {qrReader?.branch_name ?? "die zugewiesene Filiale"}. Das
-              Teilen enthält kein Kennwort; der QR-Code ersetzt weder Benutzername noch Kennwort.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <ReaderLoginShare alias={qrReader?.alias} active={qrReader?.active ?? false} />
-          <ReaderLoginQr />
-          <AlertDialogFooter>
-            <AlertDialogAction>Schließen</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
