@@ -1,3 +1,4 @@
+import { readerAliasPattern } from "./personal-alias";
 import { supabase } from "@/integrations/supabase/client";
 import type { RegistrationRequestRow } from "@/lib/account-auth";
 
@@ -74,7 +75,7 @@ export function isEmailIdentifier(value: string): boolean {
 export function validateLogin(email: string, password: string): { email?: string; password?: string } {
   const errors: { email?: string; password?: string } = {};
   const id = email.trim();
-  const ok = isEmailIdentifier(id) ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(id) : LOGIN_ALIAS_PATTERN.test(id);
+  const ok = isEmailIdentifier(id) ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(id) : readerAliasPattern.test(id);
   if (!ok) errors.email = "Bitte eine gültige E-Mail-Adresse oder einen Benutzernamen eingeben.";
   if (!password) errors.password = "Bitte das Passwort eingeben.";
   return errors;

@@ -5,7 +5,8 @@ import {
   Copy,
   KeyRound,
   LogOut,
-  Plus,
+  LockKeyhole,
+  ArrowRight,
   QrCode,
   ShieldX,
   Share2,
@@ -14,6 +15,7 @@ import {
   Users,
   UsersRound,
 } from "lucide-react";
+import { personalAlias } from "@/lib/personal-alias";
 import { AppShell } from "@/components/app-shell";
 import { AccessStatusCard } from "@/components/cloud-workspace";
 import { ReaderLoginQr } from "@/components/reader-login-qr";
@@ -38,7 +40,7 @@ import {
   readerStatus,
   resetReaderPassword,
   revokeReaderAccess,
-  validateNewReader,
+  suggestReaderAlias,
   type TeamReader,
   type TeamWorkspace,
 } from "@/lib/team-access";
@@ -71,8 +73,27 @@ function TeamPage() {
   const [loadError, setLoadError] = useState("");
   const [formOpen, setFormOpen] = useState(false);
   const [branchId, setBranchId] = useState("");
-  const [alias, setAlias] = useState("");
-  const [errors, setErrors] = useState<{ branch?: string; alias?: string }>({});
+  const [first, setFirst] = useState("");
+  const [last, setLast] = useState("");
+  const [checkVersion, setCheckVersion] = useState(0);
+  const [check, setCheck] = useState({ key: "", alias: "", error: "" });
+  const selectedBranch = workspace?.branches.find(branch => branch.id === branchId);
+  const base = personalAlias(first, last, workspace?.company.name ?? "", selectedBranch?.city ?? "");
+  const checkKey = JSON.stringify([branchId, base, checkVersion]);
+  const alias = check.key === checkKey ? check.alias : "";
+  useEffect(() => {
+    if (!formOpen || !base || !branchId) return;
+    let current = true;
+    const timer = window.setTimeout(async () => {
+      try {
+        const name = await suggestReaderAlias(branchId, base);
+        if (current) setCheck({ key: checkKey, alias: name, error: "" });
+      } catch {
+        if (current) setCheck({ key: checkKey, alias: "", error: "Verfügbarkeit konnte nicht geprüft werden." });
+      }
+    }, 250);
+    return () => { current = false; window.clearTimeout(timer); };
+  }, [formOpen, base, branchId, checkKey]);
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false);
   const [credentials, setCredentials] = useState<StartCredentials>(null);
@@ -124,15 +145,9 @@ function TeamPage() {
   const submitCreate = async (event: FormEvent) => {
     event.preventDefault();
     if (busy) return;
-    const found = validateNewReader(branchId, alias);
-    setErrors(found);
+    const branch = selectedBranch;
+    if (!branch || !alias) return;
     setActionError("");
-    if (found.branch || found.alias) return;
-    const branch = workspace?.branches.find((item) => item.id === branchId);
-    if (!branch) {
-      setErrors({ branch: "Bitte wählen Sie eine eigene Filiale aus." });
-      return;
-    }
     setBusy(true);
     try {
       const result = await createReaderAccess(branchId, alias);
@@ -142,10 +157,12 @@ function TeamPage() {
         password: result.startPassword,
       });
       setCopied(false);
-      setAlias("");
+      setFirst("");
+      setLast("");
       setFormOpen(false);
       await load();
     } catch (error) {
+      setCheckVersion(n => n + 1);
       setActionError(
         error instanceof Error ? error.message : "Der Zugang konnte nicht erstellt werden.",
       );
@@ -250,6 +267,7 @@ function TeamPage() {
   const activeCount = workspace?.readers.filter((reader) => reader.active).length ?? 0;
   return (
     <AppShell>
+      {!formOpen && <>
       <header className="dashboard-header">
         <div className="page-heading">
           <h1>Team</h1>
@@ -260,7 +278,8 @@ function TeamPage() {
             variant="gold"
             disabled={!workspace?.branches.length || busy}
             onClick={() => {
-              setFormOpen((value) => !value);
+              setCheckVersion(n => n + 1);
+              setFormOpen(true);
               setActionError("");
             }}
           >
@@ -285,77 +304,35 @@ function TeamPage() {
         </div>
       </section>
 
+      </>}
       {formOpen && workspace && (
-        <section className="setup-card team-create-card">
-          <div className="setup-card-head">
-            <UserPlus size={22} />
-            <div>
-              <h2>Ableser hinzufügen</h2>
-              <p>Das starke Startkennwort wird nach dem Erstellen nur einmal angezeigt.</p>
-            </div>
-          </div>
-          <form className="setup-grid" onSubmit={submitCreate} noValidate>
-            <div className="setup-field">
-              <label htmlFor="team-branch">
-                Filiale <span className="required">*</span>
+        <div className="personal-setup">
+          <div className="personal-steps"><span>✓ Nutzer anlegen</span><strong>② Benutzername festlegen</strong></div>
+          <h1>Persönlicher Benutzername</h1>
+          <form className="setup-card personal-form" onSubmit={submitCreate}>
+            <fieldset disabled={busy}>
+              <label>Vorname<input autoFocus required value={first} onChange={e => setFirst(e.target.value)} /></label>
+              <label>Nachname<input required value={last} onChange={e => setLast(e.target.value)} /></label>
+              <label className="personal-wide">Filiale auswählen<select value={branchId} onChange={e => setBranchId(e.target.value)}>
+                {workspace.branches.map(b => <option key={b.id} value={b.id}>{b.name}{b.city ? " · " + b.city : ""}</option>)}
+              </select></label>
+              <label>Unternehmen<div className="personal-locked"><input readOnly value={workspace.company.name} /><LockKeyhole size={16}/></div></label>
+              <label>Stadt<div className="personal-locked"><input readOnly value={selectedBranch?.city || ""} /><LockKeyhole size={16}/></div></label>
+              <small className="personal-wide">Automatisch aus Vorname.Nachname.Unternehmen.Stadt</small>
+              {!selectedBranch?.city?.trim() && <p className="personal-wide" role="status">Bitte ergänzen Sie zuerst den Ort der Filiale unter „Filialen“.</p>}
+              {first.trim() && last.trim() && selectedBranch?.city?.trim() && !base && <p className="personal-wide" role="alert">Für den Benutzernamen werden Buchstaben oder Ziffern in jedem Namensbestandteil benötigt.</p>}
+              {alias && alias !== base && <p className="personal-notice personal-wide">{base} ist bereits vergeben.</p>}
+              <label className="personal-wide">Vorgeschlagener Benutzername
+                <div className="personal-result"><input readOnly value={alias || base} /><span role="status">{alias ? "✓ Verfügbar" : base && check.key !== checkKey ? "Wird geprüft …" : ""}</span></div>
               </label>
-              <select
-                id="team-branch"
-                value={branchId}
-                onChange={(event) => {
-                  setBranchId(event.target.value);
-                  setErrors(({ branch: _, ...rest }) => rest);
-                }}
-                aria-invalid={!!errors.branch}
-              >
-                {workspace.branches.map((branch) => (
-                  <option key={branch.id} value={branch.id}>
-                    {branch.name}
-                    {branch.city ? ` · ${branch.city}` : ""}
-                  </option>
-                ))}
-              </select>
-              {errors.branch && (
-                <p className="field-error" role="alert">
-                  {errors.branch}
-                </p>
-              )}
-            </div>
-            <div className="setup-field">
-              <label htmlFor="team-alias">
-                Eindeutiger Benutzername <span className="required">*</span>
-              </label>
-              <input
-                id="team-alias"
-                value={alias}
-                maxLength={30}
-                autoCapitalize="none"
-                autoComplete="off"
-                placeholder="z. B. anna.innenstadt"
-                onChange={(event) => {
-                  setAlias(event.target.value);
-                  setErrors(({ alias: _, ...rest }) => rest);
-                }}
-                aria-invalid={!!errors.alias}
-                aria-describedby="team-alias-hint"
-              />
-              <small id="team-alias-hint">
-                3–30 Zeichen; Groß- und Kleinschreibung werden nicht unterschieden.
-              </small>
-              {errors.alias && (
-                <p className="field-error" role="alert">
-                  {errors.alias}
-                </p>
-              )}
-            </div>
-            <div className="cloud-branch-submit">
-              <Button type="submit" variant="gold" disabled={busy}>
-                <Plus size={16} />
-                {busy ? "Zugang wird erstellt …" : "Zugang erstellen"}
-              </Button>
-            </div>
+              {check.key === checkKey && check.error && <div className="personal-wide" role="alert">{check.error} <Button type="button" variant="outline" onClick={() => setCheckVersion(n => n + 1)}>Erneut prüfen</Button></div>}
+              <div className="personal-actions personal-wide">
+                <Button type="button" variant="outline" onClick={() => {setFormOpen(false); setCheck({key:"",alias:"",error:""}); setActionError("");}}>Abbrechen</Button>
+                <Button type="submit" variant="gold" disabled={!alias || busy}>Benutzername übernehmen <ArrowRight size={17}/></Button>
+              </div>
+            </fieldset>
           </form>
-        </section>
+        </div>
       )}
 
       {actionError && (
@@ -363,7 +340,7 @@ function TeamPage() {
           {actionError}
         </p>
       )}
-      {loadError ? (
+      {!formOpen && (loadError ? (
         <section className="setup-card" role="alert">
           <h2>Team nicht verfügbar</h2>
           <p>{loadError}</p>
@@ -466,7 +443,7 @@ function TeamPage() {
             )}
           </section>
         </>
-      )}
+      ))}
 
       <AlertDialog
         open={!!credentials}

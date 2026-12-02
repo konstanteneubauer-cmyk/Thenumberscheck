@@ -11,7 +11,7 @@ const requestSchema = z.discriminatedUnion("action", [
     alias: z
       .string()
       .trim()
-      .regex(/^[A-Za-z0-9._-]{3,30}$/),
+      .regex(/^[A-Za-z0-9._-]{3,128}$/),
   }),
   z.object({ action: z.literal("reset"), userId: z.string().uuid() }),
   z.object({ action: z.literal("prepare-password-change") }),
@@ -82,7 +82,7 @@ function createPublishableFetch(publishableKey: string): typeof fetch {
 
 function errorStatus(message: string): { status: number; text: string } {
   const normalized = message.toLowerCase();
-  if (normalized.includes("alias unavailable")) {
+  if (normalized.includes("alias unavailable") || normalized.includes("login_aliases_lower")) {
     return {
       status: 409,
       text: "Dieser Benutzername ist bereits vergeben. Bitte wählen Sie einen anderen.",
@@ -91,7 +91,7 @@ function errorStatus(message: string): { status: number; text: string } {
   if (normalized.includes("invalid alias")) {
     return {
       status: 400,
-      text: "Bitte 3 bis 30 zulässige Zeichen für den Benutzernamen verwenden.",
+      text: "Bitte 3 bis 128 zulässige Zeichen für den Benutzernamen verwenden.",
     };
   }
   if (normalized.includes("reader not found")) {

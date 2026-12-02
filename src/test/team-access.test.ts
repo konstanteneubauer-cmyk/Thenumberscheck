@@ -11,6 +11,7 @@ import {
   revokeReaderAccess,
   teamWorkspaceSchema,
   validateNewReader,
+  suggestReaderAlias,
 } from "@/lib/team-access";
 
 const branchId = "11111111-1111-4111-8111-111111111111";
@@ -29,6 +30,13 @@ describe("team access", () => {
       alias: expect.any(String),
     });
     expect(validateNewReader(branchId, "Anna.Innenstadt")).toEqual({});
+  });
+
+  it("checks a six-digit alternative before returning it for a taken alias", async () => {
+    rpc.mockResolvedValueOnce({ error: { message: "alias unavailable" } });
+    const name = await suggestReaderAlias(branchId, "Lena.Mueller.Athos.Berlin");
+    expect(name).toMatch(/^Lena\.Mueller\.Athos\.Berlin\.[0-9]{6}$/);
+    expect(rpc).toHaveBeenLastCalledWith("tnc_team_prepare_create", { p_branch_id: branchId, p_alias: name });
   });
 
   it("distinguishes active, password-required and revoked readers", () => {

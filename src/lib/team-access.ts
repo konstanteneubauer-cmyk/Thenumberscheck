@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
-import { validateLoginAlias } from "@/lib/admin-auth";
+import { readerAliasPattern } from "./personal-alias";
 
 const uuid = z.string().uuid();
 
@@ -31,8 +31,7 @@ export function validateNewReader(
   const errors: { branch?: string; alias?: string } = {};
   if (!uuid.safeParse(branchId).success)
     errors.branch = "Bitte wählen Sie eine eigene Filiale aus.";
-  const aliasError = validateLoginAlias(alias);
-  if (aliasError) errors.alias = aliasError;
+  if (!readerAliasPattern.test(alias.trim())) errors.alias = "Bitte einen gültigen Benutzernamen verwenden.";
   return errors;
 }
 
@@ -124,4 +123,15 @@ export async function deleteReaderAccess(reader: TeamReader): Promise<void> {
     p_user_id: reader.user_id,
   });
   if (error) throw error;
+}
+
+export async function suggestReaderAlias(branchId: string, base: string): Promise<string> {
+  let candidate = base;
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const { error } = await supabase.rpc("tnc_team_prepare_create", { p_branch_id: branchId, p_alias: candidate });
+    if (!error) return candidate;
+    if (!error.message.includes("alias unavailable")) throw new Error("Die Verfügbarkeit konnte nicht geprüft werden.");
+    candidate = base + "." + (100000 + crypto.getRandomValues(new Uint32Array(1))[0] % 900000);
+  }
+  throw new Error("Es konnte kein freier Benutzername gefunden werden.");
 }

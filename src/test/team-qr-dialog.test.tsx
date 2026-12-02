@@ -20,6 +20,7 @@ vi.mock("@/lib/team-access", async () => ({
   ...(await vi.importActual<typeof import("@/lib/team-access")>("@/lib/team-access")),
   loadTeamWorkspace,
   createReaderAccess,
+  suggestReaderAlias: async (_branch: string, base: string) => base,
   resetReaderPassword,
   revokeReaderAccess,
   deleteReaderAccess,
@@ -41,7 +42,7 @@ const readerId = "22222222-2222-4222-8222-222222222222";
 const revokedId = "33333333-3333-4333-8333-333333333333";
 const workspace = {
   company: { id: "44444444-4444-4444-8444-444444444444", name: "QR Testfirma" },
-  branches: [{ id: branchId, name: "Testfiliale Nord", city: null }],
+  branches: [{ id: branchId, name: "Testfiliale Nord", city: "Berlin" }],
   readers: [
     {
       user_id: readerId,
@@ -94,7 +95,7 @@ beforeEach(() => {
   loadTeamWorkspace.mockResolvedValue(workspace);
   createReaderAccess.mockResolvedValue({
     userId: "66666666-6666-4666-8666-666666666666",
-    alias: "neu.test",
+    alias: "Lena.Mueller.QR-Testfirma.Berlin",
     startPassword: "SyntheticStart!234",
   });
   resetReaderPassword.mockResolvedValue({ userId: readerId, startPassword: "SyntheticReset!234" });
@@ -139,14 +140,14 @@ describe("team QR handover", () => {
   it("shows the same safe QR directly after synthetic creation", async () => {
     renderTeam();
     fireEvent.click(await screen.findByRole("button", { name: "Ableser hinzufügen" }));
-    fireEvent.change(screen.getByLabelText(/Eindeutiger Benutzername/), {
-      target: { value: "neu.test" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Zugang erstellen" }));
+    fireEvent.change(screen.getByLabelText("Vorname"), { target: { value: "Lena" } });
+    fireEvent.change(screen.getByLabelText("Nachname"), { target: { value: "Müller" } });
+    await screen.findByText("✓ Verfügbar");
+    fireEvent.click(screen.getByRole("button", { name: "Benutzername übernehmen" }));
 
     expect(await screen.findByText("SyntheticStart!234")).toBeVisible();
-    await checkHandover("neu.test", "SyntheticStart!234");
-    expect(createReaderAccess).toHaveBeenCalledWith(branchId, "neu.test");
+    await checkHandover("Lena.Mueller.QR-Testfirma.Berlin", "SyntheticStart!234");
+    expect(createReaderAccess).toHaveBeenCalledWith(branchId, "Lena.Mueller.QR-Testfirma.Berlin");
   });
 
   it("shows the QR after reset and confirms simulated revocation", async () => {
