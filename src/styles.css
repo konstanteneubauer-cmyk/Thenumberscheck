@@ -1116,7 +1116,7 @@
 .team-list-section { margin-top:26px; }
 .team-list-section .section-heading h2 { display:flex; align-items:center; gap:10px; }
 .team-list { background:var(--card); border:1px solid var(--border); border-radius:16px; box-shadow:var(--soft-shadow); overflow:hidden; }
-.team-list-head,.team-row { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(120px,0.8fr) minmax(0,1.9fr); gap:16px; align-items:center; padding:15px 18px; }
+.team-list-head,.team-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(120px,0.8fr) minmax(0,1.9fr); gap:16px; align-items:center; padding:15px 18px; }
 .team-list-head { background:var(--muted); color:var(--muted-foreground); font-size:13px; font-weight:650; }
 .team-row + .team-row { border-top:1px solid var(--border); }
 .team-reader-name { display:inline-flex; align-items:center; gap:8px; max-width:100%; text-align:left; font-weight:700; overflow-wrap:anywhere; cursor:pointer; }

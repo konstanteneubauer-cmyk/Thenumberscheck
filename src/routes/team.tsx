@@ -376,7 +376,6 @@ function TeamPage() {
             ) : (
               <div className="team-list">
                 <div className="team-list-head team-filter-head">
-                  <span>Name</span>
                   <Select value={filterId || "all"} onValueChange={value => {
                     setBranchFilter(value === "all" ? "" : value);
                     setExpandedReader(null);
@@ -389,6 +388,7 @@ function TeamPage() {
                       {branches.map(branch => <SelectItem key={branch.id} value={branch.id}>{branch.name}</SelectItem>)}
                     </SelectContent>
                   </Select>
+                  <span>Name</span>
                   <span>Status</span>
                   <span>Aktionen</span>
                 </div>
@@ -400,6 +400,7 @@ function TeamPage() {
                   const displayName = [firstName, lastName].filter(Boolean).join(" ") || "Ableser";
                   return (
                     <article className={index > 0 && visibleReaders[index - 1]?.branch_id !== reader.branch_id ? "team-row team-branch-start" : "team-row"} key={key}>
+                      <span data-label="Filiale">{reader.branch_name}</span>
                       <div data-label="Name">
                         <button type="button" className="team-reader-name" aria-expanded={expanded}
                           aria-controls={`reader-alias-${key}`}
@@ -408,7 +409,6 @@ function TeamPage() {
                           {displayName}
                         </button>
                       </div>
-                      <span data-label="Filiale">{reader.branch_name}</span>
                       <span
                         data-label="Status"
                         className={`team-status ${reader.active ? (reader.must_change_password ? "is-pending" : "is-active") : "is-revoked"}`}
