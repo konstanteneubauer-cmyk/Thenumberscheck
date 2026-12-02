@@ -151,7 +151,6 @@ function Dashboard() {
             setCompanySetup(next);
             setEditingStep(null);
           }}
-          onCancelEdit={companySetup.setupCompleted ? () => setEditingStep(null) : undefined}
           onSignOut={handleSignOut}
           signingOut={signingOut}
         />

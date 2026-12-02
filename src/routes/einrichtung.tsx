@@ -86,7 +86,6 @@ function EinrichtungPage() {
         initialStep={1}
         onStateChange={setCompanySetup}
         onCompleted={() => navigate({ to: "/dashboard" })}
-        onCancelEdit={companySetup.setupCompleted ? () => navigate({ to: "/dashboard" }) : undefined}
         onSignOut={handleSignOut}
         signingOut={signingOut}
       />

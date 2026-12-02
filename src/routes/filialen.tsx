@@ -80,7 +80,6 @@ function Filialen() {
         initialStep={companySetup.industry ? 2 : 1}
         onStateChange={setCompanySetup}
         onCompleted={() => navigate({ to: "/dashboard" })}
-        onCancelEdit={companySetup.setupCompleted ? () => navigate({ to: "/dashboard" }) : undefined}
         onSignOut={handleSignOut}
         signingOut={signingOut}
       />

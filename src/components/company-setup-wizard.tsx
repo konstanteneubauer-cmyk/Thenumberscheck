@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
   ArrowLeft,
@@ -54,7 +55,6 @@ export function CompanySetupWizard({
   initialStep,
   onStateChange,
   onCompleted,
-  onCancelEdit,
   onSignOut,
   signingOut = false,
 }: {
@@ -62,7 +62,6 @@ export function CompanySetupWizard({
   initialStep?: 1 | 2 | 3 | undefined;
   onStateChange: (next: CompanySetupState) => void;
   onCompleted: (next: CompanySetupState) => void;
-  onCancelEdit?: (() => void) | undefined;
   onSignOut: () => void;
   signingOut?: boolean | undefined;
 }) {
@@ -288,10 +287,12 @@ export function CompanySetupWizard({
           {state.companyName} · Unternehmensleitung
         </span>
         <div className="setup-top-actions">
-          {onCancelEdit && (
-            <Button type="button" variant="outline" size="sm" onClick={onCancelEdit}>
-              <ArrowLeft size={15} aria-hidden="true" />
-              Zur Startseite
+          {state.setupCompleted && (
+            <Button variant="outline" size="sm" asChild>
+              <Link to="/einstellungen">
+                <ArrowLeft size={15} aria-hidden="true" />
+                Zurück zu den Einstellungen
+              </Link>
             </Button>
           )}
           <Button type="button" variant="outline" size="sm" disabled={signingOut} onClick={onSignOut}>
