@@ -9,6 +9,6 @@ it("opens a mail draft with intact credentials and a public QR link", () => {
   expect(url.pathname).toBe("");
   expect([...url.searchParams.keys()]).toEqual(["subject", "body"]);
   expect(url.searchParams.get("body")?.replaceAll("\r\n", "\n")).toBe(
-    message + "\n\nQR-Code öffnen:\nhttps://tnc-insights.de/anmeldung-qr.svg",
+    message + "\n\nQR-Code anzeigen:\nhttps://tnc-insights.de/anmeldung-qr.svg",
   );
 });
