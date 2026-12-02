@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AblesungRouteImport } from './routes/ablesung'
 import { Route as AdministratorRouteImport } from './routes/administrator'
 import { Route as AnmeldenRouteImport } from './routes/anmelden'
 import { Route as DashboardRouteImport } from './routes/dashboard'
@@ -19,6 +20,7 @@ import { Route as FilialenRouteImport } from './routes/filialen'
 import { Route as KennzahlenRouteImport } from './routes/kennzahlen'
 import { Route as MonatsmeldungRouteImport } from './routes/monatsmeldung'
 import { Route as PasswortNeuRouteImport } from './routes/passwort-neu'
+import { Route as TeamRouteImport } from './routes/team'
 import { Route as UebersichtenRouteImport } from './routes/uebersichten'
 import { Route as VerbindungRouteImport } from './routes/verbindung'
 import { Route as VerlaufRouteImport } from './routes/verlauf'
@@ -29,10 +31,16 @@ import { Route as AdministratorUnternehmenRouteImport } from './routes/administr
 import { Route as ApiOwnerDeleteDeputyRouteImport } from './routes/api/owner-delete-deputy'
 import { Route as AdministratorUnternehmenIndexRouteImport } from './routes/administrator.unternehmen.index'
 import { Route as AdministratorUnternehmenCompanyIdRouteImport } from './routes/administrator.unternehmen.$companyId'
+import { Route as ApiPublicTeamAccessRouteImport } from './routes/api/public/team-access'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AblesungRoute = AblesungRouteImport.update({
+  id: '/ablesung',
+  path: '/ablesung',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdministratorRoute = AdministratorRouteImport.update({
@@ -78,6 +86,11 @@ const MonatsmeldungRoute = MonatsmeldungRouteImport.update({
 const PasswortNeuRoute = PasswortNeuRouteImport.update({
   id: '/passwort-neu',
   path: '/passwort-neu',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TeamRoute = TeamRouteImport.update({
+  id: '/team',
+  path: '/team',
   getParentRoute: () => rootRouteImport,
 } as any)
 const UebersichtenRoute = UebersichtenRouteImport.update({
@@ -135,9 +148,15 @@ const AdministratorUnternehmenCompanyIdRoute =
     path: '/$companyId',
     getParentRoute: () => AdministratorUnternehmenRoute,
   } as any)
+const ApiPublicTeamAccessRoute = ApiPublicTeamAccessRouteImport.update({
+  id: '/api/public/team-access',
+  path: '/api/public/team-access',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/ablesung': typeof AblesungRoute
   '/administrator': typeof AdministratorRouteWithChildren
   '/anmelden': typeof AnmeldenRoute
   '/dashboard': typeof DashboardRoute
@@ -147,6 +166,7 @@ export interface FileRoutesByFullPath {
   '/kennzahlen': typeof KennzahlenRoute
   '/monatsmeldung': typeof MonatsmeldungRoute
   '/passwort-neu': typeof PasswortNeuRoute
+  '/team': typeof TeamRoute
   '/uebersichten': typeof UebersichtenRoute
   '/verbindung': typeof VerbindungRoute
   '/verlauf': typeof VerlaufRoute
@@ -156,10 +176,12 @@ export interface FileRoutesByFullPath {
   '/api/owner-delete-deputy': typeof ApiOwnerDeleteDeputyRoute
   '/administrator/': typeof AdministratorIndexRoute
   '/administrator/unternehmen/$companyId': typeof AdministratorUnternehmenCompanyIdRoute
+  '/api/public/team-access': typeof ApiPublicTeamAccessRoute
   '/administrator/unternehmen/': typeof AdministratorUnternehmenIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/ablesung': typeof AblesungRoute
   '/anmelden': typeof AnmeldenRoute
   '/dashboard': typeof DashboardRoute
   '/einladungen': typeof EinladungenRoute
@@ -168,6 +190,7 @@ export interface FileRoutesByTo {
   '/kennzahlen': typeof KennzahlenRoute
   '/monatsmeldung': typeof MonatsmeldungRoute
   '/passwort-neu': typeof PasswortNeuRoute
+  '/team': typeof TeamRoute
   '/uebersichten': typeof UebersichtenRoute
   '/verbindung': typeof VerbindungRoute
   '/verlauf': typeof VerlaufRoute
@@ -176,11 +199,13 @@ export interface FileRoutesByTo {
   '/api/owner-delete-deputy': typeof ApiOwnerDeleteDeputyRoute
   '/administrator': typeof AdministratorIndexRoute
   '/administrator/unternehmen/$companyId': typeof AdministratorUnternehmenCompanyIdRoute
+  '/api/public/team-access': typeof ApiPublicTeamAccessRoute
   '/administrator/unternehmen': typeof AdministratorUnternehmenIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/ablesung': typeof AblesungRoute
   '/administrator': typeof AdministratorRouteWithChildren
   '/anmelden': typeof AnmeldenRoute
   '/dashboard': typeof DashboardRoute
@@ -190,6 +215,7 @@ export interface FileRoutesById {
   '/kennzahlen': typeof KennzahlenRoute
   '/monatsmeldung': typeof MonatsmeldungRoute
   '/passwort-neu': typeof PasswortNeuRoute
+  '/team': typeof TeamRoute
   '/uebersichten': typeof UebersichtenRoute
   '/verbindung': typeof VerbindungRoute
   '/verlauf': typeof VerlaufRoute
@@ -199,12 +225,14 @@ export interface FileRoutesById {
   '/api/owner-delete-deputy': typeof ApiOwnerDeleteDeputyRoute
   '/administrator/': typeof AdministratorIndexRoute
   '/administrator/unternehmen/$companyId': typeof AdministratorUnternehmenCompanyIdRoute
+  '/api/public/team-access': typeof ApiPublicTeamAccessRoute
   '/administrator/unternehmen/': typeof AdministratorUnternehmenIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/ablesung'
     | '/administrator'
     | '/anmelden'
     | '/dashboard'
@@ -214,6 +242,7 @@ export interface FileRouteTypes {
     | '/kennzahlen'
     | '/monatsmeldung'
     | '/passwort-neu'
+    | '/team'
     | '/uebersichten'
     | '/verbindung'
     | '/verlauf'
@@ -223,10 +252,12 @@ export interface FileRouteTypes {
     | '/api/owner-delete-deputy'
     | '/administrator/'
     | '/administrator/unternehmen/$companyId'
+    | '/api/public/team-access'
     | '/administrator/unternehmen/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/ablesung'
     | '/anmelden'
     | '/dashboard'
     | '/einladungen'
@@ -235,6 +266,7 @@ export interface FileRouteTypes {
     | '/kennzahlen'
     | '/monatsmeldung'
     | '/passwort-neu'
+    | '/team'
     | '/uebersichten'
     | '/verbindung'
     | '/verlauf'
@@ -243,10 +275,12 @@ export interface FileRouteTypes {
     | '/api/owner-delete-deputy'
     | '/administrator'
     | '/administrator/unternehmen/$companyId'
+    | '/api/public/team-access'
     | '/administrator/unternehmen'
   id:
     | '__root__'
     | '/'
+    | '/ablesung'
     | '/administrator'
     | '/anmelden'
     | '/dashboard'
@@ -256,6 +290,7 @@ export interface FileRouteTypes {
     | '/kennzahlen'
     | '/monatsmeldung'
     | '/passwort-neu'
+    | '/team'
     | '/uebersichten'
     | '/verbindung'
     | '/verlauf'
@@ -265,11 +300,13 @@ export interface FileRouteTypes {
     | '/api/owner-delete-deputy'
     | '/administrator/'
     | '/administrator/unternehmen/$companyId'
+    | '/api/public/team-access'
     | '/administrator/unternehmen/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AblesungRoute: typeof AblesungRoute
   AdministratorRoute: typeof AdministratorRouteWithChildren
   AnmeldenRoute: typeof AnmeldenRoute
   DashboardRoute: typeof DashboardRoute
@@ -279,10 +316,12 @@ export interface RootRouteChildren {
   KennzahlenRoute: typeof KennzahlenRoute
   MonatsmeldungRoute: typeof MonatsmeldungRoute
   PasswortNeuRoute: typeof PasswortNeuRoute
+  TeamRoute: typeof TeamRoute
   UebersichtenRoute: typeof UebersichtenRoute
   VerbindungRoute: typeof VerbindungRoute
   VerlaufRoute: typeof VerlaufRoute
   ApiOwnerDeleteDeputyRoute: typeof ApiOwnerDeleteDeputyRoute
+  ApiPublicTeamAccessRoute: typeof ApiPublicTeamAccessRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -292,6 +331,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ablesung': {
+      id: '/ablesung'
+      path: '/ablesung'
+      fullPath: '/ablesung'
+      preLoaderRoute: typeof AblesungRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/administrator': {
@@ -355,6 +401,13 @@ declare module '@tanstack/react-router' {
       path: '/passwort-neu'
       fullPath: '/passwort-neu'
       preLoaderRoute: typeof PasswortNeuRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/team': {
+      id: '/team'
+      path: '/team'
+      fullPath: '/team'
+      preLoaderRoute: typeof TeamRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/uebersichten': {
@@ -427,6 +480,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdministratorUnternehmenCompanyIdRouteImport
       parentRoute: typeof AdministratorUnternehmenRoute
     }
+    '/api/public/team-access': {
+      id: '/api/public/team-access'
+      path: '/api/public/team-access'
+      fullPath: '/api/public/team-access'
+      preLoaderRoute: typeof ApiPublicTeamAccessRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -468,6 +528,7 @@ const AdministratorRouteWithChildren = AdministratorRoute._addFileChildren(
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AblesungRoute: AblesungRoute,
   AdministratorRoute: AdministratorRouteWithChildren,
   AnmeldenRoute: AnmeldenRoute,
   DashboardRoute: DashboardRoute,
@@ -477,10 +538,12 @@ const rootRouteChildren: RootRouteChildren = {
   KennzahlenRoute: KennzahlenRoute,
   MonatsmeldungRoute: MonatsmeldungRoute,
   PasswortNeuRoute: PasswortNeuRoute,
+  TeamRoute: TeamRoute,
   UebersichtenRoute: UebersichtenRoute,
   VerbindungRoute: VerbindungRoute,
   VerlaufRoute: VerlaufRoute,
   ApiOwnerDeleteDeputyRoute: ApiOwnerDeleteDeputyRoute,
+  ApiPublicTeamAccessRoute: ApiPublicTeamAccessRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
