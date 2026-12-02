@@ -6,7 +6,6 @@ const loadTeamWorkspace = vi.hoisted(() => vi.fn());
 const createReaderAccess = vi.hoisted(() => vi.fn());
 const resetReaderPassword = vi.hoisted(() => vi.fn());
 const deleteReaderAccess = vi.hoisted(() => vi.fn());
-const revokeReaderAccess = vi.hoisted(() => vi.fn());
 const checkAccountAccess = vi.hoisted(() => vi.fn());
 const signOut = vi.hoisted(() => vi.fn());
 const navigate = vi.hoisted(() => vi.fn());
@@ -22,7 +21,6 @@ vi.mock("@/lib/team-access", async () => ({
   createReaderAccess,
   suggestReaderAlias: async (_branch: string, base: string) => base,
   resetReaderPassword,
-  revokeReaderAccess,
   deleteReaderAccess,
 }));
 vi.mock("@/components/app-shell", () => ({
@@ -104,7 +102,6 @@ beforeEach(() => {
     startPassword: "SyntheticStart!234",
   });
   resetReaderPassword.mockResolvedValue({ userId: readerId, startPassword: "SyntheticReset!234" });
-  revokeReaderAccess.mockResolvedValue(undefined);
 });
 
 afterEach(cleanup);
@@ -136,16 +133,14 @@ describe("team QR handover", () => {
     expect(createReaderAccess).toHaveBeenCalledWith(branchId, "Lena.Mueller.QR-Testfirma.Berlin");
   });
 
-  it("shows the QR after reset and confirms simulated revocation", async () => {
+  it("shows the QR after reset and only the remaining team actions", async () => {
     renderTeam();
-    fireEvent.click(await screen.findByRole("button", { name: "Startkennwort neu" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Kennwort neu vergeben" }));
     expect(await screen.findByText("SyntheticReset!234")).toBeVisible();
     await checkHandover("test.ablesung", "SyntheticReset!234");
     expect(resetReaderPassword).toHaveBeenCalledWith(readerId);
     fireEvent.click(screen.getByRole("button", { name: "Fertig" }));
 
-    fireEvent.click(await screen.findByRole("button", { name: "Zugriff entziehen" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Ja, Zugriff entziehen" }));
-    await waitFor(() => expect(revokeReaderAccess).toHaveBeenCalledWith(readerId));
+    expect(screen.queryByRole("button", { name: "Zugriff entziehen" })).toBeNull();
   });
 });

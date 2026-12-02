@@ -143,7 +143,7 @@ export function ReaderLoginShare({ alias, startPassword, active = true, size = "
           {!active ? "Gesperrte Zugänge können nicht geteilt werden." : "Gültiger Benutzername erforderlich."}
         </small>
       )}
-      <small>Ein neues Startkennwort erhalten Sie über „Startkennwort neu“.</small>
+      <small>Ein neues Startkennwort erhalten Sie über „Kennwort neu vergeben“.</small>
 
       {feedback && (
         <p className="reader-login-share-feedback" role={feedbackIsError ? "alert" : "status"}>

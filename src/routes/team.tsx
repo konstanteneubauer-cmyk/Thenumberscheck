@@ -39,7 +39,6 @@ import {
   loadTeamWorkspace,
   readerStatus,
   resetReaderPassword,
-  revokeReaderAccess,
   suggestReaderAlias,
   type TeamReader,
   type TeamWorkspace,
@@ -100,7 +99,6 @@ function TeamPage() {
   const [copied, setCopied] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<TeamReader | null>(null);
   const [deleteError, setDeleteError] = useState("");
-  const [revokeTarget, setRevokeTarget] = useState<TeamReader | null>(null);
   const [signingOut, setSigningOut] = useState(false);
 
   const load = useCallback(async () => {
@@ -181,23 +179,6 @@ function TeamPage() {
         error instanceof Error
           ? error.message
           : "Das Startkennwort konnte nicht neu gesetzt werden.",
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const confirmRevoke = async () => {
-    if (!revokeTarget || busy) return;
-    setBusy(true);
-    setActionError("");
-    try {
-      await revokeReaderAccess(revokeTarget.user_id);
-      setRevokeTarget(null);
-      await load();
-    } catch (error) {
-      setActionError(
-        error instanceof Error ? error.message : "Der Zugriff konnte nicht entzogen werden.",
       );
     } finally {
       setBusy(false);
@@ -391,26 +372,15 @@ function TeamPage() {
                     </span>
                     <div className="team-row-actions">
                       {reader.active && (
-                        <>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            disabled={busy}
-                            onClick={() => resetPassword(reader)}
-                          >
-                            <KeyRound size={15} />
-                            Startkennwort neu
-                          </Button>
-                          <Button
-                            variant="destructive"
-                            size="sm"
-                            disabled={busy}
-                            onClick={() => setRevokeTarget(reader)}
-                          >
-                            <ShieldX size={15} />
-                            Zugriff entziehen
-                          </Button>
-                        </>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => resetPassword(reader)}
+                        >
+                          <KeyRound size={15} />
+                          Kennwort neu vergeben
+                        </Button>
                       )}
                       <Button variant="outline" size="sm" disabled={busy} onClick={() => { setDeleteError(""); setDeleteTarget(reader); }}>
                         <Trash2 size={15} /> Löschen
@@ -496,36 +466,6 @@ function TeamPage() {
         </AlertDialogContent>
       </AlertDialog>
 
-      <AlertDialog
-        open={!!revokeTarget}
-        onOpenChange={(open) => {
-          if (!open && !busy) setRevokeTarget(null);
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Zugriff wirklich entziehen?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Der Zugang von „{revokeTarget?.alias}“ für „{revokeTarget?.branch_name}“ wird sofort
-              gesperrt – auch für eine bestehende Sitzung. Alle vorhandenen Ablesungen bleiben
-              erhalten.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={busy}>Abbrechen</AlertDialogCancel>
-            <AlertDialogAction
-              className="button-destructive"
-              disabled={busy}
-              onClick={(event) => {
-                event.preventDefault();
-                void confirmRevoke();
-              }}
-            >
-              {busy ? "Wird entzogen …" : "Ja, Zugriff entziehen"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </AppShell>
   );
 }
