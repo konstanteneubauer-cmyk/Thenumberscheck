@@ -138,9 +138,13 @@ describe("team QR handover", () => {
     const filter = await screen.findByRole("combobox", { name: "Nach Filiale filtern" });
     const names = () => screen.getAllByRole("article").map(row => within(row).getAllByRole("button")[0]!.textContent);
     expect(names()).toEqual(["Dirk Otto", "Andy Stachel", "Anna Abel"]);
-    fireEvent.change(filter, { target: { value: nord.id } });
+    // jsdom does not implement scrolling focused listbox options into view.
+    HTMLElement.prototype.scrollIntoView ??= () => {};
+    fireEvent.keyDown(filter, { key: "Enter" });
+    fireEvent.click(await screen.findByRole("option", { name: "Nord" }));
     expect(names()).toEqual(["Anna Abel"]);
-    fireEvent.change(filter, { target: { value: "" } });
+    fireEvent.keyDown(filter, { key: "Enter" });
+    fireEvent.click(await screen.findByRole("option", { name: "Alle Filialen" }));
     expect(names()).toHaveLength(3);
   });
 

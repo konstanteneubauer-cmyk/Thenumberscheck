@@ -21,6 +21,7 @@ import { AppShell } from "@/components/app-shell";
 import { AccessStatusCard } from "@/components/cloud-workspace";
 import { ReaderLoginQr } from "@/components/reader-login-qr";
 import { ReaderLoginShare } from "@/components/reader-login-share";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -376,11 +377,18 @@ function TeamPage() {
               <div className="team-list">
                 <div className="team-list-head team-filter-head">
                   <span>Name</span>
-                  <select className="team-branch-filter" aria-label="Nach Filiale filtern" value={filterId}
-                    onChange={event => { setBranchFilter(event.target.value); setExpandedReader(null); }}>
-                    <option value="">Alle Filialen</option>
-                    {branches.map(branch => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
-                  </select>
+                  <Select value={filterId || "all"} onValueChange={value => {
+                    setBranchFilter(value === "all" ? "" : value);
+                    setExpandedReader(null);
+                  }}>
+                    <SelectTrigger className="team-branch-filter" aria-label="Nach Filiale filtern">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="team-branch-menu" align="start">
+                      <SelectItem value="all">Alle Filialen</SelectItem>
+                      {branches.map(branch => <SelectItem key={branch.id} value={branch.id}>{branch.name}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
                   <span>Status</span>
                   <span>Aktionen</span>
                 </div>
