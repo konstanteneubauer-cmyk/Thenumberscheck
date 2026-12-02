@@ -166,10 +166,6 @@ function Dashboard() {
             <p>{companySetup.companyName} · Unternehmensleitung</p>
           </div>
           <div className="header-actions">
-            <Button type="button" variant="outline" onClick={() => setEditingStep(1)}>
-              <Pencil size={16} aria-hidden="true" />
-              Einrichtung bearbeiten
-            </Button>
             <Button type="button" variant="outline" disabled={signingOut} onClick={handleSignOut}>
               <LogOut size={16} aria-hidden="true" />
               {signingOut ? "Wird abgemeldet …" : "Abmelden"}
