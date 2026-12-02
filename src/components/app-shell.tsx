@@ -1,13 +1,13 @@
 import { Link, useLocation } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Check, House, MapPin, Layers, ChartNoAxesColumnIncreasing, Users, UsersRound, ArrowLeft, Info, ClipboardList, History, Building2 } from "lucide-react";
+import { Check, House, MapPin, Layers, ChartNoAxesColumnIncreasing, Users, UsersRound, Settings, ArrowLeft, Info, ClipboardList, History, Building2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ADMIN_NAV_ACCESS_QUERY_KEY, ADMIN_PENDING_COUNT_QUERY_KEY, checkAdminAccess, fetchAdminPendingRequestCount } from "@/lib/admin-auth";
 import { checkAccountAccess } from "@/lib/account-auth";
 import { BrandLogo, BrandMonogramLight } from "./brand-logo";
 import type { ReactNode } from "react";
 
-const navigation = [{ name: "Dashboard", to: "/dashboard", icon: House }, { name: "Filialen", to: "/filialen", icon: MapPin }, { name: "Monatsmeldung", to: "/monatsmeldung", icon: ClipboardList }, { name: "Verlauf", to: "/verlauf", icon: History }, { name: "Übersichten", to: "/uebersichten", icon: Layers }, { name: "Kennzahlen", to: "/kennzahlen", icon: ChartNoAxesColumnIncreasing }, { name: "Einladungen", to: "/einladungen", icon: Users }, { name: "Team", to: "/team", icon: UsersRound }] as const;
+const navigation = [{ name: "Dashboard", to: "/dashboard", icon: House }, { name: "Filialen", to: "/filialen", icon: MapPin }, { name: "Monatsmeldung", to: "/monatsmeldung", icon: ClipboardList }, { name: "Verlauf", to: "/verlauf", icon: History }, { name: "Übersichten", to: "/uebersichten", icon: Layers }, { name: "Kennzahlen", to: "/kennzahlen", icon: ChartNoAxesColumnIncreasing }, { name: "Team", to: "/team", icon: UsersRound }, { name: "Einstellungen", to: "/einstellungen", icon: Settings }] as const;
 const readerNavigation = [{ name: "Zählerstände", to: "/ablesung", icon: ClipboardList }] as const;
 
 export function AppShell({
@@ -52,7 +52,7 @@ export function AppShell({
       ? readerNavigation
       : accountAccess?.kind === "company_member" && accountAccess.role === "leitung"
         ? navigation
-        : navigation.filter((item) => item.to !== "/team");
+        : navigation.filter((item) => item.to !== "/team" && item.to !== "/einstellungen");
 
   return (
     <div className="app-shell">
@@ -89,7 +89,7 @@ export function AppShell({
                 <Link to={item.to}>
                   <item.icon aria-hidden="true" />
                   <span>{item.name}</span>
-                  {(item.to === "/uebersichten" || item.to === "/einladungen") && (
+                  {item.to === "/uebersichten" && (
                     <span className="nav-later">Später</span>
                   )}
                 </Link>

@@ -134,25 +134,6 @@ export function validateOptionalLoginAlias(alias: string): string | null {
   return validateLoginAlias(alias);
 }
 
-export function validateAliasSetup(
-  email: string,
-  password: string,
-  alias: string,
-): { email?: string; password?: string; alias?: string } {
-  const errors: { email?: string; password?: string; alias?: string } = {};
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-    errors.email = "Bitte Ihre bestehende E-Mail-Adresse eingeben.";
-  }
-  if (!password) {
-    errors.password = "Bitte das Passwort eingeben.";
-  }
-  const aliasError = validateLoginAlias(alias);
-  if (aliasError) {
-    errors.alias = aliasError;
-  }
-  return errors;
-}
-
 export type OwnLoginAliasState = {
   alias: string | null;
   requestedAlias: string | null;
@@ -161,12 +142,9 @@ export type OwnLoginAliasState = {
 export async function fetchOwnLoginAlias(
   client: AuthClient = supabase as unknown as AuthClient,
 ): Promise<OwnLoginAliasState> {
-  if (typeof client?.rpc !== "function") {
-    return { alias: null, requestedAlias: null };
-  }
   const { data, error } = await client.rpc("tnc_get_own_login_alias");
   if (error || !data || typeof data !== "object") {
-    return { alias: null, requestedAlias: null };
+    throw new Error("Der Benutzername konnte nicht geladen werden.");
   }
   const record = data as Record<string, unknown>;
   return {

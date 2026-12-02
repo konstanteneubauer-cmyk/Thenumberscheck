@@ -121,18 +121,13 @@ export function validateRegistration(
   companyName: string,
   email: string,
   password: string,
-  alias = "",
-): { company?: string; email?: string; password?: string; alias?: string } {
-  const errors: { company?: string; email?: string; password?: string; alias?: string } = {};
+): { company?: string; email?: string; password?: string } {
+  const errors: { company?: string; email?: string; password?: string } = {};
   const trimmed = companyName.trim();
   if (trimmed.length < 2) errors.company = "Bitte einen Unternehmensnamen (mindestens 2 Zeichen) eingeben.";
   else if (trimmed.length > 120) errors.company = "Der Unternehmensname darf höchstens 120 Zeichen lang sein.";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) errors.email = "Bitte eine gültige E-Mail-Adresse eingeben.";
   if (password.length < 8) errors.password = "Bitte ein Passwort mit mindestens 8 Zeichen wählen.";
-  const trimmedAlias = alias.trim();
-  if (trimmedAlias && !/^[A-Za-z0-9._-]{3,30}$/.test(trimmedAlias)) {
-    errors.alias = "Bitte 3 bis 30 Zeichen verwenden (Buchstaben, Ziffern, Punkt, Bindestrich oder Unterstrich).";
-  }
   return errors;
 }
 

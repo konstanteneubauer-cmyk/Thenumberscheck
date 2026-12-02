@@ -596,7 +596,7 @@
 }
 .auth-forgot-row {
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-end;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px 14px;
@@ -615,54 +615,22 @@
 .auth-text-link:hover {
   text-decoration: underline;
 }
-.auth-subtle-link {
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--muted-foreground);
-}
-.auth-subtle-link:hover {
-  color: var(--primary);
-}
 .auth-field-hint {
   font-size: 13px;
   line-height: 1.4;
   color: var(--muted-foreground);
 }
-.own-alias-box {
+.settings-alias-card {
+  width: 100%;
+  max-width: 38rem;
+  margin: 24px 0 0;
   display: grid;
-  gap: 12px;
-  padding: 14px 16px;
-  border-radius: 12px;
-  background: var(--background);
-  border: 1px solid var(--border);
+  gap: 16px;
 }
-.own-alias-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 14px;
-}
-.own-alias-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 14px;
-  color: var(--foreground);
-}
-.own-alias-label svg {
-  color: var(--gold-dark);
-  flex-shrink: 0;
-}
-.own-alias-form {
-  display: grid;
-  gap: 12px;
-}
-.own-alias-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
+.settings-alias-card h2 { font: 700 22px/1.3 var(--font-heading); }
+.settings-alias-card header p { margin-top: 6px; color: var(--muted-foreground); }
+.own-alias-form { display: grid; gap: 16px; }
+.settings-alias-card button { justify-self: start; }
 .auth-back-link {
   justify-self: center;
   align-self: center;
