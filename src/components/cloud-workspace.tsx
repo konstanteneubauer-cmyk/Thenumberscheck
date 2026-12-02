@@ -50,7 +50,7 @@ export function AccessStatusCard({
             {access.createdAt ? ` · Eingereicht am ${formatDateDe(access.createdAt)}` : ""}
           </p>
           <p className="form-footnote">
-            Bis zur Freigabe sind Unternehmensdaten, Dashboard und Filialverwaltung gesperrt.
+            Bis zur Freigabe sind Unternehmensdaten, Dashboard und Standortverwaltung gesperrt.
           </p>
         </>
       )}
@@ -65,13 +65,13 @@ export function AccessStatusCard({
             {access.reviewedAt ? ` · Geprüft am ${formatDateDe(access.reviewedAt)}` : ""}
           </p>
           <p className="form-footnote">
-            Mit diesem Konto besteht kein Zugriff auf Unternehmensdaten, Dashboard oder Filialverwaltung.
+            Mit diesem Konto besteht kein Zugriff auf Unternehmensdaten, Dashboard oder Standortverwaltung.
           </p>
         </>
       )}
       {access.kind === "no_access" && (
         <p>
-          Für dieses Konto liegt weder eine Unternehmensfreigabe noch eine Filialzuordnung vor.
+          Für dieses Konto liegt weder eine Unternehmensfreigabe noch eine Standortzuordnung vor.
         </p>
       )}
       {children}
@@ -122,7 +122,7 @@ export function CompanyBranchesView({
         if (!active) return;
         setLoading(false);
         if (error) {
-          setLoadError("Die Filialen konnten nicht geladen werden.");
+          setLoadError("Der Standortn konnten nicht geladen werden.");
           return;
         }
         const rows = (data ?? []) as CloudBranch[];
@@ -161,7 +161,7 @@ export function CompanyBranchesView({
     setSaving(false);
 
     if (error || !data) {
-      setSaveError("Die Filiale konnte nicht gespeichert werden. Bitte Eingaben prüfen.");
+      setSaveError("Der Standort konnte nicht gespeichert werden. Bitte Eingaben prüfen.");
       return;
     }
     const nextBranches = [...branches, data as CloudBranch].sort((a, b) => a.name.localeCompare(b.name, "de"));
@@ -170,7 +170,7 @@ export function CompanyBranchesView({
     setName("");
     setCity("");
     setArea("");
-    setFeedback(`Filiale „${data.name}“ wurde gespeichert.`);
+    setFeedback(`Standort „${data.name}“ wurde gespeichert.`);
   }
 
   return (
@@ -178,10 +178,10 @@ export function CompanyBranchesView({
       {!compactHeader && (
         <header className="dashboard-header">
           <div className="page-heading">
-            <h1>{isManager ? "Ihre Filialen" : "Ihre zugewiesene Filiale"}</h1>
+            <h1>{isManager ? "Ihre Standorte" : "Ihr zugewiesener Standort"}</h1>
             <p>
               <Building2 size={15} aria-hidden="true" style={{ display: "inline", verticalAlign: "-2px", marginRight: 6 }} />
-              {access.companyName} · {isManager ? "Unternehmensleitung" : "Filialzugang"}
+              {access.companyName} · {isManager ? "Unternehmensleitung" : "Standortzugang"}
             </p>
           </div>
           {onSignOut && (
@@ -195,12 +195,12 @@ export function CompanyBranchesView({
 
       <section className="branch-section">
         <div className="section-heading">
-          <h2>{isManager ? "Gespeicherte Filialen" : "Zugewiesene Filialen"}</h2>
-          <span>{branches.length} {branches.length === 1 ? "Filiale" : "Filialen"}</span>
+          <h2>{isManager ? "Gespeicherte Standorte" : "Zugewiesene Standorte"}</h2>
+          <span>{branches.length} {branches.length === 1 ? "Standort" : "Standorte"}</span>
         </div>
 
         {loading ? (
-          <p className="loading-note" role="status">Filialen werden geladen …</p>
+          <p className="loading-note" role="status">Standorte werden geladen …</p>
         ) : loadError ? (
           <p className="field-error" role="alert">{loadError}</p>
         ) : branches.length === 0 ? (
@@ -208,8 +208,8 @@ export function CompanyBranchesView({
             <Store size={26} aria-hidden="true" />
             <p>
               {isManager
-                ? "Sie haben noch keine Filiale angelegt. Erfassen Sie unten Ihre erste Filiale."
-                : "Ihrem Konto ist aktuell noch keine Filiale zugewiesen."}
+                ? "Sie haben noch keinen Standort angelegt. Erfassen Sie unten Ihren ersten Standort."
+                : "Ihrem Konto ist aktuell noch kein Standort zugewiesen."}
             </p>
           </div>
         ) : (
@@ -237,15 +237,15 @@ export function CompanyBranchesView({
 
       {isManager && (
         <section className="setup-card cloud-branch-form-card">
-          <h2><Plus size={18} aria-hidden="true" /> Neue Filiale anlegen</h2>
+          <h2><Plus size={18} aria-hidden="true" /> Neuen Standort anlegen</h2>
           <form onSubmit={handleAddBranch} noValidate className="setup-grid cloud-branch-form">
             <div className="setup-field">
-              <label htmlFor="cloud-branch-name">Filialname <span className="required">*</span></label>
+              <label htmlFor="cloud-branch-name">Standortname <span className="required">*</span></label>
               <input
                 id="cloud-branch-name"
                 value={name}
                 maxLength={80}
-                placeholder="z. B. Filiale Innenstadt"
+                placeholder="z. B. Standort Innenstadt"
                 aria-invalid={!!fieldErrors.name}
                 onChange={(e) => { setName(e.target.value); setFieldErrors(({ name: _, ...rest }) => rest); }}
               />
@@ -278,7 +278,7 @@ export function CompanyBranchesView({
             <div className="cloud-branch-submit">
               <Button type="submit" variant="gold" disabled={saving}>
                 <Plus size={16} aria-hidden="true" />
-                {saving ? "Wird gespeichert …" : "Filiale anlegen"}
+                {saving ? "Wird gespeichert …" : "Standort anlegen"}
               </Button>
             </div>
           </form>

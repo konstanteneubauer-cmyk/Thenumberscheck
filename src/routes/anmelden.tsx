@@ -36,7 +36,7 @@ export const Route = createFileRoute("/anmelden")({
       { title: "TheNumbersCheck – Anmelden & Registrieren" },
       { name: "description", content: "Melden Sie sich bei TheNumbersCheck an oder registrieren Sie Ihr Unternehmen." },
       { property: "og:title", content: "TheNumbersCheck – Anmelden & Registrieren" },
-      { property: "og:description", content: "Zugang für Unternehmen, Filialen und Administratoren." },
+      { property: "og:description", content: "Zugang für Unternehmen, Standorte und Administratoren." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "robots", content: "noindex" },

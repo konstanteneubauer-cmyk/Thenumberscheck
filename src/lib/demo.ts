@@ -4,7 +4,7 @@ export const industries = ["Fitnessstudio", "Restaurant / Gastronomie", "Kinderg
 export const companySchema = z.object({
   name: z.string().trim().min(2, "Bitte geben Sie einen Unternehmensnamen ein.").max(100, "Bitte verwenden Sie höchstens 100 Zeichen."),
   industry: z.string().refine(value => industries.includes(value), "Bitte wählen Sie eine Branche aus."),
-  branches: z.coerce.number().int("Bitte geben Sie eine ganze Zahl ein.").min(1, "Bitte geben Sie mindestens 1 Filiale an."),
+  branches: z.coerce.number().int("Bitte geben Sie eine ganze Zahl ein.").min(1, "Bitte geben Sie mindestens 1 Standort an."),
   regional: z.boolean(),
 });
 export type Company = z.infer<typeof companySchema>;

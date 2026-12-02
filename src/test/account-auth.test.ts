@@ -137,6 +137,6 @@ describe("registration and branch validation", () => {
       area: expect.any(String),
       areaValue: null,
     });
-    expect(validateBranchInput("Filiale Mitte", "Thale", "420,5")).toEqual({ areaValue: 420.5 });
+    expect(validateBranchInput("Standort Mitte", "Thale", "420,5")).toEqual({ areaValue: 420.5 });
   });
 });

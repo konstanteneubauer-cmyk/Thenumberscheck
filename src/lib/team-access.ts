@@ -30,7 +30,7 @@ export function validateNewReader(
 ): { branch?: string; alias?: string } {
   const errors: { branch?: string; alias?: string } = {};
   if (!uuid.safeParse(branchId).success)
-    errors.branch = "Bitte wählen Sie eine eigene Filiale aus.";
+    errors.branch = "Bitte wählen Sie einen eigenen Standort aus.";
   if (!readerAliasPattern.test(alias.trim())) errors.alias = "Bitte einen gültigen Benutzernamen verwenden.";
   return errors;
 }

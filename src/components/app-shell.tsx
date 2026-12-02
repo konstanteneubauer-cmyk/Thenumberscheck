@@ -7,7 +7,7 @@ import { checkAccountAccess } from "@/lib/account-auth";
 import { BrandLogo, BrandMonogramLight } from "./brand-logo";
 import type { ReactNode } from "react";
 
-const navigation = [{ name: "Dashboard", to: "/dashboard", icon: House }, { name: "Filialen", to: "/filialen", icon: MapPin }, { name: "Monatsmeldung", to: "/monatsmeldung", icon: ClipboardList }, { name: "Verlauf", to: "/verlauf", icon: History }, { name: "Übersichten", to: "/uebersichten", icon: Layers }, { name: "Kennzahlen", to: "/kennzahlen", icon: ChartNoAxesColumnIncreasing }, { name: "Team", to: "/team", icon: UsersRound }, { name: "Einstellungen", to: "/einstellungen", icon: Settings }] as const;
+const navigation = [{ name: "Dashboard", to: "/dashboard", icon: House }, { name: "Standorte", to: "/filialen", icon: MapPin }, { name: "Monatsmeldung", to: "/monatsmeldung", icon: ClipboardList }, { name: "Verlauf", to: "/verlauf", icon: History }, { name: "Übersichten", to: "/uebersichten", icon: Layers }, { name: "Kennzahlen", to: "/kennzahlen", icon: ChartNoAxesColumnIncreasing }, { name: "Team", to: "/team", icon: UsersRound }, { name: "Einstellungen", to: "/einstellungen", icon: Settings }] as const;
 const readerNavigation = [{ name: "Zählerstände", to: "/ablesung", icon: ClipboardList }] as const;
 
 export function AppShell({
@@ -115,7 +115,7 @@ export function ComingSoon({ title }: { title: string }) {
   return <AppShell><div className="page-heading"><h1>{title}</h1><p>Dieser Bereich folgt in einer späteren Phase.</p></div><section className="coming-soon"><Info/><h2>Noch nicht verfügbar</h2><p>Im Prototyp sind die Einrichtung und die Startseite verfügbar.</p><Button variant="branch" asChild><Link to="/dashboard"><ArrowLeft/>Zur Startseite</Link></Button></section><DemoNote/></AppShell>;
 }
 export function DemoNote() { return <div className="demo-note"><Info size={15}/>Demonstrationsmodus · ausschließlich fiktive Daten</div>; }
-const setupSteps = [{ n: 1, label: "Unternehmen", to: "/einrichtung" }, { n: 2, label: "Filialen", to: "/filialen" }, { n: 3, label: "Kennzahlen", to: "/kennzahlen" }] as const;
+const setupSteps = [{ n: 1, label: "Unternehmen", to: "/einrichtung" }, { n: 2, label: "Standorte", to: "/filialen" }, { n: 3, label: "Kennzahlen", to: "/kennzahlen" }] as const;
 export function SetupProgress({
   current,
   onSelectStep,

@@ -54,5 +54,5 @@ export async function correctBranch(companyId: string, branchId: string, city: s
   const areaValue = area.trim() ? Number(area.trim().replace(",", ".")) : null;
   if (city.trim().length > 80 || (areaValue !== null && (!Number.isFinite(areaValue) || areaValue <= 0 || areaValue > 1_000_000))) throw new Error("Bitte Ort und eine gültige Fläche größer als 0 prüfen.");
   const { error } = await client.rpc("tnc_admin_correct_branch", { p_company_id: companyId, p_branch_id: branchId, p_city: city.trim() || null, p_area_sqm: areaValue });
-  if (error) throw new Error("Die Filialkorrektur wurde nicht gespeichert. Bitte Berechtigung und Zuordnung prüfen.");
+  if (error) throw new Error("Die Standortkorrektur wurde nicht gespeichert. Bitte Berechtigung und Zuordnung prüfen.");
 }

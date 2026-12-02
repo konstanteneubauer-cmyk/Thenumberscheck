@@ -190,7 +190,7 @@ function Dashboard() {
       <section className="setup-card dashboard-empty">
         <Info size={30}/>
         <h2>{setup.status === "none" ? "Noch kein Unternehmen eingerichtet" : "Ihre Einrichtung ist noch nicht abgeschlossen"}</h2>
-        <p>Erst danach zeigen wir Ihre eigenen Filialen an. Die Fitnessstudios sind ausschließlich im separaten Demomodus sichtbar.</p>
+        <p>Erst danach zeigen wir Ihre eigenen Standorte an. Die Fitnessstudios sind ausschließlich im separaten Demomodus sichtbar.</p>
         <Button variant="gold" asChild><Link to={next}>Einrichtung fortsetzen <ArrowRight/></Link></Button>
         <Button variant="link" asChild><Link to="/dashboard" search={demoSearch}>Mit Beispieldaten ansehen</Link></Button>
       </section>
@@ -215,15 +215,15 @@ function Dashboard() {
   const summary = isDemo ? getSummary(demoBranches) : real ? getSetupSummary(real.branches) : { total: 0, complete: 0, missing: 0, flagged: 0 };
   const companyName = isDemo ? "FitLife Studios GmbH – Demo" : real?.company.name || "Ihr Unternehmen";
   const stats = [
-    { title: "Filialen gesamt", value: summary.total, icon: MapPin, decoration: Building2, tone: "gold" },
+    { title: "Standorte gesamt", value: summary.total, icon: MapPin, decoration: Building2, tone: "gold" },
     { title: "Meldungen eingegangen", value: summary.complete, icon: FileCheck2, decoration: CircleCheck, tone: "blue" },
     { title: "Fehlende Meldungen", value: summary.missing, icon: Hourglass, decoration: Hourglass, tone: "gold" },
-    { title: "Auffällige Filialen", value: summary.flagged, icon: TriangleAlert, decoration: TriangleAlert, tone: "red" },
+    { title: "Auffällige Standorte", value: summary.flagged, icon: TriangleAlert, decoration: TriangleAlert, tone: "red" },
   ];
 
   return <AppShell>
     <header className="dashboard-header">
-      <div className="page-heading"><h1>Startseite</h1><p>Ihr schneller Überblick über alle Filialen</p></div>
+      <div className="page-heading"><h1>Startseite</h1><p>Ihr schneller Überblick über alle Standorte</p></div>
       <div className="header-actions">
         <div className="company-menu">
           <Button variant="outline" className="company-button" onClick={() => setMenu(!menu)} aria-expanded={menu}><Building2/><span>{companyName}</span><ChevronDown/></Button>
@@ -251,12 +251,12 @@ function Dashboard() {
     <section className="important-section">
       <h2><Megaphone/>Heute wichtig</h2>
       {isDemo ? <>
-        <div className="important-alert"><TriangleAlert/><span>1 Filiale hat noch keine Monatsmeldung gesendet.</span><Button variant="ghost" size="icon" aria-label="Fehlende Monatsmeldung ansehen" onClick={() => setExpanded("halberstadt")}><ArrowRight/></Button></div>
+        <div className="important-alert"><TriangleAlert/><span>1 Standort hat noch keine Monatsmeldung gesendet.</span><Button variant="ghost" size="icon" aria-label="Fehlende Monatsmeldung ansehen" onClick={() => setExpanded("halberstadt")}><ArrowRight/></Button></div>
         <div className="important-info"><Info/><span>Studio Thale zeigt eine Auffälligkeit beim Wasserverbrauch.</span><Button variant="ghost" size="icon" aria-label="Auffälligkeit in Thale ansehen" onClick={() => setExpanded("thale")}><ArrowRight/></Button></div>
       </> : <div className="important-info"><Info/><span>Ihre Standorte sind angelegt. Die Monatsmeldungen und Verbrauchsauswertungen werden als Nächstes ergänzt – bislang liegen keine Verbrauchsdaten vor.</span></div>}
     </section>
     <section className="branch-section">
-      <div className="section-heading"><h2>Filialstatus</h2><span>{branches.length} {branches.length === 1 ? "Filiale" : "Filialen"}</span></div>
+      <div className="section-heading"><h2>Standortstatus</h2><span>{branches.length} {branches.length === 1 ? "Standort" : "Standorte"}</span></div>
       <div className="branch-list">{branches.map(branch => <article key={branch.id} className={"branch-card" + (branch.flagged ? " flagged" : "")}>
         <div className="branch-main">
           <div className="branch-identity">
@@ -270,7 +270,7 @@ function Dashboard() {
             {!branch.complete ? "Noch nicht möglich" : branch.flagged ? "Auffällig" : "Unauffällig"}
           </span></div>
           <Button variant="branch" aria-expanded={expanded === branch.id} onClick={() => setExpanded(expanded === branch.id ? null : branch.id)}>
-            {expanded === branch.id ? "Schließen" : "Zur Filiale"}{expanded === branch.id ? <ChevronDown/> : <ArrowRight/>}
+            {expanded === branch.id ? "Schließen" : "Zum Standort"}{expanded === branch.id ? <ChevronDown/> : <ArrowRight/>}
           </Button>
         </div>
         {expanded === branch.id && <div className="branch-details">
@@ -278,13 +278,13 @@ function Dashboard() {
           {branch.numbers.map(v => <div key={v.label}><span>{v.label}</span><strong>{v.value}</strong></div>)}
           <p>{branch.demo ? branch.complete ? branch.flagged ? "Wasserverbrauch: Abweichung festgestellt. Bitte prüfen." : "Fiktive Monatsmeldung vollständig." : "Die fiktive Monatsmeldung steht noch aus." : "Noch keine Verbrauchsdaten gemeldet. Eine Verbrauchsprüfung ist daher nicht möglich."}</p>
           {branch.demo ? <span className="detail-note"><Check size={14}/>Fiktiver Beispielstandort</span> :
-            <Button variant="link" asChild><Link to="/filialen"><Pencil/>Filialdaten bearbeiten</Link></Button>}
+            <Button variant="link" asChild><Link to="/filialen"><Pencil/>Standortdaten bearbeiten</Link></Button>}
         </div>}
       </article>)}</div>
     </section>
     <footer className="dashboard-footer">
       {isDemo ? <Button variant="link" asChild><Link to="/einrichtung"><ArrowLeft/>Demo verlassen</Link></Button> :
-        <Button variant="link" asChild><Link to="/filialen"><Pencil/>Filialen bearbeiten</Link></Button>}
+        <Button variant="link" asChild><Link to="/filialen"><Pencil/>Standorte bearbeiten</Link></Button>}
       {isDemo ? <DemoNote/> : <div className="demo-note"><Info size={15}/>Einrichtungsdaten nur in diesem Browser · noch keine gemeinsame Datenbank</div>}
     </footer>
   </AppShell>;

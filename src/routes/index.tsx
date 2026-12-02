@@ -9,7 +9,7 @@ export const Route = createFileRoute("/")({
       { title: "TheNumbersCheck – Zugang" },
       { name: "description", content: "Melden Sie sich bei TheNumbersCheck an oder registrieren Sie Ihr Unternehmen." },
       { property: "og:title", content: "TheNumbersCheck – Zugang" },
-      { property: "og:description", content: "Ihr einfacher Überblick über alle Filialen." },
+      { property: "og:description", content: "Ihr einfacher Überblick über alle Standorte." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],

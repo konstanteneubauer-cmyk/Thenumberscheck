@@ -20,10 +20,10 @@ export function CompanyDashboard({ state: companySetup, onEdit, canEditMetrics =
     const persistedBranches = companySetup.branches.filter((b) => b.persisted);
     const cloudDenominators = denominatorsFor(companySetup.industry, companySetup.otherCapacityLabel);
     const cloudStats = [
-      { title: "Filialen gesamt", value: summary.total, icon: MapPin, decoration: Building2, tone: "gold" },
+      { title: "Standorte gesamt", value: summary.total, icon: MapPin, decoration: Building2, tone: "gold" },
       { title: "Meldungen eingegangen", value: summary.complete, icon: FileCheck2, decoration: CircleCheck, tone: "blue" },
       { title: "Fehlende Meldungen", value: summary.missing, icon: Hourglass, decoration: Hourglass, tone: "gold" },
-      { title: "Auffällige Filialen", value: summary.flagged, icon: TriangleAlert, decoration: TriangleAlert, tone: "red" },
+      { title: "Auffällige Standorte", value: summary.flagged, icon: TriangleAlert, decoration: TriangleAlert, tone: "red" },
     ];
 
   return <>
@@ -60,15 +60,15 @@ export function CompanyDashboard({ state: companySetup, onEdit, canEditMetrics =
         </section>
         <section className="branch-section">
           <div className="section-heading">
-            <h2>Filialstatus</h2>
-            <span>{persistedBranches.length} {persistedBranches.length === 1 ? "Filiale" : "Filialen"}</span>
+            <h2>Standortstatus</h2>
+            <span>{persistedBranches.length} {persistedBranches.length === 1 ? "Standort" : "Standorte"}</span>
           </div>
           {persistedBranches.length === 0 ? (
             <div className="setup-card cloud-empty">
               <Store size={26} aria-hidden="true" />
-              <p>Es sind noch keine Filialen angelegt.</p>
+              <p>Es sind noch kein Standortn angelegt.</p>
               <Button type="button" variant="gold" disabled={!onEdit} onClick={() => onEdit?.(2)}>
-                Filialen erfassen <ArrowRight />
+                Standorte erfassen <ArrowRight />
               </Button>
             </div>
           ) : (
@@ -107,7 +107,7 @@ export function CompanyDashboard({ state: companySetup, onEdit, canEditMetrics =
                         aria-expanded={expanded === branch.id}
                         onClick={() => setExpanded(expanded === branch.id ? null : branch.id)}
                       >
-                        {expanded === branch.id ? "Schließen" : "Zur Filiale"}
+                        {expanded === branch.id ? "Schließen" : "Zum Standort"}
                         {expanded === branch.id ? <ChevronDown /> : <ArrowRight />}
                       </Button>
                     </div>
@@ -122,7 +122,7 @@ export function CompanyDashboard({ state: companySetup, onEdit, canEditMetrics =
                         ))}
                         <p>Eine abgeschlossene Monatsmeldung und Verbrauchsprüfung liegen noch nicht vor.</p>
                         <Button type="button" variant="link" disabled={!onEdit} onClick={() => onEdit?.(2)}>
-                          <Pencil />Filialdaten bearbeiten
+                          <Pencil />Standortdaten bearbeiten
                         </Button>
                       </div>
                     )}
@@ -134,7 +134,7 @@ export function CompanyDashboard({ state: companySetup, onEdit, canEditMetrics =
         </section>
         <footer className="dashboard-footer">
           <div className="setup-top-actions">
-            <Button type="button" variant="link" disabled={!onEdit} onClick={() => onEdit?.(2)}><Pencil />Filialen bearbeiten</Button>
+            <Button type="button" variant="link" disabled={!onEdit} onClick={() => onEdit?.(2)}><Pencil />Standorte bearbeiten</Button>
             {canEditMetrics && <Button type="button" variant="link" disabled={!onEdit} onClick={() => onEdit?.(3)}><Pencil />Kennzahlen bearbeiten</Button>}
           </div>
           <div className="demo-note"><Info size={15} />Zentral für {companySetup.companyName} gespeichert</div>

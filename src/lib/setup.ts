@@ -57,7 +57,7 @@ export const toNumber = (value: string) => Number(value.replace(",", "."));
 
 export function validateBranch(branch: BranchDraft, industry: string): Record<string, string> {
   const errors: Record<string, string> = {};
-  if (branch.name.trim().length < 2) errors["name"] = "Bitte geben Sie einen Filialnamen ein.";
+  if (branch.name.trim().length < 2) errors["name"] = "Bitte geben Sie einen Standortnamen ein.";
   if (branch.city.trim().length < 2) errors["city"] = "Bitte geben Sie einen Ort ein.";
   if (!isNumber(branch.area) || toNumber(branch.area) <= 0) errors["area"] = "Bitte geben Sie eine Fläche größer als 0 an.";
   for (const d of denominatorsFor(industry)) {

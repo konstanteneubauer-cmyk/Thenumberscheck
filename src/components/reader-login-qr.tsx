@@ -67,7 +67,7 @@ export function ReaderLoginQr() {
       <a href={READER_LOGIN_URL} target="_blank" rel="noreferrer">
         {READER_LOGIN_URL}
       </a>
-      <small>Nur die Anmeldeadresse – keine Zugangsdaten oder Filialdaten im QR-Code.</small>
+      <small>Nur die Anmeldeadresse – keine Zugangsdaten oder Standortdaten im QR-Code.</small>
     </section>
   );
 }

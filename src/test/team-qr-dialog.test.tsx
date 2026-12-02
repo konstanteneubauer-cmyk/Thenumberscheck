@@ -40,13 +40,13 @@ const readerId = "22222222-2222-4222-8222-222222222222";
 const revokedId = "33333333-3333-4333-8333-333333333333";
 const workspace = {
   company: { id: "44444444-4444-4444-8444-444444444444", name: "QR Testfirma" },
-  branches: [{ id: branchId, name: "Testfiliale Nord", city: "Berlin" }],
+  branches: [{ id: branchId, name: "Teststandort Nord", city: "Berlin" }],
   readers: [
     {
       user_id: readerId,
       alias: "test.ablesung",
       branch_id: branchId,
-      branch_name: "Testfiliale Nord",
+      branch_name: "Teststandort Nord",
       active: true,
       must_change_password: false,
       created_at: "2026-12-02T10:00:00Z",
@@ -56,7 +56,7 @@ const workspace = {
       user_id: revokedId,
       alias: "entzogen.test",
       branch_id: branchId,
-      branch_name: "Testfiliale Nord",
+      branch_name: "Teststandort Nord",
       active: false,
       must_change_password: true,
       created_at: "2026-12-02T09:00:00Z",
@@ -135,7 +135,7 @@ describe("team QR handover", () => {
       ],
     });
     renderTeam();
-    const filter = await screen.findByRole("combobox", { name: "Nach Filiale filtern" });
+    const filter = await screen.findByRole("combobox", { name: "Nach Standort filtern" });
     const names = () => screen.getAllByRole("article").map(row => within(row).getAllByRole("button")[0]!.textContent);
     expect(names()).toEqual(["Dirk Otto", "Andy Stachel", "Anna Abel"]);
     // jsdom does not implement scrolling focused listbox options into view.
@@ -144,7 +144,7 @@ describe("team QR handover", () => {
     fireEvent.click(await screen.findByRole("option", { name: "Nord" }));
     expect(names()).toEqual(["Anna Abel"]);
     fireEvent.keyDown(filter, { key: "Enter" });
-    fireEvent.click(await screen.findByRole("option", { name: "Alle Filialen" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Alle Standorte" }));
     expect(names()).toHaveLength(3);
   });
 

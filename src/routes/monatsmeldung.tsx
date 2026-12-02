@@ -9,7 +9,7 @@ import { loadSetup, type SetupState, type MetricItem } from "@/lib/setup";
 export const Route = createFileRoute("/monatsmeldung")({
   head: () => ({ meta: [
     { title: "TheNumbersCheck – Monatsmeldung" },
-    { name:"description", content:"Monatliche Verbrauchswerte je Filiale lokal erfassen." },
+    { name:"description", content:"Monatliche Verbrauchswerte je Standort lokal erfassen." },
   ] }),
   component: Monatsmeldung,
 });
@@ -49,7 +49,7 @@ function Monatsmeldung() {
   if (!ready || !setup) return <AppShell><p className="loading-note">Monatsmeldung wird geladen …</p></AppShell>;
   if (setup.status !== "complete") return <AppShell><section className="setup-card dashboard-empty">
     <Info size={30}/><h1>Einrichtung zuerst abschließen</h1>
-    <p>Bitte legen Sie Unternehmen, Filialen und Kennzahlen fest, bevor Sie eine Monatsmeldung erfassen.</p>
+    <p>Bitte legen Sie Unternehmen, Standorte und Kennzahlen fest, bevor Sie eine Monatsmeldung erfassen.</p>
     <Button variant="gold" asChild><Link to={setup.status === "none" ? "/einrichtung" : setup.next}>Einrichtung öffnen<ArrowRight/></Link></Button>
   </section></AppShell>;
   const branches = setup.branches.branches;
@@ -100,13 +100,13 @@ function Monatsmeldung() {
 
   return <AppShell>
     <header className="page-heading report-heading">
-      <div><h1>Monatsmeldung erfassen</h1><p>{branch?.name ?? "Filiale"} · {branch?.city ?? ""} · {monthLabel(month)}</p></div>
+      <div><h1>Monatsmeldung erfassen</h1><p>{branch?.name ?? "Standort"} · {branch?.city ?? ""} · {monthLabel(month)}</p></div>
       <span className={"report-status " + (submitted ? "is-submitted" : "is-draft")}>{submitted ? <CheckCircle2 size={16}/> : <ClipboardList size={16}/>} {status}</span>
     </header>
-    <div className="report-prototype"><QrCode size={18}/><span>QR-Code, Benutzername und Passwort: für den späteren sicheren Filialzugang vorgesehen. Hier wählen Sie Ihre Testfiliale selbst.</span></div>
+    <div className="report-prototype"><QrCode size={18}/><span>QR-Code, Benutzername und Passwort: für den späteren sicheren Standortzugang vorgesehen. Hier wählen Sie Ihre Teststandort selbst.</span></div>
     <div className="report-selectors">
-      <label>Filiale
-        <select aria-label="Filiale auswählen" value={branchId} onChange={e => {setSelectedBranch(e.target.value);setBranchId(e.target.value);}}>
+      <label>Standort
+        <select aria-label="Standort auswählen" value={branchId} onChange={e => {setSelectedBranch(e.target.value);setBranchId(e.target.value);}}>
           {branches.map(b => <option value={b.id} key={b.id}>{b.name} · {b.city}</option>)}
         </select>
       </label>

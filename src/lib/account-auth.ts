@@ -141,8 +141,8 @@ export function validateBranchInput(
   const trimmedArea = areaRaw.trim().replace(",", ".");
   const result: { name?: string; city?: string; area?: string; areaValue: number | null } = { areaValue: null };
 
-  if (trimmedName.length < 2) result.name = "Bitte einen Filialnamen (mindestens 2 Zeichen) eingeben.";
-  else if (trimmedName.length > 80) result.name = "Der Filialname darf höchstens 80 Zeichen lang sein.";
+  if (trimmedName.length < 2) result.name = "Bitte einen Standortnamen (mindestens 2 Zeichen) eingeben.";
+  else if (trimmedName.length > 80) result.name = "Der Standortname darf höchstens 80 Zeichen lang sein.";
 
   if (trimmedCity.length > 80) result.city = "Der Ort darf höchstens 80 Zeichen lang sein.";
 

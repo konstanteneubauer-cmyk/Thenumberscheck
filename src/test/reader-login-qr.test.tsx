@@ -58,7 +58,7 @@ describe("reader login QR", () => {
       "href",
       READER_LOGIN_URL,
     );
-    expect(screen.getByText(/keine Zugangsdaten oder Filialdaten/i)).toBeVisible();
+    expect(screen.getByText(/keine Zugangsdaten oder Standortdaten/i)).toBeVisible();
   });
 
   it("keeps the normal login address usable when QR generation fails", () => {

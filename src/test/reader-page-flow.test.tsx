@@ -37,7 +37,7 @@ import { Route } from "@/routes/ablesung";
 const branchId = "11111111-1111-4111-8111-111111111111";
 const workspace = {
   company: { id: "44444444-4444-4444-8444-444444444444", name: "Leser Testfirma" },
-  branch: { id: branchId, name: "Eigene Testfiliale", city: null },
+  branch: { id: branchId, name: "Eigene Teststandort", city: null },
   alias: "test.ablesung",
   must_change_password: true,
   materials: [],
@@ -93,12 +93,12 @@ describe("simulated reader password and branch flow", () => {
     expect(updateUser.mock.invocationCallOrder[0]).toBeLessThan(
       completeReaderPasswordChange.mock.invocationCallOrder[0]!,
     );
-    expect(screen.getByText("Eigene Testfiliale", { exact: true })).toBeVisible();
+    expect(screen.getByText("Eigene Teststandort", { exact: true })).toBeVisible();
 
     fireEvent.change(screen.getByLabelText(/Zählerstand/), { target: { value: "123,45" } });
     fireEvent.click(screen.getByRole("button", { name: "Ablesung speichern" }));
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "sicher für Ihre zugewiesene Filiale",
+      "sicher für Ihren zugewiesenen Standort",
     );
     expect(saveReaderReading).toHaveBeenCalledWith(
       expect.objectContaining({ branchId, readingType: "strom", unit: "kWh", value: "123,45" }),
@@ -124,9 +124,9 @@ describe("simulated reader password and branch flow", () => {
   });
 
   it("does not show capture after simulated revocation", async () => {
-    loadReaderWorkspace.mockRejectedValue(new Error("Ihr Filialzugriff ist nicht aktiv."));
+    loadReaderWorkspace.mockRejectedValue(new Error("Ihr Standortzugriff ist nicht aktiv."));
     renderReader();
-    expect(await screen.findByRole("alert")).toHaveTextContent("Filialzugriff ist nicht aktiv");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Standortzugriff ist nicht aktiv");
     expect(screen.queryByRole("button", { name: "Ablesung speichern" })).not.toBeInTheDocument();
   });
 });

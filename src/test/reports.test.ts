@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { activeItems, emptyReport, loadReport, loadReports, monthLabel, previousReadings, reportsForBranch, saveReport, validateReport } from "../lib/reports";
 import { defaultMetrics, type MetricConfig } from "../lib/setup";
 
-describe("Filialerfassung – ausschließlich lokale Meldungen", () => {
+describe("Standorterfassung – ausschließlich lokale Meldungen", () => {
   let metrics: MetricConfig;
   beforeEach(() => {
     localStorage.clear();

@@ -31,7 +31,7 @@ describe("Admin company data", () => {
     await expect(loadAdminCompany(companyB, client(workspace(companyA)))).rejects.toThrow("Unternehmenszuordnung");
   });
   it("rejects a branch from a different company", async () => {
-    await expect(loadAdminCompany(companyA, client({ ...workspace(companyA), branches: [{ id: branchId, company_id: companyB, name: "Andere Filiale", city: null, area_sqm: null }] }))).rejects.toThrow("Unternehmenszuordnung");
+    await expect(loadAdminCompany(companyA, client({ ...workspace(companyA), branches: [{ id: branchId, company_id: companyB, name: "Andere Standort", city: null, area_sqm: null }] }))).rejects.toThrow("Unternehmenszuordnung");
   });
   it("sends only permitted correction fields and selected IDs", async () => {
     const c = client(null);

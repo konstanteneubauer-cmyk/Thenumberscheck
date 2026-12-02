@@ -119,11 +119,11 @@ function errorStatus(message: string): { status: number; text: string } {
     };
   }
   if (normalized.includes("reader access revoked")) {
-    return { status: 403, text: "Ihr Filialzugriff wurde entzogen." };
+    return { status: 403, text: "Ihr Standortzugriff wurde entzogen." };
   }
   return {
     status: 400,
-    text: "Der Zugang konnte nicht vorbereitet werden. Bitte prüfen Sie Filiale und Benutzername.",
+    text: "Der Zugang konnte nicht vorbereitet werden. Bitte prüfen Sie Standort und Benutzername.",
   };
 }
 
@@ -146,7 +146,7 @@ export async function handlePost(request: Request): Promise<Response> {
     if (!parsed.success) {
       return json(
         request,
-        { error: "Bitte eine eigene Filiale, einen gültigen Benutzernamen oder Ableser angeben." },
+        { error: "Bitte einen eigenen Standort, einen gültigen Benutzernamen oder Ableser angeben." },
         400,
       );
     }

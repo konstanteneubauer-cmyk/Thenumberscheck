@@ -217,7 +217,7 @@ export function CompanySetupWizard({
       if (!next.metrics) setMetrics(defaultMetrics(next.industry));
       setStep(3);
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : "Die Filialen konnten nicht gespeichert werden.");
+      setSaveError(err instanceof Error ? err.message : "Der Standortn konnten nicht gespeichert werden.");
     } finally {
       setSaving(false);
     }
@@ -272,7 +272,7 @@ export function CompanySetupWizard({
 
   const processSteps = [
     { icon: Building2, title: "Unternehmen anlegen", text: "Grunddaten erfassen." },
-    { icon: Store, title: "Filialen erfassen", text: "Standorte und Vergleichsgrößen hinterlegen." },
+    { icon: Store, title: "Standorte erfassen", text: "Standorte und Vergleichsgrößen hinterlegen." },
     { icon: ChartNoAxesColumnIncreasing, title: "Kennzahlen festlegen", text: "Verbrauchswerte bestimmen." },
   ];
 
@@ -378,7 +378,7 @@ export function CompanySetupWizard({
               <div className="form-row">
                 <MapPin className="field-icon" />
                 <label htmlFor="tnc-branches">
-                  Anzahl Ihrer Filialen <span className="required">*</span>
+                  Anzahl Ihrer Standorte <span className="required">*</span>
                 </label>
                 <div className="field-control">
                   <input
@@ -402,7 +402,7 @@ export function CompanySetupWizard({
               <div className="form-row">
                 <Users className="field-icon" />
                 <span className="field-label" id="tnc-regional-label">
-                  Möchten Sie<br />Regionalleiter nutzen?
+                  Möchten Sie<br />Regionalleitungen einsetzen?
                 </span>
                 <div className="segmented" role="group" aria-labelledby="tnc-regional-label">
                   <Button
@@ -431,7 +431,7 @@ export function CompanySetupWizard({
               <div className="form-row">
                 <Users className="field-icon" />
                 <span className="field-label" id="tnc-branchmgr-label">
-                  Möchten Sie<br />Filialleiter nutzen?
+                  Möchten Sie<br />Standortleitungen einsetzen?
                 </span>
                 <div className="segmented" role="group" aria-labelledby="tnc-branchmgr-label">
                   <Button
@@ -475,7 +475,7 @@ export function CompanySetupWizard({
 
             <div className="form-footnote">
               {state.setupCompleted
-                ? "Ihre Einrichtung ist zentral gespeichert. Vorhandene Filialen und Kennzahlen bleiben beim Bearbeiten erhalten."
+                ? "Ihre Einrichtung ist zentral gespeichert. Vorhandene Standorte und Kennzahlen bleiben beim Bearbeiten erhalten."
                 : "* Pflichtfelder · Ihre Angaben werden zentral für Ihr Unternehmen gespeichert."}
             </div>
           </form>
@@ -503,7 +503,7 @@ export function CompanySetupWizard({
       {step === 2 && (
         <>
           <header className="page-heading setup-heading">
-            <h1>Filialen erfassen</h1>
+            <h1>Standorte erfassen</h1>
             <p>
               {state.companyName} · {state.industry}
             </p>
@@ -517,7 +517,7 @@ export function CompanySetupWizard({
           {branchCountMismatch && (
             <p className="setup-hint" role="alert">
               <Info size={16} />
-              Sie haben {branches.length} Filialen erfasst, in Schritt 1 waren {plannedCount} angegeben. Entfernen Sie
+              Sie haben {branches.length} Standorte erfasst, in Schritt 1 waren {plannedCount} angegeben. Entfernen Sie
               überzählige noch nicht gespeicherte Entwürfe gezielt oder passen Sie die Anzahl in Schritt 1 an.
             </p>
           )}
@@ -526,10 +526,10 @@ export function CompanySetupWizard({
             <p className="setup-hint">
               <Info size={16} />
               {state.useRegionalManagers && state.useBranchManagers
-                ? "Regionalleiter und Filialleiter können Sie nach der Einrichtung separat einladen."
+                ? "Regional- und Standortleitungen können Sie nach der Einrichtung separat einladen."
                 : state.useRegionalManagers
-                  ? "Regionalleiter können Sie nach der Einrichtung separat einladen."
-                  : "Filialleiter können Sie nach der Einrichtung separat einladen."}
+                  ? "Regionalleitungen können Sie nach der Einrichtung separat einladen."
+                  : "Standortleitungen können Sie nach der Einrichtung separat einladen."}
             </p>
           )}
 
@@ -561,12 +561,12 @@ export function CompanySetupWizard({
               const err = step2Errors[branch.id] ?? {};
               const fid = (k: string) => `tnc-${branch.id}-${k}`;
               return (
-                <article className="setup-card" key={branch.id} aria-label={`Filiale ${index + 1}`}>
+                <article className="setup-card" key={branch.id} aria-label={`Standort ${index + 1}`}>
                   <div className="setup-card-head">
                     <span className="branch-pin">
                       <MapPin />
                     </span>
-                    <h2>Filiale {index + 1}</h2>
+                    <h2>Standort {index + 1}</h2>
                     {!branch.persisted && branches.length > 1 && (
                       <Button
                         type="button"
@@ -583,8 +583,8 @@ export function CompanySetupWizard({
                   </div>
 
                   {removeId === branch.id && !branch.persisted && (
-                    <div className="confirm-box" role="alertdialog" aria-label="Filiale entfernen">
-                      <p>„{branch.name || `Filiale ${index + 1}`}“ mit allen Angaben entfernen?</p>
+                    <div className="confirm-box" role="alertdialog" aria-label="Standort entfernen">
+                      <p>„{branch.name || `Standort ${index + 1}`}“ mit allen Angaben entfernen?</p>
                       <div>
                         <Button type="button" variant="outline" size="sm" onClick={() => setRemoveId(null)}>
                           Abbrechen
@@ -597,10 +597,10 @@ export function CompanySetupWizard({
                   )}
 
                   <div className="setup-grid">
-                    <WizardField id={fid("name")} label="Filialname" error={err["name"]}>
+                    <WizardField id={fid("name")} label="Standortname" error={err["name"]}>
                       <input
                         id={fid("name")}
-                        placeholder="z. B. Filiale Innenstadt"
+                        placeholder="z. B. Standort Innenstadt"
                         maxLength={80}
                         value={branch.name}
                         readOnly={branch.persisted}
@@ -609,7 +609,7 @@ export function CompanySetupWizard({
                         onChange={(ev) => updateBranch(branch.id, { name: ev.target.value })}
                       />
                       {branch.persisted && (
-                        <span className="form-footnote">Gespeicherter Filialname bleibt unverändert.</span>
+                        <span className="form-footnote">Gespeicherter Standortname bleibt unverändert.</span>
                       )}
                     </WizardField>
 
@@ -660,7 +660,7 @@ export function CompanySetupWizard({
 
           <Button type="button" variant="outline" className="add-button" disabled={saving} onClick={addBranchCard}>
             <Plus />
-            Weitere Filiale hinzufügen
+            Weiteren Standort hinzufügen
           </Button>
 
           {Object.keys(step2Errors).length > 0 && (
@@ -695,7 +695,7 @@ export function CompanySetupWizard({
           </div>
 
           {statusMessage && <p role="status">{statusMessage}</p>}
-          <p className="form-footnote">Ihre Filialangaben werden zentral für Ihr Unternehmen gespeichert.</p>
+          <p className="form-footnote">Ihre Standortangaben werden zentral für Ihr Unternehmen gespeichert.</p>
         </>
       )}
 
@@ -703,7 +703,7 @@ export function CompanySetupWizard({
         <>
           <header className="page-heading setup-heading">
             <h1>Kennzahlen festlegen</h1>
-            <p>Welche Artikel sollen Ihre Filialen erfassen – und in welcher Bestell- bzw. Verpackungseinheit?</p>
+            <p>Welche Artikel sollen Ihre Standorte erfassen – und in welcher Bestell- bzw. Verpackungseinheit?</p>
           </header>
 
           {industryChanged && (

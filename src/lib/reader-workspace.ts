@@ -69,18 +69,18 @@ export async function loadReaderWorkspace(): Promise<ReaderWorkspace> {
     const message = error.message.toLowerCase();
     if (message.includes("revoked") || message.includes("forbidden")) {
       throw new Error(
-        "Ihr Filialzugriff ist nicht aktiv. Bitte wenden Sie sich an Ihre Unternehmensleitung.",
+        "Ihr Standortzugriff ist nicht aktiv. Bitte wenden Sie sich an Ihre Unternehmensleitung.",
       );
     }
     if (message.includes("ambiguous")) {
       throw new Error(
-        "Ihre Filialzuordnung ist nicht eindeutig. Bitte wenden Sie sich an Ihre Unternehmensleitung.",
+        "Ihre Standortzuordnung ist nicht eindeutig. Bitte wenden Sie sich an Ihre Unternehmensleitung.",
       );
     }
-    throw new Error("Ihre Filialdaten konnten nicht geladen werden.");
+    throw new Error("Ihre Standortdaten konnten nicht geladen werden.");
   }
   const parsed = workspaceSchema.safeParse(data);
-  if (!parsed.success) throw new Error("Ihre Filialdaten konnten nicht eindeutig gelesen werden.");
+  if (!parsed.success) throw new Error("Ihre Standortdaten konnten nicht eindeutig gelesen werden.");
   return parsed.data;
 }
 

@@ -325,7 +325,7 @@ export function validateCompanyStep1(form: {
 
   const parsedBranches = Number(form.branches.trim());
   if (!form.branches.trim() || !Number.isInteger(parsedBranches) || parsedBranches < 1) {
-    errors.branches = "Bitte geben Sie mindestens 1 Filiale als ganze Zahl an.";
+    errors.branches = "Bitte geben Sie mindestens 1 Standort als ganze Zahl an.";
   }
 
   return errors;
@@ -356,7 +356,7 @@ export async function loadCompanySetup(companyId: string, fallbackName: string):
     throw new Error("Einrichtungsstand konnte nicht geladen werden.");
   }
   if (branchesRes.error) {
-    throw new Error("Filialen konnten nicht geladen werden.");
+    throw new Error("Standorte konnten nicht geladen werden.");
   }
   if (materialsRes.error) {
     throw new Error("Kennzahlen konnten nicht geladen werden.");
@@ -470,7 +470,7 @@ export async function saveCompanyStep2Draft(
     },
     { onConflict: "company_id" },
   );
-  if (error) throw new Error("Der Filialentwurf konnte nicht gespeichert werden.");
+  if (error) throw new Error("Der Standortentwurf konnte nicht gespeichert werden.");
 
   return {
     ...state,
@@ -489,7 +489,7 @@ export async function saveCompanyStep2Complete(
 ): Promise<CompanySetupState> {
   const validation = validateBranches({ branches, otherLabel: otherCapacityLabel }, state.industry);
   if (Object.keys(validation).length > 0) {
-    throw new Error("Bitte prüfen Sie die markierten Filialangaben.");
+    throw new Error("Bitte prüfen Sie die markierten Standortangaben.");
   }
 
   const persistedBranches: CompanySetupBranch[] = [];
@@ -507,7 +507,7 @@ export async function saveCompanyStep2Complete(
         })
         .eq("id", branch.id)
         .eq("company_id", state.companyId);
-      if (error) throw new Error(`Die Filiale „${branch.name}“ konnte nicht aktualisiert werden.`);
+      if (error) throw new Error(`Der Standort „${branch.name}“ konnte nicht aktualisiert werden.`);
       persistedBranches.push({
         ...branch,
         city: branch.city.trim(),
@@ -526,7 +526,7 @@ export async function saveCompanyStep2Complete(
         })
         .select("id, name, city, area_sqm, capacity_counts")
         .single();
-      if (error || !data) throw new Error(`Die Filiale „${branch.name}“ konnte nicht gespeichert werden.`);
+      if (error || !data) throw new Error(`Der Standort „${branch.name}“ konnte nicht gespeichert werden.`);
       persistedBranches.push({
         id: data.id,
         persisted: true,

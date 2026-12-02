@@ -9,7 +9,7 @@ import { loadSetup, type SetupState } from "@/lib/setup";
 export const Route = createFileRoute("/verlauf")({
   head: () => ({ meta: [
     { title:"TheNumbersCheck – Verlauf" },
-    { name:"description", content:"Lokal gespeicherte Monatsmeldungen Ihrer Filiale." },
+    { name:"description", content:"Lokal gespeicherte Monatsmeldungen Ihres Standorts." },
   ] }),
   component: Verlauf,
 });
@@ -33,16 +33,16 @@ function Verlauf() {
   const branch=branches.find(b=>b.id===branchId);
   const items=setup.metrics.items.filter(i=>i.active && setup.metrics.groups[i.group]);
   return <AppShell>
-    <header className="page-heading"><h1>Verlauf</h1><p>Gespeicherte Monatsmeldungen · {branch?.name ?? "Filiale"}</p></header>
+    <header className="page-heading"><h1>Verlauf</h1><p>Gespeicherte Monatsmeldungen · {branch?.name ?? "Standort"}</p></header>
     <div className="report-selectors">
-      <label>Filiale
-        <select aria-label="Filiale auswählen" value={branchId} onChange={e=>{setSelectedBranch(e.target.value);setBranchId(e.target.value);}}>
+      <label>Standort
+        <select aria-label="Standort auswählen" value={branchId} onChange={e=>{setSelectedBranch(e.target.value);setBranchId(e.target.value);}}>
           {branches.map(b=><option key={b.id} value={b.id}>{b.name} · {b.city}</option>)}
         </select>
       </label>
       <Button variant="outline" asChild><Link to="/monatsmeldung"><ArrowLeft size={17}/>Zur Monatsmeldung</Link></Button>
     </div>
-    <div className="report-note"><Info size={18}/>Nur in diesem Browser gespeicherte Meldungen. Noch kein gemeinsamer Filialzugang und keine zentrale Übermittlung.</div>
+    <div className="report-note"><Info size={18}/>Nur in diesem Browser gespeicherte Meldungen. Noch kein gemeinsamer Standortzugang und keine zentrale Übermittlung.</div>
     {!records.length ? <div className="report-panel report-empty"><History size={36}/>
       <h2>Noch keine Monatsmeldungen vorhanden</h2><p>Erfassen Sie zuerst einen Entwurf oder schließen Sie eine Meldung ab.</p>
       <Button variant="gold" asChild><Link to="/monatsmeldung">Erste Monatsmeldung erfassen</Link></Button>

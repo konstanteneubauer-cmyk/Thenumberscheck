@@ -53,10 +53,10 @@ export const Route = createFileRoute("/team")({
       { title: "TheNumbersCheck – Team" },
       {
         name: "description",
-        content: "Persönliche Ableser-Zugänge für die eigenen Filialen verwalten.",
+        content: "Persönliche Ableser-Zugänge für die eigenen Standorte verwalten.",
       },
       { property: "og:title", content: "TheNumbersCheck – Team" },
-      { property: "og:description", content: "Filialgebundene Ableser sicher verwalten." },
+      { property: "og:description", content: "Standortgebundene Ableser sicher verwalten." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex" },
@@ -294,7 +294,7 @@ function TeamPage() {
         <div>
           <strong>{activeCount}</strong>
           <span>{activeCount === 1 ? "aktiver Ableser" : "aktive Ableser"}</span>
-          <p>Jeder Zugang ist persönlich und genau einer eigenen Filiale zugeordnet.</p>
+          <p>Jeder Zugang ist persönlich und genau einem eigenen Standort zugeordnet.</p>
         </div>
       </section>
 
@@ -307,13 +307,13 @@ function TeamPage() {
             <fieldset disabled={busy}>
               <label>Vorname<input autoFocus required value={first} onChange={e => setFirst(e.target.value)} /></label>
               <label>Nachname<input required value={last} onChange={e => setLast(e.target.value)} /></label>
-              <label className="personal-wide">Filiale auswählen<select value={branchId} onChange={e => setBranchId(e.target.value)}>
+              <label className="personal-wide">Standort auswählen<select value={branchId} onChange={e => setBranchId(e.target.value)}>
                 {workspace.branches.map(b => <option key={b.id} value={b.id}>{b.name}{b.city ? " · " + b.city : ""}</option>)}
               </select></label>
               <label>Unternehmen<div className="personal-locked"><input readOnly value={workspace.company.name} /><LockKeyhole size={16}/></div></label>
               <label>Stadt<div className="personal-locked"><input readOnly value={selectedBranch?.city || ""} /><LockKeyhole size={16}/></div></label>
               <small className="personal-wide">Automatisch aus Vorname.Nachname.Unternehmen.Stadt</small>
-              {!selectedBranch?.city?.trim() && <p className="personal-wide" role="status">Bitte ergänzen Sie zuerst den Ort der Filiale unter „Filialen“.</p>}
+              {!selectedBranch?.city?.trim() && <p className="personal-wide" role="status">Bitte ergänzen Sie zuerst den Ort des Standorts unter „Standorte“.</p>}
               {first.trim() && last.trim() && selectedBranch?.city?.trim() && !base && <p className="personal-wide" role="alert">Für den Benutzernamen werden Buchstaben oder Ziffern in jedem Namensbestandteil benötigt.</p>}
               {alias && alias !== base && <p className="personal-notice personal-wide">{base} ist bereits vergeben.</p>}
               <label className="personal-wide">Vorgeschlagener Benutzername
@@ -348,13 +348,13 @@ function TeamPage() {
         <>
           {!workspace.branches.length && (
             <section className="setup-card">
-              <h2>Zuerst eine Filiale anlegen</h2>
+              <h2>Zuerst einen Standort anlegen</h2>
               <p>
-                Ableser können erst erstellt werden, wenn Ihrem Unternehmen eine Filiale zugeordnet
+                Ableser können erst erstellt werden, wenn Ihrem Unternehmen ein Standort zugeordnet
                 ist.
               </p>
               <Button variant="gold" asChild>
-                <Link to="/filialen">Zu meinen Filialen</Link>
+                <Link to="/filialen">Zu meinen Standorten</Link>
               </Button>
             </section>
           )}
@@ -380,11 +380,11 @@ function TeamPage() {
                     setBranchFilter(value === "all" ? "" : value);
                     setExpandedReader(null);
                   }}>
-                    <SelectTrigger className="team-branch-filter" aria-label="Nach Filiale filtern">
+                    <SelectTrigger className="team-branch-filter" aria-label="Nach Standort filtern">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent className="team-branch-menu" align="start">
-                      <SelectItem value="all">Alle Filialen</SelectItem>
+                      <SelectItem value="all">Alle Standorte</SelectItem>
                       {branches.map(branch => <SelectItem key={branch.id} value={branch.id}>{branch.name}</SelectItem>)}
                     </SelectContent>
                   </Select>
@@ -392,7 +392,7 @@ function TeamPage() {
                   <span>Status</span>
                   <span>Aktionen</span>
                 </div>
-                {!visibleReaders.length && <p className="team-filter-empty">Keine Ableser in dieser Filiale.</p>}
+                {!visibleReaders.length && <p className="team-filter-empty">Keine Ableser an diesem Standort.</p>}
                 {visibleReaders.map((reader, index) => {
                   const key = `${reader.user_id}-${reader.branch_id}`;
                   const expanded = expandedReader === key;
@@ -400,7 +400,7 @@ function TeamPage() {
                   const displayName = [firstName, lastName].filter(Boolean).join(" ") || "Ableser";
                   return (
                     <article className={index > 0 && visibleReaders[index - 1]?.branch_id !== reader.branch_id ? "team-row team-branch-start" : "team-row"} key={key}>
-                      <span data-label="Filiale">{reader.branch_name}</span>
+                      <span data-label="Standort">{reader.branch_name}</span>
                       <div data-label="Name">
                         <button type="button" className="team-reader-name" aria-expanded={expanded}
                           aria-controls={`reader-alias-${key}`}
@@ -455,7 +455,7 @@ function TeamPage() {
         <AlertDialogContent className="team-credentials-dialog">
           <AlertDialogHeader>
             <AlertDialogTitle><KeyRound size={24} /> {credentials?.title}</AlertDialogTitle>
-            <AlertDialogDescription>Filiale {credentials?.branchName}</AlertDialogDescription>
+            <AlertDialogDescription>Standort {credentials?.branchName}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogCancel className="handover-close" aria-label="Schließen"><X size={18}/></AlertDialogCancel>
           <div className="handover-alias"><span>Benutzername</span><strong>{credentials?.alias}</strong></div>
@@ -506,7 +506,7 @@ function TeamPage() {
                 setDeleteTarget(null);
                 await load();
               } catch {
-                setDeleteError("Löschen fehlgeschlagen. Bitte prüfen Sie die Filialzuordnung und versuchen Sie es erneut.");
+                setDeleteError("Löschen fehlgeschlagen. Bitte prüfen Sie die Standortzuordnung und versuchen Sie es erneut.");
               } finally {
                 setBusy(false);
               }

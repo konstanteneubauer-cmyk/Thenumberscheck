@@ -35,7 +35,7 @@ export const Route = createFileRoute("/ablesung")({
       { title: "TheNumbersCheck – Zählerstände" },
       {
         name: "description",
-        content: "Zählerstände und Verlauf der persönlich zugewiesenen Filiale.",
+        content: "Zählerstände und Verlauf des persönlich zugewiesenen Standorts.",
       },
       { property: "og:title", content: "TheNumbersCheck – Zählerstände" },
       {
@@ -75,7 +75,7 @@ function ReaderPage() {
     } catch (error) {
       setWorkspace(null);
       setLoadError(
-        error instanceof Error ? error.message : "Ihre Filialdaten konnten nicht geladen werden.",
+        error instanceof Error ? error.message : "Ihre Standortdaten konnten nicht geladen werden.",
       );
     }
   }, []);
@@ -164,7 +164,7 @@ function ReaderPage() {
       setValue("");
       setNote("");
       setRecordedAt(localDateTimeValue());
-      setFeedback("Die Ablesung wurde sicher für Ihre zugewiesene Filiale gespeichert.");
+      setFeedback("Die Ablesung wurde sicher für Ihren zugewiesenen Standort gespeichert.");
       await load();
     } catch (error) {
       setLoadError(
@@ -178,7 +178,7 @@ function ReaderPage() {
   if (!access)
     return (
       <AppShell>
-        <p className="loading-note">Filialzugang wird geprüft …</p>
+        <p className="loading-note">Standortzugang wird geprüft …</p>
       </AppShell>
     );
   if (access.kind === "anonymous")
@@ -286,7 +286,7 @@ function ReaderPage() {
         <div className="page-heading">
           <h1>Zählerstände</h1>
           <p>
-            {access.companyName} · {workspace?.branch.name ?? "Zugewiesene Filiale"}
+            {access.companyName} · {workspace?.branch.name ?? "Zugewiesener Standort"}
           </p>
         </div>
         <Button variant="outline" onClick={signOut} disabled={signingOut}>
@@ -297,14 +297,14 @@ function ReaderPage() {
       {loadError && !workspace ? (
         <section className="setup-card dashboard-empty" role="alert">
           <ShieldX size={28} />
-          <h2>Filialzugang nicht verfügbar</h2>
+          <h2>Standortzugang nicht verfügbar</h2>
           <p>{loadError}</p>
           <Button variant="outline" onClick={load}>
             Erneut prüfen
           </Button>
         </section>
       ) : !workspace ? (
-        <p className="loading-note">Ihre Filiale wird geladen …</p>
+        <p className="loading-note">Ihr Standort wird geladen …</p>
       ) : (
         <>
           <div className="reader-branch-note">
@@ -315,7 +315,7 @@ function ReaderPage() {
                 {workspace.branch.city ? ` · ${workspace.branch.city}` : ""}
               </strong>
               <span>
-                Sie können ausschließlich diese Ihnen persönlich zugewiesene Filiale sehen und
+                Sie können ausschließlich diesen Ihnen persönlich zugewiesenen Standort sehen und
                 bearbeiten.
               </span>
             </div>
@@ -460,7 +460,7 @@ function ReaderPage() {
               {!workspace.readings.length ? (
                 <div className="report-empty">
                   <History size={32} />
-                  <p>Für diese Filiale sind noch keine Ablesungen gespeichert.</p>
+                  <p>Für diesen Standort sind noch keine Ablesungen gespeichert.</p>
                 </div>
               ) : (
                 <div className="reader-history">

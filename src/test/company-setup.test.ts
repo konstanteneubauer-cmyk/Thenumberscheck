@@ -90,14 +90,14 @@ describe("company-setup (zentrale Einrichtung pro Unternehmen)", () => {
         {
           id: "db-1",
           company_id: "c-1",
-          name: "Filiale Nord",
+          name: "Standort Nord",
           city: "Halle",
           area_sqm: 400,
           capacity_counts: { seats: 60 },
         },
       ],
       [
-        { id: "draft-filled", persisted: false, name: "Filiale Süd", city: "Leipzig", area: "300", counts: { seats: "50" } },
+        { id: "draft-filled", persisted: false, name: "Standort Süd", city: "Leipzig", area: "300", counts: { seats: "50" } },
         { id: "draft-empty", persisted: false, name: "", city: "", area: "", counts: {} },
       ],
       2,
@@ -107,7 +107,7 @@ describe("company-setup (zentrale Einrichtung pro Unternehmen)", () => {
     expect(merged[0]?.id).toBe("db-1");
     expect(merged[0]?.persisted).toBe(true);
     expect(merged[1]?.id).toBe("draft-filled");
-    expect(merged[1]?.name).toBe("Filiale Süd");
+    expect(merged[1]?.name).toBe("Standort Süd");
   });
 
   it("parses and serializes branch-specific capacity counts for Kita and Restaurant", () => {
