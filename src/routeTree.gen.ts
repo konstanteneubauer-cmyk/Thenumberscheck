@@ -9,105 +9,36 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as IndexRouteImport } from './routes/index'
-import { Route as AblesungRouteImport } from './routes/ablesung'
-import { Route as AblesungenRouteImport } from './routes/ablesungen'
-import { Route as AdministratorRouteImport } from './routes/administrator'
-import { Route as AnmeldenRouteImport } from './routes/anmelden'
-import { Route as DashboardRouteImport } from './routes/dashboard'
-import { Route as EinladungenRouteImport } from './routes/einladungen'
-import { Route as EinrichtungRouteImport } from './routes/einrichtung'
-import { Route as EinstellungenRouteImport } from './routes/einstellungen'
-import { Route as FilialenRouteImport } from './routes/filialen'
-import { Route as KennzahlenRouteImport } from './routes/kennzahlen'
-import { Route as MonatsmeldungRouteImport } from './routes/monatsmeldung'
-import { Route as PasswortNeuRouteImport } from './routes/passwort-neu'
-import { Route as TeamRouteImport } from './routes/team'
-import { Route as UebersichtenRouteImport } from './routes/uebersichten'
-import { Route as VerbindungRouteImport } from './routes/verbindung'
 import { Route as VerlaufRouteImport } from './routes/verlauf'
+import { Route as VerbindungRouteImport } from './routes/verbindung'
+import { Route as UebersichtenRouteImport } from './routes/uebersichten'
+import { Route as TeamRouteImport } from './routes/team'
+import { Route as SparpotentialRouteImport } from './routes/sparpotential'
+import { Route as PasswortNeuRouteImport } from './routes/passwort-neu'
+import { Route as MonatsmeldungRouteImport } from './routes/monatsmeldung'
+import { Route as KennzahlenRouteImport } from './routes/kennzahlen'
+import { Route as FilialenRouteImport } from './routes/filialen'
+import { Route as EinstellungenRouteImport } from './routes/einstellungen'
+import { Route as EinrichtungRouteImport } from './routes/einrichtung'
+import { Route as EinladungenRouteImport } from './routes/einladungen'
+import { Route as DashboardRouteImport } from './routes/dashboard'
+import { Route as AnmeldenRouteImport } from './routes/anmelden'
+import { Route as AdministratorRouteImport } from './routes/administrator'
+import { Route as AblesungenRouteImport } from './routes/ablesungen'
+import { Route as AblesungRouteImport } from './routes/ablesung'
+import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdministratorIndexRouteImport } from './routes/administrator.index'
-import { Route as AdministratorRegistrierungsantraegeRouteImport } from './routes/administrator.registrierungsantraege'
-import { Route as AdministratorStellvertretungRouteImport } from './routes/administrator.stellvertretung'
-import { Route as AdministratorUnternehmenRouteImport } from './routes/administrator.unternehmen'
 import { Route as ApiOwnerDeleteDeputyRouteImport } from './routes/api/owner-delete-deputy'
+import { Route as AdministratorUnternehmenRouteImport } from './routes/administrator.unternehmen'
+import { Route as AdministratorStellvertretungRouteImport } from './routes/administrator.stellvertretung'
+import { Route as AdministratorRegistrierungsantraegeRouteImport } from './routes/administrator.registrierungsantraege'
 import { Route as AdministratorUnternehmenIndexRouteImport } from './routes/administrator.unternehmen.index'
-import { Route as AdministratorUnternehmenCompanyIdRouteImport } from './routes/administrator.unternehmen.$companyId'
 import { Route as ApiPublicTeamAccessRouteImport } from './routes/api/public/team-access'
+import { Route as AdministratorUnternehmenCompanyIdRouteImport } from './routes/administrator.unternehmen.$companyId'
 
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AblesungRoute = AblesungRouteImport.update({
-  id: '/ablesung',
-  path: '/ablesung',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AblesungenRoute = AblesungenRouteImport.update({
-  id: '/ablesungen',
-  path: '/ablesungen',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AdministratorRoute = AdministratorRouteImport.update({
-  id: '/administrator',
-  path: '/administrator',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AnmeldenRoute = AnmeldenRouteImport.update({
-  id: '/anmelden',
-  path: '/anmelden',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DashboardRoute = DashboardRouteImport.update({
-  id: '/dashboard',
-  path: '/dashboard',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const EinladungenRoute = EinladungenRouteImport.update({
-  id: '/einladungen',
-  path: '/einladungen',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const EinrichtungRoute = EinrichtungRouteImport.update({
-  id: '/einrichtung',
-  path: '/einrichtung',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const EinstellungenRoute = EinstellungenRouteImport.update({
-  id: '/einstellungen',
-  path: '/einstellungen',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const FilialenRoute = FilialenRouteImport.update({
-  id: '/filialen',
-  path: '/filialen',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const KennzahlenRoute = KennzahlenRouteImport.update({
-  id: '/kennzahlen',
-  path: '/kennzahlen',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const MonatsmeldungRoute = MonatsmeldungRouteImport.update({
-  id: '/monatsmeldung',
-  path: '/monatsmeldung',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PasswortNeuRoute = PasswortNeuRouteImport.update({
-  id: '/passwort-neu',
-  path: '/passwort-neu',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TeamRoute = TeamRouteImport.update({
-  id: '/team',
-  path: '/team',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const UebersichtenRoute = UebersichtenRouteImport.update({
-  id: '/uebersichten',
-  path: '/uebersichten',
+const VerlaufRoute = VerlaufRouteImport.update({
+  id: '/verlauf',
+  path: '/verlauf',
   getParentRoute: () => rootRouteImport,
 } as any)
 const VerbindungRoute = VerbindungRouteImport.update({
@@ -115,9 +46,84 @@ const VerbindungRoute = VerbindungRouteImport.update({
   path: '/verbindung',
   getParentRoute: () => rootRouteImport,
 } as any)
-const VerlaufRoute = VerlaufRouteImport.update({
-  id: '/verlauf',
-  path: '/verlauf',
+const UebersichtenRoute = UebersichtenRouteImport.update({
+  id: '/uebersichten',
+  path: '/uebersichten',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TeamRoute = TeamRouteImport.update({
+  id: '/team',
+  path: '/team',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SparpotentialRoute = SparpotentialRouteImport.update({
+  id: '/sparpotential',
+  path: '/sparpotential',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PasswortNeuRoute = PasswortNeuRouteImport.update({
+  id: '/passwort-neu',
+  path: '/passwort-neu',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MonatsmeldungRoute = MonatsmeldungRouteImport.update({
+  id: '/monatsmeldung',
+  path: '/monatsmeldung',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const KennzahlenRoute = KennzahlenRouteImport.update({
+  id: '/kennzahlen',
+  path: '/kennzahlen',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FilialenRoute = FilialenRouteImport.update({
+  id: '/filialen',
+  path: '/filialen',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EinstellungenRoute = EinstellungenRouteImport.update({
+  id: '/einstellungen',
+  path: '/einstellungen',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EinrichtungRoute = EinrichtungRouteImport.update({
+  id: '/einrichtung',
+  path: '/einrichtung',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EinladungenRoute = EinladungenRouteImport.update({
+  id: '/einladungen',
+  path: '/einladungen',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DashboardRoute = DashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AnmeldenRoute = AnmeldenRouteImport.update({
+  id: '/anmelden',
+  path: '/anmelden',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdministratorRoute = AdministratorRouteImport.update({
+  id: '/administrator',
+  path: '/administrator',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AblesungenRoute = AblesungenRouteImport.update({
+  id: '/ablesungen',
+  path: '/ablesungen',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AblesungRoute = AblesungRouteImport.update({
+  id: '/ablesung',
+  path: '/ablesung',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdministratorIndexRoute = AdministratorIndexRouteImport.update({
@@ -125,10 +131,15 @@ const AdministratorIndexRoute = AdministratorIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AdministratorRoute,
 } as any)
-const AdministratorRegistrierungsantraegeRoute =
-  AdministratorRegistrierungsantraegeRouteImport.update({
-    id: '/registrierungsantraege',
-    path: '/registrierungsantraege',
+const ApiOwnerDeleteDeputyRoute = ApiOwnerDeleteDeputyRouteImport.update({
+  id: '/api/owner-delete-deputy',
+  path: '/api/owner-delete-deputy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdministratorUnternehmenRoute =
+  AdministratorUnternehmenRouteImport.update({
+    id: '/unternehmen',
+    path: '/unternehmen',
     getParentRoute: () => AdministratorRoute,
   } as any)
 const AdministratorStellvertretungRoute =
@@ -137,27 +148,16 @@ const AdministratorStellvertretungRoute =
     path: '/stellvertretung',
     getParentRoute: () => AdministratorRoute,
   } as any)
-const AdministratorUnternehmenRoute =
-  AdministratorUnternehmenRouteImport.update({
-    id: '/unternehmen',
-    path: '/unternehmen',
+const AdministratorRegistrierungsantraegeRoute =
+  AdministratorRegistrierungsantraegeRouteImport.update({
+    id: '/registrierungsantraege',
+    path: '/registrierungsantraege',
     getParentRoute: () => AdministratorRoute,
   } as any)
-const ApiOwnerDeleteDeputyRoute = ApiOwnerDeleteDeputyRouteImport.update({
-  id: '/api/owner-delete-deputy',
-  path: '/api/owner-delete-deputy',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const AdministratorUnternehmenIndexRoute =
   AdministratorUnternehmenIndexRouteImport.update({
     id: '/',
     path: '/',
-    getParentRoute: () => AdministratorUnternehmenRoute,
-  } as any)
-const AdministratorUnternehmenCompanyIdRoute =
-  AdministratorUnternehmenCompanyIdRouteImport.update({
-    id: '/$companyId',
-    path: '/$companyId',
     getParentRoute: () => AdministratorUnternehmenRoute,
   } as any)
 const ApiPublicTeamAccessRoute = ApiPublicTeamAccessRouteImport.update({
@@ -165,6 +165,12 @@ const ApiPublicTeamAccessRoute = ApiPublicTeamAccessRouteImport.update({
   path: '/api/public/team-access',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdministratorUnternehmenCompanyIdRoute =
+  AdministratorUnternehmenCompanyIdRouteImport.update({
+    id: '/$companyId',
+    path: '/$companyId',
+    getParentRoute: () => AdministratorUnternehmenRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -180,6 +186,7 @@ export interface FileRoutesByFullPath {
   '/kennzahlen': typeof KennzahlenRoute
   '/monatsmeldung': typeof MonatsmeldungRoute
   '/passwort-neu': typeof PasswortNeuRoute
+  '/sparpotential': typeof SparpotentialRoute
   '/team': typeof TeamRoute
   '/uebersichten': typeof UebersichtenRoute
   '/verbindung': typeof VerbindungRoute
@@ -206,6 +213,7 @@ export interface FileRoutesByTo {
   '/kennzahlen': typeof KennzahlenRoute
   '/monatsmeldung': typeof MonatsmeldungRoute
   '/passwort-neu': typeof PasswortNeuRoute
+  '/sparpotential': typeof SparpotentialRoute
   '/team': typeof TeamRoute
   '/uebersichten': typeof UebersichtenRoute
   '/verbindung': typeof VerbindungRoute
@@ -233,6 +241,7 @@ export interface FileRoutesById {
   '/kennzahlen': typeof KennzahlenRoute
   '/monatsmeldung': typeof MonatsmeldungRoute
   '/passwort-neu': typeof PasswortNeuRoute
+  '/sparpotential': typeof SparpotentialRoute
   '/team': typeof TeamRoute
   '/uebersichten': typeof UebersichtenRoute
   '/verbindung': typeof VerbindungRoute
@@ -262,6 +271,7 @@ export interface FileRouteTypes {
     | '/kennzahlen'
     | '/monatsmeldung'
     | '/passwort-neu'
+    | '/sparpotential'
     | '/team'
     | '/uebersichten'
     | '/verbindung'
@@ -288,6 +298,7 @@ export interface FileRouteTypes {
     | '/kennzahlen'
     | '/monatsmeldung'
     | '/passwort-neu'
+    | '/sparpotential'
     | '/team'
     | '/uebersichten'
     | '/verbindung'
@@ -314,6 +325,7 @@ export interface FileRouteTypes {
     | '/kennzahlen'
     | '/monatsmeldung'
     | '/passwort-neu'
+    | '/sparpotential'
     | '/team'
     | '/uebersichten'
     | '/verbindung'
@@ -342,6 +354,7 @@ export interface RootRouteChildren {
   KennzahlenRoute: typeof KennzahlenRoute
   MonatsmeldungRoute: typeof MonatsmeldungRoute
   PasswortNeuRoute: typeof PasswortNeuRoute
+  SparpotentialRoute: typeof SparpotentialRoute
   TeamRoute: typeof TeamRoute
   UebersichtenRoute: typeof UebersichtenRoute
   VerbindungRoute: typeof VerbindungRoute
@@ -352,109 +365,11 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/ablesung': {
-      id: '/ablesung'
-      path: '/ablesung'
-      fullPath: '/ablesung'
-      preLoaderRoute: typeof AblesungRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/ablesungen': {
-      id: '/ablesungen'
-      path: '/ablesungen'
-      fullPath: '/ablesungen'
-      preLoaderRoute: typeof AblesungenRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/administrator': {
-      id: '/administrator'
-      path: '/administrator'
-      fullPath: '/administrator'
-      preLoaderRoute: typeof AdministratorRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/anmelden': {
-      id: '/anmelden'
-      path: '/anmelden'
-      fullPath: '/anmelden'
-      preLoaderRoute: typeof AnmeldenRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/dashboard': {
-      id: '/dashboard'
-      path: '/dashboard'
-      fullPath: '/dashboard'
-      preLoaderRoute: typeof DashboardRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/einladungen': {
-      id: '/einladungen'
-      path: '/einladungen'
-      fullPath: '/einladungen'
-      preLoaderRoute: typeof EinladungenRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/einrichtung': {
-      id: '/einrichtung'
-      path: '/einrichtung'
-      fullPath: '/einrichtung'
-      preLoaderRoute: typeof EinrichtungRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/einstellungen': {
-      id: '/einstellungen'
-      path: '/einstellungen'
-      fullPath: '/einstellungen'
-      preLoaderRoute: typeof EinstellungenRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/filialen': {
-      id: '/filialen'
-      path: '/filialen'
-      fullPath: '/filialen'
-      preLoaderRoute: typeof FilialenRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/kennzahlen': {
-      id: '/kennzahlen'
-      path: '/kennzahlen'
-      fullPath: '/kennzahlen'
-      preLoaderRoute: typeof KennzahlenRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/monatsmeldung': {
-      id: '/monatsmeldung'
-      path: '/monatsmeldung'
-      fullPath: '/monatsmeldung'
-      preLoaderRoute: typeof MonatsmeldungRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/passwort-neu': {
-      id: '/passwort-neu'
-      path: '/passwort-neu'
-      fullPath: '/passwort-neu'
-      preLoaderRoute: typeof PasswortNeuRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/team': {
-      id: '/team'
-      path: '/team'
-      fullPath: '/team'
-      preLoaderRoute: typeof TeamRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/uebersichten': {
-      id: '/uebersichten'
-      path: '/uebersichten'
-      fullPath: '/uebersichten'
-      preLoaderRoute: typeof UebersichtenRouteImport
+    '/verlauf': {
+      id: '/verlauf'
+      path: '/verlauf'
+      fullPath: '/verlauf'
+      preLoaderRoute: typeof VerlaufRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/verbindung': {
@@ -464,11 +379,116 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof VerbindungRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/verlauf': {
-      id: '/verlauf'
-      path: '/verlauf'
-      fullPath: '/verlauf'
-      preLoaderRoute: typeof VerlaufRouteImport
+    '/uebersichten': {
+      id: '/uebersichten'
+      path: '/uebersichten'
+      fullPath: '/uebersichten'
+      preLoaderRoute: typeof UebersichtenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/team': {
+      id: '/team'
+      path: '/team'
+      fullPath: '/team'
+      preLoaderRoute: typeof TeamRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sparpotential': {
+      id: '/sparpotential'
+      path: '/sparpotential'
+      fullPath: '/sparpotential'
+      preLoaderRoute: typeof SparpotentialRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/passwort-neu': {
+      id: '/passwort-neu'
+      path: '/passwort-neu'
+      fullPath: '/passwort-neu'
+      preLoaderRoute: typeof PasswortNeuRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/monatsmeldung': {
+      id: '/monatsmeldung'
+      path: '/monatsmeldung'
+      fullPath: '/monatsmeldung'
+      preLoaderRoute: typeof MonatsmeldungRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/kennzahlen': {
+      id: '/kennzahlen'
+      path: '/kennzahlen'
+      fullPath: '/kennzahlen'
+      preLoaderRoute: typeof KennzahlenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/filialen': {
+      id: '/filialen'
+      path: '/filialen'
+      fullPath: '/filialen'
+      preLoaderRoute: typeof FilialenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/einstellungen': {
+      id: '/einstellungen'
+      path: '/einstellungen'
+      fullPath: '/einstellungen'
+      preLoaderRoute: typeof EinstellungenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/einrichtung': {
+      id: '/einrichtung'
+      path: '/einrichtung'
+      fullPath: '/einrichtung'
+      preLoaderRoute: typeof EinrichtungRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/einladungen': {
+      id: '/einladungen'
+      path: '/einladungen'
+      fullPath: '/einladungen'
+      preLoaderRoute: typeof EinladungenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dashboard': {
+      id: '/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof DashboardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/anmelden': {
+      id: '/anmelden'
+      path: '/anmelden'
+      fullPath: '/anmelden'
+      preLoaderRoute: typeof AnmeldenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/administrator': {
+      id: '/administrator'
+      path: '/administrator'
+      fullPath: '/administrator'
+      preLoaderRoute: typeof AdministratorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ablesungen': {
+      id: '/ablesungen'
+      path: '/ablesungen'
+      fullPath: '/ablesungen'
+      preLoaderRoute: typeof AblesungenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ablesung': {
+      id: '/ablesung'
+      path: '/ablesung'
+      fullPath: '/ablesung'
+      preLoaderRoute: typeof AblesungRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/administrator/': {
@@ -478,11 +498,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdministratorIndexRouteImport
       parentRoute: typeof AdministratorRoute
     }
-    '/administrator/registrierungsantraege': {
-      id: '/administrator/registrierungsantraege'
-      path: '/registrierungsantraege'
-      fullPath: '/administrator/registrierungsantraege'
-      preLoaderRoute: typeof AdministratorRegistrierungsantraegeRouteImport
+    '/api/owner-delete-deputy': {
+      id: '/api/owner-delete-deputy'
+      path: '/api/owner-delete-deputy'
+      fullPath: '/api/owner-delete-deputy'
+      preLoaderRoute: typeof ApiOwnerDeleteDeputyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/administrator/unternehmen': {
+      id: '/administrator/unternehmen'
+      path: '/unternehmen'
+      fullPath: '/administrator/unternehmen'
+      preLoaderRoute: typeof AdministratorUnternehmenRouteImport
       parentRoute: typeof AdministratorRoute
     }
     '/administrator/stellvertretung': {
@@ -492,19 +519,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdministratorStellvertretungRouteImport
       parentRoute: typeof AdministratorRoute
     }
-    '/administrator/unternehmen': {
-      id: '/administrator/unternehmen'
-      path: '/unternehmen'
-      fullPath: '/administrator/unternehmen'
-      preLoaderRoute: typeof AdministratorUnternehmenRouteImport
+    '/administrator/registrierungsantraege': {
+      id: '/administrator/registrierungsantraege'
+      path: '/registrierungsantraege'
+      fullPath: '/administrator/registrierungsantraege'
+      preLoaderRoute: typeof AdministratorRegistrierungsantraegeRouteImport
       parentRoute: typeof AdministratorRoute
-    }
-    '/api/owner-delete-deputy': {
-      id: '/api/owner-delete-deputy'
-      path: '/api/owner-delete-deputy'
-      fullPath: '/api/owner-delete-deputy'
-      preLoaderRoute: typeof ApiOwnerDeleteDeputyRouteImport
-      parentRoute: typeof rootRouteImport
     }
     '/administrator/unternehmen/': {
       id: '/administrator/unternehmen/'
@@ -513,19 +533,19 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdministratorUnternehmenIndexRouteImport
       parentRoute: typeof AdministratorUnternehmenRoute
     }
-    '/administrator/unternehmen/$companyId': {
-      id: '/administrator/unternehmen/$companyId'
-      path: '/$companyId'
-      fullPath: '/administrator/unternehmen/$companyId'
-      preLoaderRoute: typeof AdministratorUnternehmenCompanyIdRouteImport
-      parentRoute: typeof AdministratorUnternehmenRoute
-    }
     '/api/public/team-access': {
       id: '/api/public/team-access'
       path: '/api/public/team-access'
       fullPath: '/api/public/team-access'
       preLoaderRoute: typeof ApiPublicTeamAccessRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/administrator/unternehmen/$companyId': {
+      id: '/administrator/unternehmen/$companyId'
+      path: '/$companyId'
+      fullPath: '/administrator/unternehmen/$companyId'
+      preLoaderRoute: typeof AdministratorUnternehmenCompanyIdRouteImport
+      parentRoute: typeof AdministratorUnternehmenRoute
     }
   }
 }
@@ -580,6 +600,7 @@ const rootRouteChildren: RootRouteChildren = {
   KennzahlenRoute: KennzahlenRoute,
   MonatsmeldungRoute: MonatsmeldungRoute,
   PasswortNeuRoute: PasswortNeuRoute,
+  SparpotentialRoute: SparpotentialRoute,
   TeamRoute: TeamRoute,
   UebersichtenRoute: UebersichtenRoute,
   VerbindungRoute: VerbindungRoute,
@@ -590,13 +611,3 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { startInstance } from './start.ts'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-    config: Awaited<ReturnType<typeof startInstance.getOptions>>
-  }
-}
