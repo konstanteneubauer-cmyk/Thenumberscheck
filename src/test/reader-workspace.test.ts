@@ -28,19 +28,53 @@ beforeEach(() => {
 describe("reader workspace rules", () => {
   it("requires a strong own password and matching confirmation", () => {
     expect(validateReaderPassword("kurz", "kurz")).toContain("12");
-    expect(validateReaderPassword("ohnegrossbuchstaben1", "ohnegrossbuchstaben1")).toContain("Groß");
+    expect(validateReaderPassword("ohnegrossbuchstaben1", "ohnegrossbuchstaben1")).toContain(
+      "Groß",
+    );
     expect(validateReaderPassword("SicheresKennwort1", "anders")).toContain("nicht");
     expect(validateReaderPassword("SicheresKennwort1", "SicheresKennwort1")).toBeNull();
   });
 
   it("rejects invalid, future and incomplete readings", () => {
-    expect(validateReading({ value: "-1", recordedAt: past, readingType: "strom", materialId: null, note: "" })).toContain("gültigen");
-    expect(validateReading({ value: "12", recordedAt: "2999-01-01T10:00", readingType: "strom", materialId: null, note: "" })).toContain("Zukunft");
-    expect(validateReading({ value: "12", recordedAt: past, readingType: "betriebsmittel", materialId: null, note: "" })).toContain("Betriebsmittel");
+    expect(
+      validateReading({
+        value: "-1",
+        recordedAt: past,
+        readingType: "strom",
+        materialId: null,
+        note: "",
+      }),
+    ).toContain("gültigen");
+    expect(
+      validateReading({
+        value: "12",
+        recordedAt: "2999-01-01T10:00",
+        readingType: "strom",
+        materialId: null,
+        note: "",
+      }),
+    ).toContain("Zukunft");
+    expect(
+      validateReading({
+        value: "12",
+        recordedAt: past,
+        readingType: "betriebsmittel",
+        materialId: null,
+        note: "",
+      }),
+    ).toContain("Betriebsmittel");
   });
 
   it("writes only the assigned branch with the fixed electricity unit", async () => {
-    await saveReaderReading({ branchId, readingType: "strom", materialId: null, value: "123,45", unit: "kWh", recordedAt: past, note: " Kontrolle " });
+    await saveReaderReading({
+      branchId,
+      readingType: "strom",
+      materialId: null,
+      value: "123,45",
+      unit: "kWh",
+      recordedAt: past,
+      note: " Kontrolle ",
+    });
     expect(insert).toHaveBeenCalledWith({
       branch_id: branchId,
       material_id: null,
@@ -53,13 +87,38 @@ describe("reader workspace rules", () => {
   });
 
   it("uses the selected company material for material readings", async () => {
-    await saveReaderReading({ branchId, readingType: "betriebsmittel", materialId, value: "4", unit: "kg", recordedAt: past, note: "" });
-    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ branch_id: branchId, material_id: materialId, reading_type: "betriebsmittel", unit: "kg" }));
+    await saveReaderReading({
+      branchId,
+      readingType: "betriebsmittel",
+      materialId,
+      value: "4",
+      unit: "kg",
+      recordedAt: past,
+      note: "",
+    });
+    expect(insert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        branch_id: branchId,
+        material_id: materialId,
+        reading_type: "betriebsmittel",
+        unit: "kg",
+      }),
+    );
   });
 
   it("blocks the reading write when server-side access or validation fails", async () => {
     insert.mockResolvedValue({ error: { message: "row-level security" } });
-    await expect(saveReaderReading({ branchId, readingType: "wasser", materialId: null, value: "8", unit: "m³", recordedAt: past, note: "" })).rejects.toThrow("serverseitig abgelehnt");
+    await expect(
+      saveReaderReading({
+        branchId,
+        readingType: "wasser",
+        materialId: null,
+        value: "8",
+        unit: "m³",
+        recordedAt: past,
+        note: "",
+      }),
+    ).rejects.toThrow("serverseitig abgelehnt");
   });
 
   it("reports revoked access and never turns it into an empty healthy workspace", async () => {

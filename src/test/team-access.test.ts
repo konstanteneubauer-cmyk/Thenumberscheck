@@ -24,7 +24,10 @@ beforeEach(() => {
 
 describe("team access", () => {
   it("requires an own branch and a valid globally normalized alias", () => {
-    expect(validateNewReader("", "ab")).toEqual({ branch: expect.any(String), alias: expect.any(String) });
+    expect(validateNewReader("", "ab")).toEqual({
+      branch: expect.any(String),
+      alias: expect.any(String),
+    });
     expect(validateNewReader(branchId, "Anna.Innenstadt")).toEqual({});
   });
 
@@ -35,30 +38,50 @@ describe("team access", () => {
   });
 
   it("accepts only complete tenant-scoped team data", () => {
-    expect(teamWorkspaceSchema.safeParse({ company: {}, branches: [], readers: [] }).success).toBe(false);
-    expect(teamWorkspaceSchema.safeParse({
-      company: { id: "33333333-3333-4333-8333-333333333333", name: "Athos" },
-      branches: [{ id: branchId, name: "Nord", city: null }], readers: [],
-    }).success).toBe(true);
+    expect(teamWorkspaceSchema.safeParse({ company: {}, branches: [], readers: [] }).success).toBe(
+      false,
+    );
+    expect(
+      teamWorkspaceSchema.safeParse({
+        company: { id: "33333333-3333-4333-8333-333333333333", name: "Athos" },
+        branches: [{ id: branchId, name: "Nord", city: null }],
+        readers: [],
+      }).success,
+    ).toBe(true);
   });
 
   it("creates with the leader bearer and never sends a password in the request", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
-      json: async () => ({ ok: true, userId, alias: "Anna.Nord", startPassword: "OnlyOnce!234567890abcd" }),
+      json: async () => ({
+        ok: true,
+        userId,
+        alias: "Anna.Nord",
+        startPassword: "OnlyOnce!234567890abcd",
+      }),
     });
     vi.stubGlobal("fetch", fetchMock);
 
     const result = await createReaderAccess(branchId, "Anna.Nord");
     expect(result.startPassword).toBe("OnlyOnce!234567890abcd");
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(init.headers).toEqual({ "Content-Type": "application/json", Authorization: "Bearer leader-token" });
-    expect(JSON.parse(String(init.body))).toEqual({ action: "create", branchId, alias: "Anna.Nord" });
+    expect(init.headers).toEqual({
+      "Content-Type": "application/json",
+      Authorization: "Bearer leader-token",
+    });
+    expect(JSON.parse(String(init.body))).toEqual({
+      action: "create",
+      branchId,
+      alias: "Anna.Nord",
+    });
     expect(String(init.body)).not.toContain("startPassword");
   });
 
   it("resets only the selected reader and returns the new start password once", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true, userId, startPassword: "Reset!234567890abcdef" }) });
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ ok: true, userId, startPassword: "Reset!234567890abcdef" }),
+    });
     vi.stubGlobal("fetch", fetchMock);
     await resetReaderPassword(userId);
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
@@ -72,7 +95,10 @@ describe("team access", () => {
   });
 
   it("surfaces a collision without creating a second request", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({ ok: false, json: async () => ({ error: "Dieser Benutzername ist bereits vergeben." }) });
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: false,
+      json: async () => ({ error: "Dieser Benutzername ist bereits vergeben." }),
+    });
     vi.stubGlobal("fetch", fetchMock);
     await expect(createReaderAccess(branchId, "DIOT")).rejects.toThrow("bereits vergeben");
     expect(fetchMock).toHaveBeenCalledTimes(1);

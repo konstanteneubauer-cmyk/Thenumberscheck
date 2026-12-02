@@ -7,7 +7,10 @@ const requestSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("create"),
     branchId: z.string().uuid(),
-    alias: z.string().trim().regex(/^[A-Za-z0-9._-]{3,30}$/),
+    alias: z
+      .string()
+      .trim()
+      .regex(/^[A-Za-z0-9._-]{3,30}$/),
   }),
   z.object({ action: z.literal("reset"), userId: z.string().uuid() }),
 ]);
@@ -22,7 +25,8 @@ function allowedOrigin(origin: string | null): string | null {
     origin === "https://thenumberscheck.lovable.app" ||
     origin === "https://id-preview--460486db-5d9a-49bc-a510-9903fdc9bbf2.lovable.app" ||
     /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin)
-  ) return origin;
+  )
+    return origin;
   return null;
 }
 
@@ -58,9 +62,14 @@ function createPassword(): string {
 
 function createPublishableFetch(publishableKey: string): typeof fetch {
   return (input, init) => {
-    const headers = new Headers(typeof Request !== "undefined" && input instanceof Request ? input.headers : undefined);
+    const headers = new Headers(
+      typeof Request !== "undefined" && input instanceof Request ? input.headers : undefined,
+    );
     if (init?.headers) new Headers(init.headers).forEach((value, key) => headers.set(key, value));
-    if (publishableKey.startsWith("sb_") && headers.get("Authorization") === `Bearer ${publishableKey}`) {
+    if (
+      publishableKey.startsWith("sb_") &&
+      headers.get("Authorization") === `Bearer ${publishableKey}`
+    ) {
       headers.delete("Authorization");
     }
     headers.set("apikey", publishableKey);
@@ -71,10 +80,16 @@ function createPublishableFetch(publishableKey: string): typeof fetch {
 function errorStatus(message: string): { status: number; text: string } {
   const normalized = message.toLowerCase();
   if (normalized.includes("alias unavailable")) {
-    return { status: 409, text: "Dieser Benutzername ist bereits vergeben. Bitte wählen Sie einen anderen." };
+    return {
+      status: 409,
+      text: "Dieser Benutzername ist bereits vergeben. Bitte wählen Sie einen anderen.",
+    };
   }
   if (normalized.includes("invalid alias")) {
-    return { status: 400, text: "Bitte 3 bis 30 zulässige Zeichen für den Benutzernamen verwenden." };
+    return {
+      status: 400,
+      text: "Bitte 3 bis 30 zulässige Zeichen für den Benutzernamen verwenden.",
+    };
   }
   if (normalized.includes("reader not found")) {
     return { status: 404, text: "Dieser aktive Ableser gehört nicht zu Ihrem Unternehmen." };
@@ -82,15 +97,20 @@ function errorStatus(message: string): { status: number; text: string } {
   if (normalized.includes("forbidden")) {
     return { status: 403, text: "Nur die Unternehmensleitung kann eigene Ableser verwalten." };
   }
-  return { status: 400, text: "Der Zugang konnte nicht vorbereitet werden. Bitte prüfen Sie Filiale und Benutzername." };
+  return {
+    status: 400,
+    text: "Der Zugang konnte nicht vorbereitet werden. Bitte prüfen Sie Filiale und Benutzername.",
+  };
 }
 
 async function handlePost(request: Request): Promise<Response> {
   try {
     const authorization = request.headers.get("authorization");
-    if (!authorization?.startsWith("Bearer ")) return json(request, { error: "Anmeldung erforderlich." }, 401);
+    if (!authorization?.startsWith("Bearer "))
+      return json(request, { error: "Anmeldung erforderlich." }, 401);
     const token = authorization.slice(7).trim();
-    if (!token || token.split(".").length !== 3) return json(request, { error: "Ungültige Sitzung." }, 401);
+    if (!token || token.split(".").length !== 3)
+      return json(request, { error: "Ungültige Sitzung." }, 401);
 
     let rawBody: unknown;
     try {
@@ -100,13 +120,19 @@ async function handlePost(request: Request): Promise<Response> {
     }
     const parsed = requestSchema.safeParse(rawBody);
     if (!parsed.success) {
-      return json(request, { error: "Bitte eine eigene Filiale, einen gültigen Benutzernamen oder Ableser angeben." }, 400);
+      return json(
+        request,
+        { error: "Bitte eine eigene Filiale, einen gültigen Benutzernamen oder Ableser angeben." },
+        400,
+      );
     }
     const input: TeamRequest = parsed.data;
 
     const supabaseUrl = process.env["SUPABASE_URL"];
-    const publishableKey = process.env["SUPABASE_PUBLISHABLE_KEY"] ?? process.env["SUPABASE_ANON_KEY"];
-    if (!supabaseUrl || !publishableKey) return json(request, { error: "Die Zugangskonfiguration ist nicht vollständig." }, 500);
+    const publishableKey =
+      process.env["SUPABASE_PUBLISHABLE_KEY"] ?? process.env["SUPABASE_ANON_KEY"];
+    if (!supabaseUrl || !publishableKey)
+      return json(request, { error: "Die Zugangskonfiguration ist nicht vollständig." }, 500);
 
     const caller = createClient<Database>(supabaseUrl, publishableKey, {
       global: {
@@ -116,7 +142,8 @@ async function handlePost(request: Request): Promise<Response> {
       auth: { persistSession: false, autoRefreshToken: false, storage: undefined },
     });
     const { data: userData, error: userError } = await caller.auth.getUser(token);
-    if (userError || !userData.user) return json(request, { error: "Ungültige oder abgelaufene Sitzung." }, 401);
+    if (userError || !userData.user)
+      return json(request, { error: "Ungültige oder abgelaufene Sitzung." }, 401);
 
     const startPassword = createPassword();
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -139,7 +166,11 @@ async function handlePost(request: Request): Promise<Response> {
         user_metadata: { tnc_reader_account: true },
       });
       if (createError || !created.user) {
-        return json(request, { error: "Der persönliche Zugang konnte nicht erstellt werden. Bitte erneut versuchen." }, 502);
+        return json(
+          request,
+          { error: "Der persönliche Zugang konnte nicht erstellt werden. Bitte erneut versuchen." },
+          502,
+        );
       }
 
       const { error: finalizeError } = await supabaseAdmin.rpc("tnc_team_finalize_create", {
@@ -154,7 +185,12 @@ async function handlePost(request: Request): Promise<Response> {
         return json(request, { error: failure.text }, failure.status);
       }
 
-      return json(request, { ok: true, userId: created.user.id, alias: input.alias, startPassword });
+      return json(request, {
+        ok: true,
+        userId: created.user.id,
+        alias: input.alias,
+        startPassword,
+      });
     }
 
     const { error: prepareResetError } = await caller.rpc("tnc_team_prepare_password_reset", {
@@ -169,19 +205,31 @@ async function handlePost(request: Request): Promise<Response> {
       password: startPassword,
     });
     if (resetError) {
-      return json(request, { error: "Das Startkennwort konnte nicht neu gesetzt werden. Beim nächsten Anmelden ist ein eigenes Kennwort erforderlich." }, 502);
+      return json(
+        request,
+        {
+          error:
+            "Das Startkennwort konnte nicht neu gesetzt werden. Beim nächsten Anmelden ist ein eigenes Kennwort erforderlich.",
+        },
+        502,
+      );
     }
 
     return json(request, { ok: true, userId: input.userId, startPassword });
   } catch {
-    return json(request, { error: "Der Zugang konnte nicht verarbeitet werden. Bitte versuchen Sie es erneut." }, 500);
+    return json(
+      request,
+      { error: "Der Zugang konnte nicht verarbeitet werden. Bitte versuchen Sie es erneut." },
+      500,
+    );
   }
 }
 
 export const Route = createFileRoute("/api/public/team-access")({
   server: {
     handlers: {
-      OPTIONS: async ({ request }) => new Response(null, { status: 204, headers: corsHeaders(request) }),
+      OPTIONS: async ({ request }) =>
+        new Response(null, { status: 204, headers: corsHeaders(request) }),
       POST: async ({ request }) => handlePost(request),
     },
   },

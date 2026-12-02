@@ -7,15 +7,17 @@ const workspaceSchema = z.object({
   alias: z.string().nullable(),
   must_change_password: z.boolean(),
   materials: z.array(z.object({ id: z.string().uuid(), name: z.string(), unit: z.string() })),
-  readings: z.array(z.object({
-    id: z.string().uuid(),
-    reading_type: z.enum(["strom", "wasser", "betriebsmittel"]),
-    value: z.union([z.number(), z.string()]),
-    unit: z.string(),
-    recorded_at: z.string(),
-    note: z.string().nullable(),
-    material_name: z.string().nullable(),
-  })),
+  readings: z.array(
+    z.object({
+      id: z.string().uuid(),
+      reading_type: z.enum(["strom", "wasser", "betriebsmittel"]),
+      value: z.union([z.number(), z.string()]),
+      unit: z.string(),
+      recorded_at: z.string(),
+      note: z.string().nullable(),
+      material_name: z.string().nullable(),
+    }),
+  ),
 });
 
 export type ReaderWorkspace = z.infer<typeof workspaceSchema>;
@@ -31,7 +33,9 @@ export type ReadingInput = {
   note: string;
 };
 
-export function validateReading(input: Pick<ReadingInput, "value" | "recordedAt" | "readingType" | "materialId" | "note">): string | null {
+export function validateReading(
+  input: Pick<ReadingInput, "value" | "recordedAt" | "readingType" | "materialId" | "note">,
+): string | null {
   const value = Number(input.value.trim().replace(",", "."));
   if (!input.value.trim() || !Number.isFinite(value) || value < 0 || value > 1_000_000_000) {
     return "Bitte einen gültigen Zählerstand zwischen 0 und 1.000.000.000 eingeben.";
@@ -63,10 +67,14 @@ export async function loadReaderWorkspace(): Promise<ReaderWorkspace> {
   if (error) {
     const message = error.message.toLowerCase();
     if (message.includes("revoked") || message.includes("forbidden")) {
-      throw new Error("Ihr Filialzugriff ist nicht aktiv. Bitte wenden Sie sich an Ihre Unternehmensleitung.");
+      throw new Error(
+        "Ihr Filialzugriff ist nicht aktiv. Bitte wenden Sie sich an Ihre Unternehmensleitung.",
+      );
     }
     if (message.includes("ambiguous")) {
-      throw new Error("Ihre Filialzuordnung ist nicht eindeutig. Bitte wenden Sie sich an Ihre Unternehmensleitung.");
+      throw new Error(
+        "Ihre Filialzuordnung ist nicht eindeutig. Bitte wenden Sie sich an Ihre Unternehmensleitung.",
+      );
     }
     throw new Error("Ihre Filialdaten konnten nicht geladen werden.");
   }
@@ -77,7 +85,8 @@ export async function loadReaderWorkspace(): Promise<ReaderWorkspace> {
 
 export async function completeReaderPasswordChange(): Promise<void> {
   const { error } = await supabase.rpc("tnc_reader_complete_password_change");
-  if (error) throw new Error("Ihr Zugang ist nicht mehr aktiv oder das Kennwort wurde bereits bestätigt.");
+  if (error)
+    throw new Error("Ihr Zugang ist nicht mehr aktiv oder das Kennwort wurde bereits bestätigt.");
 }
 
 export async function saveReaderReading(input: ReadingInput): Promise<void> {
@@ -93,7 +102,10 @@ export async function saveReaderReading(input: ReadingInput): Promise<void> {
     recorded_at: new Date(input.recordedAt).toISOString(),
     note: input.note.trim() || null,
   });
-  if (error) throw new Error("Die Ablesung konnte nicht gespeichert werden. Ihr Zugriff oder die Eingabe wurde serverseitig abgelehnt.");
+  if (error)
+    throw new Error(
+      "Die Ablesung konnte nicht gespeichert werden. Ihr Zugriff oder die Eingabe wurde serverseitig abgelehnt.",
+    );
 }
 
 export function localDateTimeValue(date = new Date()): string {
