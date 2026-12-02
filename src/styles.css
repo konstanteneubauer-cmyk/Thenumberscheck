@@ -1257,3 +1257,12 @@
 .personal-wide { grid-column:1/-1; }
 .personal-notice { background:var(--accent); padding:.75rem; border-radius:8px; overflow-wrap:anywhere; }
 @media(max-width:650px){ .personal-form fieldset { grid-template-columns:minmax(0,1fr); } .personal-result { flex-wrap:wrap; } }
+
+.handover-alias,.handover-share { display:grid; gap:6px; min-width:0; }
+.handover-alias strong { font-size:1.15rem; overflow-wrap:anywhere; }
+.team-credentials-dialog .handover-close { position:absolute; top:12px; right:12px; padding:6px; width:34px; height:34px; margin:0; }
+.team-credentials-dialog [data-slot="alert-dialog-header"] { padding-right:36px; }
+.team-password-box.handover-password { grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:4px 10px; }
+.handover-password button { grid-column:2; grid-row:1/3; }
+.handover-channels { display:flex; flex-wrap:wrap; gap:8px; }
+.handover-channels > * { flex:1 1 155px; }

@@ -11,6 +11,7 @@ import {
   ShieldX,
   Share2,
   Trash2,
+  X,
   UserPlus,
   Users,
   UsersRound,
@@ -64,7 +65,7 @@ export const Route = createFileRoute("/team")({
   component: TeamPage,
 });
 
-type StartCredentials = { alias: string; branchName: string; password: string } | null;
+type StartCredentials = { title: string; alias: string; branchName: string; password: string } | null;
 
 function TeamPage() {
   const navigate = useNavigate();
@@ -152,6 +153,7 @@ function TeamPage() {
     try {
       const result = await createReaderAccess(branchId, alias);
       setCredentials({
+        title: "Zugang erstellt",
         alias: result.alias,
         branchName: branch.name,
         password: result.startPassword,
@@ -178,6 +180,7 @@ function TeamPage() {
     try {
       const result = await resetReaderPassword(reader.user_id);
       setCredentials({
+        title: "Neues Startkennwort",
         alias: reader.alias ?? "Benutzername nicht verfügbar",
         branchName: reader.branch_name,
         password: result.startPassword,
@@ -456,37 +459,19 @@ function TeamPage() {
       >
         <AlertDialogContent className="team-credentials-dialog">
           <AlertDialogHeader>
-            <AlertDialogTitle>
-              <KeyRound size={24} />
-              Startkennwort nur einmal anzeigen
-            </AlertDialogTitle>
-            <AlertDialogDescription asChild>
-              <div className="team-credentials-copy">
-                <p>
-                  Zugang für{" "}
-                  <strong>{credentials?.alias}</strong> für{" "}
-                  <strong>{credentials?.branchName}</strong>.
-                </p>
-                <p>
-                  Der E-Mail-Entwurf enthält das Startkennwort automatisch. Nach dem Schließen kann dieses Kennwort hier nicht
-                  wieder angezeigt werden.
-                </p>
-              </div>
-            </AlertDialogDescription>
+            <AlertDialogTitle><KeyRound size={24} /> {credentials?.title}</AlertDialogTitle>
+            <AlertDialogDescription>Filiale {credentials?.branchName}</AlertDialogDescription>
           </AlertDialogHeader>
-          <ReaderLoginShare alias={credentials?.alias} startPassword={credentials?.password} />
-          <div className="team-password-box">
-            <span>Startkennwort</span>
+          <AlertDialogCancel className="handover-close" aria-label="Schließen"><X size={18}/></AlertDialogCancel>
+          <div className="handover-alias"><span>Benutzername</span><strong>{credentials?.alias}</strong></div>
+          <div className="team-password-box handover-password">
+            <span>Startkennwort · nur jetzt sichtbar</span>
             <code>{credentials?.password}</code>
-            <Button type="button" variant="outline" onClick={copyPassword}>
+            <Button type="button" variant="outline" aria-label={copied ? "Kennwort kopiert" : "Kennwort kopieren"} onClick={copyPassword}>
               {copied ? <Check size={17} /> : <Copy size={17} />}
-              {copied ? "Kopiert" : "Kennwort kopieren"}
             </Button>
           </div>
-          <p className="team-password-note">
-            Beim ersten Anmelden oder nach diesem Reset muss der Ableser ein eigenes Kennwort
-            setzen. Nach einem Reset ist dafür eine neue Anmeldung mit dem Startkennwort nötig.
-          </p>
+          {credentials && <ReaderLoginShare alias={credentials.alias} startPassword={credentials.password} />}
           <details className="reader-login-qr-secondary">
             <summary>
               <QrCode size={17} />
@@ -501,7 +486,7 @@ function TeamPage() {
                 setCopied(false);
               }}
             >
-              Fertig – sicher übergeben
+              Fertig
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -20,6 +20,7 @@ type CopyState = "idle" | "copied" | "manual";
 export function ReaderLoginShare({ alias, startPassword, active = true, size = "default" }: ReaderLoginShareProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const textareaId = useId();
+  const [choicesOpen, setChoicesOpen] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [feedbackIsError, setFeedbackIsError] = useState(false);
@@ -108,6 +109,30 @@ export function ReaderLoginShare({ alias, startPassword, active = true, size = "
     }
   };
 
+  if (startPassword) {
+    return (
+      <div className="handover-share">
+        <Button type="button" variant="gold" disabled={!shareText} aria-expanded={choicesOpen}
+          onClick={() => setChoicesOpen(open => !open)}>
+          <Share2 size={17} /> Teilen
+        </Button>
+        {choicesOpen && shareText && (
+          <div className="handover-channels" role="group" aria-label="Versandweg">
+            <Button type="button" variant="outline" onClick={() => void downloadEmail()}>
+              <Mail size={17} /> E-Mail mit QR-Code
+            </Button>
+            <Button type="button" variant="outline" asChild>
+              <a href={`whatsapp://send?text=${encodeURIComponent(shareText)}`}>
+                <MessageCircle size={17} /> WhatsApp
+              </a>
+            </Button>
+          </div>
+        )}
+        {feedback && <small role={feedbackIsError ? "alert" : "status"}>{feedback}</small>}
+      </div>
+    );
+  }
+
   return (
     <div className="reader-login-share">
       <Button type="button" variant="gold" size={size} disabled={!shareText} onClick={() => void downloadEmail()}>
@@ -131,13 +156,12 @@ export function ReaderLoginShare({ alias, startPassword, active = true, size = "
           </a>
         </Button>
       )}
-      {startPassword && <small>Für WhatsApp können Sie das Startkennwort separat kopieren.</small>}
       {!shareText && (
         <small className="reader-login-share-unavailable">
           {!active ? "Gesperrte Zugänge können nicht geteilt werden." : "Gültiger Benutzername erforderlich."}
         </small>
       )}
-      <small>{startPassword ? "Der Entwurf enthält Ihr Startkennwort und den QR-Code." : "Der Entwurf enthält die Anmeldeadresse, den Benutzernamen und den QR-Code. Ein neues Startkennwort erhalten Sie über „Startkennwort neu“."}</small>
+      <small>Ein neues Startkennwort erhalten Sie über „Startkennwort neu“.</small>
 
       {feedback && (
         <p className="reader-login-share-feedback" role={feedbackIsError ? "alert" : "status"}>

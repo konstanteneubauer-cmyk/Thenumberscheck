@@ -69,8 +69,13 @@ const workspace = {
 
 async function checkHandover(alias: string, password: string) {
   const view = within(screen.getByRole("alertdialog"));
-  fireEvent.click(view.getByRole("button", { name: "Anmeldedaten teilen" }));
-  expect(await view.findByRole("textbox", { name: "Anmeldedaten zum Kopieren" })).toHaveValue(
+  expect(view.queryByRole("link", { name: "WhatsApp" })).toBeNull();
+  fireEvent.click(view.getByRole("button", { name: "Teilen" }));
+  expect(view.getByRole("button", { name: "E-Mail mit QR-Code" })).toBeVisible();
+  const link = view.getByRole("link", { name: "WhatsApp" }) as HTMLAnchorElement;
+  const target = new URL(link.href);
+  expect(target.protocol).toBe("whatsapp:");
+  expect(target.searchParams.get("text")).toBe(
     `Bitte rufe folgenden Link auf:\n${READER_LOGIN_URL}\n\nBenutzername: ${alias}\nKennwort: ${password}`,
   );
   fireEvent.click(view.getByText("QR-Code anzeigen"));
@@ -156,7 +161,7 @@ describe("team QR handover", () => {
     expect(await screen.findByText("SyntheticReset!234")).toBeVisible();
     await checkHandover("test.ablesung", "SyntheticReset!234");
     expect(resetReaderPassword).toHaveBeenCalledWith(readerId);
-    fireEvent.click(screen.getByRole("button", { name: "Fertig – sicher übergeben" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fertig" }));
 
     fireEvent.click(await screen.findByRole("button", { name: "Zugriff entziehen" }));
     fireEvent.click(await screen.findByRole("button", { name: "Ja, Zugriff entziehen" }));
