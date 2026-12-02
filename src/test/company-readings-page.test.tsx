@@ -54,7 +54,9 @@ describe("Ablesungen der Unternehmensleitung", () => {
     renderPage();
     const select = await screen.findByLabelText("Standort");
     expect(screen.queryByLabelText(/Zählerstand/)).toBeNull();
-    fireEvent.change(select, { target: { value: "west" } });
+    HTMLElement.prototype.scrollIntoView ??= () => {};
+    fireEvent.keyDown(select, { key: "Enter" });
+    fireEvent.click(await screen.findByRole("option", { name: "West" }));
     fireEvent.change(screen.getByLabelText(/Zählerstand/), { target: { value: "700" } });
     fireEvent.click(screen.getByRole("button", { name: "Ablesung speichern" }));
     expect(await screen.findByText("Ablesung für West gespeichert.")).toBeTruthy();
@@ -63,7 +65,8 @@ describe("Ablesungen der Unternehmensleitung", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Verlauf" }));
     await waitFor(() => expect(loadSiteReadings).toHaveBeenCalledWith("west", null));
-    fireEvent.change(select, { target: { value: "nord" } });
+    fireEvent.keyDown(select, { key: "Enter" });
+    fireEvent.click(await screen.findByRole("option", { name: "Nord" }));
     await waitFor(() => expect(loadSiteReadings).toHaveBeenCalledWith("nord", null));
     expect(screen.queryByText("Ablesung für West gespeichert.")).toBeNull();
   });

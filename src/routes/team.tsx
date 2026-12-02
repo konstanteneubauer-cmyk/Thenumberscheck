@@ -1,3 +1,4 @@
+import { BranchSelect } from "@/components/branch-select";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
@@ -22,7 +23,6 @@ import { AppShell } from "@/components/app-shell";
 import { AccessStatusCard } from "@/components/cloud-workspace";
 import { ReaderLoginQr } from "@/components/reader-login-qr";
 import { ReaderLoginShare } from "@/components/reader-login-share";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -319,9 +319,7 @@ function TeamPage() {
             <fieldset disabled={busy}>
               <label>Vorname<input autoFocus required value={first} onChange={e => setFirst(e.target.value)} /></label>
               <label>Nachname<input required value={last} onChange={e => setLast(e.target.value)} /></label>
-              <label className="personal-wide">Standort auswählen<select value={branchId} onChange={e => setBranchId(e.target.value)}>
-                {workspace.branches.map(b => <option key={b.id} value={b.id}>{b.name}{b.city ? " · " + b.city : ""}</option>)}
-              </select></label>
+              <label className="personal-wide">Standort auswählen<BranchSelect branches={workspace.branches} value={branchId} onValueChange={setBranchId} disabled={busy} /></label>
               <label>Unternehmen<div className="personal-locked"><input readOnly value={workspace.company.name} /><LockKeyhole size={16}/></div></label>
               <label>Stadt<div className="personal-locked"><input readOnly value={selectedBranch?.city || ""} /><LockKeyhole size={16}/></div></label>
               <small className="personal-wide">Automatisch aus Vorname.Nachname.Unternehmen.Stadt</small>
@@ -388,18 +386,11 @@ function TeamPage() {
             ) : (
               <div className="team-list">
                 <div className="team-list-head team-filter-head">
-                  <Select value={filterId || "all"} onValueChange={value => {
-                    setBranchFilter(value === "all" ? "" : value);
-                    setExpandedReader(null);
-                  }}>
-                    <SelectTrigger className="team-branch-filter" aria-label="Nach Standort filtern">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent className="team-branch-menu" align="start">
-                      <SelectItem value="all">Alle Standorte</SelectItem>
-                      {branches.map(branch => <SelectItem key={branch.id} value={branch.id}>{branch.name}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
+                  <BranchSelect branches={branches} value={filterId} emptyOption="Alle Standorte"
+                    ariaLabel="Nach Standort filtern" showCity={false} onValueChange={value => {
+                      setBranchFilter(value);
+                      setExpandedReader(null);
+                    }} />
                   <span>Name</span>
                   <span>Status</span>
                   <span>Aktionen</span>

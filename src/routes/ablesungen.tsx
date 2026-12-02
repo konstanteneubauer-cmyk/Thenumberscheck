@@ -1,3 +1,4 @@
+import { BranchSelect } from "@/components/branch-select";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ClipboardList, History, MapPin } from "lucide-react";
@@ -76,19 +77,8 @@ function CompanyReadingsPage() {
           ) : (
             <div className="setup-field company-reading-site">
               <label htmlFor="reading-site">Standort</label>
-              <select
-                id="reading-site"
-                value={selected?.id ?? ""}
-                onChange={(event) => setSelectedId(event.target.value)}
-              >
-                <option value="">Standort auswählen</option>
-                {branches.map((site) => (
-                  <option value={site.id} key={site.id}>
-                    {site.name}
-                    {site.city && ` · ${site.city}`}
-                  </option>
-                ))}
-              </select>
+              <BranchSelect id="reading-site" branches={branches} value={selected?.id ?? ""}
+                onValueChange={setSelectedId} emptyOption="Standort auswählen" />
             </div>
           )}
           {selected && (

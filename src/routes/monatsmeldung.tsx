@@ -1,3 +1,4 @@
+import { BranchSelect } from "@/components/branch-select";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { ClipboardList, Droplets, Zap, Package, Info, Save, Send, CheckCircle2, ArrowRight } from "lucide-react";
@@ -105,9 +106,8 @@ function Monatsmeldung() {
     </header>
     <div className="report-selectors">
       <label>Standort
-        <select aria-label="Standort auswählen" value={branchId} onChange={e => {setSelectedBranch(e.target.value);setBranchId(e.target.value);}}>
-          {branches.map(b => <option value={b.id} key={b.id}>{b.name} · {b.city}</option>)}
-        </select>
+        <BranchSelect ariaLabel="Standort auswählen" branches={branches} value={branchId}
+          onValueChange={id => { setSelectedBranch(id); setBranchId(id); }} />
       </label>
       <label>Berichtsmonat
         <input aria-label="Berichtsmonat" type="month" value={month} onChange={e => setMonth(e.target.value)}/>

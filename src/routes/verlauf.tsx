@@ -1,3 +1,4 @@
+import { BranchSelect } from "@/components/branch-select";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { ClipboardList, CheckCircle2, FilePenLine, History, Info } from "lucide-react";
@@ -36,9 +37,8 @@ function Verlauf() {
     <header className="page-heading"><h2 className="font-heading text-2xl font-bold">Verlauf</h2><p>Gespeicherte Monatsmeldungen · {branch?.name ?? "Standort"}</p></header>
     <div className="report-selectors">
       <label>Standort
-        <select aria-label="Standort auswählen" value={branchId} onChange={e=>{setSelectedBranch(e.target.value);setBranchId(e.target.value);}}>
-          {branches.map(b=><option key={b.id} value={b.id}>{b.name} · {b.city}</option>)}
-        </select>
+        <BranchSelect ariaLabel="Standort auswählen" branches={branches} value={branchId}
+          onValueChange={id => { setSelectedBranch(id); setBranchId(id); }} />
       </label>
     </div>
     <div className="report-note"><Info size={18}/>Hier sehen Sie die in diesem Browser gespeicherten Monatsmeldungen.</div>
