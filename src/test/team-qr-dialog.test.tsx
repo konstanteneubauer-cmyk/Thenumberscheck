@@ -1,5 +1,5 @@
 import type { ComponentType, ReactNode } from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const loadTeamWorkspace = vi.hoisted(() => vi.fn());
@@ -64,6 +64,16 @@ const workspace = {
   ],
 };
 
+async function checkHandover(alias: string) {
+  const view = within(screen.getByRole("alertdialog"));
+  fireEvent.click(view.getByRole("button", { name: "Anmeldedaten teilen" }));
+  expect(await view.findByRole("textbox", { name: "Anmeldedaten zum Kopieren" })).toHaveValue(
+    `Benutzername: ${alias}\nAnmeldung: ${READER_LOGIN_URL}`,
+  );
+  fireEvent.click(view.getByText("QR-Code anzeigen"));
+  expect(view.getByRole("heading", { name: "Anmeldung am Handy" })).toBeVisible();
+}
+
 function renderTeam() {
   const Component = Route.options.component;
   if (!Component) throw new Error("Team component missing");
@@ -116,7 +126,7 @@ describe("team QR handover", () => {
     fireEvent.click(screen.getByRole("button", { name: "Zugang erstellen" }));
 
     expect(await screen.findByText("SyntheticStart!234")).toBeVisible();
-    expect(screen.getByRole("heading", { name: "Anmeldung am Handy" })).toBeVisible();
+    await checkHandover("neu.test");
     expect(createReaderAccess).toHaveBeenCalledWith(branchId, "neu.test");
   });
 
@@ -124,7 +134,7 @@ describe("team QR handover", () => {
     renderTeam();
     fireEvent.click(await screen.findByRole("button", { name: "Startkennwort neu" }));
     expect(await screen.findByText("SyntheticReset!234")).toBeVisible();
-    expect(screen.getByRole("heading", { name: "Anmeldung am Handy" })).toBeVisible();
+    await checkHandover("test.ablesung");
     expect(resetReaderPassword).toHaveBeenCalledWith(readerId);
     fireEvent.click(screen.getByRole("button", { name: "Fertig – sicher übergeben" }));
 
