@@ -15,7 +15,9 @@ const navigation = [
   { name: "Team", to: "/team", icon: UsersRound },
   { name: "Einstellungen", to: "/einstellungen", icon: Settings },
 ] as const;
-const companyNavigation = navigation.filter(item => item.to !== "/filialen");
+const companyNavigation = navigation.filter(item => item.to !== "/filialen").map(item =>
+  item.to === "/monatsmeldung" ? { ...item, name: "Ablesungen", to: "/ablesungen" as const } : item,
+);
 const readerNavigation = [{ name: "Zählerstände", to: "/ablesung", icon: ClipboardList }] as const;
 
 export function AppShell({

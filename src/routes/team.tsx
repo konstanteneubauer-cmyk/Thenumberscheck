@@ -13,6 +13,7 @@ import {
   Trash2,
   X,
   UserPlus,
+  UserRound,
   Users,
   UsersRound,
 } from "lucide-react";
@@ -34,6 +35,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchOwnLoginAlias } from "@/lib/admin-auth";
 import { checkAccountAccess, type AccountAccess } from "@/lib/account-auth";
 import {
   createReaderAccess,
@@ -82,6 +84,7 @@ function compareReaders(left: TeamReader, right: TeamReader) {
 function TeamPage() {
   const navigate = useNavigate();
   const [access, setAccess] = useState<AccountAccess | null>(null);
+  const [ownAlias, setOwnAlias] = useState<string | null>(null);
   const [workspace, setWorkspace] = useState<TeamWorkspace | null>(null);
   const [loadError, setLoadError] = useState("");
   const [formOpen, setFormOpen] = useState(false);
@@ -139,6 +142,15 @@ function TeamPage() {
       })
       .catch(() => setAccess({ kind: "anonymous" }));
   }, [load]);
+
+  useEffect(() => {
+    if (access?.kind !== "company_member" || access.role !== "leitung") return;
+    let current = true;
+    fetchOwnLoginAlias().then(({ alias }) => {
+      if (current) setOwnAlias(alias);
+    }).catch(() => { if (current) setOwnAlias(null); });
+    return () => { current = false; };
+  }, [access]);
 
   const signOut = async () => {
     setSigningOut(true);
@@ -258,14 +270,13 @@ function TeamPage() {
   const visibleReaders = (workspace?.readers ?? [])
     .filter(reader => !filterId || reader.branch_id === filterId)
     .sort(compareReaders);
-  const activeCount = workspace?.readers.filter((reader) => reader.active).length ?? 0;
   return (
     <AppShell>
       {!formOpen && <>
       <header className="dashboard-header">
         <div className="page-heading">
           <h1>Team</h1>
-          <p>{access.companyName} · Persönliche Ableser-Zugänge</p>
+          <p>{access.companyName}</p>
         </div>
         <div className="header-actions">
           <Button
@@ -287,15 +298,16 @@ function TeamPage() {
         </div>
       </header>
 
-      <section className="team-summary" aria-label="Aktive Ableser">
-        <span className="team-summary-icon">
-          <UsersRound size={26} />
-        </span>
+      <section className="team-own-access" aria-labelledby="own-access-title">
+        <span className="team-summary-icon" aria-hidden="true"><UserRound size={26} /></span>
         <div>
-          <strong>{activeCount}</strong>
-          <span>{activeCount === 1 ? "aktiver Ableser" : "aktive Ableser"}</span>
-          <p>Jeder Zugang ist persönlich und genau einem eigenen Standort zugeordnet.</p>
+          <h2 id="own-access-title">Mein Zugang</h2>
+          <strong>{ownAlias && `${ownAlias} · `}Unternehmensleitung</strong>
+          <p>Sie können für alle Standorte von {access.companyName} ablesen.</p>
         </div>
+        <Button variant="gold" asChild>
+          <Link to="/ablesungen">Ablesung starten <ArrowRight size={17} /></Link>
+        </Button>
       </section>
 
       </>}

@@ -2,23 +2,23 @@ import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
 import { invokeTeamAction } from "@/lib/team-access";
 
+export const readingSchema = z.object({
+  id: z.string().uuid(),
+  reading_type: z.enum(["strom", "wasser", "betriebsmittel"]),
+  value: z.union([z.number(), z.string()]),
+  unit: z.string(),
+  recorded_at: z.string(),
+  note: z.string().nullable(),
+  material_name: z.string().nullable(),
+});
+
 const workspaceSchema = z.object({
   company: z.object({ id: z.string().uuid(), name: z.string() }),
   branch: z.object({ id: z.string().uuid(), name: z.string(), city: z.string().nullable() }),
   alias: z.string().nullable(),
   must_change_password: z.boolean(),
   materials: z.array(z.object({ id: z.string().uuid(), name: z.string(), unit: z.string() })),
-  readings: z.array(
-    z.object({
-      id: z.string().uuid(),
-      reading_type: z.enum(["strom", "wasser", "betriebsmittel"]),
-      value: z.union([z.number(), z.string()]),
-      unit: z.string(),
-      recorded_at: z.string(),
-      note: z.string().nullable(),
-      material_name: z.string().nullable(),
-    }),
-  ),
+  readings: z.array(readingSchema),
 });
 
 export type ReaderWorkspace = z.infer<typeof workspaceSchema>;

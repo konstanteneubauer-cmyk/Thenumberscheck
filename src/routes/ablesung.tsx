@@ -2,30 +2,24 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   ClipboardList,
-  Droplets,
   Eye,
   EyeOff,
   History,
   KeyRound,
   LogOut,
-  Package,
-  Save,
   ShieldX,
-  Zap,
 } from "lucide-react";
+import { ReadingForm, ReadingHistory } from "@/components/reading-form";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
-import { checkAccountAccess, formatDateDe, type AccountAccess } from "@/lib/account-auth";
+import { checkAccountAccess, type AccountAccess } from "@/lib/account-auth";
 import {
   completeReaderPasswordChange,
   ensureReaderPasswordChangeSession,
   loadReaderWorkspace,
-  localDateTimeValue,
-  saveReaderReading,
   validateReaderPassword,
   type ReaderWorkspace,
-  type ReadingType,
 } from "@/lib/reader-workspace";
 
 export const Route = createFileRoute("/ablesung")({
@@ -59,11 +53,6 @@ function ReaderPage() {
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [readingType, setReadingType] = useState<ReadingType>("strom");
-  const [materialId, setMaterialId] = useState("");
-  const [value, setValue] = useState("");
-  const [recordedAt, setRecordedAt] = useState(localDateTimeValue());
-  const [note, setNote] = useState("");
   const [feedback, setFeedback] = useState("");
   const [busy, setBusy] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -136,39 +125,6 @@ function ReaderPage() {
     } catch (error) {
       setLoadError(
         error instanceof Error ? error.message : "Das Kennwort konnte nicht gespeichert werden.",
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const submitReading = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!workspace || busy) return;
-    const material = workspace.materials.find((item) => item.id === materialId);
-    const unit =
-      readingType === "strom" ? "kWh" : readingType === "wasser" ? "m³" : (material?.unit ?? "");
-    setBusy(true);
-    setFeedback("");
-    setLoadError("");
-    try {
-      await saveReaderReading({
-        branchId: workspace.branch.id,
-        readingType,
-        materialId: readingType === "betriebsmittel" ? materialId : null,
-        value,
-        unit,
-        recordedAt,
-        note,
-      });
-      setValue("");
-      setNote("");
-      setRecordedAt(localDateTimeValue());
-      setFeedback("Die Ablesung wurde sicher für Ihren zugewiesenen Standort gespeichert.");
-      await load();
-    } catch (error) {
-      setLoadError(
-        error instanceof Error ? error.message : "Die Ablesung konnte nicht gespeichert werden.",
       );
     } finally {
       setBusy(false);
@@ -279,7 +235,6 @@ function ReaderPage() {
       </AppShell>
     );
 
-  const material = workspace?.materials.find((item) => item.id === materialId);
   return (
     <AppShell>
       <header className="dashboard-header">
@@ -350,143 +305,20 @@ function ReaderPage() {
               {loadError}
             </p>
           )}
-          {tab === "capture" ? (
-            <section className="report-panel reader-capture">
-              <h2>
-                <Save size={21} />
-                Neue Ablesung
-              </h2>
-              <form onSubmit={submitReading} noValidate>
-                <div className="reader-reading-types" role="group" aria-label="Art der Ablesung">
-                  <button
-                    type="button"
-                    className={readingType === "strom" ? "is-active" : ""}
-                    onClick={() => setReadingType("strom")}
-                  >
-                    <Zap size={18} />
-                    Strom
-                  </button>
-                  <button
-                    type="button"
-                    className={readingType === "wasser" ? "is-active" : ""}
-                    onClick={() => setReadingType("wasser")}
-                  >
-                    <Droplets size={18} />
-                    Wasser
-                  </button>
-                  <button
-                    type="button"
-                    className={readingType === "betriebsmittel" ? "is-active" : ""}
-                    onClick={() => setReadingType("betriebsmittel")}
-                    disabled={!workspace.materials.length}
-                  >
-                    <Package size={18} />
-                    Betriebsmittel
-                  </button>
-                </div>
-                <div className="setup-grid">
-                  {readingType === "betriebsmittel" && (
-                    <div className="setup-field">
-                      <label htmlFor="reading-material">
-                        Betriebsmittel <span className="required">*</span>
-                      </label>
-                      <select
-                        id="reading-material"
-                        value={materialId}
-                        onChange={(event) => setMaterialId(event.target.value)}
-                      >
-                        <option value="">Bitte auswählen</option>
-                        {workspace.materials.map((item) => (
-                          <option key={item.id} value={item.id}>
-                            {item.name} ({item.unit})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-                  <div className="setup-field">
-                    <label htmlFor="reading-value">
-                      Zählerstand (
-                      {readingType === "strom"
-                        ? "kWh"
-                        : readingType === "wasser"
-                          ? "m³"
-                          : (material?.unit ?? "Einheit")}
-                      ) <span className="required">*</span>
-                    </label>
-                    <input
-                      id="reading-value"
-                      inputMode="decimal"
-                      value={value}
-                      onChange={(event) => setValue(event.target.value)}
-                      placeholder="Aktueller Stand"
-                      aria-describedby={readingType === "betriebsmittel" ? "reading-unit-hint" : undefined}
-                    />
-                    {readingType === "betriebsmittel" && <small id="reading-unit-hint">Bitte erfassen Sie die Menge in der angegebenen Einheit.</small>}
-                  </div>
-                  <div className="setup-field">
-                    <label htmlFor="reading-date">
-                      Abgelesen am <span className="required">*</span>
-                    </label>
-                    <input
-                      id="reading-date"
-                      type="datetime-local"
-                      value={recordedAt}
-                      max={localDateTimeValue()}
-                      onChange={(event) => setRecordedAt(event.target.value)}
-                    />
-                  </div>
-                </div>
-                <label className="report-field report-notes">
-                  <span className="report-field-label">Notiz (optional)</span>
-                  <textarea
-                    rows={3}
-                    maxLength={2000}
-                    value={note}
-                    onChange={(event) => setNote(event.target.value)}
-                    placeholder="Besonderheiten zur Ablesung"
-                  />
-                </label>
-                <Button type="submit" variant="gold" disabled={busy}>
-                  <Save size={17} />
-                  {busy ? "Wird gespeichert …" : "Ablesung speichern"}
-                </Button>
-              </form>
-            </section>
-          ) : (
-            <section className="report-panel">
-              <h2>
-                <History size={21} />
-                Verlauf · nur {workspace.branch.name}
-              </h2>
-              {!workspace.readings.length ? (
-                <div className="report-empty">
-                  <History size={32} />
-                  <p>Für diesen Standort sind noch keine Ablesungen gespeichert.</p>
-                </div>
-              ) : (
-                <div className="reader-history">
-                  {workspace.readings.map((reading) => (
-                    <article key={reading.id}>
-                      <div>
-                        <strong>
-                          {reading.reading_type === "strom"
-                            ? "Strom"
-                            : reading.reading_type === "wasser"
-                              ? "Wasser"
-                              : (reading.material_name ?? "Betriebsmittel")}
-                        </strong>
-                        <span>{formatDateDe(reading.recorded_at)}</span>
-                      </div>
-                      <b>
-                        {Number(reading.value).toLocaleString("de-DE")} {reading.unit}
-                      </b>
-                      {reading.note && <p>{reading.note}</p>}
-                    </article>
-                  ))}
-                </div>
-              )}
-            </section>
+          <div hidden={tab !== "capture"}>
+            <ReadingForm
+              key={workspace.branch.id}
+              branchId={workspace.branch.id}
+              materials={workspace.materials}
+              onStart={() => { setLoadError(""); setFeedback(""); }}
+              onSaved={() => {
+                setFeedback("Die Ablesung wurde sicher für Ihren zugewiesenen Standort gespeichert.");
+                void load();
+              }}
+            />
+          </div>
+          {tab === "history" && (
+            <ReadingHistory branchName={workspace.branch.name} readings={workspace.readings} />
           )}
         </>
       )}
