@@ -175,7 +175,7 @@ describe("self-selectable login alias flows", () => {
     renderAnmelden();
 
     fireEvent.click(await screen.findByRole("tab", { name: "Registrieren" }));
-    fireEvent.change(screen.getByLabelText("Unternehmensname"), { target: { value: "Nord GmbH" } });
+    fireEvent.change(screen.getByLabelText("Name des Unternehmens"), { target: { value: "Nord GmbH" } });
     fireEvent.change(screen.getByLabelText("E-Mail"), { target: { value: "neu@nord.de" } });
     fireEvent.change(screen.getByLabelText("Benutzername (optional)"), { target: { value: "nord.leitung" } });
     fireEvent.change(screen.getByLabelText("Passwort"), { target: { value: "SicheresPass1" } });

@@ -1,11 +1,14 @@
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
+import { resolveInitialCompanySetup } from "@/lib/company-setup";
 
 const companySchema = z.object({ id: z.string().uuid(), name: z.string() });
 const listSchema = z.array(companySchema.extend({ branch_count: z.coerce.number().int().nonnegative() }));
-const branchSchema = z.object({ id: z.string().uuid(), company_id: z.string().uuid(), name: z.string(), city: z.string().nullable(), area_sqm: z.coerce.number().nullable() });
+const branchSchema = z.object({ id: z.string().uuid(), company_id: z.string().uuid(), name: z.string(), city: z.string().nullable(), area_sqm: z.coerce.number().nullable(), capacity_counts: z.unknown().optional() });
 const readingSchema = z.object({ id: z.string().uuid(), branch_id: z.string().uuid(), reading_type: z.string(), value: z.coerce.number(), unit: z.string(), recorded_at: z.string(), note: z.string().nullable() });
-const workspaceSchema = z.object({ company: companySchema, branches: z.array(branchSchema), readings: z.array(readingSchema) });
+const setupSchema = z.object({ company_id: z.string().uuid(), industry: z.string().nullable(), planned_branch_count: z.number().nullable(), use_regional_managers: z.boolean(), use_branch_managers: z.boolean(), other_capacity_label: z.string(), branch_drafts: z.unknown(), metric_config: z.unknown(), current_step: z.number(), setup_completed: z.boolean() });
+const materialSchema = z.object({ id: z.string().uuid(), company_id: z.string().uuid(), name: z.string(), unit: z.string(), active: z.boolean() });
+const workspaceSchema = z.object({ company: companySchema, branches: z.array(branchSchema), readings: z.array(readingSchema), reading_total: z.number().int().nonnegative(), setup: setupSchema.nullable(), materials: z.array(materialSchema) });
 export type AdminCompany = z.infer<typeof listSchema>[number];
 export type AdminCompanyWorkspace = z.infer<typeof workspaceSchema>;
 export type AdminBranch = AdminCompanyWorkspace["branches"][number];
@@ -29,10 +32,15 @@ export async function loadAdminCompany(companyId: string, client: RpcClient = de
   if (error) throw new Error("Unternehmen nicht verfügbar oder keine Berechtigung.");
   const workspace = workspaceSchema.parse(data);
   const branchIds = new Set(workspace.branches.map(branch => branch.id));
-  if (workspace.company.id !== companyId || workspace.branches.some(branch => branch.company_id !== companyId) || workspace.readings.some(reading => !branchIds.has(reading.branch_id))) {
+  if (workspace.company.id !== companyId || workspace.branches.some(branch => branch.company_id !== companyId) || workspace.readings.some(reading => !branchIds.has(reading.branch_id)) || (workspace.setup !== null && workspace.setup.company_id !== companyId) || workspace.materials.some(material => material.company_id !== companyId) || workspace.reading_total < workspace.readings.length) {
     throw new Error("Die Unternehmenszuordnung konnte nicht bestätigt werden.");
   }
   return workspace;
+}
+
+export function adminCompanyDashboardState(workspace: AdminCompanyWorkspace) {
+  const setup = workspace.setup ? { ...workspace.setup, branch_drafts: workspace.setup.branch_drafts ?? [], metric_config: workspace.setup.metric_config ?? null } : null;
+  return resolveInitialCompanySetup(workspace.company, setup, workspace.branches, workspace.materials);
 }
 
 export async function correctCompany(companyId: string, name: string, client: RpcClient = defaultClient) {

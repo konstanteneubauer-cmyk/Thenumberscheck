@@ -3,8 +3,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { ArrowLeft, Save, MapPin, Building2, ClipboardList, Settings, LayoutGrid } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
+import { CompanyDashboard } from "@/components/company-dashboard";
 import { Button } from "@/components/ui/button";
-import { correctBranch, correctCompany, loadAdminCompany, type AdminBranch, type AdminCompanyWorkspace } from "@/lib/admin-companies";
+import { adminCompanyDashboardState, correctBranch, correctCompany, loadAdminCompany, type AdminBranch, type AdminCompanyWorkspace } from "@/lib/admin-companies";
 import { formatDateDe } from "@/lib/account-auth";
 
 export const Route = createFileRoute("/administrator/unternehmen/$companyId")({
@@ -30,25 +31,27 @@ const tabs = [
   { key: "overview", label: "Übersicht", icon: LayoutGrid },
   { key: "branches", label: "Filialen", icon: MapPin },
   { key: "readings", label: "Monatsmeldungen", icon: ClipboardList },
+  { key: "dashboard", label: "Dashboard", icon: LayoutGrid },
   { key: "settings", label: "Einstellungen", icon: Settings },
 ] as const;
 
 function CompanyWorkspace({ companyId }: { companyId: string }) {
   const [tab, setTab] = useState<(typeof tabs)[number]["key"]>("overview");
   const query = useQuery({ queryKey: ["tnc-admin-company", companyId], queryFn: () => loadAdminCompany(companyId), retry: false, staleTime: 0 });
-  const workspace = query.isError || query.isPending ? null : query.data;
+  const workspace = query.isError || query.isPending || query.isFetching ? null : query.data;
   return <AppShell adminOnlyNav>
     <div className="admin-company-access">
       <strong>Admin-Zugriff · {workspace?.company.name ?? "Unternehmen wird geprüft …"}</strong>
       <Button variant="link" asChild><Link to="/administrator/unternehmen"><ArrowLeft size={16} />Zurück zur Unternehmensliste</Link></Button>
     </div>
-    {query.isPending ? <p className="loading-note" role="status">Unternehmensdaten werden geladen …</p> : query.isError ? <p className="field-error" role="alert">{query.error.message}</p> : workspace && <>
+    {query.isPending || query.isFetching ? <p className="loading-note" role="status">Unternehmensdaten werden geladen …</p> : query.isError ? <p className="field-error" role="alert">{query.error.message}</p> : workspace && <>
       <header className="page-heading"><h1>{workspace.company.name}</h1></header>
       <nav className="admin-company-tabs" aria-label="Unternehmensbereiche">{tabs.map(item => <Button key={item.key} variant={tab === item.key ? "gold" : "outline"} aria-pressed={tab === item.key} onClick={() => setTab(item.key)}><item.icon size={17} />{item.label}</Button>)}</nav>
       {tab === "overview" && <section className="admin-company-overview"><h2><Building2 size={22} />Unternehmensübersicht</h2><dl><div><dt>Gespeicherte Filialen</dt><dd>{workspace.branches.length}</dd></div><div><dt>Verbrauchsdatensätze im Auszug</dt><dd>{workspace.readings.length}</dd></div></dl><p>Verbrauchsauswertungen und vollständige Monatsberichte sind noch in Entwicklung.</p></section>}
       {tab === "branches" && <section className="branch-section"><h2>Filialen</h2><p className="form-footnote">Ort und Fläche können korrigiert werden. Filialnamen und IDs bleiben geschützt.</p>{workspace.branches.length === 0 ? <p className="admin-empty-state">Noch keine Filialen angelegt.</p> : <div className="branch-list">{workspace.branches.map(branch => <BranchCorrection key={branch.id} branch={branch} companyId={companyId} />)}</div>}</section>}
       {tab === "readings" && <section className="branch-section"><h2>Gespeicherte Verbrauchsmeldungen</h2><p className="form-footnote">Die neuesten maximal 100 Verbrauchsdatensätze; keine vollständige Monatsauswertung. Die lokale Monatsmeldungs-Demo ist nicht mit diesen Unternehmensdaten verbunden.</p>{workspace.readings.length === 0 ? <p className="admin-empty-state">Noch keine Verbrauchsmeldungen gespeichert.</p> : <div className="branch-list">{workspace.readings.map(reading => <article className="branch-card p-4" key={reading.id}><strong>{workspace.branches.find(branch => branch.id === reading.branch_id)?.name}</strong><p>{reading.reading_type} · {reading.value.toLocaleString("de-DE")} {reading.unit} · {formatDateDe(reading.recorded_at)}</p>{reading.note && <p>{reading.note}</p>}</article>)}</div>}</section>}
       {tab === "settings" && <CompanyCorrection workspace={workspace} />}
+      {tab === "dashboard" && <><CompanyDashboard key={companyId} state={adminCompanyDashboardState(workspace)} canEditMetrics={false} onEdit={() => setTab("branches")} /><p className="form-footnote">Gespeicherte Verbrauchswerte insgesamt: {workspace.reading_total.toLocaleString("de-DE")} · Einzelwerte sind keine abgeschlossenen Monatsmeldungen. Monatsauswertung und Verbrauchsprüfung sind noch in Entwicklung.</p></>}
     </>}
   </AppShell>;
 }

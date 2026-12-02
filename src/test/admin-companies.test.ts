@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { correctBranch, correctCompany, filterCompanies, loadAdminCompanies, loadAdminCompany } from "@/lib/admin-companies";
+import { adminCompanyDashboardState, correctBranch, correctCompany, filterCompanies, loadAdminCompanies, loadAdminCompany } from "@/lib/admin-companies";
+import { getCompanyDashboardSummary } from "@/components/company-dashboard";
 
 const companyA = "00000000-0000-4000-8000-000000000001";
 const companyB = "00000000-0000-4000-8000-000000000002";
 const branchId = "00000000-0000-4000-8000-000000000003";
 const client = (data: unknown, error: unknown = null) => ({ rpc: vi.fn(async () => ({ data, error })) });
-const workspace = (id: string) => ({ company: { id, name: "Testunternehmen" }, branches: [], readings: [] });
+const workspace = (id: string) => ({ company: { id, name: "Testunternehmen" }, branches: [], readings: [], reading_total: 0, setup: null, materials: [] });
 
 describe("Admin company data", () => {
   it("retains approved companies with zero branches and actual supplied counts", async () => {
@@ -44,5 +45,28 @@ describe("Admin company data", () => {
     const c = client(null);
     await expect(correctBranch(companyA, branchId, "Thale", "0", c)).rejects.toThrow();
     expect(c.rpc).not.toHaveBeenCalled();
+  });
+  it("keeps complete totals independent of the 100-row excerpt", async () => {
+    const loaded = await loadAdminCompany(companyA, client({ ...workspace(companyA), reading_total: 125 }));
+    expect(loaded.reading_total).toBe(125);
+    expect(loaded.readings).toHaveLength(0);
+  });
+  it("shares actual persisted branch counts without promoting raw values to completed reports", async () => {
+    const branches = [1, 2, 3].map(n => ({ id: `00000000-0000-4000-8000-00000000000${n + 2}`, company_id: companyA, name: `Athos ${n}`, city: "Halle", area_sqm: 100, capacity_counts: { seats: 30 } }));
+    const loaded = await loadAdminCompany(companyA, client({ ...workspace(companyA), branches, reading_total: 125 }));
+    const state = adminCompanyDashboardState(loaded);
+    expect(state.branches.map(branch => branch.name)).toEqual(["Athos 1", "Athos 2", "Athos 3"]);
+    expect(state.branches[0]?.counts).toEqual({ seats: "30" });
+    expect(getCompanyDashboardSummary(state)).toEqual({ total: 3, complete: 0, missing: 3, flagged: 0 });
+  });
+  it("keeps unfinished setup drafts out of dashboard totals without launching onboarding", async () => {
+    const loaded = await loadAdminCompany(companyA, client({ ...workspace(companyA), setup: { company_id: companyA, industry: "Restaurant / Gastronomie", planned_branch_count: 2, use_regional_managers: false, use_branch_managers: false, other_capacity_label: "", branch_drafts: [{ id: "draft", name: "Entwurf", city: "", area: "", counts: {} }], metric_config: null, current_step: 2, setup_completed: false } }));
+    const state = adminCompanyDashboardState(loaded);
+    expect(state.setupCompleted).toBe(false);
+    expect(getCompanyDashboardSummary(state).total).toBe(0);
+  });
+  it("rejects foreign setup or material identities and unavailable full totals", async () => {
+    await expect(loadAdminCompany(companyA, client({ ...workspace(companyA), materials: [{ id: branchId, company_id: companyB, name: "Fremd", unit: "Stück", active: true }] }))).rejects.toThrow("Unternehmenszuordnung");
+    await expect(loadAdminCompany(companyA, client({ company: { id: companyA, name: "Alt" }, branches: [], readings: [] }))).rejects.toThrow();
   });
 });

@@ -11,5 +11,11 @@
 - [x] Echte Unternehmensliste mit Suche und Filialanzahl
 - [x] Mandantengebundene Betreuung und protokollierte Korrektur
 - [x] Tests und anonymer Zugriffsschutz; simulierte Unternehmenswechsel und Speicherabläufe
-- [ ] Echte Admin-/Kundenprüfung mit zwei Testunternehmen und gespeicherter Korrektur — blockiert: keine Unternehmen und keine verfügbare Testanmeldung
-- [ ] Stellvertretung prüfen — blockiert: Rolle und Freigabe noch nicht vorhanden
+- [ ] Echte Admin-/Kundenprüfung mit zwei Testunternehmen und gespeicherter Korrektur — blockiert: keine verfügbare Testanmeldung und nur ein Unternehmen; keine Produktivdaten für Tests verändern
+- [ ] Stellvertretung mit echter Sitzung prüfen — blockiert: externe Supabase stellt hier keine Testsitzung bereit
+# Admin-Unternehmensdashboard
+- [x] Globalen Admin-Dashboardpunkt entfernen; gemeinsamen Kundendashboard-Tab ergänzen
+- [x] Vollständige mandantengebundene RPC-Daten, Migration und Tests prüfen
+- [x] Desktop/Mobil, beide Admin-Rollen, Kundenpfad und Unternehmenswechsel simuliert prüfen; Vorschau und statischen Build prüfen
+- [ ] Echte angemeldete Admin-/Kundenprüfung — blockiert: Testsitzung für externe Supabase nicht verfügbar
+- [ ] Neues Asset auf tnc-insights.de bestätigen — blockiert: GitHub-Übertragung erfolgt erst nach Abschluss

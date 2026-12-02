@@ -31,7 +31,7 @@ describe("login email actions", () => {
     auth.signUp.mockResolvedValue({ data: { session: null }, error: null });
     await openLogin();
     fireEvent.click(screen.getByRole("tab", { name: "Registrieren" }));
-    fireEvent.change(screen.getByLabelText("Unternehmensname"), { target: { value: "Testunternehmen" } });
+    fireEvent.change(screen.getByLabelText("Name des Unternehmens"), { target: { value: "Testunternehmen" } });
     const form = screen.getByLabelText("Passwort").closest("form");
     if (!form) throw new Error("Registration form missing");
     fireEvent.submit(form);

@@ -38,7 +38,7 @@ async function openLoginTab() {
 
 async function submitRegistration() {
   fireEvent.click(screen.getByRole("tab", { name: "Registrieren" }));
-  fireEvent.change(screen.getByLabelText("Unternehmensname"), { target: { value: "Testunternehmen" } });
+  fireEvent.change(screen.getByLabelText("Name des Unternehmens"), { target: { value: "Testunternehmen" } });
   fireEvent.change(screen.getByLabelText(/^E-Mail( oder Benutzername)?$/), { target: { value: "test@example.com" } });
   fireEvent.change(screen.getByLabelText("Passwort"), { target: { value: "Testpassword123" } });
   const form = screen.getByLabelText("Passwort").closest("form");
@@ -102,7 +102,7 @@ describe("registration confirmation modal", () => {
 
     auth.signUp.mockResolvedValue({ data: null, error: { message: "duplicate" } });
     fireEvent.click(screen.getByRole("tab", { name: "Registrieren" }));
-    fireEvent.change(screen.getByLabelText("Unternehmensname"), { target: { value: "Testunternehmen" } });
+    fireEvent.change(screen.getByLabelText("Name des Unternehmens"), { target: { value: "Testunternehmen" } });
     fireEvent.submit(screen.getByLabelText("Passwort").closest("form") as HTMLFormElement);
     await screen.findByRole("alert");
     expect(screen.queryByRole("alertdialog")).toBeNull();
