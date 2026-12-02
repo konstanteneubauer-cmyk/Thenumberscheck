@@ -70,9 +70,9 @@ export function AppShell({
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <Link to="/" className="brand" aria-label="TheNumbersCheck – Startseite">
+        <div className="brand">
           <span className="brand-plate"><BrandLogo /></span>
-        </Link>
+        </div>
         {!setup && (
           <nav aria-label="Hauptnavigation" className={visibleNavigation === companyNavigation ? "company-navigation" : undefined}>
             {showAdminNav && (
