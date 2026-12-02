@@ -1,0 +1,230 @@
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Check, Copy, KeyRound, LogOut, Plus, ShieldX, UserPlus, Users, UsersRound } from "lucide-react";
+import { AppShell } from "@/components/app-shell";
+import { AccessStatusCard } from "@/components/cloud-workspace";
+import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { supabase } from "@/integrations/supabase/client";
+import { checkAccountAccess, type AccountAccess } from "@/lib/account-auth";
+import {
+  createReaderAccess,
+  loadTeamWorkspace,
+  readerStatus,
+  resetReaderPassword,
+  revokeReaderAccess,
+  validateNewReader,
+  type TeamReader,
+  type TeamWorkspace,
+} from "@/lib/team-access";
+
+export const Route = createFileRoute("/team")({
+  ssr: false,
+  head: () => ({ meta: [
+    { title: "TheNumbersCheck – Team" },
+    { name: "description", content: "Persönliche Ableser-Zugänge für die eigenen Filialen verwalten." },
+    { property: "og:title", content: "TheNumbersCheck – Team" },
+    { property: "og:description", content: "Filialgebundene Ableser sicher verwalten." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+    { name: "robots", content: "noindex" },
+  ] }),
+  component: TeamPage,
+});
+
+type StartCredentials = { alias: string; branchName: string; password: string } | null;
+
+function TeamPage() {
+  const navigate = useNavigate();
+  const [access, setAccess] = useState<AccountAccess | null>(null);
+  const [workspace, setWorkspace] = useState<TeamWorkspace | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const [formOpen, setFormOpen] = useState(false);
+  const [branchId, setBranchId] = useState("");
+  const [alias, setAlias] = useState("");
+  const [errors, setErrors] = useState<{ branch?: string; alias?: string }>({});
+  const [actionError, setActionError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [credentials, setCredentials] = useState<StartCredentials>(null);
+  const [copied, setCopied] = useState(false);
+  const [revokeTarget, setRevokeTarget] = useState<TeamReader | null>(null);
+  const [signingOut, setSigningOut] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoadError("");
+    try {
+      const next = await loadTeamWorkspace();
+      setWorkspace(next);
+      setBranchId((current) => current || next.branches[0]?.id || "");
+    } catch (error) {
+      setWorkspace(null);
+      setLoadError(error instanceof Error ? error.message : "Ihr Team konnte nicht geladen werden.");
+    }
+  }, []);
+
+  useEffect(() => {
+    checkAccountAccess().then(async (result) => {
+      setAccess(result);
+      if (result.kind === "company_member" && result.role === "leitung") await load();
+    }).catch(() => setAccess({ kind: "anonymous" }));
+  }, [load]);
+
+  const signOut = async () => {
+    setSigningOut(true);
+    await supabase.auth.signOut();
+    navigate({ to: "/anmelden", replace: true });
+  };
+
+  const submitCreate = async (event: FormEvent) => {
+    event.preventDefault();
+    if (busy) return;
+    const found = validateNewReader(branchId, alias);
+    setErrors(found);
+    setActionError("");
+    if (found.branch || found.alias) return;
+    const branch = workspace?.branches.find((item) => item.id === branchId);
+    if (!branch) {
+      setErrors({ branch: "Bitte wählen Sie eine eigene Filiale aus." });
+      return;
+    }
+    setBusy(true);
+    try {
+      const result = await createReaderAccess(branchId, alias);
+      setCredentials({ alias: result.alias, branchName: branch.name, password: result.startPassword });
+      setCopied(false);
+      setAlias("");
+      setFormOpen(false);
+      await load();
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : "Der Zugang konnte nicht erstellt werden.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const resetPassword = async (reader: TeamReader) => {
+    if (busy) return;
+    setBusy(true);
+    setActionError("");
+    try {
+      const result = await resetReaderPassword(reader.user_id);
+      setCredentials({ alias: reader.alias ?? "Benutzername nicht verfügbar", branchName: reader.branch_name, password: result.startPassword });
+      setCopied(false);
+      await load();
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : "Das Startkennwort konnte nicht neu gesetzt werden.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirmRevoke = async () => {
+    if (!revokeTarget || busy) return;
+    setBusy(true);
+    setActionError("");
+    try {
+      await revokeReaderAccess(revokeTarget.user_id);
+      setRevokeTarget(null);
+      await load();
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : "Der Zugriff konnte nicht entzogen werden.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const copyPassword = async () => {
+    if (!credentials) return;
+    await navigator.clipboard.writeText(credentials.password);
+    setCopied(true);
+  };
+
+  if (!access) return <AppShell><p className="loading-note">Team wird geladen …</p></AppShell>;
+  if (access.kind === "anonymous") {
+    return <AppShell setup><section className="setup-card auth-status-card"><h1>Anmeldung erforderlich</h1><p>Nur die Unternehmensleitung kann das eigene Team verwalten.</p><Button variant="gold" asChild><Link to="/anmelden">Zur Anmeldung</Link></Button></section></AppShell>;
+  }
+  if (access.kind === "pending" || access.kind === "rejected" || access.kind === "no_access") {
+    return <AppShell setup><div className="auth-stage auth-stage-centered"><AccessStatusCard access={access} onSignOut={signOut} signingOut={signingOut} /></div></AppShell>;
+  }
+  if (access.kind !== "company_member" || access.role !== "leitung") {
+    return <AppShell setup><section className="setup-card auth-status-card"><ShieldX size={28} /><h1>Kein Team-Zugriff</h1><p>Dieser Bereich ist ausschließlich für die Unternehmensleitung des eigenen freigegebenen Unternehmens.</p><Button variant="outline" onClick={signOut}>Abmelden</Button></section></AppShell>;
+  }
+
+  const activeCount = workspace?.readers.filter((reader) => reader.active).length ?? 0;
+  return <AppShell>
+    <header className="dashboard-header">
+      <div className="page-heading"><h1>Team</h1><p>{access.companyName} · Persönliche Ableser-Zugänge</p></div>
+      <div className="header-actions">
+        <Button variant="gold" disabled={!workspace?.branches.length || busy} onClick={() => { setFormOpen((value) => !value); setActionError(""); }}>
+          <UserPlus size={17} />Ableser hinzufügen
+        </Button>
+        <Button variant="outline" onClick={signOut} disabled={signingOut}><LogOut size={16} />Abmelden</Button>
+      </div>
+    </header>
+
+    <section className="team-summary" aria-label="Aktive Ableser">
+      <span className="team-summary-icon"><UsersRound size={26} /></span>
+      <div><strong>{activeCount}</strong><span>{activeCount === 1 ? "aktiver Ableser" : "aktive Ableser"}</span></div>
+      <p>Jeder Zugang ist persönlich und genau einer eigenen Filiale zugeordnet.</p>
+    </section>
+
+    {formOpen && workspace && <section className="setup-card team-create-card">
+      <div className="setup-card-head"><UserPlus size={22} /><div><h2>Ableser hinzufügen</h2><p>Das starke Startkennwort wird nach dem Erstellen nur einmal angezeigt.</p></div></div>
+      <form className="setup-grid" onSubmit={submitCreate} noValidate>
+        <div className="setup-field"><label htmlFor="team-branch">Filiale <span className="required">*</span></label>
+          <select id="team-branch" value={branchId} onChange={(event) => { setBranchId(event.target.value); setErrors(({ branch: _, ...rest }) => rest); }} aria-invalid={!!errors.branch}>
+            {workspace.branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}{branch.city ? ` · ${branch.city}` : ""}</option>)}
+          </select>
+          {errors.branch && <p className="field-error" role="alert">{errors.branch}</p>}
+        </div>
+        <div className="setup-field"><label htmlFor="team-alias">Eindeutiger Benutzername <span className="required">*</span></label>
+          <input id="team-alias" value={alias} maxLength={30} autoCapitalize="none" autoComplete="off" placeholder="z. B. anna.innenstadt" onChange={(event) => { setAlias(event.target.value); setErrors(({ alias: _, ...rest }) => rest); }} aria-invalid={!!errors.alias} aria-describedby="team-alias-hint" />
+          <small id="team-alias-hint">3–30 Zeichen; Groß- und Kleinschreibung werden nicht unterschieden.</small>
+          {errors.alias && <p className="field-error" role="alert">{errors.alias}</p>}
+        </div>
+        <div className="cloud-branch-submit"><Button type="submit" variant="gold" disabled={busy}><Plus size={16} />{busy ? "Zugang wird erstellt …" : "Zugang erstellen"}</Button></div>
+      </form>
+    </section>}
+
+    {actionError && <p className="field-error team-action-error" role="alert">{actionError}</p>}
+    {loadError ? <section className="setup-card" role="alert"><h2>Team nicht verfügbar</h2><p>{loadError}</p><Button variant="outline" onClick={load}>Erneut versuchen</Button></section> : !workspace ? <p className="loading-note">Team wird geladen …</p> : <>
+      {!workspace.branches.length && <section className="setup-card"><h2>Zuerst eine Filiale anlegen</h2><p>Ableser können erst erstellt werden, wenn Ihrem Unternehmen eine Filiale zugeordnet ist.</p><Button variant="gold" asChild><Link to="/filialen">Zu meinen Filialen</Link></Button></section>}
+      <section className="team-list-section">
+        <div className="section-heading"><h2><Users size={23} />Ableser</h2><span>{workspace.readers.length} {workspace.readers.length === 1 ? "Zugang" : "Zugänge"}</span></div>
+        {!workspace.readers.length ? <div className="setup-card cloud-empty"><UsersRound size={28} /><p>Noch keine Ableser vorhanden. Legen Sie den ersten persönlichen Zugang an.</p></div> : <div className="team-list">
+          <div className="team-list-head" aria-hidden="true"><span>Benutzername</span><span>Filiale</span><span>Status</span><span>Aktionen</span></div>
+          {workspace.readers.map((reader) => <article className="team-row" key={`${reader.user_id}-${reader.branch_id}`}>
+            <strong data-label="Benutzername">{reader.alias ?? "Nicht verfügbar"}</strong>
+            <span data-label="Filiale">{reader.branch_name}</span>
+            <span data-label="Status" className={`team-status ${reader.active ? reader.must_change_password ? "is-pending" : "is-active" : "is-revoked"}`}>{readerStatus(reader)}</span>
+            <div className="team-row-actions">
+              {reader.active && <><Button variant="outline" size="sm" disabled={busy} onClick={() => resetPassword(reader)}><KeyRound size={15} />Startkennwort neu</Button><Button variant="destructive" size="sm" disabled={busy} onClick={() => setRevokeTarget(reader)}><ShieldX size={15} />Zugriff entziehen</Button></>}
+            </div>
+          </article>)}
+        </div>}
+      </section>
+    </>}
+
+    <AlertDialog open={!!credentials} onOpenChange={(open) => { if (!open) { setCredentials(null); setCopied(false); } }}>
+      <AlertDialogContent className="team-credentials-dialog">
+        <AlertDialogHeader><AlertDialogTitle><KeyRound size={24} />Startkennwort nur einmal anzeigen</AlertDialogTitle><AlertDialogDescription asChild><div className="team-credentials-copy"><p>Übergeben Sie diese Zugangsdaten persönlich an <strong>{credentials?.alias}</strong> für <strong>{credentials?.branchName}</strong>.</p><p>Es wird keine E-Mail versendet. Nach dem Schließen kann dieses Kennwort nicht wieder angezeigt werden.</p></div></AlertDialogDescription></AlertDialogHeader>
+        <div className="team-password-box"><span>Startkennwort</span><code>{credentials?.password}</code><Button type="button" variant="outline" onClick={copyPassword}>{copied ? <Check size={17} /> : <Copy size={17} />}{copied ? "Kopiert" : "Kennwort kopieren"}</Button></div>
+        <p className="team-password-note">Beim ersten Anmelden oder nach diesem Reset muss der Ableser ein eigenes Kennwort setzen.</p>
+        <AlertDialogFooter><AlertDialogAction onClick={() => { setCredentials(null); setCopied(false); }}>Fertig – sicher übergeben</AlertDialogAction></AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+
+    <AlertDialog open={!!revokeTarget} onOpenChange={(open) => { if (!open && !busy) setRevokeTarget(null); }}>
+      <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Zugriff wirklich entziehen?</AlertDialogTitle><AlertDialogDescription>Der Zugang von „{revokeTarget?.alias}“ für „{revokeTarget?.branch_name}“ wird sofort gesperrt – auch für eine bestehende Sitzung. Alle vorhandenen Ablesungen bleiben erhalten.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel disabled={busy}>Abbrechen</AlertDialogCancel><AlertDialogAction className="button-destructive" disabled={busy} onClick={(event) => { event.preventDefault(); void confirmRevoke(); }}>{busy ? "Wird entzogen …" : "Ja, Zugriff entziehen"}</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
+    </AlertDialog>
+  </AppShell>;
+}

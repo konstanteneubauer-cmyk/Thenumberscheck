@@ -1,0 +1,80 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const getSession = vi.hoisted(() => vi.fn());
+const rpc = vi.hoisted(() => vi.fn());
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { auth: { getSession }, rpc } }));
+
+import {
+  createReaderAccess,
+  readerStatus,
+  resetReaderPassword,
+  revokeReaderAccess,
+  teamWorkspaceSchema,
+  validateNewReader,
+} from "@/lib/team-access";
+
+const branchId = "11111111-1111-4111-8111-111111111111";
+const userId = "22222222-2222-4222-8222-222222222222";
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  getSession.mockResolvedValue({ data: { session: { access_token: "leader-token" } } });
+  rpc.mockResolvedValue({ data: null, error: null });
+});
+
+describe("team access", () => {
+  it("requires an own branch and a valid globally normalized alias", () => {
+    expect(validateNewReader("", "ab")).toEqual({ branch: expect.any(String), alias: expect.any(String) });
+    expect(validateNewReader(branchId, "Anna.Innenstadt")).toEqual({});
+  });
+
+  it("distinguishes active, password-required and revoked readers", () => {
+    expect(readerStatus({ active: true, must_change_password: false })).toBe("Aktiv");
+    expect(readerStatus({ active: true, must_change_password: true })).toBe("Startkennwort offen");
+    expect(readerStatus({ active: false, must_change_password: true })).toBe("Zugriff entzogen");
+  });
+
+  it("accepts only complete tenant-scoped team data", () => {
+    expect(teamWorkspaceSchema.safeParse({ company: {}, branches: [], readers: [] }).success).toBe(false);
+    expect(teamWorkspaceSchema.safeParse({
+      company: { id: "33333333-3333-4333-8333-333333333333", name: "Athos" },
+      branches: [{ id: branchId, name: "Nord", city: null }], readers: [],
+    }).success).toBe(true);
+  });
+
+  it("creates with the leader bearer and never sends a password in the request", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ ok: true, userId, alias: "Anna.Nord", startPassword: "OnlyOnce!234567890abcd" }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await createReaderAccess(branchId, "Anna.Nord");
+    expect(result.startPassword).toBe("OnlyOnce!234567890abcd");
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(init.headers).toEqual({ "Content-Type": "application/json", Authorization: "Bearer leader-token" });
+    expect(JSON.parse(String(init.body))).toEqual({ action: "create", branchId, alias: "Anna.Nord" });
+    expect(String(init.body)).not.toContain("startPassword");
+  });
+
+  it("resets only the selected reader and returns the new start password once", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true, userId, startPassword: "Reset!234567890abcdef" }) });
+    vi.stubGlobal("fetch", fetchMock);
+    await resetReaderPassword(userId);
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toEqual({ action: "reset", userId });
+  });
+
+  it("revokes through the tenant-checking RPC without deleting readings", async () => {
+    await revokeReaderAccess(userId);
+    expect(rpc).toHaveBeenCalledWith("tnc_team_revoke_reader", { p_user_id: userId });
+    expect(rpc).not.toHaveBeenCalledWith("deleteUser", expect.anything());
+  });
+
+  it("surfaces a collision without creating a second request", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: false, json: async () => ({ error: "Dieser Benutzername ist bereits vergeben." }) });
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(createReaderAccess(branchId, "DIOT")).rejects.toThrow("bereits vergeben");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});

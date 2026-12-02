@@ -287,7 +287,7 @@ function LoginPage() {
   const redirectForAccess = (result: AccountAccess) => {
     if (result.kind === "admin") navigate({ to: "/administrator/registrierungsantraege" });
     else if (result.kind === "company_member" && result.role === "leitung") navigate({ to: "/dashboard" });
-    else if (result.kind === "company_member" && result.role === "filialleiter") navigate({ to: "/filialen" });
+    else if (result.kind === "company_member" && result.role === "filialleiter") navigate({ to: "/ablesung" });
   };
 
   const submit = async (e: FormEvent) => {
@@ -467,7 +467,7 @@ function LoginPage() {
                 </Button>
               ) : (
                 <Button variant="gold" asChild>
-                  <Link to="/filialen">Zur zugewiesenen Filiale</Link>
+                  <Link to="/ablesung">Zur Zählerstandserfassung</Link>
                 </Button>
               )}
               <Button type="button" variant="outline" disabled={loading} onClick={signOut}>

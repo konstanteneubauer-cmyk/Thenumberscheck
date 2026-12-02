@@ -1,8 +1,8 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, Navigate, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { ArrowLeft, ArrowRight, Info, MapPin, Plus, Trash2 } from "lucide-react";
 import { AppShell, SetupProgress } from "@/components/app-shell";
-import { AccessStatusCard, CompanyBranchesView } from "@/components/cloud-workspace";
+import { AccessStatusCard } from "@/components/cloud-workspace";
 import { CompanySetupWizard } from "@/components/company-setup-wizard";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -64,11 +64,7 @@ function Filialen() {
   }
 
   if (access.kind === "company_member" && access.role === "filialleiter") {
-    return (
-      <AppShell>
-        <CompanyBranchesView access={access} onSignOut={handleSignOut} />
-      </AppShell>
-    );
+    return <Navigate to="/ablesung" replace />;
   }
 
   if (access.kind === "company_member" && access.role === "leitung") {

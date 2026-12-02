@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, Navigate, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import {
   Building2, ChevronDown, Bell, UserRound, MapPin, FileCheck2, Hourglass,
@@ -6,7 +6,7 @@ import {
   CalendarDays, Pencil, Store, LogOut,
 } from "lucide-react";
 import { AppShell, DemoNote } from "@/components/app-shell";
-import { AccessStatusCard, CompanyBranchesView } from "@/components/cloud-workspace";
+import { AccessStatusCard } from "@/components/cloud-workspace";
 import { CompanyDashboard } from "@/components/company-dashboard";
 import { CompanySetupWizard } from "@/components/company-setup-wizard";
 import { Button } from "@/components/ui/button";
@@ -112,11 +112,7 @@ function Dashboard() {
   }
 
   if (access.kind === "company_member" && access.role === "filialleiter") {
-    return (
-      <AppShell>
-        <CompanyBranchesView access={access} onSignOut={handleSignOut} />
-      </AppShell>
-    );
+    return <Navigate to="/ablesung" replace />;
   }
 
   if (access.kind === "company_member" && access.role === "leitung") {

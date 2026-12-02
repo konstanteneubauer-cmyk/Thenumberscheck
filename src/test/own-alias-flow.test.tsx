@@ -107,7 +107,7 @@ describe("self-selectable login alias flows", () => {
     {
       label: "filialleiter",
       access: { kind: "company_member" as const, userId: "u-filiale", companyId: "c1", companyName: "Athos", role: "filialleiter" as const },
-      expectedTo: "/filialen",
+      expectedTo: "/ablesung",
     },
   ])("saves own alias after auth and routes $label to $expectedTo", async ({ access, expectedTo }) => {
     auth.signInWithPassword.mockResolvedValue({ error: null });

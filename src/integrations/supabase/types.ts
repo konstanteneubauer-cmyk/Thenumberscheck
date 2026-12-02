@@ -58,19 +58,37 @@ export type Database = {
       }
       branch_members: {
         Row: {
+          active: boolean
           branch_id: string
           created_at: string | null
+          created_by: string | null
+          must_change_password: boolean
+          password_changed_at: string | null
+          revoked_at: string | null
+          updated_at: string
           user_id: string
         }
         ComputedFields: never
         Insert: {
+          active?: boolean
           branch_id: string
           created_at?: string | null
+          created_by?: string | null
+          must_change_password?: boolean
+          password_changed_at?: string | null
+          revoked_at?: string | null
+          updated_at?: string
           user_id: string
         }
         Update: {
+          active?: boolean
           branch_id?: string
           created_at?: string | null
+          created_by?: string | null
+          must_change_password?: boolean
+          password_changed_at?: string | null
+          revoked_at?: string | null
+          updated_at?: string
           user_id?: string
         }
         Relationships: [
@@ -454,6 +472,11 @@ export type Database = {
         Args: { p_alias: string; p_user_id: string }
         Returns: undefined
       }
+      tnc_reader_complete_password_change: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      tnc_reader_workspace: { Args: Record<PropertyKey, never>; Returns: Json }
       tnc_reject_registration_request: {
         Args: { p_request_id: string }
         Returns: undefined
@@ -467,6 +490,28 @@ export type Database = {
         Args: { p_company_name: string }
         Returns: string
       }
+      tnc_team_finalize_create: {
+        Args: {
+          p_alias: string
+          p_branch_id: string
+          p_leader_user_id: string
+          p_user_id: string
+        }
+        Returns: undefined
+      }
+      tnc_team_prepare_create: {
+        Args: { p_alias: string; p_branch_id: string }
+        Returns: string
+      }
+      tnc_team_prepare_password_reset: {
+        Args: { p_user_id: string }
+        Returns: undefined
+      }
+      tnc_team_revoke_reader: {
+        Args: { p_user_id: string }
+        Returns: undefined
+      }
+      tnc_team_workspace: { Args: Record<PropertyKey, never>; Returns: Json }
     }
     Enums: {
       [_ in never]: never

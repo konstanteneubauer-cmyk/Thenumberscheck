@@ -1,12 +1,14 @@
 import { Link, useLocation } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Check, House, MapPin, Layers, ChartNoAxesColumnIncreasing, Users, ArrowLeft, Info, ClipboardList, History, Building2 } from "lucide-react";
+import { Check, House, MapPin, Layers, ChartNoAxesColumnIncreasing, Users, UsersRound, ArrowLeft, Info, ClipboardList, History, Building2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ADMIN_NAV_ACCESS_QUERY_KEY, ADMIN_PENDING_COUNT_QUERY_KEY, checkAdminAccess, fetchAdminPendingRequestCount } from "@/lib/admin-auth";
+import { checkAccountAccess } from "@/lib/account-auth";
 import { BrandLogo, BrandMonogramLight } from "./brand-logo";
 import type { ReactNode } from "react";
 
-const navigation = [{ name: "Dashboard", to: "/dashboard", icon: House }, { name: "Filialen", to: "/filialen", icon: MapPin }, { name: "Monatsmeldung", to: "/monatsmeldung", icon: ClipboardList }, { name: "Verlauf", to: "/verlauf", icon: History }, { name: "Übersichten", to: "/uebersichten", icon: Layers }, { name: "Kennzahlen", to: "/kennzahlen", icon: ChartNoAxesColumnIncreasing }, { name: "Einladungen", to: "/einladungen", icon: Users }] as const;
+const navigation = [{ name: "Dashboard", to: "/dashboard", icon: House }, { name: "Filialen", to: "/filialen", icon: MapPin }, { name: "Monatsmeldung", to: "/monatsmeldung", icon: ClipboardList }, { name: "Verlauf", to: "/verlauf", icon: History }, { name: "Übersichten", to: "/uebersichten", icon: Layers }, { name: "Kennzahlen", to: "/kennzahlen", icon: ChartNoAxesColumnIncreasing }, { name: "Einladungen", to: "/einladungen", icon: Users }, { name: "Team", to: "/team", icon: UsersRound }] as const;
+const readerNavigation = [{ name: "Zählerstände", to: "/ablesung", icon: ClipboardList }] as const;
 
 export function AppShell({
   children,
@@ -28,6 +30,13 @@ export function AppShell({
     retry: false,
   });
   const showAdminNav = adminOnlyNav || (adminAccess?.signedIn === true && adminAccess.isAdmin);
+  const { data: accountAccess } = useQuery({
+    queryKey: ["tnc-account-navigation"],
+    queryFn: () => checkAccountAccess().catch(() => ({ kind: "anonymous" as const })),
+    enabled: !setup && !showAdminNav,
+    staleTime: 15_000,
+    retry: false,
+  });
   const { data: fetchedPendingCount } = useQuery({
     queryKey: ADMIN_PENDING_COUNT_QUERY_KEY,
     queryFn: () => fetchAdminPendingRequestCount(),
@@ -39,7 +48,11 @@ export function AppShell({
   const isAdminRequestsActive = location.pathname === "/administrator/registrierungsantraege";
   const visibleNavigation = showAdminNav
     ? [{ name: "Unternehmen", to: "/administrator/unternehmen" as const, icon: Building2 }, { name: "Stellvertretung", to: "/administrator/stellvertretung" as const, icon: Building2 }]
-    : navigation;
+    : accountAccess?.kind === "company_member" && accountAccess.role === "filialleiter"
+      ? readerNavigation
+      : accountAccess?.kind === "company_member" && accountAccess.role === "leitung"
+        ? navigation
+        : navigation.filter((item) => item.to !== "/team");
 
   return (
     <div className="app-shell">

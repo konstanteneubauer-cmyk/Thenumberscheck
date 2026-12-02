@@ -1,0 +1,102 @@
+import { z } from "zod";
+import { supabase } from "@/integrations/supabase/client";
+
+const workspaceSchema = z.object({
+  company: z.object({ id: z.string().uuid(), name: z.string() }),
+  branch: z.object({ id: z.string().uuid(), name: z.string(), city: z.string().nullable() }),
+  alias: z.string().nullable(),
+  must_change_password: z.boolean(),
+  materials: z.array(z.object({ id: z.string().uuid(), name: z.string(), unit: z.string() })),
+  readings: z.array(z.object({
+    id: z.string().uuid(),
+    reading_type: z.enum(["strom", "wasser", "betriebsmittel"]),
+    value: z.union([z.number(), z.string()]),
+    unit: z.string(),
+    recorded_at: z.string(),
+    note: z.string().nullable(),
+    material_name: z.string().nullable(),
+  })),
+});
+
+export type ReaderWorkspace = z.infer<typeof workspaceSchema>;
+export type ReadingType = "strom" | "wasser" | "betriebsmittel";
+
+export type ReadingInput = {
+  branchId: string;
+  readingType: ReadingType;
+  materialId: string | null;
+  value: string;
+  unit: string;
+  recordedAt: string;
+  note: string;
+};
+
+export function validateReading(input: Pick<ReadingInput, "value" | "recordedAt" | "readingType" | "materialId" | "note">): string | null {
+  const value = Number(input.value.trim().replace(",", "."));
+  if (!input.value.trim() || !Number.isFinite(value) || value < 0 || value > 1_000_000_000) {
+    return "Bitte einen gültigen Zählerstand zwischen 0 und 1.000.000.000 eingeben.";
+  }
+  if (!input.recordedAt || !Number.isFinite(new Date(input.recordedAt).getTime())) {
+    return "Bitte Datum und Uhrzeit der Ablesung angeben.";
+  }
+  if (new Date(input.recordedAt).getTime() > Date.now() + 5 * 60_000) {
+    return "Der Ablesezeitpunkt darf nicht in der Zukunft liegen.";
+  }
+  if (input.readingType === "betriebsmittel" && !input.materialId) {
+    return "Bitte ein Betriebsmittel auswählen.";
+  }
+  if (input.note.length > 2000) return "Die Notiz darf höchstens 2.000 Zeichen enthalten.";
+  return null;
+}
+
+export function validateReaderPassword(password: string, confirmation: string): string | null {
+  if (password.length < 12) return "Bitte mindestens 12 Zeichen verwenden.";
+  if (!/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/[0-9]/.test(password)) {
+    return "Bitte Groß- und Kleinbuchstaben sowie mindestens eine Ziffer verwenden.";
+  }
+  if (password !== confirmation) return "Die Passwörter stimmen nicht überein.";
+  return null;
+}
+
+export async function loadReaderWorkspace(): Promise<ReaderWorkspace> {
+  const { data, error } = await supabase.rpc("tnc_reader_workspace");
+  if (error) {
+    const message = error.message.toLowerCase();
+    if (message.includes("revoked") || message.includes("forbidden")) {
+      throw new Error("Ihr Filialzugriff ist nicht aktiv. Bitte wenden Sie sich an Ihre Unternehmensleitung.");
+    }
+    if (message.includes("ambiguous")) {
+      throw new Error("Ihre Filialzuordnung ist nicht eindeutig. Bitte wenden Sie sich an Ihre Unternehmensleitung.");
+    }
+    throw new Error("Ihre Filialdaten konnten nicht geladen werden.");
+  }
+  const parsed = workspaceSchema.safeParse(data);
+  if (!parsed.success) throw new Error("Ihre Filialdaten konnten nicht eindeutig gelesen werden.");
+  return parsed.data;
+}
+
+export async function completeReaderPasswordChange(): Promise<void> {
+  const { error } = await supabase.rpc("tnc_reader_complete_password_change");
+  if (error) throw new Error("Ihr Zugang ist nicht mehr aktiv oder das Kennwort wurde bereits bestätigt.");
+}
+
+export async function saveReaderReading(input: ReadingInput): Promise<void> {
+  const validation = validateReading(input);
+  if (validation) throw new Error(validation);
+  const value = Number(input.value.trim().replace(",", "."));
+  const { error } = await supabase.from("readings").insert({
+    branch_id: input.branchId,
+    material_id: input.readingType === "betriebsmittel" ? input.materialId : null,
+    reading_type: input.readingType,
+    value,
+    unit: input.unit,
+    recorded_at: new Date(input.recordedAt).toISOString(),
+    note: input.note.trim() || null,
+  });
+  if (error) throw new Error("Die Ablesung konnte nicht gespeichert werden. Ihr Zugriff oder die Eingabe wurde serverseitig abgelehnt.");
+}
+
+export function localDateTimeValue(date = new Date()): string {
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+  return local.toISOString().slice(0, 16);
+}

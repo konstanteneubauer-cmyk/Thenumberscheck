@@ -1,0 +1,74 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const rpc = vi.hoisted(() => vi.fn());
+const insert = vi.hoisted(() => vi.fn());
+const updateUser = vi.hoisted(() => vi.fn());
+vi.mock("@/integrations/supabase/client", () => ({
+  supabase: { rpc, auth: { updateUser }, from: () => ({ insert }) },
+}));
+
+import {
+  completeReaderPasswordChange,
+  loadReaderWorkspace,
+  saveReaderReading,
+  validateReaderPassword,
+  validateReading,
+} from "@/lib/reader-workspace";
+
+const branchId = "11111111-1111-4111-8111-111111111111";
+const materialId = "22222222-2222-4222-8222-222222222222";
+const past = "2026-12-01T10:30";
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  insert.mockResolvedValue({ error: null });
+  rpc.mockResolvedValue({ data: null, error: null });
+});
+
+describe("reader workspace rules", () => {
+  it("requires a strong own password and matching confirmation", () => {
+    expect(validateReaderPassword("kurz", "kurz")).toContain("12");
+    expect(validateReaderPassword("ohnegrossbuchstaben1", "ohnegrossbuchstaben1")).toContain("Groß");
+    expect(validateReaderPassword("SicheresKennwort1", "anders")).toContain("nicht");
+    expect(validateReaderPassword("SicheresKennwort1", "SicheresKennwort1")).toBeNull();
+  });
+
+  it("rejects invalid, future and incomplete readings", () => {
+    expect(validateReading({ value: "-1", recordedAt: past, readingType: "strom", materialId: null, note: "" })).toContain("gültigen");
+    expect(validateReading({ value: "12", recordedAt: "2999-01-01T10:00", readingType: "strom", materialId: null, note: "" })).toContain("Zukunft");
+    expect(validateReading({ value: "12", recordedAt: past, readingType: "betriebsmittel", materialId: null, note: "" })).toContain("Betriebsmittel");
+  });
+
+  it("writes only the assigned branch with the fixed electricity unit", async () => {
+    await saveReaderReading({ branchId, readingType: "strom", materialId: null, value: "123,45", unit: "kWh", recordedAt: past, note: " Kontrolle " });
+    expect(insert).toHaveBeenCalledWith({
+      branch_id: branchId,
+      material_id: null,
+      reading_type: "strom",
+      value: 123.45,
+      unit: "kWh",
+      recorded_at: new Date(past).toISOString(),
+      note: "Kontrolle",
+    });
+  });
+
+  it("uses the selected company material for material readings", async () => {
+    await saveReaderReading({ branchId, readingType: "betriebsmittel", materialId, value: "4", unit: "kg", recordedAt: past, note: "" });
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ branch_id: branchId, material_id: materialId, reading_type: "betriebsmittel", unit: "kg" }));
+  });
+
+  it("blocks the reading write when server-side access or validation fails", async () => {
+    insert.mockResolvedValue({ error: { message: "row-level security" } });
+    await expect(saveReaderReading({ branchId, readingType: "wasser", materialId: null, value: "8", unit: "m³", recordedAt: past, note: "" })).rejects.toThrow("serverseitig abgelehnt");
+  });
+
+  it("reports revoked access and never turns it into an empty healthy workspace", async () => {
+    rpc.mockResolvedValue({ data: null, error: { message: "reader access revoked" } });
+    await expect(loadReaderWorkspace()).rejects.toThrow("nicht aktiv");
+  });
+
+  it("clears mandatory password state only through the checked RPC", async () => {
+    await completeReaderPasswordChange();
+    expect(rpc).toHaveBeenCalledWith("tnc_reader_complete_password_change");
+  });
+});

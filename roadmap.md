@@ -1,3 +1,10 @@
+# Ableser-Team
+- [x] Team-Navigation und /team für freigegebene Unternehmensleitungen
+- [x] Sichere Ableser-Anlage, Startkennwort-Reset und bestätigten Entzug ohne Testkonten
+- [x] Erstlogin-/Reset-Kennwortwechsel und filialgebundene mobile Erfassung/Verlauf
+- [x] RLS/RPC/Auth-Provisionierung, Isolation und Fehlerfälle migrieren und testen
+- [ ] TNC-API veröffentlichen und Live-Assets nach GitHub-Synchronisierung bestätigen
+
 # Phase 1
 - [x] Login-Bestätigung, bewusster Neuversand und technische Reset-Fehler prüfen (Tests und simulierte Vorschau; echte Zustellung nicht geprüft)
 - [x] Bestätigungsdialog nach der Registrierung mit Spam-Ordner-Hinweis (Tests und Vorschau mit simulierter Anmeldung; echte E-Mail-Zustellung nicht geprüft)

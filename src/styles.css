@@ -1132,3 +1132,80 @@
     margin-left: 4px;
   }
 }
+
+/* Persönliche Ableser und filialgebundene mobile Erfassung */
+.team-summary { display:flex; align-items:center; gap:16px; padding:20px 22px; margin:22px 0; background:var(--surface-gradient); border:1px solid var(--border); border-radius:16px; box-shadow:var(--soft-shadow); }
+.team-summary-icon { display:grid; place-items:center; width:52px; height:52px; flex:0 0 auto; border-radius:14px; background:var(--accent); color:var(--gold-dark); }
+.team-summary > div { display:flex; align-items:baseline; gap:9px; white-space:nowrap; }
+.team-summary strong { font:700 36px/1 var(--font-heading); color:var(--gold-dark); }
+.team-summary span { font-weight:650; }
+.team-summary p { margin-left:auto; color:var(--muted-foreground); max-width:430px; }
+.team-create-card { max-width:none; }
+.team-create-card .setup-grid { grid-template-columns:1fr 1fr auto; align-items:end; }
+.team-action-error { margin:14px 0; }
+.team-list-section { margin-top:26px; }
+.team-list-section .section-heading h2 { display:flex; align-items:center; gap:10px; }
+.team-list { background:var(--card); border:1px solid var(--border); border-radius:16px; box-shadow:var(--soft-shadow); overflow:hidden; }
+.team-list-head,.team-row { display:grid; grid-template-columns:minmax(150px,1fr) minmax(140px,1fr) minmax(145px,.8fr) minmax(250px,auto); gap:16px; align-items:center; padding:15px 18px; }
+.team-list-head { background:var(--muted); color:var(--muted-foreground); font-size:13px; font-weight:650; }
+.team-row + .team-row { border-top:1px solid var(--border); }
+.team-row > strong { overflow-wrap:anywhere; }
+.team-status { display:inline-flex; justify-content:center; width:max-content; max-width:100%; border-radius:999px; padding:5px 10px; font-size:13px; font-weight:650; }
+.team-status.is-active { background:var(--success-bg); color:var(--success); }
+.team-status.is-pending { background:var(--pending-bg); color:var(--gold-dark); }
+.team-status.is-revoked { background:var(--danger-bg); color:var(--destructive); }
+.team-row-actions { display:flex; gap:7px; justify-content:flex-end; flex-wrap:wrap; }
+.team-credentials-dialog { max-width:590px; }
+.team-credentials-dialog [data-slot="alert-dialog-title"] { display:flex; align-items:center; gap:10px; }
+.team-credentials-copy { display:grid; gap:8px; }
+.team-password-box { display:grid; gap:10px; padding:16px; border:1px solid var(--gold); border-radius:12px; background:var(--pending-bg); }
+.team-password-box > span { font-size:13px; font-weight:650; color:var(--gold-dark); }
+.team-password-box code { font:700 21px/1.4 monospace; overflow-wrap:anywhere; color:var(--foreground); }
+.team-password-note { font-size:14px; color:var(--muted-foreground); }
+.reader-branch-note { display:flex; align-items:center; gap:13px; padding:15px 17px; margin:20px 0; border:1px solid var(--border); border-radius:13px; background:var(--secondary); }
+.reader-branch-note > svg { color:var(--primary); flex:0 0 auto; }
+.reader-branch-note div { display:grid; gap:3px; }
+.reader-branch-note span { font-size:14px; color:var(--muted-foreground); }
+.reader-tabs { display:flex; gap:6px; padding:5px; margin:18px 0; width:max-content; max-width:100%; border-radius:12px; background:var(--muted); }
+.reader-tabs button,.reader-reading-types button { display:inline-flex; align-items:center; justify-content:center; gap:8px; border:1px solid transparent; border-radius:9px; padding:10px 17px; background:transparent; color:var(--muted-foreground); cursor:pointer; }
+.reader-tabs button.is-active,.reader-reading-types button.is-active { background:var(--card); color:var(--primary); border-color:var(--border); box-shadow:var(--soft-shadow); font-weight:650; }
+.reader-feedback { margin:12px 0; }
+.reader-capture { max-width:900px; }
+.reader-reading-types { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:22px; }
+.reader-reading-types button { background:var(--muted); color:var(--foreground); }
+.reader-reading-types button:disabled { opacity:.5; cursor:not-allowed; }
+.reader-capture .setup-grid { grid-template-columns:repeat(2,minmax(0,1fr)); margin-bottom:18px; }
+.reader-history { display:grid; gap:10px; }
+.reader-history article { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 18px; padding:15px; border:1px solid var(--border); border-radius:12px; background:var(--card); }
+.reader-history article > div { display:grid; gap:3px; }
+.reader-history article span { font-size:14px; color:var(--muted-foreground); }
+.reader-history article b { font-size:19px; color:var(--gold-dark); white-space:nowrap; }
+.reader-history article p { grid-column:1/-1; color:var(--muted-foreground); }
+
+@media(max-width:1000px) {
+  .team-summary { flex-wrap:wrap; }
+  .team-summary p { flex-basis:100%; margin-left:68px; max-width:none; }
+  .team-create-card .setup-grid { grid-template-columns:1fr 1fr; }
+  .team-create-card .cloud-branch-submit { grid-column:1/-1; }
+  .team-list-head { display:none; }
+  .team-row { grid-template-columns:1fr 1fr; }
+  .team-row-actions { justify-content:flex-start; }
+}
+@media(max-width:700px) {
+  .sidebar nav { justify-content:flex-start; overflow-x:auto; scrollbar-width:thin; }
+  .sidebar nav .button-nav { flex:0 0 64px; }
+  .team-summary { padding:16px; gap:12px; }
+  .team-summary p { margin-left:0; }
+  .team-summary > div { display:grid; gap:4px; }
+  .team-create-card .setup-grid,.reader-capture .setup-grid { grid-template-columns:1fr; }
+  .team-list-head { display:none; }
+  .team-row { grid-template-columns:1fr; gap:9px; padding:16px; }
+  .team-row > [data-label]::before { content:attr(data-label); display:block; font-size:12px; color:var(--muted-foreground); font-weight:400; margin-bottom:2px; }
+  .team-row-actions { display:grid; grid-template-columns:1fr; }
+  .team-row-actions button { width:100%; }
+  .reader-tabs { display:grid; grid-template-columns:1fr 1fr; width:100%; }
+  .reader-reading-types { display:grid; grid-template-columns:1fr 1fr; }
+  .reader-reading-types button:last-child { grid-column:1/-1; }
+  .reader-history article { grid-template-columns:1fr; }
+  .reader-history article b { white-space:normal; }
+}

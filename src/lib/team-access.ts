@@ -1,0 +1,92 @@
+import { z } from "zod";
+import { supabase } from "@/integrations/supabase/client";
+import { validateLoginAlias } from "@/lib/admin-auth";
+
+const uuid = z.string().uuid();
+
+export const teamWorkspaceSchema = z.object({
+  company: z.object({ id: uuid, name: z.string() }),
+  branches: z.array(z.object({ id: uuid, name: z.string(), city: z.string().nullable() })),
+  readers: z.array(z.object({
+    user_id: uuid,
+    alias: z.string().nullable(),
+    branch_id: uuid,
+    branch_name: z.string(),
+    active: z.boolean(),
+    must_change_password: z.boolean(),
+    created_at: z.string().nullable(),
+    revoked_at: z.string().nullable(),
+  })),
+});
+
+export type TeamWorkspace = z.infer<typeof teamWorkspaceSchema>;
+export type TeamReader = TeamWorkspace["readers"][number];
+
+export function validateNewReader(branchId: string, alias: string): { branch?: string; alias?: string } {
+  const errors: { branch?: string; alias?: string } = {};
+  if (!uuid.safeParse(branchId).success) errors.branch = "Bitte wählen Sie eine eigene Filiale aus.";
+  const aliasError = validateLoginAlias(alias);
+  if (aliasError) errors.alias = aliasError;
+  return errors;
+}
+
+export function readerStatus(reader: Pick<TeamReader, "active" | "must_change_password">): string {
+  if (!reader.active) return "Zugriff entzogen";
+  return reader.must_change_password ? "Startkennwort offen" : "Aktiv";
+}
+
+export async function loadTeamWorkspace(): Promise<TeamWorkspace> {
+  const { data, error } = await supabase.rpc("tnc_team_workspace");
+  if (error) throw new Error("Ihr Team konnte nicht geladen werden. Bitte prüfen Sie Ihre Freigabe.");
+  const parsed = teamWorkspaceSchema.safeParse(data);
+  if (!parsed.success) throw new Error("Die Teamdaten konnten nicht eindeutig gelesen werden.");
+  return parsed.data;
+}
+
+type TeamActionResponse = {
+  ok?: boolean;
+  userId?: string;
+  alias?: string;
+  startPassword?: string;
+  error?: string;
+};
+
+async function invokeTeamAction(body: { action: "create"; branchId: string; alias: string } | { action: "reset"; userId: string }): Promise<TeamActionResponse> {
+  const { data: sessionData } = await supabase.auth.getSession();
+  const token = sessionData.session?.access_token;
+  if (!token) throw new Error("Ihre Sitzung ist abgelaufen. Bitte melden Sie sich erneut an.");
+  const endpoint = import.meta.env["VITE_TNC_STATIC"] === "true"
+    ? "https://thenumberscheck.lovable.app/api/public/team-access"
+    : "/api/public/team-access";
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify(body),
+  });
+  const payload = await response.json().catch(() => null) as TeamActionResponse | null;
+  if (!response.ok || !payload?.ok) {
+    throw new Error(payload?.error || "Der Zugang konnte nicht verarbeitet werden. Bitte versuchen Sie es erneut.");
+  }
+  return payload;
+}
+
+export async function createReaderAccess(branchId: string, alias: string): Promise<{ userId: string; alias: string; startPassword: string }> {
+  const validation = validateNewReader(branchId, alias);
+  if (validation.branch || validation.alias) throw new Error(validation.branch ?? validation.alias);
+  const data = await invokeTeamAction({ action: "create", branchId, alias: alias.trim() });
+  if (!data.userId || !data.alias || !data.startPassword) throw new Error("Der Zugang konnte nicht eindeutig bestätigt werden.");
+  return { userId: data.userId, alias: data.alias, startPassword: data.startPassword };
+}
+
+export async function resetReaderPassword(userId: string): Promise<{ userId: string; startPassword: string }> {
+  if (!uuid.safeParse(userId).success) throw new Error("Ungültiger Ableser.");
+  const data = await invokeTeamAction({ action: "reset", userId });
+  if (!data.userId || !data.startPassword) throw new Error("Das Startkennwort konnte nicht eindeutig bestätigt werden.");
+  return { userId: data.userId, startPassword: data.startPassword };
+}
+
+export async function revokeReaderAccess(userId: string): Promise<void> {
+  if (!uuid.safeParse(userId).success) throw new Error("Ungültiger Ableser.");
+  const { error } = await supabase.rpc("tnc_team_revoke_reader", { p_user_id: userId });
+  if (error) throw new Error("Der Zugriff konnte nicht entzogen werden. Der Ableser gehört nicht zu Ihrem aktiven Team.");
+}
