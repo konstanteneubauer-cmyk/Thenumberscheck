@@ -75,7 +75,7 @@
   const bySection = section => records.filter(r=>r.section===section).sort((a,b)=>a.at.localeCompare(b.at)||a.id.localeCompare(b.id));
   const last = section => bySection(section).at(-1)||null;
   const valueWithUnit = r => r.section==="materials"?"Erfasste Betriebsmittel":num(r.value).toLocaleString("de-DE",{maximumFractionDigits:3})+" "+(r.section==="water"?"m³":"kWh");
-  const areaText = section => section==="materials"?(usingChefConfig?"Erfassungseinheiten wie von der Leitung festgelegt: ganze Rollen, Flaschen, Pakete, Kartons oder andere Gebinde.":"Beispielartikel: ganze Rollen, Flaschen, Pakete oder Kartons; die Einheit legt später die Leitung fest."):
+  const areaText = section => section==="materials"?(usingChefConfig?"Die Einheit steht beim jeweiligen Artikel.":"Beispielartikel mit Mengen in Rollen, Flaschen, Paketen oder Kartons."):
     "Die neueste Ablesung steht oben. Nach jeder Ablesung wird der Zeitraum zum vorherigen Stand angezeigt.";
   const extUrl = file => URL.createObjectURL(file);
   function closeUrls(){
@@ -234,7 +234,7 @@
     const rows=bySection(active);
     const prev=rows.at(-1);
     $("previousHint").textContent=active==="materials"?
-      "Bitte nur die von der Leitung festgelegte Einheit erfassen: ganze Gebinde wie Rollen, Flaschen, Pakete oder Kartons. Angebrochene Gebinde zählen nicht.":
+      "Bitte erfassen Sie die Menge in der angegebenen Einheit. Angebrochene Gebinde zählen nicht.":
       prev?"Vorheriger Stand: "+valueWithUnit(prev)+" am "+niceDate(prev.at):
         "Noch kein vorheriger Stand: Diese Ablesung ist der Ausgangsstand.";
     const values=$("readingValues");values.replaceChildren();

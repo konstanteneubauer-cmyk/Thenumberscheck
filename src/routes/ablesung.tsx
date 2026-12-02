@@ -420,7 +420,9 @@ function ReaderPage() {
                       value={value}
                       onChange={(event) => setValue(event.target.value)}
                       placeholder="Aktueller Stand"
+                      aria-describedby={readingType === "betriebsmittel" ? "reading-unit-hint" : undefined}
                     />
+                    {readingType === "betriebsmittel" && <small id="reading-unit-hint">Bitte erfassen Sie die Menge in der angegebenen Einheit.</small>}
                   </div>
                   <div className="setup-field">
                     <label htmlFor="reading-date">

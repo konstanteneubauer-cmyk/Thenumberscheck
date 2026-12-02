@@ -126,6 +126,7 @@ function Monatsmeldung() {
       </section>}
       {metrics.groups.betriebsmittel && <section className="report-panel">
         <h2><span className="report-icon"><Package/></span>Betriebsmittel</h2>
+        {materials.length > 0 && <p className="muted">Bitte erfassen Sie die Menge in der angegebenen Einheit.</p>}
         {materials.length ? itemFields(materials) : <p className="muted">Keine Betriebsmittel aktiviert. Unter „Kennzahlen“ können Artikel ergänzt werden.</p>}
       </section>}
       {metrics.groups.zusatz && <section className="report-panel">

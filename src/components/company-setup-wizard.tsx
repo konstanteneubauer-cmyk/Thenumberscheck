@@ -829,7 +829,7 @@ export function CompanySetupWizard({
 
           <p className="setup-hint">
             <Info size={16} />
-            Die Unternehmensleitung legt die Einheit pro Artikel fest (z. B. Rollen, Flaschen, Pakete, Kartons). Bereits
+            Sie legen für jeden Artikel die Einheit fest, zum Beispiel Rollen, Flaschen oder Kartons. Bereits
             gespeicherte Artikel behalten ihre Einheit.
           </p>
 
