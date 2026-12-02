@@ -1,13 +1,20 @@
 import { Link, useLocation } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Check, House, MapPin, Layers, ChartNoAxesColumnIncreasing, Users, UsersRound, Settings, ArrowLeft, Info, ClipboardList, History, Building2 } from "lucide-react";
+import { Check, House, MapPin, ChartNoAxesColumnIncreasing, Users, UsersRound, Settings, ArrowLeft, Info, ClipboardList, Building2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ADMIN_NAV_ACCESS_QUERY_KEY, ADMIN_PENDING_COUNT_QUERY_KEY, checkAdminAccess, fetchAdminPendingRequestCount } from "@/lib/admin-auth";
 import { checkAccountAccess } from "@/lib/account-auth";
 import { BrandLogo, BrandMonogramLight } from "./brand-logo";
 import type { ReactNode } from "react";
 
-const navigation = [{ name: "Dashboard", to: "/dashboard", icon: House }, { name: "Standorte", to: "/filialen", icon: MapPin }, { name: "Monatsmeldung", to: "/monatsmeldung", icon: ClipboardList }, { name: "Verlauf", to: "/verlauf", icon: History }, { name: "Übersichten", to: "/uebersichten", icon: Layers }, { name: "Kennzahlen", to: "/kennzahlen", icon: ChartNoAxesColumnIncreasing }, { name: "Team", to: "/team", icon: UsersRound }, { name: "Einstellungen", to: "/einstellungen", icon: Settings }] as const;
+const navigation = [
+  { name: "Startseite", to: "/dashboard", icon: House },
+  { name: "Standorte", to: "/filialen", icon: MapPin },
+  { name: "Meldungen", to: "/monatsmeldung", icon: ClipboardList },
+  { name: "Standortvergleich", to: "/uebersichten", icon: ChartNoAxesColumnIncreasing },
+  { name: "Team", to: "/team", icon: UsersRound },
+  { name: "Einstellungen", to: "/einstellungen", icon: Settings },
+] as const;
 const readerNavigation = [{ name: "Zählerstände", to: "/ablesung", icon: ClipboardList }] as const;
 
 export function AppShell({
@@ -46,6 +53,9 @@ export function AppShell({
   });
   const badgeCount = pendingRequestCount !== undefined ? pendingRequestCount : (fetchedPendingCount ?? null);
   const isAdminRequestsActive = location.pathname === "/administrator/registrierungsantraege";
+  const sectionPath = location.pathname === "/verlauf" ? "/monatsmeldung"
+    : location.pathname === "/kennzahlen" || location.pathname === "/einrichtung" ? "/einstellungen"
+    : location.pathname;
   const visibleNavigation = showAdminNav
     ? [{ name: "Unternehmen", to: "/administrator/unternehmen" as const, icon: Building2 }, { name: "Stellvertretung", to: "/administrator/stellvertretung" as const, icon: Building2 }]
     : accountAccess?.kind === "company_member" && accountAccess.role === "filialleiter"
@@ -61,7 +71,7 @@ export function AppShell({
           <span className="brand-plate"><BrandLogo /></span>
         </Link>
         {!setup && (
-          <nav aria-label="Hauptnavigation">
+          <nav aria-label="Hauptnavigation" className={visibleNavigation === navigation ? "company-navigation" : undefined}>
             {showAdminNav && (
               <Button
                 variant="nav"
@@ -84,9 +94,9 @@ export function AppShell({
                 key={item.to}
                 variant="nav"
                 asChild
-                className={item.to === "/administrator/unternehmen" && location.pathname.startsWith(item.to) ? "active-admin" : location.pathname === item.to ? "active" : ""}
+                className={item.to === "/administrator/unternehmen" && location.pathname.startsWith(item.to) ? "active-admin" : sectionPath === item.to ? "active" : ""}
               >
-                <Link to={item.to}>
+                <Link to={item.to} className={item.to === "/uebersichten" ? "nav-comparison" : undefined}>
                   <item.icon aria-hidden="true" />
                   <span>{item.name}</span>
                   {item.to === "/uebersichten" && (

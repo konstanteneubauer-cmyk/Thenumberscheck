@@ -87,8 +87,8 @@ function Kennzahlen() {
         state={companySetup}
         initialStep={startStep}
         onStateChange={setCompanySetup}
-        onCompleted={() => navigate({ to: "/dashboard" })}
-        onCancelEdit={companySetup.setupCompleted ? () => navigate({ to: "/dashboard" }) : undefined}
+        onCompleted={() => navigate({ to: companySetup.setupCompleted ? "/einstellungen" : "/dashboard" })}
+        onCancelEdit={companySetup.setupCompleted ? () => navigate({ to: "/einstellungen" }) : undefined}
         onSignOut={handleSignOut}
         signingOut={signingOut}
       />

@@ -10,10 +10,9 @@ export function getCompanyDashboardSummary(state: CompanySetupState) {
   return { total, complete: 0, missing: total, flagged: 0 };
 }
 
-export function CompanyDashboard({ state: companySetup, onEdit, canEditMetrics = true }: {
+export function CompanyDashboard({ state: companySetup, onEdit }: {
   state: CompanySetupState;
   onEdit?: (step: 2 | 3) => void;
-  canEditMetrics?: boolean;
 }) {
   const [expanded, setExpanded] = useState<string | null>(null);
   const summary = getCompanyDashboardSummary(companySetup);
@@ -135,7 +134,6 @@ export function CompanyDashboard({ state: companySetup, onEdit, canEditMetrics =
         <footer className="dashboard-footer">
           <div className="setup-top-actions">
             <Button type="button" variant="link" disabled={!onEdit} onClick={() => onEdit?.(2)}><Pencil />Standorte bearbeiten</Button>
-            {canEditMetrics && <Button type="button" variant="link" disabled={!onEdit} onClick={() => onEdit?.(3)}><Pencil />Kennzahlen bearbeiten</Button>}
           </div>
           <div className="demo-note"><Info size={15} />Zentral für {companySetup.companyName} gespeichert</div>
         </footer>

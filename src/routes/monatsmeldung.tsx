@@ -1,14 +1,14 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { ClipboardList, Droplets, Zap, Package, Info, QrCode, Save, Send, History, CheckCircle2, ArrowRight } from "lucide-react";
-import { AppShell } from "@/components/app-shell";
+import { ClipboardList, Droplets, Zap, Package, Info, Save, Send, CheckCircle2, ArrowRight } from "lucide-react";
+import { ReportsLayout } from "@/components/reports-layout";
 import { Button } from "@/components/ui/button";
 import { activeItems, emptyReport, getSelectedBranch, loadReport, loadReports, monthLabel, monthNow, previousReadings, saveReport, setSelectedBranch, validateReport, type ReportDraft } from "@/lib/reports";
 import { loadSetup, type SetupState, type MetricItem } from "@/lib/setup";
 
 export const Route = createFileRoute("/monatsmeldung")({
   head: () => ({ meta: [
-    { title: "TheNumbersCheck – Monatsmeldung" },
+    { title: "Meldungen · Monatsmeldung · TheNumbersCheck" },
     { name:"description", content:"Monatliche Verbrauchswerte je Standort lokal erfassen." },
   ] }),
   component: Monatsmeldung,
@@ -46,12 +46,12 @@ function Monatsmeldung() {
   const previous = useMemo(() => branchId ? previousReadings(loadReports(),branchId,month) :
     {water:null,electricity:null},[branchId,month,submitted]);
 
-  if (!ready || !setup) return <AppShell><p className="loading-note">Monatsmeldung wird geladen …</p></AppShell>;
-  if (setup.status !== "complete") return <AppShell><section className="setup-card dashboard-empty">
-    <Info size={30}/><h1>Einrichtung zuerst abschließen</h1>
-    <p>Bitte legen Sie Unternehmen, Standorte und Kennzahlen fest, bevor Sie eine Monatsmeldung erfassen.</p>
+  if (!ready || !setup) return <ReportsLayout><p className="loading-note">Monatsmeldung wird geladen …</p></ReportsLayout>;
+  if (setup.status !== "complete") return <ReportsLayout><section className="setup-card dashboard-empty">
+    <Info size={30}/><h2>Monatsmeldung noch nicht eingerichtet</h2>
+    <p>Für die lokale Monatsmeldung fehlen in diesem Browser noch Einrichtungsdaten.</p>
     <Button variant="gold" asChild><Link to={setup.status === "none" ? "/einrichtung" : setup.next}>Einrichtung öffnen<ArrowRight/></Link></Button>
-  </section></AppShell>;
+  </section></ReportsLayout>;
   const branches = setup.branches.branches;
   const branch = branches.find(b => b.id === branchId);
   const metrics = setup.metrics;
@@ -98,12 +98,11 @@ function Monatsmeldung() {
     </label>)}
   </div>;
 
-  return <AppShell>
+  return <ReportsLayout>
     <header className="page-heading report-heading">
-      <div><h1>Monatsmeldung erfassen</h1><p>{branch?.name ?? "Standort"} · {branch?.city ?? ""} · {monthLabel(month)}</p></div>
+      <div><h2 className="font-heading text-2xl font-bold">Monatsmeldung erfassen</h2><p>{branch?.name ?? "Standort"} · {branch?.city ?? ""} · {monthLabel(month)}</p></div>
       <span className={"report-status " + (submitted ? "is-submitted" : "is-draft")}>{submitted ? <CheckCircle2 size={16}/> : <ClipboardList size={16}/>} {status}</span>
     </header>
-    <div className="report-prototype"><QrCode size={18}/><span>QR-Code, Benutzername und Passwort: für den späteren sicheren Standortzugang vorgesehen. Hier wählen Sie Ihre Teststandort selbst.</span></div>
     <div className="report-selectors">
       <label>Standort
         <select aria-label="Standort auswählen" value={branchId} onChange={e => {setSelectedBranch(e.target.value);setBranchId(e.target.value);}}>
@@ -113,9 +112,8 @@ function Monatsmeldung() {
       <label>Berichtsmonat
         <input aria-label="Berichtsmonat" type="month" value={month} onChange={e => setMonth(e.target.value)}/>
       </label>
-      <Button variant="outline" asChild><Link to="/verlauf"><History size={17}/>Verlauf ansehen</Link></Button>
     </div>
-    <div className="report-note"><Info size={18}/>Dieser Prototyp speichert nur in diesem Browser. Es gibt noch keine zentrale Datenbank oder echte Benutzeranmeldung.</div>
+    <div className="report-note"><Info size={18}/>Diese Monatsmeldungen werden nur in diesem Browser gespeichert.</div>
     {report && <>
       {(metrics.groups.wasser || metrics.groups.strom) && <section className="report-panel">
         <h2><span className="report-icon"><Droplets/></span>Zählerstände</h2>
@@ -127,7 +125,7 @@ function Monatsmeldung() {
       {metrics.groups.betriebsmittel && <section className="report-panel">
         <h2><span className="report-icon"><Package/></span>Betriebsmittel</h2>
         {materials.length > 0 && <p className="muted">Bitte erfassen Sie die Menge in der angegebenen Einheit.</p>}
-        {materials.length ? itemFields(materials) : <p className="muted">Keine Betriebsmittel aktiviert. Unter „Kennzahlen“ können Artikel ergänzt werden.</p>}
+        {materials.length ? itemFields(materials) : <p className="muted">Keine Betriebsmittel aktiviert. Artikel lassen sich in der Einrichtung unter „Kennzahlen“ ergänzen.</p>}
       </section>}
       {metrics.groups.zusatz && <section className="report-panel">
         <h2><span className="report-icon"><Package/></span>Zusatzartikel · {setup.company.industry}</h2>
@@ -148,5 +146,5 @@ function Monatsmeldung() {
           <Button variant="gold" onClick={() => submit("submitted")}><Send size={17}/>Monatsmeldung abschließen</Button>
         </div>}
     </>}
-  </AppShell>;
+  </ReportsLayout>;
 }

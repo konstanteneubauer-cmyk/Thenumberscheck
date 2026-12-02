@@ -1,14 +1,14 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { ArrowLeft, ClipboardList, CheckCircle2, FilePenLine, History, Info, MapPin } from "lucide-react";
-import { AppShell } from "@/components/app-shell";
+import { ClipboardList, CheckCircle2, FilePenLine, History, Info } from "lucide-react";
+import { ReportsLayout } from "@/components/reports-layout";
 import { Button } from "@/components/ui/button";
 import { getSelectedBranch, monthLabel, reportsForBranch, setSelectedBranch, type MonthlyReport } from "@/lib/reports";
 import { loadSetup, type SetupState } from "@/lib/setup";
 
 export const Route = createFileRoute("/verlauf")({
   head: () => ({ meta: [
-    { title:"TheNumbersCheck – Verlauf" },
+    { title:"Meldungen · Verlauf · TheNumbersCheck" },
     { name:"description", content:"Lokal gespeicherte Monatsmeldungen Ihres Standorts." },
   ] }),
   component: Verlauf,
@@ -25,24 +25,23 @@ function Verlauf() {
     if(current.status==="complete") setBranchId(getSelectedBranch(current.branches.branches.map(b=>b.id)));
   },[]);
   useEffect(() => { if (branchId) { setRecords(reportsForBranch(branchId)); setExpanded(null); } },[branchId]);
-  if(!ready || !setup) return <AppShell><p className="loading-note">Verlauf wird geladen …</p></AppShell>;
-  if(setup.status!=="complete") return <AppShell><div className="setup-card dashboard-empty"><Info/><h1>Noch kein Unternehmen eingerichtet</h1>
+  if(!ready || !setup) return <ReportsLayout history><p className="loading-note">Verlauf wird geladen …</p></ReportsLayout>;
+  if(setup.status!=="complete") return <ReportsLayout history><div className="setup-card dashboard-empty"><Info/><h2>Noch keine lokalen Monatsmeldungen verfügbar</h2>
     <Button variant="gold" asChild><Link to={setup.status==="none"?"/einrichtung":setup.next}>Einrichtung öffnen</Link></Button>
-  </div></AppShell>;
+  </div></ReportsLayout>;
   const branches=setup.branches.branches;
   const branch=branches.find(b=>b.id===branchId);
   const items=setup.metrics.items.filter(i=>i.active && setup.metrics.groups[i.group]);
-  return <AppShell>
-    <header className="page-heading"><h1>Verlauf</h1><p>Gespeicherte Monatsmeldungen · {branch?.name ?? "Standort"}</p></header>
+  return <ReportsLayout history>
+    <header className="page-heading"><h2 className="font-heading text-2xl font-bold">Verlauf</h2><p>Gespeicherte Monatsmeldungen · {branch?.name ?? "Standort"}</p></header>
     <div className="report-selectors">
       <label>Standort
         <select aria-label="Standort auswählen" value={branchId} onChange={e=>{setSelectedBranch(e.target.value);setBranchId(e.target.value);}}>
           {branches.map(b=><option key={b.id} value={b.id}>{b.name} · {b.city}</option>)}
         </select>
       </label>
-      <Button variant="outline" asChild><Link to="/monatsmeldung"><ArrowLeft size={17}/>Zur Monatsmeldung</Link></Button>
     </div>
-    <div className="report-note"><Info size={18}/>Nur in diesem Browser gespeicherte Meldungen. Noch kein gemeinsamer Standortzugang und keine zentrale Übermittlung.</div>
+    <div className="report-note"><Info size={18}/>Hier sehen Sie die in diesem Browser gespeicherten Monatsmeldungen.</div>
     {!records.length ? <div className="report-panel report-empty"><History size={36}/>
       <h2>Noch keine Monatsmeldungen vorhanden</h2><p>Erfassen Sie zuerst einen Entwurf oder schließen Sie eine Meldung ab.</p>
       <Button variant="gold" asChild><Link to="/monatsmeldung">Erste Monatsmeldung erfassen</Link></Button>
@@ -69,5 +68,5 @@ function Verlauf() {
         </div>}
       </article>)}
     </div>}
-  </AppShell>;
+  </ReportsLayout>;
 }
