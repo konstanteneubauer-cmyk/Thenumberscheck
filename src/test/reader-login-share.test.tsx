@@ -21,7 +21,7 @@ afterEach(cleanup);
 describe("reader login sharing", () => {
   it("builds exactly the alias and normal login URL without any other account data", () => {
     expect(createReaderLoginShareText("  test.ablesung  ")).toBe(
-      `Benutzername: test.ablesung\nAnmeldung: ${READER_LOGIN_URL}`,
+      `Bitte rufe folgenden Link auf:\n${READER_LOGIN_URL}\n\nBenutzername: test.ablesung`,
     );
     expect(createReaderLoginShareText("test.ablesung")).not.toContain("Start!234");
   });
@@ -41,7 +41,7 @@ describe("reader login sharing", () => {
 
     await waitFor(() =>
       expect(share).toHaveBeenCalledWith({
-        text: `Benutzername: test.ablesung\nAnmeldung: ${READER_LOGIN_URL}`,
+        text: `Bitte rufe folgenden Link auf:\n${READER_LOGIN_URL}\n\nBenutzername: test.ablesung`,
       }),
     );
     expect(share.mock.calls[0]?.[0]).not.toHaveProperty("url");
@@ -74,7 +74,7 @@ describe("reader login sharing", () => {
     expect(textbox).toHaveValue(createReaderLoginShareText("test.ablesung"));
     fireEvent.click(screen.getByRole("button", { name: "Text kopieren" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(shareText()));
-    expect(await screen.findByRole("status")).toHaveTextContent("Text kopiert");
+    expect(await screen.findByRole("status")).toHaveTextContent("Nachricht kopiert");
   });
 
   it("offers the same copy fallback after a technical sharing failure", async () => {
@@ -116,5 +116,5 @@ describe("reader login sharing", () => {
 });
 
 function shareText(): string {
-  return `Benutzername: test.ablesung\nAnmeldung: ${READER_LOGIN_URL}`;
+  return `Bitte rufe folgenden Link auf:\n${READER_LOGIN_URL}\n\nBenutzername: test.ablesung`;
 }

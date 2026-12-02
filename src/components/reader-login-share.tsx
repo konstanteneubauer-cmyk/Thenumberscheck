@@ -1,20 +1,23 @@
 import { useId, useMemo, useRef, useState } from "react";
-import { Check, Copy, Share2 } from "lucide-react";
+import { Check, Copy, Mail, Share2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   createReaderLoginShareText,
   isReaderShareCancellation,
 } from "@/lib/reader-login-share";
 
+import { readerEmail } from "@/lib/reader-email";
+
 type ReaderLoginShareProps = {
   alias: string | null | undefined;
   active?: boolean;
+  startPassword?: string;
   size?: "default" | "sm";
 };
 
 type CopyState = "idle" | "copied" | "manual";
 
-export function ReaderLoginShare({ alias, active = true, size = "default" }: ReaderLoginShareProps) {
+export function ReaderLoginShare({ alias, startPassword, active = true, size = "default" }: ReaderLoginShareProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const textareaId = useId();
   const [sharing, setSharing] = useState(false);
@@ -26,11 +29,11 @@ export function ReaderLoginShare({ alias, active = true, size = "default" }: Rea
   const shareText = useMemo(() => {
     if (!active) return null;
     try {
-      return createReaderLoginShareText(alias);
+      return createReaderLoginShareText(alias, startPassword);
     } catch {
       return null;
     }
-  }, [active, alias]);
+  }, [active, alias, startPassword]);
 
   const showFallback = (message: string) => {
     setFeedback(message);
@@ -66,13 +69,33 @@ export function ReaderLoginShare({ alias, active = true, size = "default" }: Rea
     }
   };
 
+  const downloadEmail = async () => {
+    if (!shareText) return;
+    try {
+      const file = await readerEmail(shareText);
+      const url = URL.createObjectURL(file);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "TNC-Anmeldung.eml";
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+      setFeedbackIsError(false);
+      setFeedback("Öffnen Sie TNC-Anmeldung.eml in Ihrem Mailprogramm und tragen Sie den Empfänger ein.");
+    } catch {
+      setFeedbackIsError(true);
+      setFeedback("Der E-Mail-Entwurf konnte nicht erstellt werden. Bitte versuchen Sie es erneut.");
+    }
+  };
+
   const copyText = async () => {
     if (!shareText) return;
     try {
       if (!navigator.clipboard?.writeText) throw new Error("clipboard unavailable");
       await navigator.clipboard.writeText(shareText);
       setCopyState("copied");
-      setFeedback("Text kopiert. Das Startkennwort ist nicht enthalten.");
+      setFeedback("Nachricht kopiert.");
       setFeedbackIsError(false);
     } catch {
       setCopyState("manual");
@@ -87,9 +110,12 @@ export function ReaderLoginShare({ alias, active = true, size = "default" }: Rea
 
   return (
     <div className="reader-login-share">
+      <Button type="button" variant="gold" size={size} disabled={!shareText} onClick={() => void downloadEmail()}>
+        <Mail size={17} /> E-Mail mit QR-Code
+      </Button>
       <Button
         type="button"
-        variant="gold"
+        variant="outline"
         size={size}
         disabled={!shareText || sharing}
         onClick={() => void share()}
@@ -103,7 +129,7 @@ export function ReaderLoginShare({ alias, active = true, size = "default" }: Rea
           {!active ? "Gesperrte Zugänge können nicht geteilt werden." : "Gültiger Benutzername erforderlich."}
         </small>
       )}
-      <small>Nur Benutzername und Anmeldeadresse – ohne Kennwort.</small>
+      <small>{startPassword ? "Der Entwurf enthält Ihr Startkennwort und den QR-Code." : "Der Entwurf enthält die Anmeldeadresse, den Benutzernamen und den QR-Code. Ein neues Startkennwort erhalten Sie über „Startkennwort neu“."}</small>
 
       {feedback && (
         <p className="reader-login-share-feedback" role={feedbackIsError ? "alert" : "status"}>

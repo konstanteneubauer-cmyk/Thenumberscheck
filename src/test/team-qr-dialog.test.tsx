@@ -64,11 +64,11 @@ const workspace = {
   ],
 };
 
-async function checkHandover(alias: string) {
+async function checkHandover(alias: string, password: string) {
   const view = within(screen.getByRole("alertdialog"));
   fireEvent.click(view.getByRole("button", { name: "Anmeldedaten teilen" }));
   expect(await view.findByRole("textbox", { name: "Anmeldedaten zum Kopieren" })).toHaveValue(
-    `Benutzername: ${alias}\nAnmeldung: ${READER_LOGIN_URL}`,
+    `Bitte rufe folgenden Link auf:\n${READER_LOGIN_URL}\n\nBenutzername: ${alias}\nKennwort: ${password}`,
   );
   fireEvent.click(view.getByText("QR-Code anzeigen"));
   expect(view.getByRole("heading", { name: "Anmeldung am Handy" })).toBeVisible();
@@ -126,7 +126,7 @@ describe("team QR handover", () => {
     fireEvent.click(screen.getByRole("button", { name: "Zugang erstellen" }));
 
     expect(await screen.findByText("SyntheticStart!234")).toBeVisible();
-    await checkHandover("neu.test");
+    await checkHandover("neu.test", "SyntheticStart!234");
     expect(createReaderAccess).toHaveBeenCalledWith(branchId, "neu.test");
   });
 
@@ -134,7 +134,7 @@ describe("team QR handover", () => {
     renderTeam();
     fireEvent.click(await screen.findByRole("button", { name: "Startkennwort neu" }));
     expect(await screen.findByText("SyntheticReset!234")).toBeVisible();
-    await checkHandover("test.ablesung");
+    await checkHandover("test.ablesung", "SyntheticReset!234");
     expect(resetReaderPassword).toHaveBeenCalledWith(readerId);
     fireEvent.click(screen.getByRole("button", { name: "Fertig – sicher übergeben" }));
 

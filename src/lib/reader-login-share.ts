@@ -2,12 +2,13 @@ import { validateLoginAlias } from "@/lib/admin-auth";
 
 export const READER_LOGIN_URL = "https://tnc-insights.de/anmelden";
 
-export function createReaderLoginShareText(alias: string | null | undefined): string {
+export function createReaderLoginShareText(alias: string | null | undefined, startPassword?: string): string {
   const normalizedAlias = alias?.trim() ?? "";
   if (validateLoginAlias(normalizedAlias)) {
     throw new Error("Für diesen Zugang ist kein gültiger Benutzername hinterlegt.");
   }
-  return `Benutzername: ${normalizedAlias}\nAnmeldung: ${READER_LOGIN_URL}`;
+  const text = `Bitte rufe folgenden Link auf:\n${READER_LOGIN_URL}\n\nBenutzername: ${normalizedAlias}`;
+  return startPassword ? `${text}\nKennwort: ${startPassword}` : text;
 }
 
 export function isReaderShareCancellation(error: unknown): boolean {

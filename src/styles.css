@@ -1140,8 +1140,9 @@
 .team-summary strong { font:700 36px/1 var(--font-heading); color:var(--gold-dark); }
 .team-summary span { font-weight:650; }
 .team-summary p { margin-left:auto; color:var(--muted-foreground); max-width:430px; }
+@media(min-width:1001px) { .team-create-card .cloud-branch-submit { padding-top:calc(1.5 * 14px + 5px); } }
 .team-create-card { max-width:none; }
-.team-create-card .setup-grid { grid-template-columns:1fr 1fr auto; align-items:end; }
+.team-create-card .setup-grid { grid-template-columns:1fr 1fr auto; align-items:start; }
 .team-action-error { margin:14px 0; }
 .team-list-section { margin-top:26px; }
 .team-list-section .section-heading h2 { display:flex; align-items:center; gap:10px; }

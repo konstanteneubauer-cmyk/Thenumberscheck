@@ -475,18 +475,18 @@ function TeamPage() {
             <AlertDialogDescription asChild>
               <div className="team-credentials-copy">
                 <p>
-                  Übergeben Sie diese Zugangsdaten persönlich an{" "}
+                  Zugang für{" "}
                   <strong>{credentials?.alias}</strong> für{" "}
                   <strong>{credentials?.branchName}</strong>.
                 </p>
                 <p>
-                  Es wird keine E-Mail versendet. Nach dem Schließen kann dieses Kennwort nicht
+                  Der E-Mail-Entwurf enthält das Startkennwort automatisch. Nach dem Schließen kann dieses Kennwort hier nicht
                   wieder angezeigt werden.
                 </p>
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <ReaderLoginShare alias={credentials?.alias} />
+          <ReaderLoginShare alias={credentials?.alias} startPassword={credentials?.password} />
           <div className="team-password-box">
             <span>Startkennwort</span>
             <code>{credentials?.password}</code>
