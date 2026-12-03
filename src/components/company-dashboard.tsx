@@ -26,7 +26,7 @@ function BranchReaders({ companyId, branchId }: { companyId: string; branchId: s
       return { name: [first, last].filter(Boolean).join(" ") || "Name nicht hinterlegt", sort: last || first || "" };
     })
     .sort((a, b) => a.sort.localeCompare(b.sort, "de") || a.name.localeCompare(b.name, "de"));
-  return <div aria-live="polite">
+  return <div aria-live="polite" className="md:ms-[clamp(2rem,8vw,9rem)]">
     <span>Ableser</span>
     <strong>{team.isError ? "Ableser konnten nicht geladen werden." : team.isPending ? "Wird geladen …"
       : names.length ? names.map(reader => reader.name).join(", ") : "Keine Ableser zugewiesen"}</strong>
@@ -185,7 +185,7 @@ export function CompanyDashboard({ state: companySetup, onEdit, focusOnActions =
                 const waiting = monthlyMeters === null ? "Abruf fehlgeschlagen" : "Wird geladen …";
                 const areaNum = Number(branch.area.replace(",", "."));
                 const numbers = cloudDenominators
-                  .filter((d) => !d.optional || !!branch.counts[d.key])
+                  .filter((d) => d.key === "staff" || !d.optional || !!branch.counts[d.key])
                   .map((d) => ({ label: d.label, value: branch.counts[d.key] || "–" }));
                 return (
                   <article key={branch.id} className="branch-card">
