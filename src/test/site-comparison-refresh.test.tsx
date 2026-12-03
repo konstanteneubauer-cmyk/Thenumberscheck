@@ -44,12 +44,14 @@ it("updates the open comparison and its open details after a remote correction w
     month !== "2026-11"
       ? []
       : sites.flatMap((s, i) =>
-          [0, [1000, consumption, 1600][i]!].map((value, k) => ({
+          [0, [1000, consumption, 1600][i]!, 2000].map((value, k) => ({
             id: s.id + k,
             branch_id: s.id,
             value,
             unit: "kWh",
-            recorded_at: k ? "2026-12-01T08:00:00Z" : "2026-11-01T08:00:00Z",
+            recorded_at: ["2026-11-05T08:00:00Z", "2026-11-26T08:00:00Z", "2026-12-01T08:00:00Z"][
+              k
+            ]!,
           })),
         ),
   );
@@ -65,15 +67,16 @@ it("updates the open comparison and its open details after a remote correction w
   });
   const b = document.querySelector<HTMLDetailsElement>('details[aria-label="B"]')!;
   expect(within(b).getByText("+40 %", { normalizer: (t) => t.replace(/\s/g, " ") })).toBeTruthy();
-  expect(within(b).getByText("Monatsdurchschnitt: 1.400 kWh")).toBeTruthy();
+  expect(within(b).getByText("Ø je Messzeitraum: 1.400 kWh")).toBeTruthy();
   fireEvent.click(b.querySelector("summary")!);
   expect(b.open).toBe(true);
   fireEvent.click(within(b).getByText("Ablesungen & Rechenweg"));
-  const november = within(b).getByRole("table", { name: "November 2026" });
-  const table = within(b).getByRole("table", { name: "Dezember 2026" });
-  expect(within(november).getByText("01.11.2026")).toBeTruthy();
-  expect(within(november).queryByText("01.12.2026")).toBeNull();
-  expect(within(table).getByText("01.12.2026")).toBeTruthy();
+  const table = within(b).getByRole("table", { name: "November 2026" });
+  const december = within(b).getByRole("table", { name: "Dezember 2026" });
+  expect(within(b).getByText("05.11.–26.11.")).toBeTruthy();
+  expect(within(table).getByText("05.11.2026")).toBeTruthy();
+  expect(within(table).queryByText("01.12.2026")).toBeNull();
+  expect(within(december).getByText("01.12.2026")).toBeTruthy();
   expect(
     within(table)
       .getAllByRole("columnheader")
@@ -87,7 +90,7 @@ it("updates the open comparison and its open details after a remote correction w
   });
   const a = document.querySelector<HTMLDetailsElement>('details[aria-label="A"]')!;
   expect(within(a).getByText("+17,6 %", { normalizer: (t) => t.replace(/\s/g, " ") })).toBeTruthy();
-  expect(within(b).getByText("Monatsdurchschnitt: 800 kWh")).toBeTruthy();
+  expect(within(b).getByText("Ø je Messzeitraum: 800 kWh")).toBeTruthy();
   expect(b.open).toBe(true);
   expect(within(table).getByText("800 kWh")).toBeTruthy();
   expect(within(table).getByText("8,5 kWh/m²")).toBeTruthy();

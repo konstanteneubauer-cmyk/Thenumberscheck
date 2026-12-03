@@ -70,22 +70,27 @@ function meterPeriod(
   points: DatedSample[],
   month: string,
   metric: ComparisonMetric,
+  withinCalendarMonth: boolean,
 ): { measured: Measured | null; reason: string } {
   const { from, to } = savingsMonthWindow(month);
   const starts = points.filter((p) => p.day === from);
   const ends = points.filter((p) => p.day === to);
-  if (starts.length > 1 || ends.length > 1) {
+  if (!withinCalendarMonth && (starts.length > 1 || ends.length > 1)) {
     return { measured: null, reason: "Mehrere Grenzablesungen prüfen" };
   }
   const first = points[0],
     last = points.at(-1);
-  if (!first || !last || first.day === last.day) {
+  if (
+    !first ||
+    !last ||
+    (withinCalendarMonth ? first.time === last.time : first.day === last.day)
+  ) {
     return {
       measured: null,
       reason: points.length ? "Zweiter Zählerstand fehlt" : "Ablesungen fehlen",
     };
   }
-  if (last.time - first.time < 23 * 60 * 60 * 1000) {
+  if (!withinCalendarMonth && last.time - first.time < 23 * 60 * 60 * 1000) {
     return { measured: null, reason: "Ablesezeitraum zu kurz" };
   }
   const span = points.filter((p) => p.time >= first.time && p.time <= last.time);
@@ -128,6 +133,7 @@ export function compareSites(
   samples: Sample[],
   month: string,
   metric: ComparisonMetric,
+  { withinCalendarMonth = false }: { withinCalendarMonth?: boolean } = {},
 ) {
   const groups = new Map<string, DatedSample[]>();
   const { from, to } = savingsMonthWindow(month);
@@ -135,7 +141,7 @@ export function compareSites(
     const time = Date.parse(sample.recorded_at);
     if (!Number.isFinite(time)) continue;
     const day = savingsDay(new Date(time));
-    if (day < from || day > to) continue;
+    if (day < from || (withinCalendarMonth ? day >= to : day > to)) continue;
     const list = groups.get(sample.branch_id) ?? [];
     list.push({ sample, time, day });
     groups.set(sample.branch_id, list);
@@ -147,7 +153,7 @@ export function compareSites(
     const points = (groups.get(site.id) ?? []).sort(
       (a, b) => a.time - b.time || a.sample.id.localeCompare(b.sample.id),
     );
-    const { measured, reason } = meterPeriod(points, month, metric);
+    const { measured, reason } = meterPeriod(points, month, metric, withinCalendarMonth);
     const validSize = Number.isFinite(size) && size > 0;
     return {
       site,
@@ -162,11 +168,15 @@ export function compareSites(
     };
   });
 
-  // One measured interval per site. Never mix a partial period into the monthly reference.
+  // Compare only sites with the same measured dates, not different lengths of data.
   const cohorts = new Map<string, SiteResult[]>();
   for (const row of rows) {
     if (!row.measured || row.intensity === null) continue;
-    const key = row.measured.from + "/" + row.measured.to;
+    const { from, to, first, last } = row.measured;
+    const key =
+      from === to
+        ? from + "/" + Date.parse(first.recorded_at) + "/" + Date.parse(last.recorded_at)
+        : from + "/" + to;
     const group = cohorts.get(key) ?? [];
     group.push(row);
     cohorts.set(key, group);

@@ -33,32 +33,56 @@ it("uses three calendar months across year boundaries", () => {
   expect(historyMonths("2027-01")).toEqual(["2026-11", "2026-12", "2027-01"]);
 });
 
-it("gives a site's own mean across months and keeps the weighted company comparison separate", () => {
+it("uses only the first and last readings inside each month for the average", () => {
   const values = [
-    [4, 20, 55, 125],
-    [4, 10, 55, 110],
-    [15, 30, 85, 150],
+    [4, 12, 20, 36, 55, 125],
+    [4, 7, 10, 30, 55, 110],
+    [15, 22, 30, 56, 85, 150],
   ];
-  const days = ["2026-09-01", "2026-10-01", "2026-11-01", "2026-12-01"];
+  const days = ["2026-09-01", "2026-09-15", "2026-10-01", "2026-10-15", "2026-11-01", "2026-12-01"];
   const samples = sites.flatMap((site, i) => days.map((d, k) => point(site.id, d, values[i]![k]!)));
   const result = historyMonths("2026-11").map((month) =>
     meterMonth(sites, samples, month, meter).get("i")!,
   );
-  expect(result.map((r) => r.measured?.amount)).toEqual([16, 35, 70]);
+  expect(result.map((r) => r.measured?.amount)).toEqual([8, 16, undefined]);
   expect(observedMean(result.map((r) => r.measured?.amount ?? null))).toEqual({
-    value: 121 / 3,
-    count: 3,
+    value: 12,
+    count: 2,
   });
-  expect(result[2]?.difference).toBeCloseTo(1.0263);
+  expect(result[0]?.difference).toBeCloseTo(8 / 100 / (18 / 550) - 1);
 });
 
-it("excludes incomplete months without confusing genuine zero with missing", () => {
-  const sample = [point("i", "2026-11-01", 5), point("i", "2026-11-15", 10)];
-  const row = meterMonth(sites, sample, "2026-11", meter).get("i")!;
-  expect(row.measured).toBeNull();
-  expect(row.difference).toBeNull();
+it("uses the fifth through the twenty-sixth, excludes next month, and keeps zero distinct from one reading", () => {
+  const sample = [
+    point("i", "2026-10-05", 100),
+    point("i", "2026-10-17", 112),
+    point("i", "2026-10-26", 130),
+    point("i", "2026-11-10", 160),
+    point("n", "2026-10-05", 12),
+    point("n", "2026-10-26", 12),
+  ];
+  expect(meterMonth(sites, sample, "2026-10", meter).get("i")?.measured).toMatchObject({
+    amount: 30,
+    from: "2026-10-05",
+    to: "2026-10-26",
+    whole: false,
+  });
+  const result = meterMonth(sites, sample, "2026-10", meter);
+  expect(result.get("n")?.measured?.amount).toBe(0);
+  expect(result.get("i")?.difference).toBeNull();
+  expect(meterMonth(sites, sample, "2026-11", meter).get("i")?.measured).toBeNull();
   expect(observedMean([null, 0, 10])).toEqual({ value: 5, count: 2 });
   expect(observedMean([null, null, null])).toEqual({ value: null, count: 0 });
+});
+
+it("does not compare different start or end dates, even when all sites have measurements", () => {
+  const points = sites.flatMap(({ id }, index) => [
+    point(id, "2026-10-05", 10),
+    point(id, index === 2 ? "2026-10-25" : "2026-10-26", 40),
+  ]);
+  const result = meterMonth(sites, points, "2026-10", meter);
+  expect([...result.values()].map(({ measured }) => measured?.amount)).toEqual([30, 30, 30]);
+  expect([...result.values()].every(({ difference }) => difference === null)).toBe(true);
 });
 
 it("uses the last unique stock count in the selected month, without summing it or pulling next month", () => {

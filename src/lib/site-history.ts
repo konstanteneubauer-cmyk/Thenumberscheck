@@ -18,16 +18,15 @@ export function meterMonth(
   month: string,
   metric: ComparisonMetric,
 ) {
-  const result = compareSites(sites, samples, month, metric);
-  // A partial interval is useful as a reading, but it does not represent a calendar month.
+  const result = compareSites(sites, samples, month, metric, { withinCalendarMonth: true });
   return new Map(
     result.rows.map((row) => [
       row.site.id,
       {
-        measured: row.measured?.whole ? row.measured : null,
-        difference: result.period?.whole ? row.difference : null,
-        reference: result.period?.whole && row.difference !== null ? result.reference : null,
-        peers: result.period?.whole ? result.peers.length : 0,
+        measured: row.measured,
+        difference: row.difference,
+        reference: row.difference !== null ? result.reference : null,
+        peers: result.peers.length,
         size: row.size,
       },
     ]),

@@ -23,6 +23,7 @@ import {
   monthOptions,
   type ComparisonMetric,
   type ComparisonSite,
+  type Measured,
   type Sample,
 } from "@/lib/site-comparison";
 import {
@@ -66,6 +67,22 @@ const readingTime = new Intl.DateTimeFormat("de-DE", {
   timeStyle: "short",
   timeZone: "Europe/Berlin",
 });
+const readingDayMonth = new Intl.DateTimeFormat("de-DE", {
+  day: "2-digit",
+  month: "2-digit",
+  timeZone: "Europe/Berlin",
+});
+function measuredDates({ first, last, from, to }: Measured) {
+  const start = new Date(first.recorded_at);
+  const end = new Date(last.recorded_at);
+  return from === to
+    ? readingDayMonth.format(start) +
+        ", " +
+        readingTime.format(start) +
+        "–" +
+        readingTime.format(end)
+    : readingDayMonth.format(start) + "–" + readingDayMonth.format(end);
+}
 const valueWithUnit = (n: number, unit: string) => number.format(n) + " " + unit;
 const refreshMs = 15_000;
 const highUsageHint = "hoher Verbrauch, bitte prüfen";
@@ -278,9 +295,9 @@ function HistoryGrid({
               : null,
         );
         const mean = observedMean(values);
+        const meanLabel = isStock ? "Ø Monatsbestand" : "Ø je Messzeitraum";
         const siteDetails = details.get(site.id) ?? [];
-        // The closing reading contributes to the previous month's consumption,
-        // but the reading itself belongs in the table for its calendar date.
+        // Preserve the boundary row in its own table for the reading-to-reading warning.
         const readingPeriods =
           !isStock && siteDetails.some(({ day }) => day === closingDay)
             ? [...periods, closingDay.slice(0, 7)]
@@ -291,8 +308,7 @@ function HistoryGrid({
               <span className="site-history-name">
                 <strong>{site.name}</strong>
                 <span>
-                  {isStock ? "Ø Monatsbestand" : "Monatsdurchschnitt"}:{" "}
-                  {mean.value === null ? "–" : valueWithUnit(mean.value, unit)}
+                  {meanLabel}: {mean.value === null ? "–" : valueWithUnit(mean.value, unit)}
                 </span>
                 {mean.count > 0 && mean.count < periods.length && (
                   <small>
@@ -329,22 +345,30 @@ function HistoryGrid({
             </summary>
             <div className="site-history-body">
               <dl className="site-history-values">
-                {periods.map((month, i) => (
-                  <div key={month}>
-                    <dt>
-                      <strong>{monthName(month)}</strong>
-                    </dt>
-                    <dd>
-                      {values[i] == null ? "Keine Monatsdaten" : valueWithUnit(values[i]!, unit)}
-                    </dd>
-                  </div>
-                ))}
+                {periods.map((month, i) => {
+                  const measured = rows[i]?.measured;
+                  return (
+                    <div key={month}>
+                      <dt>
+                        <strong>{monthName(month)}</strong>
+                      </dt>
+                      <dd>
+                        {values[i] == null
+                          ? isStock
+                            ? "Keine Monatsdaten"
+                            : "Kein Messzeitraum"
+                          : valueWithUnit(values[i]!, unit)}
+                        {measured && <small className="block">{measuredDates(measured)}</small>}
+                      </dd>
+                    </div>
+                  );
+                })}
               </dl>
               <details className="site-history-method">
                 <summary>{isStock ? "Bestandsablesungen" : "Ablesungen & Rechenweg"}</summary>
                 {mean.value !== null && (
                   <p className="mt-2">
-                    {isStock ? "Ø Monatsbestand" : "Monatsdurchschnitt"}: (
+                    {meanLabel}: (
                     {values
                       .filter((value) => value !== null)
                       .map((value) => number.format(value!))
