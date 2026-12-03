@@ -261,7 +261,7 @@ function Dashboard() {
             {!branch.complete ? "Noch nicht möglich" : branch.flagged ? "Auffällig" : "Unauffällig"}
           </span></div>
           <Button variant="branch" aria-expanded={expanded === branch.id} onClick={() => setExpanded(expanded === branch.id ? null : branch.id)}>
-            {expanded === branch.id ? "Schließen" : "Details"}{expanded === branch.id ? <ChevronDown/> : <ArrowRight/>}
+            {expanded === branch.id ? "Schließen" : "Details"}{expanded === branch.id && <ChevronDown/>}
           </Button>
         </div>
         {expanded === branch.id && <div className="branch-details">
