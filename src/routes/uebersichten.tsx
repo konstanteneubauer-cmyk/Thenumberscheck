@@ -23,16 +23,9 @@ import {
   monthOptions,
   type ComparisonMetric,
   type ComparisonSite,
-  type Measured,
   type Sample,
 } from "@/lib/site-comparison";
-import {
-  historyMonths,
-  meterMonth,
-  observedMean,
-  readingDetails,
-  stockMonth,
-} from "@/lib/site-history";
+import { historyMonths, meterMonth, readingDetails, stockMonth } from "@/lib/site-history";
 import { loadComparisonSettings, loadComparisonReadings } from "@/lib/site-comparison-data";
 
 export const Route = createFileRoute("/uebersichten")({
@@ -54,7 +47,6 @@ export const Route = createFileRoute("/uebersichten")({
 });
 
 const number = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 2 });
-const readingNumber = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 12 });
 const percent = new Intl.NumberFormat("de-DE", {
   style: "percent",
   maximumFractionDigits: 1,
@@ -68,22 +60,6 @@ const readingTime = new Intl.DateTimeFormat("de-DE", {
   timeStyle: "short",
   timeZone: "Europe/Berlin",
 });
-const readingDayMonth = new Intl.DateTimeFormat("de-DE", {
-  day: "2-digit",
-  month: "2-digit",
-  timeZone: "Europe/Berlin",
-});
-function measuredDates({ first, last, from, to }: Measured) {
-  const start = new Date(first.recorded_at);
-  const end = new Date(last.recorded_at);
-  return from === to
-    ? readingDayMonth.format(start) +
-        ", " +
-        readingTime.format(start) +
-        "–" +
-        readingTime.format(end)
-    : readingDayMonth.format(start) + "–" + readingDayMonth.format(end);
-}
 const valueWithUnit = (n: number, unit: string) => number.format(n) + " " + unit;
 const refreshMs = 15_000;
 const highUsageHint = "hoher Verbrauch, bitte prüfen";
@@ -273,7 +249,6 @@ function HistoryGrid({
   const closingDay = monthDay(lastPeriod, 1, 1);
   const isWater = metric.id === "wasser";
   const unit = isWater ? "m³" : metric.unit;
-  const scale = isWater ? 1000 : 1;
   const columnTitle = isStock
     ? "Gezählter Bestand"
     : `Abweichung zum Filialschnitt · ${metric.label} pro ${metric.basis.label}`;
@@ -287,23 +262,6 @@ function HistoryGrid({
       </div>
       {sites.map((site) => {
         const rows = periods.map((_, i) => meter[i]?.get(site.id));
-        const counts = periods.map((_, i) => stock[i]?.get(site.id));
-        const values = periods.map((_, i) =>
-          isStock
-            ? (counts[i]?.value ?? null)
-            : rows[i]?.measured
-              ? rows[i]!.measured!.amount / scale
-              : null,
-        );
-        const mean = observedMean(values);
-        const meanLabel = isStock ? "Ø Monatsbestand" : "Ø je Messzeitraum";
-        const meanCalculation =
-          mean.value === null
-            ? undefined
-            : `(${values
-                .filter((value) => value !== null)
-                .map((value) => readingNumber.format(value!))
-                .join(" + ")}) ÷ ${mean.count} = ${valueWithUnit(mean.value, unit)}`;
         const siteDetails = details.get(site.id) ?? [];
         // Preserve the boundary row in its own table for the reading-to-reading warning.
         const readingPeriods =
@@ -315,18 +273,10 @@ function HistoryGrid({
             <summary>
               <span className="site-history-name">
                 <strong>{site.name}</strong>
-                <span title={meanCalculation}>
-                  {meanLabel}: {mean.value === null ? "–" : valueWithUnit(mean.value, unit)}
-                </span>
-                {mean.count > 0 && mean.count < periods.length && (
-                  <small>
-                    {mean.count} von {periods.length} Monaten
-                  </small>
-                )}
               </span>
               <span className="site-history-months">
                 {periods.map((month, i) => {
-                  const value = isStock ? values[i] : rows[i]?.difference;
+                  const value = isStock ? stock[i]?.get(site.id)?.value : rows[i]?.difference;
                   const flagged = !isStock && value != null && value >= materialDifference - 1e-12;
                   return (
                     <span key={month}>
@@ -352,30 +302,6 @@ function HistoryGrid({
               </span>
             </summary>
             <div className="site-history-body">
-              <dl className="site-history-values">
-                {periods.map((month, i) => {
-                  const measured = rows[i]?.measured;
-                  const calculation = measured
-                    ? `${readingNumber.format(measured.last.value)} ${unit} − ${readingNumber.format(measured.first.value)} ${unit} = ${readingNumber.format(measured.amount / scale)} ${unit}`
-                    : undefined;
-                  return (
-                    <div key={month} title={calculation}>
-                      <dt>
-                        <strong>{monthName(month)}</strong>
-                      </dt>
-                      <dd>
-                        {values[i] == null
-                          ? isStock
-                            ? "Keine Monatsdaten"
-                            : "Kein Messzeitraum"
-                          : valueWithUnit(values[i]!, unit)}
-                        {measured && <small className="block">{measuredDates(measured)}</small>}
-                        {calculation && <span className="sr-only">Rechenweg: {calculation}</span>}
-                      </dd>
-                    </div>
-                  );
-                })}
-              </dl>
               <details className="site-history-method">
                 <summary>{isStock ? "Bestandsablesungen" : "Ablesungen & Rechenweg"}</summary>
                 <div className="site-history-tables">

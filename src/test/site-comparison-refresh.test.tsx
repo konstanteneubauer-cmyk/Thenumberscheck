@@ -67,18 +67,13 @@ it("updates the open comparison and its open details after a remote correction w
   });
   const b = document.querySelector<HTMLDetailsElement>('details[aria-label="B"]')!;
   expect(within(b).getByText("+40 %", { normalizer: (t) => t.replace(/\s/g, " ") })).toBeTruthy();
-  expect(within(b).getByText("Ø je Messzeitraum: 1.400 kWh")).toHaveAttribute(
-    "title",
-    "(1.400) ÷ 1 = 1.400 kWh",
-  );
   fireEvent.click(b.querySelector("summary")!);
   expect(b.open).toBe(true);
   fireEvent.click(within(b).getByText("Ablesungen & Rechenweg"));
-  expect(b.querySelector(".site-history-method")?.textContent).not.toContain("(1.400) ÷ 1");
+  expect(within(b).queryByText(/Ø je Messzeitraum/)).toBeNull();
+  expect(b.querySelector(".site-history-values")).toBeNull();
   const table = within(b).getByRole("table", { name: "November 2026" });
   const december = within(b).getByRole("table", { name: "Dezember 2026" });
-  expect(within(b).getByText("05.11.–26.11.")).toBeTruthy();
-  expect(within(b).getByTitle("1.400 kWh − 0 kWh = 1.400 kWh")).toBeTruthy();
   expect(within(table).getByText("05.11.2026")).toBeTruthy();
   expect(within(table).queryByText("01.12.2026")).toBeNull();
   expect(within(december).getByText("01.12.2026")).toBeTruthy();
@@ -102,11 +97,6 @@ it("updates the open comparison and its open details after a remote correction w
   });
   const a = document.querySelector<HTMLDetailsElement>('details[aria-label="A"]')!;
   expect(within(a).getByText("+17,6 %", { normalizer: (t) => t.replace(/\s/g, " ") })).toBeTruthy();
-  expect(within(b).getByText("Ø je Messzeitraum: 800 kWh")).toHaveAttribute(
-    "title",
-    "(800) ÷ 1 = 800 kWh",
-  );
-  expect(within(b).getByTitle("800 kWh − 0 kWh = 800 kWh")).toBeTruthy();
   expect(b.open).toBe(true);
   expect(within(table).getByText("800 kWh")).toBeTruthy();
   expect(within(table).getByText("8,5 kWh/m²")).toBeTruthy();
