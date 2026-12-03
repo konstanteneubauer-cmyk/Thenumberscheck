@@ -1,3 +1,4 @@
+import { MouseHint } from "@/components/ui/tooltip";
 import { useId, useMemo, useRef, useState } from "react";
 import { Check, Copy, Mail, MessageCircle, Share2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -120,17 +121,16 @@ export function ReaderLoginShare({ alias, startPassword, active = true, size = "
   return (
     <div className="reader-login-share">
       {emailButton}
-      <Button
+      <MouseHint content={!active ? "Der Zugriff ist gesperrt." : !shareText ? "Gültiger Benutzername erforderlich." : undefined}><span className="hint-control"><Button
         type="button"
         variant="outline"
         size={size}
         disabled={!shareText || sharing}
         onClick={() => void share()}
-        title={!active ? "Der Zugriff ist gesperrt." : !shareText ? "Gültiger Benutzername erforderlich." : undefined}
       >
         <Share2 size={size === "sm" ? 15 : 17} />
         {sharing ? "Teilen wird geöffnet …" : "Anmeldedaten teilen"}
-      </Button>
+      </Button></span></MouseHint>
       {shareText && (
         <Button type="button" variant="outline" size={size} asChild>
           <a target="_blank" rel="noopener noreferrer" href={`https://wa.me/?text=${encodeURIComponent(createReaderLoginShareText(alias))}`}>

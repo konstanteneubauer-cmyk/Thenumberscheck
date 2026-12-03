@@ -1,3 +1,4 @@
+import { MouseHint } from "@/components/ui/tooltip";
 import { CompanySignature } from "@/components/company-signature";
 import { listenForReadingChanges } from "@/lib/reading-changes";
 import { useEffect, useState } from "react";
@@ -266,7 +267,7 @@ function HistoryGrid({
     " " +
     referenceUnit;
   type MonthRow = NonNullable<ReturnType<ReturnType<typeof meterMonth>["get"]>>;
-  const explainPercent = (site: ComparisonSite, row: MonthRow | undefined) => {
+  const explainPercent = (month: string, site: ComparisonSite, row: MonthRow | undefined) => {
     if (!row?.measured || row.difference === null || !row.referenceTotals) return undefined;
     const { difference, measured, referenceTotals } = row;
     const total = referenceTotals.amount / scale;
@@ -277,25 +278,25 @@ function HistoryGrid({
       (a, b) =>
         Number(b.id === site.id) - Number(a.id === site.id) || a.name.localeCompare(b.name, "de"),
     );
-    const contributions =
-      compared <= 6
-        ? "(" + terms.map(({ amount }) => operand.format(amount / scale)).join(" + ") + ")"
-        : operand.format(total);
-    const start = readingDate.format(new Date(measured.first.recorded_at));
-    const end = readingDate.format(new Date(measured.last.recorded_at));
-    const period = start === end ? start : start + " bis " + end;
-    const per = basis === "m²" ? "Quadratmeter" : basis;
-    const explanation =
-      difference === 0
-        ? `Gleich viel ${metric.label} pro ${per} wie im Filialschnitt.`
-        : `${unsignedPercent.format(Math.abs(difference))} ${difference > 0 ? "mehr" : "weniger"} ${metric.label} pro ${per} als im Filialschnitt.`;
-    return [
-      `${period}: ${explanation}`,
-      `${site.name}: ${ratioText(own, row.size)} ${shownRate(own / row.size)}`,
-      `${compared} Filialen zusammen: ${contributions} ${unit} ÷ ${operand.format(referenceTotals.size)} ${basis} (${areaOrCapacity}) ${shownRate(total / referenceTotals.size)}`,
-      `Eigener Wert ÷ Filialschnitt ≈ ${unsignedPercent.format(1 + difference)} (ungerundet gerechnet).`,
-      `Der Filialschnitt entspricht 100 % (also 1): ${unsignedPercent.format(1 + difference)} − 100 % = ${percent.format(difference)}.`,
-    ].join("\n");
+    const contributions = "(" + terms.map(({ amount }) => operand.format(amount / scale)).join(" + ") + ")";
+    const size = operand.format(referenceTotals.size);
+    return (
+      <div className="comparison-calculation">
+        <h3>{monthName(month).split(" ")[0]}</h3>
+        <section><b>{site.name} · {metric.label} pro {basis}</b>
+          <div>{ratioText(own, row.size)} {shownRate(own / row.size)}</div>
+        </section>
+        <section><b>Durchschnitt der {compared} Standorte</b>
+          <div>{contributions} {unit} ÷ {size} {basis} {areaOrCapacity} {shownRate(total / referenceTotals.size)}</div>
+        </section>
+        <section><b>{site.name} im Vergleich</b>
+          <div>{operand.format(own / row.size)} ÷ ({contributions} ÷ {size}) × 100 % ≈ {unsignedPercent.format(1 + difference)}</div>
+        </section>
+        <footer>Abweichung vom Durchschnitt
+          <strong>{unsignedPercent.format(1 + difference)} − 100 % = {percent.format(difference)}</strong>
+        </footer>
+      </div>
+    );
   };
   const columnTitle = isStock
     ? "Gezählter Bestand"
@@ -326,14 +327,13 @@ function HistoryGrid({
                 {periods.map((month, i) => {
                   const row = rows[i];
                   const value = isStock ? stock[i]?.get(site.id)?.value : row?.difference;
-                  const calculation = isStock ? undefined : explainPercent(site, row);
+                  const calculation = isStock ? undefined : explainPercent(month, site, row);
                   const flagged = !isStock && value != null && value >= materialDifference - 1e-12;
                   return (
                     <span key={month}>
-                      <span title={monthName(month)}>{shortMonth(month)}</span>
-                      <strong
+                      <MouseHint content={monthName(month)}><span>{shortMonth(month)}</span></MouseHint>
+                      <MouseHint content={calculation}><strong
                         className={flagged ? "is-high" : ""}
-                        title={calculation}
                         aria-label={value == null ? "Nicht vergleichbar" : undefined}
                       >
                         {value == null
@@ -341,7 +341,7 @@ function HistoryGrid({
                           : isStock
                             ? valueWithUnit(value, unit)
                             : percent.format(value)}
-                      </strong>
+                      </strong></MouseHint>
                     </span>
                   );
                 })}
@@ -388,9 +388,9 @@ function HistoryGrid({
                                       Verbrauch zur letzten Ablesung
                                     </span>
                                   </th>
-                                  <th scope="col" title="Für denselben Ablesezeitraum">
+                                  <MouseHint content="Für denselben Ablesezeitraum"><th scope="col">
                                     <span className="site-history-cell">Filialschnitt</span>
-                                  </th>
+                                  </th></MouseHint>
                                 </>
                               )}
                             </tr>
@@ -405,12 +405,10 @@ function HistoryGrid({
                               ({ entry, amount, reference, referenceTotals, highUsageDays }) => {
                                 const date = new Date(entry.recorded_at);
                                 return (
-                                  <tr
-                                    key={entry.id}
+                                  <MouseHint key={entry.id} content={highUsageDays !== null ? highUsageHint : undefined}><tr
                                     className={
                                       highUsageDays !== null ? "site-history-high-usage" : undefined
                                     }
-                                    title={highUsageDays !== null ? highUsageHint : undefined}
                                   >
                                     <td>
                                       <span className="site-history-cell">
@@ -445,28 +443,25 @@ function HistoryGrid({
                                             highUsageDays !== null
                                               ? "site-history-high-amount"
                                               : undefined
-                                          }
-                                        >
+                                          }><td>
                                           <span className="site-history-cell">
                                             {amount === null ? "–" : valueWithUnit(amount, unit)}
                                           </span>
                                         </td>
-                                        <td
-                                          title={
+                                        <MouseHint content={
                                             reference === null || !referenceTotals
                                               ? undefined
                                               : `${ratioText(referenceTotals.amount, referenceTotals.size)} ≈ ${valueWithUnit(reference, referenceUnit)}`
-                                          }
-                                        >
+                                          }><td>
                                           <span className="site-history-cell">
                                             {reference === null
                                               ? "–"
                                               : valueWithUnit(reference, referenceUnit)}
                                           </span>
-                                        </td>
+                                        </td></MouseHint>
                                       </>
                                     )}
-                                  </tr>
+                                  </tr></MouseHint>
                                 );
                               },
                             )}

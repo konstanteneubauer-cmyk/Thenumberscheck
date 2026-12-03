@@ -1,3 +1,4 @@
+import { MouseHint } from "@/components/ui/tooltip";
 import { postalOptions, resolvedPostalCode } from "@/lib/postal-codes";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Link } from "@tanstack/react-router";
@@ -819,11 +820,10 @@ export function CompanySetupWizard({
                               }
                             />
                             <span>{i.name}</span>
-                            <select
+                            <MouseHint content={locked ? "Einheit gespeicherter Artikel bleibt unverändert" : undefined}><span className="hint-control"><select
                               className="metric-unit-select"
                               aria-label={`Erfassungseinheit für ${i.name}`}
                               disabled={saving || !i.active || locked}
-                              title={locked ? "Einheit gespeicherter Artikel bleibt unverändert" : undefined}
                               value={units.includes(i.unit) ? i.unit : "__custom"}
                               onChange={(e) =>
                                 setMetricItems((items) =>
@@ -841,7 +841,7 @@ export function CompanySetupWizard({
                                 </option>
                               ))}
                               <option value="__custom">Andere Einheit …</option>
-                            </select>
+                            </select></span></MouseHint>
                             {!units.includes(i.unit) && (
                               <input
                                 className="metric-custom-unit"
