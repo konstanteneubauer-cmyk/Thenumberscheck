@@ -163,7 +163,7 @@ export function CompanyDashboard({ state: companySetup, onEdit, focusOnActions =
                         onClick={() => setExpanded(expanded === branch.id ? null : branch.id)}
                       >
                         {expanded === branch.id ? "Schließen" : "Details"}
-                        {expanded === branch.id ? <ChevronDown /> : <ArrowRight />}
+                        {expanded === branch.id && <ChevronDown />}
                       </Button>
                     </div>
                     {expanded === branch.id && (
