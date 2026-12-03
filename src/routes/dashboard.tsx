@@ -1,9 +1,10 @@
+import { SignOutButton } from "@/components/sign-out-button";
 import { createFileRoute, Link, Navigate, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import {
   Building2, ChevronDown, Bell, UserRound, MapPin, FileCheck2, Hourglass,
   TriangleAlert, Megaphone, Info, ArrowRight, Check, CircleCheck, ArrowLeft,
-  CalendarDays, Pencil, Store, LogOut,
+  CalendarDays, Pencil, Store,
 } from "lucide-react";
 import { AppShell, DemoNote } from "@/components/app-shell";
 import { AccessStatusCard } from "@/components/cloud-workspace";
@@ -131,10 +132,7 @@ function Dashboard() {
               <Button type="button" variant="gold" onClick={() => reloadCompanySetup(access.companyId, access.companyName)}>
                 Erneut versuchen
               </Button>
-              <Button type="button" variant="outline" disabled={signingOut} onClick={handleSignOut}>
-                <LogOut size={16} aria-hidden="true" />
-                {signingOut ? "Wird abgemeldet …" : "Abmelden"}
-              </Button>
+              <SignOutButton />
             </div>
           </section>
         </AppShell>
@@ -165,10 +163,7 @@ function Dashboard() {
             <p>{companySetup.companyName} · Unternehmensleitung</p>
           </div>
           <div className="header-actions">
-            <Button type="button" variant="outline" disabled={signingOut} onClick={handleSignOut}>
-              <LogOut size={16} aria-hidden="true" />
-              {signingOut ? "Wird abgemeldet …" : "Abmelden"}
-            </Button>
+            <SignOutButton />
           </div>
         </header>
         <CompanyDashboard state={companySetup} onEdit={setEditingStep} />

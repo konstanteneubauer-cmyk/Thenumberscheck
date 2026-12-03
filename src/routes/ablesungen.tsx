@@ -1,3 +1,4 @@
+import { SignOutButton } from "@/components/sign-out-button";
 import { BranchSelect } from "@/components/branch-select";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -45,6 +46,7 @@ function CompanyReadingsPage() {
           <h1>Ablesungen</h1>
           <p>{access.companyName}</p>
         </div>
+        <SignOutButton />
       </header>
       {sites.isError ? (
         <section className="setup-card" role="alert">

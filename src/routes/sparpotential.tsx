@@ -1,3 +1,4 @@
+import { SignOutButton } from "@/components/sign-out-button";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -58,7 +59,8 @@ function SavingsPage() {
     <header className="dashboard-header"><div className="page-heading"><h1>Sparpotential</h1><p>{access.companyName} · Strom und Wasser</p></div>
       <label className="setup-field">Monat der Ablesung<input type="month" value={month} max={currentMonth}
         onChange={event => { const value = event.target.value; if (/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(value) && value <= currentMonth) setMonth(value); }} /></label>
-    </header>
+      <SignOutButton />
+      </header>
     {query.isPending ? <p role="status">Ablesungen werden verglichen …</p> : query.isError ?
       <div role="alert" className="report-panel">Die Vergleichsdaten konnten nicht geladen werden. <Button variant="outline" onClick={() => query.refetch()}>Erneut versuchen</Button></div> :
       <section className="report-panel"><h2>Wo lohnt sich ein Blick?</h2>

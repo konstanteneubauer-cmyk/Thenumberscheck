@@ -1,11 +1,10 @@
-import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
-import { useQueryClient } from "@tanstack/react-query";
-import { ChartNoAxesColumnIncreasing, LogOut, MapPin, Pencil, UserRound } from "lucide-react";
+import { SignOutButton } from "@/components/sign-out-button";
+import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { ChartNoAxesColumnIncreasing, MapPin, Pencil, UserRound } from "lucide-react";
 import { useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { OwnAliasPanel } from "@/components/own-alias-panel";
 import { Button } from "@/components/ui/button";
-import { supabase } from "@/integrations/supabase/client";
 import { checkAccountAccess } from "@/lib/account-auth";
 
 export const Route = createFileRoute("/einstellungen")({
@@ -23,27 +22,7 @@ export const Route = createFileRoute("/einstellungen")({
 
 function SettingsPage() {
   const { access } = Route.useRouteContext();
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const [aliasOpen, setAliasOpen] = useState(false);
-  const [signingOut, setSigningOut] = useState(false);
-  const [signOutError, setSignOutError] = useState("");
-
-  async function signOut() {
-    setSigningOut(true);
-    setSignOutError("");
-    try {
-      const { error } = await supabase.auth.signOut();
-      if (error) throw error;
-      queryClient.clear();
-      await navigate({ to: "/anmelden", replace: true });
-    } catch {
-      setSignOutError("Abmelden fehlgeschlagen. Bitte versuchen Sie es erneut.");
-    } finally {
-      setSigningOut(false);
-    }
-  }
-
   return (
     <AppShell>
       <header className="dashboard-header">
@@ -52,12 +31,9 @@ function SettingsPage() {
           <p>{access.companyName} · Unternehmensleitung</p>
         </div>
         <div className="header-actions flex-wrap">
-          <Button type="button" variant="gold" disabled={signingOut} onClick={signOut}>
-            <LogOut aria-hidden="true" /> Abmelden
-          </Button>
+          <SignOutButton />
         </div>
       </header>
-      {signOutError && <p role="alert" className="field-error">{signOutError}</p>}
       <section className="setup-card w-full" style={{ maxWidth: 608, marginLeft: 0 }} aria-labelledby="company-settings-title">
         <h2 id="company-settings-title" className="font-heading text-xl font-bold">Unternehmensverwaltung</h2>
         <div className="mt-4 grid gap-2">

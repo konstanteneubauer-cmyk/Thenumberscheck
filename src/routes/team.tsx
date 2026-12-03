@@ -1,3 +1,4 @@
+import { SignOutButton } from "@/components/sign-out-button";
 import { BranchSelect } from "@/components/branch-select";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
@@ -6,7 +7,6 @@ import {
   Copy,
   KeyRound,
   ChevronRight,
-  LogOut,
   LockKeyhole,
   ArrowRight,
   QrCode,
@@ -291,10 +291,7 @@ function TeamPage() {
             <UserPlus size={17} />
             Ableser hinzufügen
           </Button>
-          <Button variant="outline" onClick={signOut} disabled={signingOut}>
-            <LogOut size={16} />
-            Abmelden
-          </Button>
+          <SignOutButton />
         </div>
       </header>
 
