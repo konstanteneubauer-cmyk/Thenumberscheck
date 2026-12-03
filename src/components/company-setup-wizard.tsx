@@ -84,7 +84,15 @@ export function CompanySetupWizard({
   const [otherLabel, setOtherLabel] = useState(state.otherCapacityLabel);
   const [plannedCount, setPlannedCount] = useState<number>(state.plannedBranchCount ?? Math.max(1, state.branches.length));
   const [step2Errors, setStep2Errors] = useState<Record<string, Record<string, string>>>({});
-  const [branchFeedback, setBranchFeedback] = useState<{id: string; text: string; error?: boolean} | null>(null);
+  const [branchFeedback, setBranchFeedback] = useState<{id: string; text: string; saved?: boolean; error?: boolean} | null>(null);
+  useEffect(() => {
+    if (!branchFeedback?.saved) return;
+    const timeout = window.setTimeout(() => {
+      setBranchFeedback(current => current === branchFeedback ? null : current);
+    }, 4000);
+    return () => window.clearTimeout(timeout);
+  }, [branchFeedback]);
+
   const [removeId, setRemoveId] = useState<string | null>(null);
 
   // Step 3 local form state
@@ -180,7 +188,7 @@ export function CompanySetupWizard({
         const { [branch.id]: cleared, ...remaining } = previous;
         return remaining;
       });
-      setBranchFeedback({ id: saved.id, text: "Standort gespeichert." });
+      setBranchFeedback({ id: saved.id, saved: true, text: "Standort gespeichert." });
     } catch (error) {
       setBranchFeedback({ id: branch.id, error: true, text: error instanceof Error ? error.message : "Speichern fehlgeschlagen." });
     } finally {
@@ -594,7 +602,7 @@ export function CompanySetupWizard({
               const fid = (k: string) => `tnc-${branch.id}-${k}`;
               return (
                 <article className="setup-card" key={branch.id} aria-label={`Standort ${index + 1}`}>
-                  <div className="setup-card-head">
+                  <div className="setup-card-head flex-wrap">
                     <span className="branch-pin">
                       <MapPin />
                     </span>
@@ -612,6 +620,11 @@ export function CompanySetupWizard({
                         Entfernen
                       </Button>
                     )}
+                  <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
+                    {branchFeedback?.id === branch.id && <span role={branchFeedback.error ? "alert" : "status"} className={branchFeedback.error ? "field-error" : "text-sm text-muted-foreground"}>{branchFeedback.text}</span>}
+                    <Button type="button" size="sm" variant="outline" className="border-[#91a9cc] bg-linear-to-b from-[#eef5ff] to-[#b4cbea] font-semibold text-[#213759] shadow-[inset_0_1px_0_#fff,0_2px_0_#879dbb,0_3px_6px_#263b601c] hover:to-[#a6c1e4] active:translate-y-px"
+                      disabled={saving} onClick={() => void saveBranchCard(branch)}>Standort speichern</Button>
+                  </div>
                   </div>
 
                   {removeId === branch.id && !branch.persisted && (
@@ -684,11 +697,6 @@ export function CompanySetupWizard({
                         />
                       </WizardField>
                     ))}
-                  </div>
-                  <div className="mt-4 flex flex-wrap items-center justify-end gap-3">
-                    {branchFeedback?.id === branch.id && <span role={branchFeedback.error ? "alert" : "status"} className={branchFeedback.error ? "field-error" : "text-sm text-muted-foreground"}>{branchFeedback.text}</span>}
-                    <Button type="button" size="sm" variant="outline" className="border-blue-200 bg-blue-50 text-blue-950 hover:bg-blue-100"
-                      disabled={saving} onClick={() => void saveBranchCard(branch)}>Standort speichern</Button>
                   </div>
                 </article>
               );
