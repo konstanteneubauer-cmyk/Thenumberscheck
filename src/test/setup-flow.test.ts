@@ -9,7 +9,7 @@ describe("local first company setup", () => {
     {id:"r2",name:"Restaurant B",city:"Quedlinburg",area:"310",counts:{seats:"75"}},
   ]};
   it("uses seats for restaurants and extra headcounts only for relevant industries", () => {
-    expect(denominatorsFor("Restaurant / Gastronomie").map(v=>v.key)).toEqual(["seats"]);
+    expect(denominatorsFor("Restaurant / Gastronomie").map(v=>v.key)).toEqual(["seats","staff"]);
     expect(denominatorsFor("Kindergarten / Kita").map(v=>v.key)).toEqual(["children","staff"]);
   });
   it("does not create fictive reporting when branches are registered", () => {
