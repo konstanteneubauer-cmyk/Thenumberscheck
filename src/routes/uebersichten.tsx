@@ -23,10 +23,10 @@ function Standortvergleich() {
         <div className="page-heading">
         <h1>Standortvergleich</h1>
           {signedIn && <CompanySignature name={access.companyName} />}
-        <p>Der Vergleich der Verbrauchswerte Ihrer Standorte ist in Vorbereitung.</p>
         </div>
         {signedIn && <SignOutButton />}
       </header>
+      <p>Der Vergleich der Verbrauchswerte Ihrer Standorte ist in Vorbereitung.</p>
     </AppShell>
   );
 }

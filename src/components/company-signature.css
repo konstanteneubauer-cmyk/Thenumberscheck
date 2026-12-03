@@ -1,0 +1,7 @@
+.dashboard-header:has(.company-signature) {
+  margin-bottom: 1cm;
+}
+
+.dashboard-header:has(.company-signature) + * {
+  margin-top: 0;
+}
