@@ -88,7 +88,7 @@ it("shows only assigned active readers when a location is opened", async () => {
   });
   const client = new QueryClient();
   render(<QueryClientProvider client={client}><CompanyDashboard state={state} focusOnActions /></QueryClientProvider>);
-  fireEvent.click(screen.getByRole("button", { name: "Zum Standort" }));
+  fireEvent.click(screen.getByRole("button", { name: "Details" }));
   expect(await screen.findByText("Dirk Otto, Lena Zeller")).toBeVisible();
   expect(screen.queryByText(/Standortdaten bearbeiten|Standorte bearbeiten|Zentral für Athos gespeichert/)).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Schließen" }));
