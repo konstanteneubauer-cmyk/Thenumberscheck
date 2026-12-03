@@ -162,7 +162,7 @@ export function CompanyDashboard({ state: companySetup, onEdit, focusOnActions =
                         aria-expanded={expanded === branch.id}
                         onClick={() => setExpanded(expanded === branch.id ? null : branch.id)}
                       >
-                        {expanded === branch.id ? "Schließen" : "Zum Standort"}
+                        {expanded === branch.id ? "Schließen" : "Details"}
                         {expanded === branch.id ? <ChevronDown /> : <ArrowRight />}
                       </Button>
                     </div>
@@ -175,7 +175,7 @@ export function CompanyDashboard({ state: companySetup, onEdit, focusOnActions =
                         {numbers.map((v) => (
                           <div key={v.label}><span>{v.label}</span><strong>{v.value}</strong></div>
                         ))}
-                        <p>Eine abgeschlossene Monatsmeldung und Verbrauchsprüfung liegen noch nicht vor.</p>
+
                         {focusOnActions ? <BranchReaders companyId={companySetup.companyId} branchId={branch.id} /> :
                         <Button type="button" variant="link" disabled={!onEdit} onClick={() => onEdit?.(2)}>
                           <Pencil />Standortdaten bearbeiten
