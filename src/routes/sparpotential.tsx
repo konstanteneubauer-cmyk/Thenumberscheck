@@ -6,7 +6,7 @@ import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { checkAccountAccess } from "@/lib/account-auth";
 import { supabase } from "@/integrations/supabase/client";
-import { compareSavings, meterUnit, savingsDay, type MeterPoint } from "@/lib/savings";
+import { compareSavings, meterUnit, savingsDay, savingsMonthWindow, type MeterPoint } from "@/lib/savings";
 
 export const Route = createFileRoute("/sparpotential")({
   ssr: false,
@@ -25,17 +25,14 @@ async function loadComparison(companyId: string, month: string) {
   const { data: branches, error } = await supabase.from("branches").select("id,name,area_sqm").eq("company_id", companyId);
   if (error) throw error;
   if (branches.length < 2) return { count: branches.length, results: [] };
-  const start = new Date(month + "-01T00:00:00Z");
-  const end = new Date(start);
-  end.setUTCMonth(end.getUTCMonth() + 1);
-  start.setUTCDate(start.getUTCDate() - 93);
+  const { queryFrom, queryUntil } = savingsMonthWindow(month);
   const readings: MeterPoint[] = [];
   for (const branch of branches) {
     for (let offset = 0; ; offset += 500) {
       const { data, error: readError } = await supabase.from("readings")
         .select("branch_id,reading_type,unit,value,recorded_at").eq("branch_id", branch.id)
-        .in("reading_type", ["strom", "wasser"]).gte("recorded_at", start.toISOString())
-        .lt("recorded_at", end.toISOString()).order("recorded_at").order("id").range(offset, offset + 499);
+        .in("reading_type", ["strom", "wasser"]).gte("recorded_at", queryFrom)
+        .lt("recorded_at", queryUntil).order("recorded_at").order("id").range(offset, offset + 499);
       if (readError) throw readError;
       readings.push(...data);
       if (data.length < 500) break;
@@ -51,13 +48,17 @@ function shortDate(day: string) { return day.split("-").reverse().join("."); }
 function SavingsPage() {
   const { access } = Route.useRouteContext();
   const currentMonth = savingsDay(new Date()).slice(0,7);
-  const [month, setMonth] = useState(currentMonth);
+  const [month, setMonth] = useState(() => {
+    const lastMonth = new Date(`${currentMonth}-01T00:00:00Z`);
+    lastMonth.setUTCMonth(lastMonth.getUTCMonth() - 1);
+    return lastMonth.toISOString().slice(0, 7);
+  });
   const query = useQuery({ queryKey: ["savings", access.companyId, month], queryFn: () => loadComparison(access.companyId, month) });
   const results = query.data?.results ?? [];
   const opportunities = results.filter(row => row.potential >= 0.01);
   return <AppShell>
     <header className="dashboard-header"><div className="page-heading"><h1>Sparpotential</h1><p>{access.companyName} · Strom und Wasser</p></div>
-      <label className="setup-field">Monat der Ablesung<input type="month" value={month} max={currentMonth}
+      <label className="setup-field">Verbrauchsmonat<input type="month" value={month} max={currentMonth}
         onChange={event => { const value = event.target.value; if (/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(value) && value <= currentMonth) setMonth(value); }} /></label>
       <SignOutButton />
       </header>
@@ -65,7 +66,7 @@ function SavingsPage() {
       <div role="alert" className="report-panel">Die Vergleichsdaten konnten nicht geladen werden. <Button variant="outline" onClick={() => query.refetch()}>Erneut versuchen</Button></div> :
       <section className="report-panel"><h2>Wo lohnt sich ein Blick?</h2>
         {!results.length ? <><p>Noch kein Vergleich für diesen Monat möglich. Erfasst sind {query.data?.count} Standorte.</p>
-          <p>Für zwei Standorte brauchen wir die Fläche und je zwei passende Zählerstände mit denselben Start- und Enddaten. Die letzte Ablesung muss im gewählten Monat liegen.</p>
+          <p>Für mindestens zwei Standorte brauchen wir die Fläche und je einen eindeutigen Zählerstand am 1. des gewählten Monats und am 1. des Folgemonats.</p>
           <Button variant="gold" asChild><Link to="/ablesungen">Zu den Ablesungen</Link></Button></> :
           !opportunities.length ? <p>In den vergleichbaren Zeiträumen ergibt sich kein messbarer Mehrverbrauch gegenüber dem Median.</p> :
           <><p>So viel weniger hätten die Standorte verbraucht, wenn ihr Verbrauch pro m² und Tag dem Median der Vergleichsgruppe entsprochen hätte.</p>
@@ -76,7 +77,7 @@ function SavingsPage() {
             <EuroEstimate unit={meterUnit[row.meter]} quantity={row.potential} />
           </article>)}</>}
         <details className="mt-4"><summary>Wie wird das berechnet?</summary>
-          <p>TNC vergleicht aufeinanderfolgende Zählerstände mit mindestens 24 Stunden Abstand und positivem Verbrauch. Das Vergleichsfenster beginnt 93 Tage vor dem gewählten Monat. Der Median ist der mittlere Verbrauch pro m² und Tag. Öffnungszeiten, Auslastung und Ausstattung können Unterschiede erklären. Die Beträge sind rechnerische Potentiale.</p>
+          <p>TNC vergleicht vollständige Verbrauchsmonate nach Berliner Kalenderdatum. Eine Ablesung am 1. des Folgemonats schließt den gewählten Monat ab. Kurze Zeiträume und unplausible Zählerverläufe werden nicht als Monatsverbrauch gewertet. Der Median ist der mittlere Verbrauch pro m² und Tag. Öffnungszeiten, Auslastung und Ausstattung können Unterschiede erklären. Die Beträge sind rechnerische Potentiale.</p>
         </details>
       </section>}
   </AppShell>;
