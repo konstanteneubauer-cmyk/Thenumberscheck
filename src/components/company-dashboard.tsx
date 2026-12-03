@@ -1,7 +1,10 @@
+import { loadComparisonReadings } from "@/lib/site-comparison-data";
+import { compareSites, monthDay, monthName } from "@/lib/site-comparison";
+import { savingsDay, savingsMonthWindow } from "@/lib/savings";
 import { RecentReadings } from "./recent-readings";
 import { useQuery } from "@tanstack/react-query";
 import { loadTeamWorkspace } from "@/lib/team-access";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Building2, MapPin, FileCheck2, Hourglass, TriangleAlert, CircleCheck, CalendarDays, Megaphone, Info, Store, ArrowRight, ChevronDown, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { denominatorsFor } from "@/lib/setup";
@@ -30,6 +33,54 @@ function BranchReaders({ companyId, branchId }: { companyId: string; branchId: s
   </div>;
 }
 
+type MeterStatus = { count: number; text: string };
+
+function useMonthlyMeters(setup: CompanySetupState, enabled: boolean, month: string) {
+  const [snapshot, setSnapshot] = useState<{ key: string; sites: Map<string, MeterStatus[]> | null }>();
+  const key = setup.companyId + "/" + month;
+  useEffect(() => {
+    if (!enabled) return;
+    const controller = new AbortController();
+    let pending = false;
+    async function refresh() {
+      if (pending || document.hidden) return;
+      pending = true;
+      try {
+        const { from, to } = savingsMonthWindow(month);
+        const metrics = [{id:"strom", label:"Strom", unit:"kWh"}, {id:"wasser", label:"Wasser", unit:"Liter"}];
+        const readings = await Promise.all(metrics.map(m => loadComparisonReadings(setup.companyId, month, m.id, controller.signal)));
+        const sites = new Map<string, MeterStatus[]>();
+        for (const [index, metric] of metrics.entries()) {
+          const points = readings[index]!.filter(p => {
+            const day = savingsDay(new Date(p.recorded_at));
+            return day >= from && day <= to;
+          });
+          const counts = new Map<string, number>();
+          for (const p of points) counts.set(p.branch_id, (counts.get(p.branch_id) ?? 0) + 1);
+          const { rows } = compareSites(setup.branches, points, month, {...metric, basis:{key:"area",label:"m²"}});
+          for (const row of rows) {
+            const value = row.measured;
+            const volume = metric.id === "wasser" ? (value?.amount ?? 0) / 1000 : value?.amount;
+            const text = value?.whole ? volume!.toLocaleString("de-DE",{maximumFractionDigits:3}) + (metric.id === "wasser" ? " m³" : " kWh")
+              : value ? "Grenzablesung fehlt" : row.reason;
+            const entries = sites.get(row.site.id) ?? [];
+            entries.push({count:counts.get(row.site.id) ?? 0, text:metric.label + ": " + text});
+            sites.set(row.site.id, entries);
+          }
+        }
+        if (!controller.signal.aborted) setSnapshot({key,sites});
+      } catch {
+        if (!controller.signal.aborted) setSnapshot({key,sites:null});
+      } finally { pending = false; }
+    }
+    void refresh();
+    const timer = window.setInterval(refresh, 15000);
+    document.addEventListener("visibilitychange",refresh);
+    return () => { controller.abort(); window.clearInterval(timer); document.removeEventListener("visibilitychange",refresh); };
+  },[setup,enabled,month,key]);
+  return snapshot?.key === key ? snapshot.sites : undefined;
+}
+
 /** Monthly submission/review does not yet exist for centrally stored readings. */
 export function getCompanyDashboardSummary(state: CompanySetupState) {
   const total = state.branches.filter(branch => branch.persisted).length;
@@ -42,6 +93,8 @@ export function CompanyDashboard({ state: companySetup, onEdit, focusOnActions =
   focusOnActions?: boolean;
 }) {
   const [expanded, setExpanded] = useState<string | null>(null);
+  const month = monthDay(savingsDay(new Date()).slice(0,7), -1, 1).slice(0,7);
+  const monthlyMeters = useMonthlyMeters(companySetup, focusOnActions, month);
   const summary = getCompanyDashboardSummary(companySetup);
     const persistedBranches = companySetup.branches.filter((b) => b.persisted);
     const cloudDenominators = denominatorsFor(companySetup.industry, companySetup.otherCapacityLabel);
@@ -71,7 +124,7 @@ export function CompanyDashboard({ state: companySetup, onEdit, focusOnActions =
               </Button>
             </div>
           ) : (
-            <p className="text-muted-foreground">Verbrauchsprüfung noch nicht verfügbar.</p>
+            <p className="text-muted-foreground">Die Monatswerte finden Sie im Standortstatus.</p>
           )}
         </section>
       ) : (
@@ -127,6 +180,9 @@ export function CompanyDashboard({ state: companySetup, onEdit, focusOnActions =
           ) : (
             <div className="branch-list">
               {persistedBranches.map((branch) => {
+                const meters = monthlyMeters?.get(branch.id);
+                const count = meters?.reduce((sum,m) => sum + m.count, 0) ?? 0;
+                const waiting = monthlyMeters === null ? "Abruf fehlgeschlagen" : "Wird geladen …";
                 const areaNum = Number(branch.area.replace(",", "."));
                 const numbers = cloudDenominators
                   .filter((d) => !d.optional || !!branch.counts[d.key])
@@ -144,17 +200,16 @@ export function CompanyDashboard({ state: companySetup, onEdit, focusOnActions =
                       <div className="branch-report">
                         <FileCheck2 />
                         <div>
-                          <span className="status-label">Monatsmeldung</span>
+                          <span className="status-label">{focusOnActions ? "Zählerstände · " + monthName(month) : "Monatsmeldung"}</span>
                           <span className={focusOnActions ? "status-pill unknown" : "status-pill pending"}>
-                            {focusOnActions ? "Noch nicht verfügbar" : "Offen"}
+                            {focusOnActions ? (meters ? count + " erfasst" : waiting) : "Offen"}
                           </span>
                         </div>
                       </div>
                       <div className="branch-review">
-                        <span className="status-label">Verbrauchsprüfung</span>
-                        <span className="status-pill unknown">
-                          <Hourglass />
-                          Noch nicht möglich
+                        <span className="status-label">{focusOnActions ? "Monatsverbrauch" : "Verbrauchsprüfung"}</span>
+                        <span className={focusOnActions ? "text-sm font-semibold" : "status-pill unknown"}>
+                          {focusOnActions ? (meters ? meters.map(m => <span className="block" key={m.text}>{m.text}</span>) : waiting) : <><Hourglass />Noch nicht möglich</>}
                         </span>
                       </div>
                       <Button
