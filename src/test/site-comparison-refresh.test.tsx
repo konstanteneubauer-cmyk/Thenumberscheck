@@ -66,7 +66,9 @@ it("updates the open comparison and its open details after a remote correction w
     await vi.advanceTimersByTimeAsync(100);
   });
   const b = document.querySelector<HTMLDetailsElement>('details[aria-label="B"]')!;
-  expect(within(b).getByText("+40 %", { normalizer: (t) => t.replace(/\s/g, " ") })).toBeTruthy();
+  expect(
+    within(b).getByText("+40 %", { normalizer: (t) => t.replace(/\s/g, " ") }),
+  ).toHaveAttribute("title", "(1.400 kWh ÷ 100 m²) ÷ (4.000 kWh ÷ 400 m²) − 1 ≈ +40 %");
   fireEvent.click(b.querySelector("summary")!);
   expect(b.open).toBe(true);
   fireEvent.click(within(b).getByText("Ablesungen & Rechenweg"));
@@ -90,7 +92,10 @@ it("updates the open comparison and its open details after a remote correction w
     "Filialschnitt",
   ]);
   expect(within(table).getByText("1.400 kWh")).toBeTruthy();
-  expect(within(table).getByText("10 kWh/m²")).toBeTruthy();
+  expect(within(table).getByText("10 kWh pro m²").closest("td")).toHaveAttribute(
+    "title",
+    "4.000 kWh ÷ 400 m² ≈ 10 kWh pro m²",
+  );
   consumption = 800;
   await act(async () => {
     await vi.advanceTimersByTimeAsync(15_100);
@@ -99,7 +104,7 @@ it("updates the open comparison and its open details after a remote correction w
   expect(within(a).getByText("+17,6 %", { normalizer: (t) => t.replace(/\s/g, " ") })).toBeTruthy();
   expect(b.open).toBe(true);
   expect(within(table).getByText("800 kWh")).toBeTruthy();
-  expect(within(table).getByText("8,5 kWh/m²")).toBeTruthy();
+  expect(within(table).getByText("8,5 kWh pro m²")).toBeTruthy();
   expect(loadComparisonReadings.mock.calls.length).toBeGreaterThan(1);
   client.clear();
 });

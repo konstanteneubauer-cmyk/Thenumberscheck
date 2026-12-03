@@ -47,6 +47,7 @@ export const Route = createFileRoute("/uebersichten")({
 });
 
 const number = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 2 });
+const operand = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 12 });
 const percent = new Intl.NumberFormat("de-DE", {
   style: "percent",
   maximumFractionDigits: 1,
@@ -249,6 +250,11 @@ function HistoryGrid({
   const closingDay = monthDay(lastPeriod, 1, 1);
   const isWater = metric.id === "wasser";
   const unit = isWater ? "m³" : metric.unit;
+  const scale = isWater ? 1000 : 1;
+  const basis = metric.basis.label;
+  const referenceUnit = unit + " pro " + basis;
+  const ratioText = (amount: number, size: number) =>
+    operand.format(amount) + " " + unit + " ÷ " + operand.format(size) + " " + basis;
   const columnTitle = isStock
     ? "Gezählter Bestand"
     : `Abweichung zum Filialschnitt · ${metric.label} pro ${metric.basis.label}`;
@@ -276,13 +282,19 @@ function HistoryGrid({
               </span>
               <span className="site-history-months">
                 {periods.map((month, i) => {
-                  const value = isStock ? stock[i]?.get(site.id)?.value : rows[i]?.difference;
+                  const row = rows[i];
+                  const value = isStock ? stock[i]?.get(site.id)?.value : row?.difference;
+                  const calculation =
+                    !isStock && value != null && row?.measured && row.referenceTotals
+                      ? `(${ratioText(row.measured.amount / scale, row.size)}) ÷ (${ratioText(row.referenceTotals.amount / scale, row.referenceTotals.size)}) − 1 ≈ ${percent.format(value)}`
+                      : undefined;
                   const flagged = !isStock && value != null && value >= materialDifference - 1e-12;
                   return (
                     <span key={month}>
                       <span title={monthName(month)}>{shortMonth(month)}</span>
                       <strong
                         className={flagged ? "is-high" : ""}
+                        title={calculation}
                         aria-label={value == null ? "Nicht vergleichbar" : undefined}
                       >
                         {value == null
@@ -350,70 +362,75 @@ function HistoryGrid({
                                 <td colSpan={isStock ? 4 : 6}>Keine Ablesungen</td>
                               </tr>
                             )}
-                            {entries.map(({ entry, amount, reference, highUsageDays }) => {
-                              const date = new Date(entry.recorded_at);
-                              return (
-                                <tr
-                                  key={entry.id}
-                                  className={
-                                    highUsageDays !== null ? "site-history-high-usage" : undefined
-                                  }
-                                  title={highUsageDays !== null ? highUsageHint : undefined}
-                                >
-                                  <td>
-                                    <span className="site-history-cell">
-                                      {readingDate.format(date)}
-                                      {highUsageDays !== null && (
-                                        <>
-                                          <small className="site-history-gap">
-                                            {highUsageDays} {highUsageDays === 1 ? "Tag" : "Tage"}
-                                          </small>
-                                          <span className="sr-only">{highUsageHint}</span>
-                                        </>
-                                      )}
-                                    </span>
-                                  </td>
-                                  <td>
-                                    <span className="site-history-cell">
-                                      {readingTime.format(date)}
-                                    </span>
-                                  </td>
-                                  <td>
-                                    <span className="site-history-cell">
-                                      {number.format(entry.value)}
-                                    </span>
-                                  </td>
-                                  <td>
-                                    <span className="site-history-cell">{entry.unit}</span>
-                                  </td>
-                                  {!isStock && (
-                                    <>
-                                      <td
-                                        className={
-                                          highUsageDays !== null
-                                            ? "site-history-high-amount"
-                                            : undefined
-                                        }
-                                      >
-                                        <span className="site-history-cell">
-                                          {amount === null ? "–" : valueWithUnit(amount, unit)}
-                                        </span>
-                                      </td>
-                                      <td>
-                                        <span className="site-history-cell">
-                                          {reference === null
-                                            ? "–"
-                                            : valueWithUnit(
-                                                reference,
-                                                unit + "/" + metric.basis.label,
-                                              )}
-                                        </span>
-                                      </td>
-                                    </>
-                                  )}
-                                </tr>
-                              );
-                            })}
+                            {entries.map(
+                              ({ entry, amount, reference, referenceTotals, highUsageDays }) => {
+                                const date = new Date(entry.recorded_at);
+                                return (
+                                  <tr
+                                    key={entry.id}
+                                    className={
+                                      highUsageDays !== null ? "site-history-high-usage" : undefined
+                                    }
+                                    title={highUsageDays !== null ? highUsageHint : undefined}
+                                  >
+                                    <td>
+                                      <span className="site-history-cell">
+                                        {readingDate.format(date)}
+                                        {highUsageDays !== null && (
+                                          <>
+                                            <small className="site-history-gap">
+                                              {highUsageDays} {highUsageDays === 1 ? "Tag" : "Tage"}
+                                            </small>
+                                            <span className="sr-only">{highUsageHint}</span>
+                                          </>
+                                        )}
+                                      </span>
+                                    </td>
+                                    <td>
+                                      <span className="site-history-cell">
+                                        {readingTime.format(date)}
+                                      </span>
+                                    </td>
+                                    <td>
+                                      <span className="site-history-cell">
+                                        {number.format(entry.value)}
+                                      </span>
+                                    </td>
+                                    <td>
+                                      <span className="site-history-cell">{entry.unit}</span>
+                                    </td>
+                                    {!isStock && (
+                                      <>
+                                        <td
+                                          className={
+                                            highUsageDays !== null
+                                              ? "site-history-high-amount"
+                                              : undefined
+                                          }
+                                        >
+                                          <span className="site-history-cell">
+                                            {amount === null ? "–" : valueWithUnit(amount, unit)}
+                                          </span>
+                                        </td>
+                                        <td
+                                          title={
+                                            reference === null || !referenceTotals
+                                              ? undefined
+                                              : `${ratioText(referenceTotals.amount, referenceTotals.size)} ≈ ${valueWithUnit(reference, referenceUnit)}`
+                                          }
+                                        >
+                                          <span className="site-history-cell">
+                                            {reference === null
+                                              ? "–"
+                                              : valueWithUnit(reference, referenceUnit)}
+                                          </span>
+                                        </td>
+                                      </>
+                                    )}
+                                  </tr>
+                                );
+                              },
+                            )}
                           </tbody>
                         </table>
                       </div>

@@ -12,6 +12,8 @@ export function historyMonths(last: string) {
   return [-2, -1, 0].map((offset) => monthDay(last, offset, 1).slice(0, 7));
 }
 
+type ReferenceTotals = { amount: number; size: number };
+
 export function meterMonth(
   sites: ComparisonSite[],
   samples: Sample[],
@@ -19,6 +21,13 @@ export function meterMonth(
   metric: ComparisonMetric,
 ) {
   const result = compareSites(sites, samples, month, metric, { withinCalendarMonth: true });
+  const referenceTotals =
+    result.reference === null
+      ? null
+      : {
+          amount: result.peers.reduce((sum, row) => sum + row.measured!.amount, 0),
+          size: result.peers.reduce((sum, row) => sum + row.size, 0),
+        };
   return new Map(
     result.rows.map((row) => [
       row.site.id,
@@ -26,6 +35,7 @@ export function meterMonth(
         measured: row.measured,
         difference: row.difference,
         reference: row.difference !== null ? result.reference : null,
+        referenceTotals: row.difference !== null ? referenceTotals : null,
         peers: result.peers.length,
         size: row.size,
       },
@@ -69,6 +79,7 @@ export type ReadingDetail = {
   day: string;
   amount: number | null;
   reference: number | null;
+  referenceTotals: ReferenceTotals | null;
   highUsageDays: number | null;
 };
 
@@ -115,7 +126,14 @@ export function readingDetails(
       );
       if (!identical) {
         for (const entry of batch)
-          details.push({ entry, day, amount: null, reference: null, highUsageDays: null });
+          details.push({
+            entry,
+            day,
+            amount: null,
+            reference: null,
+            referenceTotals: null,
+            highUsageDays: null,
+          });
         previous = undefined;
         continue;
       }
@@ -123,7 +141,14 @@ export function readingDetails(
         !isStock && valid(entry) && previous && entry.value >= previous.entry.value
           ? entry.value - previous.entry.value
           : null;
-      const row: ReadingDetail = { entry, day, amount, reference: null, highUsageDays: null };
+      const row: ReadingDetail = {
+        entry,
+        day,
+        amount,
+        reference: null,
+        referenceTotals: null,
+        highUsageDays: null,
+      };
       if (amount !== null && previous && day !== previous.day) {
         // Compare by Berlin calendar days, including across daylight-saving changes.
         const days = (Date.parse(day) - Date.parse(previous.day)) / 86_400_000;
@@ -158,10 +183,14 @@ export function readingDetails(
     if (group.length < 3 || new Set(group.map((member) => member.siteId)).size !== group.length) {
       continue;
     }
-    const reference =
-      group.reduce((sum, { row }) => sum + row.amount!, 0) /
-      group.reduce((sum, { size }) => sum + size, 0);
-    for (const { row } of group) row.reference = reference;
+    const referenceTotals = {
+      amount: group.reduce((sum, { row }) => sum + row.amount!, 0),
+      size: group.reduce((sum, { size }) => sum + size, 0),
+    };
+    for (const { row } of group) {
+      row.reference = referenceTotals.amount / referenceTotals.size;
+      row.referenceTotals = referenceTotals;
+    }
   }
   return result;
 }
