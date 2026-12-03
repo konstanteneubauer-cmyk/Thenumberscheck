@@ -431,6 +431,10 @@ export type Database = {
         Returns: number
       }
       tnc_create_company: { Args: { company_name: string }; Returns: string }
+      tnc_delete_team_reader: {
+        Args: { p_branch_id: string; p_user_id: string }
+        Returns: undefined
+      }
       tnc_get_own_login_alias: {
         Args: Record<PropertyKey, never>
         Returns: Json
@@ -512,10 +516,6 @@ export type Database = {
       }
       tnc_team_prepare_password_reset: {
         Args: { p_user_id: string }
-        Returns: undefined
-      }
-      tnc_delete_team_reader: {
-        Args: { p_branch_id: string; p_user_id: string }
         Returns: undefined
       }
       tnc_team_revoke_reader: {
