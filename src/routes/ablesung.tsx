@@ -1,3 +1,4 @@
+import { RecentReadings } from "@/components/recent-readings";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
@@ -326,6 +327,7 @@ function ReaderPage() {
               }}
             />
           </div>
+          {tab === "capture" && <RecentReadings branches={[workspace.branch]} />}
           {tab === "history" && (
             <ReadingHistory branchName={workspace.branch.name} readings={workspace.readings} />
           )}

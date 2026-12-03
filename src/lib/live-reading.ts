@@ -13,6 +13,17 @@ export async function latestReceived(branches: string[], type?: ReadingType, mat
   return data;
 }
 
+export async function recentReceived(branches: string[]) {
+  if (!branches.length) return [];
+  const { data, error } = await supabase.from("readings")
+    .select("id,branch_id,reading_type,value,unit,recorded_at,materials(name)")
+    .in("branch_id", branches)
+    .order("created_at", { ascending: false, nullsFirst: false })
+    .order("id", { ascending: false }).limit(5);
+  if (error) throw error;
+  return data;
+}
+
 // Concurrent submissions based on the same entry compete for the same primary key.
 export async function nextReadingId(branch: string, type: ReadingType, material: string | null, previous: string | null) {
   const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256",

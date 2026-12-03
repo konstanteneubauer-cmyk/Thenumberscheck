@@ -11,7 +11,7 @@ const updateUser = vi.hoisted(() => vi.fn());
 const signOut = vi.hoisted(() => vi.fn());
 const navigate = vi.hoisted(() => vi.fn());
 
-vi.mock("@/lib/live-reading", () => ({ latestReceived: async () => null }));
+vi.mock("@/lib/live-reading", () => ({ recentReceived: async () => [], latestReceived: async () => null }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { auth: { updateUser, signOut } } }));
 vi.mock("@/lib/account-auth", async () => ({
   ...(await vi.importActual<typeof import("@/lib/account-auth")>("@/lib/account-auth")),

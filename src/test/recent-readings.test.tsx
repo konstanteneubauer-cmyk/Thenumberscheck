@@ -1,0 +1,27 @@
+import { cleanup, render, within, act } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { RecentReadings } from "@/components/recent-readings";
+
+const read = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/live-reading", () => ({ recentReceived: read }));
+afterEach(() => { cleanup(); vi.useRealTimers(); });
+
+it("shows both arrivals on the next poll for both readers and the company", async () => {
+  vi.useFakeTimers();
+  const site = { id: "1", name: "Innenstadt" };
+  const nord = { id: "2", name: "Nord" };
+  read.mockResolvedValue([]);
+  const views = [render(<RecentReadings branches={[site]} />), render(<RecentReadings branches={[site]} />),
+    render(<RecentReadings branches={[site, nord]} />), render(<RecentReadings branches={[nord]} />)];
+  await act(async () => {});
+  const common = { branch_id: site.id, recorded_at: "2026-12-03T08:00:00Z", materials: null };
+  const rows = [{ ...common, id: "a", reading_type: "strom", value: 120, unit: "kWh" },
+    { ...common, id: "b", reading_type: "wasser", value: 23, unit: "m³" }];
+  read.mockImplementation(async (ids: string[]) => rows.filter(row => ids.includes(row.branch_id)));
+  await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+  for (const view of views.slice(0, 3)) {
+    expect(within(view.container).getByText("120 kWh")).toBeVisible();
+    expect(within(view.container).getByText("23 m³")).toBeVisible();
+  }
+  expect(views[3].container).toBeEmptyDOMElement();
+});
