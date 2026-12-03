@@ -40,7 +40,7 @@ const readerId = "22222222-2222-4222-8222-222222222222";
 const revokedId = "33333333-3333-4333-8333-333333333333";
 const workspace = {
   company: { id: "44444444-4444-4444-8444-444444444444", name: "QR Testfirma" },
-  branches: [{ id: branchId, name: "Teststandort Nord", city: "Berlin" }],
+  branches: [{ id: branchId, name: "Teststandort Nord", city: "Berlin", postal_code: "10115" }],
   readers: [
     {
       user_id: readerId,
@@ -141,7 +141,7 @@ describe("team QR handover", () => {
     // jsdom does not implement scrolling focused listbox options into view.
     HTMLElement.prototype.scrollIntoView ??= () => {};
     fireEvent.keyDown(filter, { key: "Enter" });
-    fireEvent.click(await screen.findByRole("option", { name: "Nord" }));
+    fireEvent.click(await screen.findByRole("option", { name: "10115 Berlin · Nord" }));
     expect(names()).toEqual(["Anna Abel"]);
     fireEvent.keyDown(filter, { key: "Enter" });
     fireEvent.click(await screen.findByRole("option", { name: "Alle Standorte" }));

@@ -6,7 +6,7 @@ const uuid = z.string().uuid();
 
 export const teamWorkspaceSchema = z.object({
   company: z.object({ id: uuid, name: z.string() }),
-  branches: z.array(z.object({ id: uuid, name: z.string(), city: z.string().nullable() })),
+  branches: z.array(z.object({ id: uuid, name: z.string(), city: z.string().nullable(), postal_code: z.string().nullable().optional() })),
   readers: z.array(
     z.object({
       user_id: uuid,
@@ -46,7 +46,16 @@ export async function loadTeamWorkspace(): Promise<TeamWorkspace> {
     throw new Error("Ihr Team konnte nicht geladen werden. Bitte prüfen Sie Ihre Freigabe.");
   const parsed = teamWorkspaceSchema.safeParse(data);
   if (!parsed.success) throw new Error("Die Teamdaten konnten nicht eindeutig gelesen werden.");
-  return parsed.data;
+  const workspace = parsed.data;
+  for (let offset = 0; offset < workspace.branches.length; offset += 100) {
+    const group = workspace.branches.slice(offset, offset + 100);
+    const { data: rows, error: addressError } = await supabase.from("branches")
+      .select("id,postal_code").eq("company_id",workspace.company.id).in("id",group.map(b => b.id));
+    if (addressError) throw new Error("Standorte konnten nicht geladen werden.");
+    const addresses = new Map(rows.map(row => [row.id, row.postal_code]));
+    for (const branch of group) branch.postal_code = addresses.get(branch.id) ?? null;
+  }
+  return workspace;
 }
 
 type TeamActionResponse = {

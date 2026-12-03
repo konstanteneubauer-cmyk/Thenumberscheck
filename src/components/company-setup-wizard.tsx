@@ -1,3 +1,5 @@
+import { postalOptions, resolvedPostalCode } from "@/lib/postal-codes";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
@@ -599,6 +601,8 @@ export function CompanySetupWizard({
           <div className="setup-cards">
             {branches.map((branch, index) => {
               const err = step2Errors[branch.id] ?? {};
+              const codes = postalOptions(branch.city);
+              const postal = resolvedPostalCode(branch.city, branch.postalCode);
               const fid = (k: string) => `tnc-${branch.id}-${k}`;
               return (
                 <article className="setup-card" key={branch.id} aria-label={`Standort ${index + 1}`}>
@@ -663,8 +667,18 @@ export function CompanySetupWizard({
                         value={branch.city}
                         disabled={saving}
                         aria-invalid={!!err["city"]}
-                        onChange={(ev) => updateBranch(branch.id, { city: ev.target.value })}
+                        onChange={(ev) => updateBranch(branch.id, { city: ev.target.value, postalCode: "" })}
                       />
+                    </WizardField>
+
+                    <WizardField id={fid("postal")} label="PLZ" optional={codes.length === 0}>
+                      {codes.length > 1 ? <Select value={postal} disabled={saving} onValueChange={postalCode => updateBranch(branch.id, { postalCode })}>
+                        <SelectTrigger id={fid("postal")} aria-label="PLZ" className="branch-select-trigger"><SelectValue placeholder="PLZ auswählen" /></SelectTrigger>
+                        <SelectContent className="branch-select-menu" align="start">
+                          {codes.map(code => <SelectItem key={code} value={code}>{code}</SelectItem>)}
+                        </SelectContent>
+                      </Select> : <input id={fid("postal")} inputMode="numeric" maxLength={5} value={codes.length === 1 ? postal : branch.postalCode ?? ""} readOnly={codes.length === 1} disabled={saving}
+                        onChange={ev => updateBranch(branch.id, { postalCode: ev.target.value.replace(/\D/g,"") })} />}
                     </WizardField>
 
                     <WizardField id={fid("area")} label="Fläche in m²" error={err["area"]}>

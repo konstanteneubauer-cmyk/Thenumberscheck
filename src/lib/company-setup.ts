@@ -1,3 +1,4 @@
+import { postalOptions, resolvedPostalCode } from "./postal-codes";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 import { industries } from "./demo";
@@ -16,6 +17,7 @@ import {
 
 export type CompanySetupBranch = BranchDraft & {
   persisted: boolean;
+  postalCode?: string;
 };
 
 export type CompanySetupMetricItem = MetricItem & {
@@ -53,6 +55,7 @@ export type DbBranchRow = {
   company_id: string;
   name: string;
   city: string | null;
+  postal_code?: string | null;
   area_sqm: number | null;
   capacity_counts?: unknown;
   created_at?: string | null;
@@ -113,6 +116,7 @@ function parseDraftBranches(raw: unknown): CompanySetupBranch[] {
       id,
       persisted: false,
       name: typeof rec["name"] === "string" ? rec["name"] : "",
+      postalCode: typeof rec["postalCode"] === "string" ? rec["postalCode"] : "",
       city: typeof rec["city"] === "string" ? rec["city"] : "",
       area: typeof rec["area"] === "string" ? rec["area"] : "",
       counts: parseCapacityCounts(rec["counts"]),
@@ -137,6 +141,7 @@ export function mergePersistedAndDraftBranches(
     persisted: true,
     name: b.name,
     city: b.city ?? "",
+    postalCode: resolvedPostalCode(b.city ?? "", b.postal_code),
     area: b.area_sqm != null ? String(b.area_sqm) : "",
     counts: parseCapacityCounts(b.capacity_counts),
   }));
@@ -337,7 +342,7 @@ export async function loadCompanySetup(companyId: string, fallbackName: string):
     supabase.from("company_setup").select("*").eq("company_id", companyId).maybeSingle(),
     supabase
       .from("branches")
-      .select("id, company_id, name, city, area_sqm, capacity_counts, created_at")
+      .select("id, company_id, name, city, postal_code, area_sqm, capacity_counts, created_at")
       .eq("company_id", companyId)
       .order("created_at", { ascending: true })
       .order("name", { ascending: true }),
@@ -381,6 +386,7 @@ function serializeDraftBranches(branches: CompanySetupBranch[]): NonNullable<Jso
       id: b.id,
       name: b.name,
       city: b.city,
+      postalCode: b.postalCode ?? "",
       area: b.area,
       counts: b.counts,
     })) as unknown as NonNullable<Json>;
@@ -412,6 +418,7 @@ export async function saveCompanyStep1(
       company_id: state.companyId,
       name: b.name,
       city: b.city || null,
+      postal_code: b.postalCode ?? null,
       area_sqm: b.area.trim() ? toNumber(b.area) : null,
       capacity_counts: b.counts,
     }));
@@ -483,7 +490,10 @@ export async function saveCompanyStep2Draft(
 }
 
 export async function saveCompanyBranch(state: CompanySetupState, branch: CompanySetupBranch): Promise<CompanySetupBranch> {
+  const postalCode = resolvedPostalCode(branch.city, branch.postalCode);
+  if (!postalCode && (postalOptions(branch.city).length > 1 || branch.postalCode)) throw new Error(`Bitte die PLZ für „${branch.name}“ auswählen oder prüfen.`);
   const values = {
+    postal_code: postalCode || null,
     city: branch.city.trim(),
     area_sqm: toNumber(branch.area),
     capacity_counts: serializeCapacityCounts(branch.counts, state.industry),
@@ -494,10 +504,10 @@ export async function saveCompanyBranch(state: CompanySetupState, branch: Compan
         ...values, company_id: state.companyId, name: branch.name.trim(),
         ...(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(branch.id) ? { id: branch.id } : {}),
       });
-  const { data, error } = await query.select("id,name,city,area_sqm,capacity_counts").single();
+  const { data, error } = await query.select("id,name,city,postal_code,area_sqm,capacity_counts").single();
   if (error || !data) throw new Error(`Standort „${branch.name}“ konnte nicht gespeichert werden.`);
   return {
-    id: data.id, name: data.name, city: data.city ?? "", area: String(data.area_sqm ?? ""),
+    id: data.id, name: data.name, city: data.city ?? "", postalCode: data.postal_code ?? "", area: String(data.area_sqm ?? ""),
     counts: parseCapacityCounts(data.capacity_counts), persisted: true,
   };
 }

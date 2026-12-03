@@ -1,3 +1,4 @@
+import { teamLocation } from "@/lib/postal-codes";
 import { CompanySignature } from "@/components/company-signature";
 import { SignOutButton } from "@/components/sign-out-button";
 import { BranchSelect } from "@/components/branch-select";
@@ -317,7 +318,7 @@ function TeamPage() {
             <fieldset disabled={busy}>
               <label>Vorname<input autoFocus required value={first} onChange={e => setFirst(e.target.value)} /></label>
               <label>Nachname<input required value={last} onChange={e => setLast(e.target.value)} /></label>
-              <label className="personal-wide">Standort auswählen<BranchSelect branches={workspace.branches} value={branchId} onValueChange={setBranchId} disabled={busy} /></label>
+              <label className="personal-wide">Standort auswählen<BranchSelect branches={workspace.branches.map(b => ({id:b.id,name:teamLocation(b)}))} value={branchId} onValueChange={setBranchId} disabled={busy} /></label>
               <label>Unternehmen<div className="personal-locked"><input readOnly value={workspace.company.name} /><LockKeyhole size={16}/></div></label>
               <label>Stadt<div className="personal-locked"><input readOnly value={selectedBranch?.city || ""} /><LockKeyhole size={16}/></div></label>
               <small className="personal-wide">Automatisch aus Vorname.Nachname.Unternehmen.Stadt</small>
@@ -384,7 +385,7 @@ function TeamPage() {
             ) : (
               <div className="team-list">
                 <div className="team-list-head team-filter-head">
-                  <BranchSelect branches={branches} value={filterId} emptyOption="Alle Standorte"
+                  <BranchSelect branches={branches.map(b => ({id:b.id,name:teamLocation(b)}))} value={filterId} emptyOption="Alle Standorte"
                     ariaLabel="Nach Standort filtern" showCity={false} onValueChange={value => {
                       setBranchFilter(value);
                       setExpandedReader(null);
@@ -401,7 +402,7 @@ function TeamPage() {
                   const displayName = [firstName, lastName].filter(Boolean).join(" ") || "Ableser";
                   return (
                     <article className={index > 0 && visibleReaders[index - 1]?.branch_id !== reader.branch_id ? "team-row team-branch-start" : "team-row"} key={key}>
-                      <span data-label="Standort">{reader.branch_name}</span>
+                      <span data-label="Standort">{teamLocation(workspace.branches.find(b => b.id === reader.branch_id) ?? {name: reader.branch_name})}</span>
                       <div data-label="Name">
                         <button type="button" className="team-reader-name" aria-expanded={expanded}
                           aria-controls={`reader-alias-${key}`}
