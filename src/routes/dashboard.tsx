@@ -167,7 +167,7 @@ function Dashboard() {
             <SignOutButton />
           </div>
         </header>
-        <CompanyDashboard state={companySetup} onEdit={setEditingStep} />
+        <CompanyDashboard state={companySetup} onEdit={setEditingStep} focusOnActions />
       </AppShell>
     );
   }

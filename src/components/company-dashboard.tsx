@@ -10,9 +10,10 @@ export function getCompanyDashboardSummary(state: CompanySetupState) {
   return { total, complete: 0, missing: total, flagged: 0 };
 }
 
-export function CompanyDashboard({ state: companySetup, onEdit }: {
+export function CompanyDashboard({ state: companySetup, onEdit, focusOnActions = false }: {
   state: CompanySetupState;
   onEdit?: (step: 2 | 3) => void;
+  focusOnActions?: boolean;
 }) {
   const [expanded, setExpanded] = useState<string | null>(null);
   const summary = getCompanyDashboardSummary(companySetup);
@@ -25,7 +26,31 @@ export function CompanyDashboard({ state: companySetup, onEdit }: {
       { title: "Auffällige Standorte", value: summary.flagged, icon: TriangleAlert, decoration: TriangleAlert, tone: "red" },
     ];
 
+  const sitesWithoutArea = persistedBranches.filter((branch) => {
+    const area = Number(branch.area.replace(",", "."));
+    return !Number.isFinite(area) || area <= 0;
+  });
+
   return <>
+      {focusOnActions ? (
+        <section className="report-panel" aria-labelledby="company-today-heading">
+          <h2 id="company-today-heading"><Megaphone aria-hidden="true" size={23} />Heute wichtig</h2>
+          {sitesWithoutArea.length > 0 && onEdit ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <p>{sitesWithoutArea.length === 1
+                ? `Für ${sitesWithoutArea[0]?.name} fehlt die Fläche für den Verbrauchsvergleich.`
+                : `Für ${sitesWithoutArea.length} Standorte fehlt die Fläche für den Verbrauchsvergleich.`}</p>
+              <Button type="button" variant="gold" onClick={() => onEdit(2)}>
+                Fläche ergänzen <ArrowRight />
+              </Button>
+            </div>
+          ) : (
+            <p className="text-muted-foreground">Verbrauchsprüfung noch nicht verfügbar.</p>
+          )}
+        </section>
+      ) : (
+        <>
+
         <div className="period-row">
           <span className="prototype-label">
             <span />
@@ -57,6 +82,8 @@ export function CompanyDashboard({ state: companySetup, onEdit }: {
             </span>
           </div>
         </section>
+        </>
+      )}
         <section className="branch-section">
           <div className="section-heading">
             <h2>Standortstatus</h2>
@@ -91,7 +118,9 @@ export function CompanyDashboard({ state: companySetup, onEdit }: {
                         <FileCheck2 />
                         <div>
                           <span className="status-label">Monatsmeldung</span>
-                          <span className="status-pill pending">Offen</span>
+                          <span className={focusOnActions ? "status-pill unknown" : "status-pill pending"}>
+                            {focusOnActions ? "Noch nicht verfügbar" : "Offen"}
+                          </span>
                         </div>
                       </div>
                       <div className="branch-review">
