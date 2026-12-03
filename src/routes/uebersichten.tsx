@@ -443,7 +443,7 @@ function HistoryGrid({
                                             highUsageDays !== null
                                               ? "site-history-high-amount"
                                               : undefined
-                                          }><td>
+                                          }>
                                           <span className="site-history-cell">
                                             {amount === null ? "–" : valueWithUnit(amount, unit)}
                                           </span>
