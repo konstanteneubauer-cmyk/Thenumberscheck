@@ -25,7 +25,13 @@ import {
   type ComparisonSite,
   type Sample,
 } from "@/lib/site-comparison";
-import { historyMonths, meterMonth, observedMean, stockMonth } from "@/lib/site-history";
+import {
+  historyMonths,
+  meterMonth,
+  observedMean,
+  readingDetails,
+  stockMonth,
+} from "@/lib/site-history";
 import { loadComparisonSettings, loadComparisonReadings } from "@/lib/site-comparison-data";
 
 export const Route = createFileRoute("/uebersichten")({
@@ -52,12 +58,14 @@ const percent = new Intl.NumberFormat("de-DE", {
   maximumFractionDigits: 1,
   signDisplay: "exceptZero",
 });
-const moment = new Intl.DateTimeFormat("de-DE", {
+const readingDate = new Intl.DateTimeFormat("de-DE", {
   dateStyle: "medium",
+  timeZone: "Europe/Berlin",
+});
+const readingTime = new Intl.DateTimeFormat("de-DE", {
   timeStyle: "short",
   timeZone: "Europe/Berlin",
 });
-const unitLabel = (metric: ComparisonMetric) => metric.unit + "/" + metric.basis.label;
 const valueWithUnit = (n: number, unit: string) => number.format(n) + " " + unit;
 const refreshMs = 15_000;
 
@@ -241,19 +249,9 @@ function HistoryGrid({
   const stock = isStock
     ? periods.map((month, i) => stockMonth(samples[i]!, month, metric.unit))
     : [];
-  const logs = periods.map((month, i) => {
-    const bySite = new Map<string, Sample[]>();
-    for (const sample of samples[i]!) {
-      const date = new Date(sample.recorded_at);
-      if (!Number.isFinite(date.getTime()) || savingsDay(date).slice(0, 7) !== month) continue;
-      const group = bySite.get(sample.branch_id) ?? [];
-      group.push(sample);
-      bySite.set(sample.branch_id, group);
-    }
-    for (const group of bySite.values())
-      group.sort((a, b) => Date.parse(a.recorded_at) - Date.parse(b.recorded_at));
-    return bySite;
-  });
+  const details = readingDetails(sites, samples.flat(), metric, isStock);
+  const lastPeriod = periods.at(-1)!;
+  const closingDay = monthDay(lastPeriod, 1, 1);
   const isWater = metric.id === "wasser";
   const unit = isWater ? "m³" : metric.unit;
   const scale = isWater ? 1000 : 1;
@@ -346,61 +344,71 @@ function HistoryGrid({
                     ) ÷ {mean.count} = {valueWithUnit(mean.value, unit)}
                   </p>
                 )}
-                <dl>
-                  {periods.map((month, i) => {
-                    const row = rows[i],
-                      measured = row?.measured,
-                      count = counts[i];
+                <div className="site-history-tables">
+                  {periods.map((month) => {
+                    const entries = (details.get(site.id) ?? []).filter(
+                      ({ day }) =>
+                        day.slice(0, 7) === month ||
+                        (!isStock && month === lastPeriod && day === closingDay),
+                    );
                     return (
-                      <div key={month}>
-                        <dt>
-                          <strong>{monthName(month)}</strong>
-                        </dt>
-                        <dd>
-                          {isStock ? (
-                            count ? (
-                              moment.format(new Date(count.recorded_at)) +
-                              " · " +
-                              valueWithUnit(count.value, unit)
-                            ) : (
-                              "Kein eindeutiger Bestand"
-                            )
-                          ) : measured ? (
-                            <>
-                              <span>
-                                {moment.format(new Date(measured.first.recorded_at))}:{" "}
-                                {valueWithUnit(measured.first.value, unit)} ·{" "}
-                                {moment.format(new Date(measured.last.recorded_at))}:{" "}
-                                {valueWithUnit(measured.last.value, unit)}
-                              </span>
-                              <span>
-                                Endstand minus Anfangsstand:{" "}
-                                {valueWithUnit(measured.amount / scale, unit)}
-                              </span>
-                              {row.reference !== null && (
-                                <span>
-                                  {valueWithUnit(measured.amount, metric.unit)} ÷{" "}
-                                  {number.format(row.size)} {metric.basis.label} ={" "}
-                                  {valueWithUnit(measured.amount / row.size, unitLabel(metric))}.
-                                  Filialschnitt ({row.peers} Standorte, gerundet):{" "}
-                                  {valueWithUnit(row.reference, unitLabel(metric))}.
-                                </span>
+                      <div className="site-history-scroll" key={month}>
+                        <table className="site-history-table">
+                          <caption>{monthName(month)}</caption>
+                          <thead>
+                            <tr>
+                              <th scope="col">Datum</th>
+                              <th scope="col">Uhrzeit</th>
+                              <th scope="col">{isStock ? "Bestand" : "Stand"}</th>
+                              <th scope="col">Einheit</th>
+                              {!isStock && (
+                                <>
+                                  <th scope="col" title="Differenz zur vorigen Ablesung">
+                                    Verbrauch
+                                  </th>
+                                  <th scope="col" title="Für denselben Ablesezeitraum">
+                                    Filialschnitt
+                                  </th>
+                                </>
                               )}
-                            </>
-                          ) : (
-                            "Keine eindeutigen Ablesungen für den vollen Monat."
-                          )}
-                          {(logs[i]?.get(site.id) ?? []).map((entry) => (
-                            <span className="text-muted-foreground" key={entry.id}>
-                              {moment.format(new Date(entry.recorded_at))} ·{" "}
-                              {valueWithUnit(entry.value, entry.unit)}
-                            </span>
-                          ))}
-                        </dd>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {entries.length === 0 && (
+                              <tr>
+                                <td colSpan={isStock ? 4 : 6}>Keine Ablesungen</td>
+                              </tr>
+                            )}
+                            {entries.map(({ entry, amount, reference }) => {
+                              const date = new Date(entry.recorded_at);
+                              return (
+                                <tr key={entry.id}>
+                                  <td>{readingDate.format(date)}</td>
+                                  <td>{readingTime.format(date)}</td>
+                                  <td>{number.format(entry.value)}</td>
+                                  <td>{entry.unit}</td>
+                                  {!isStock && (
+                                    <>
+                                      <td>{amount === null ? "–" : valueWithUnit(amount, unit)}</td>
+                                      <td>
+                                        {reference === null
+                                          ? "–"
+                                          : valueWithUnit(
+                                              reference,
+                                              unit + "/" + metric.basis.label,
+                                            )}
+                                      </td>
+                                    </>
+                                  )}
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
                       </div>
                     );
                   })}
-                </dl>
+                </div>
               </details>
             </div>
           </details>

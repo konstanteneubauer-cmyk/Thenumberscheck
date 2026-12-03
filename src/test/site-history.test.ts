@@ -1,5 +1,11 @@
 import { expect, it } from "vitest";
-import { historyMonths, meterMonth, observedMean, stockMonth } from "../lib/site-history";
+import {
+  historyMonths,
+  meterMonth,
+  observedMean,
+  readingDetails,
+  stockMonth,
+} from "../lib/site-history";
 import type { ComparisonMetric, Sample } from "../lib/site-comparison";
 
 const sites = [
@@ -63,4 +69,55 @@ it("uses the last unique stock count in the selected month, without summing it o
   expect(stockMonth([latest, { ...latest, value: 6 }], "2026-11", "Packungen").has("i")).toBe(
     false,
   );
+});
+
+it("shows the preceding reading's difference across month boundaries and a same-period weighted reference", () => {
+  const values = [
+    [4, 12, 20],
+    [4, 7, 10],
+    [15, 22, 30],
+  ];
+  const days = ["2026-09-01", "2026-09-15", "2026-10-01"];
+  const samples = sites.flatMap(({ id }, i) => days.map((d, k) => point(id, d, values[i]![k]!)));
+  const rows = readingDetails(sites, [samples[2]!, ...samples.reverse()], meter, false).get("i")!;
+  expect(rows.map(({ day, amount }) => [day, amount])).toEqual([
+    ["2026-09-01", null],
+    ["2026-09-15", 8],
+    ["2026-10-01", 8],
+  ]);
+  expect(rows[1]?.reference).toBeCloseTo(18 / 550);
+  expect(rows[2]?.reference).toBeCloseTo(19 / 550);
+  const sparse = samples.filter(
+    (s) => !(s.branch_id === "w" && s.recorded_at.startsWith(days[1]!)),
+  );
+  const incomplete = readingDetails(sites, sparse, meter, false).get("i")!;
+  expect(incomplete[2]?.amount).toBe(8);
+  expect(incomplete[2]?.reference).toBeNull();
+});
+
+it("keeps measured zero, skips negative differences, and never derives consumption from inventory counts", () => {
+  const days = ["2026-09-01", "2026-09-05", "2026-09-06", "2026-09-07"];
+  const samples = sites.flatMap(({ id }) => days.map((d, k) => point(id, d, [10, 10, 5, 6][k]!)));
+  const entries = readingDetails(sites, samples, meter, false).get("i")!;
+  expect(entries.map((r) => r.amount)).toEqual([null, 0, null, 1]);
+  expect(entries.map((r) => r.reference)).toEqual([null, 0, null, 3 / 550]);
+  const stockMetric = { ...meter, id: "papier", unit: "Packungen" };
+  const stock = samples.map((s) => ({ ...s, unit: "Packungen" }));
+  expect(
+    readingDetails(sites, stock, stockMetric, true)
+      .get("i")
+      ?.map((r) => r.amount),
+  ).toEqual([null, null, null, null]);
+});
+
+it("uses the configured capacity for water and keeps raw differences in cubic metres", () => {
+  const metric = { ...meter, id: "wasser", unit: "l", basis: { key: "seats", label: "Sitzplatz" } };
+  const samples = sites.flatMap(({ id }, i) => [
+    point(id, "2026-09-01", 10, "m³"),
+    point(id, "2026-10-01", 11 + i, "m³"),
+  ]);
+  expect(readingDetails(sites, samples, metric, false).get("i")?.[1]).toMatchObject({
+    amount: 1,
+    reference: 6 / 120,
+  });
 });

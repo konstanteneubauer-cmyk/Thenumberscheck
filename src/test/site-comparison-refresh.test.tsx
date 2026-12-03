@@ -68,6 +68,15 @@ it("updates the open comparison and its open details after a remote correction w
   expect(within(b).getByText("Monatsdurchschnitt: 1.400 kWh")).toBeTruthy();
   fireEvent.click(b.querySelector("summary")!);
   expect(b.open).toBe(true);
+  fireEvent.click(within(b).getByText("Ablesungen & Rechenweg"));
+  const table = within(b).getByRole("table", { name: "November 2026" });
+  expect(
+    within(table)
+      .getAllByRole("columnheader")
+      .map((th) => th.textContent),
+  ).toEqual(["Datum", "Uhrzeit", "Stand", "Einheit", "Verbrauch", "Filialschnitt"]);
+  expect(within(table).getByText("1.400 kWh")).toBeTruthy();
+  expect(within(table).getByText("10 kWh/m²")).toBeTruthy();
   consumption = 800;
   await act(async () => {
     await vi.advanceTimersByTimeAsync(15_100);
@@ -76,6 +85,8 @@ it("updates the open comparison and its open details after a remote correction w
   expect(within(a).getByText("+17,6 %", { normalizer: (t) => t.replace(/\s/g, " ") })).toBeTruthy();
   expect(within(b).getByText("Monatsdurchschnitt: 800 kWh")).toBeTruthy();
   expect(b.open).toBe(true);
+  expect(within(table).getByText("800 kWh")).toBeTruthy();
+  expect(within(table).getByText("8,5 kWh/m²")).toBeTruthy();
   expect(loadComparisonReadings.mock.calls.length).toBeGreaterThan(1);
   client.clear();
 });

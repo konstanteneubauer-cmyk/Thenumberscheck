@@ -1,4 +1,5 @@
-import { savingsDay } from "./savings";
+import { meterUnit, savingsDay } from "./savings";
+import { toNumber } from "./setup";
 import {
   compareSites,
   monthDay,
@@ -62,4 +63,90 @@ export function observedMean(values: (number | null)[]) {
     value: observed.length ? observed.reduce((sum, n) => sum + n, 0) / observed.length : null,
     count: observed.length,
   };
+}
+
+export type ReadingDetail = {
+  entry: Sample;
+  day: string;
+  amount: number | null;
+  reference: number | null;
+};
+
+export function readingDetails(
+  sites: ComparisonSite[],
+  samples: Sample[],
+  metric: ComparisonMetric,
+  isStock: boolean,
+) {
+  const bySite = new Map<string, Sample[]>();
+  // The closing reading of one month can also appear in the next month's query.
+  for (const entry of new Map(samples.map((sample) => [sample.id, sample])).values()) {
+    if (!Number.isFinite(Date.parse(entry.recorded_at))) continue;
+    const entries = bySite.get(entry.branch_id) ?? [];
+    entries.push(entry);
+    bySite.set(entry.branch_id, entries);
+  }
+  const comparisons = new Map<string, { row: ReadingDetail; size: number; siteId: string }[]>();
+  const result = new Map<string, ReadingDetail[]>();
+  const expected = isStock ? metric.unit : meterUnit[metric.id as "strom" | "wasser"];
+  const valid = (sample: Sample) =>
+    sample.unit === expected && Number.isFinite(sample.value) && sample.value >= 0;
+  for (const site of sites) {
+    const size = toNumber(
+      metric.basis.key === "area" ? site.area : (site.counts[metric.basis.key] ?? ""),
+    );
+    const atTime = new Map<number, Sample[]>();
+    const details: ReadingDetail[] = [];
+    result.set(site.id, details);
+    for (const entry of bySite.get(site.id) ?? []) {
+      const time = Date.parse(entry.recorded_at);
+      const entries = atTime.get(time) ?? [];
+      entries.push(entry);
+      atTime.set(time, entries);
+    }
+    let previous: ReadingDetail | undefined;
+    for (const time of [...atTime.keys()].sort((a, b) => a - b)) {
+      const batch = atTime.get(time)!;
+      const entry = batch[0]!;
+      const day = savingsDay(new Date(time));
+      const identical = batch.every(
+        (other) => other.value === entry.value && other.unit === entry.unit,
+      );
+      if (!identical) {
+        for (const entry of batch) details.push({ entry, day, amount: null, reference: null });
+        previous = undefined;
+        continue;
+      }
+      const amount =
+        !isStock && valid(entry) && previous && entry.value >= previous.entry.value
+          ? entry.value - previous.entry.value
+          : null;
+      const row = { entry, day, amount, reference: null };
+      details.push(row);
+      if (
+        amount !== null &&
+        previous &&
+        previous.day !== day &&
+        Number.isFinite(size) &&
+        size > 0
+      ) {
+        const key = previous.day + "/" + day;
+        const group = comparisons.get(key) ?? [];
+        group.push({ row, size, siteId: site.id });
+        comparisons.set(key, group);
+      }
+      previous = valid(entry) ? row : undefined;
+    }
+  }
+  for (const group of comparisons.values()) {
+    // Match the exact pair of local reading dates, not a calendar-month average.
+    if (group.length < 3 || new Set(group.map((member) => member.siteId)).size !== group.length) {
+      continue;
+    }
+    const reference =
+      group.reduce((sum, { row }) => sum + row.amount!, 0) /
+      group.reduce((sum, { size }) => sum + size, 0);
+    for (const { row } of group) row.reference = reference;
+  }
+  return result;
 }
