@@ -1,13 +1,9 @@
 import { useState } from "react";
-import { useNavigate } from "@tanstack/react-router";
-import { useQueryClient } from "@tanstack/react-query";
 import { LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 
 export function SignOutButton() {
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState("");
 
@@ -17,8 +13,7 @@ export function SignOutButton() {
     try {
       const { error } = await supabase.auth.signOut();
       if (error) throw error;
-      queryClient.clear();
-      await navigate({ to: "/anmelden", replace: true });
+      window.location.replace(import.meta.env.BASE_URL + "anmelden");
     } catch {
       setSignOutError("Abmelden fehlgeschlagen. Bitte versuchen Sie es erneut.");
     } finally {
