@@ -1,9 +1,34 @@
 import { RecentReadings } from "./recent-readings";
+import { useQuery } from "@tanstack/react-query";
+import { loadTeamWorkspace } from "@/lib/team-access";
 import { useState } from "react";
 import { Building2, MapPin, FileCheck2, Hourglass, TriangleAlert, CircleCheck, CalendarDays, Megaphone, Info, Store, ArrowRight, ChevronDown, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { denominatorsFor } from "@/lib/setup";
 import type { CompanySetupState } from "@/lib/company-setup";
+
+function BranchReaders({ companyId, branchId }: { companyId: string; branchId: string }) {
+  const team = useQuery({
+    queryKey: ["dashboard-team", companyId],
+    queryFn: async () => {
+      const workspace = await loadTeamWorkspace();
+      if (workspace.company.id !== companyId) throw new Error("Unternehmenszuordnung fehlt.");
+      return workspace.readers;
+    },
+  });
+  const names = (team.data ?? [])
+    .filter(reader => reader.active && reader.branch_id === branchId)
+    .map(reader => {
+      const [first, last] = (reader.alias ?? "").split(".");
+      return { name: [first, last].filter(Boolean).join(" ") || "Name nicht hinterlegt", sort: last || first || "" };
+    })
+    .sort((a, b) => a.sort.localeCompare(b.sort, "de") || a.name.localeCompare(b.name, "de"));
+  return <div aria-live="polite">
+    <span>Ableser</span>
+    <strong>{team.isError ? "Ableser konnten nicht geladen werden." : team.isPending ? "Wird geladen …"
+      : names.length ? names.map(reader => reader.name).join(", ") : "Keine Ableser zugewiesen"}</strong>
+  </div>;
+}
 
 /** Monthly submission/review does not yet exist for centrally stored readings. */
 export function getCompanyDashboardSummary(state: CompanySetupState) {
@@ -151,9 +176,10 @@ export function CompanyDashboard({ state: companySetup, onEdit, focusOnActions =
                           <div key={v.label}><span>{v.label}</span><strong>{v.value}</strong></div>
                         ))}
                         <p>Eine abgeschlossene Monatsmeldung und Verbrauchsprüfung liegen noch nicht vor.</p>
+                        {focusOnActions ? <BranchReaders companyId={companySetup.companyId} branchId={branch.id} /> :
                         <Button type="button" variant="link" disabled={!onEdit} onClick={() => onEdit?.(2)}>
                           <Pencil />Standortdaten bearbeiten
-                        </Button>
+                        </Button>}
                       </div>
                     )}
                   </article>
@@ -162,11 +188,11 @@ export function CompanyDashboard({ state: companySetup, onEdit, focusOnActions =
             </div>
           )}
         </section>
-        <footer className="dashboard-footer">
+        {!focusOnActions && <footer className="dashboard-footer">
           <div className="setup-top-actions">
             <Button type="button" variant="link" disabled={!onEdit} onClick={() => onEdit?.(2)}><Pencil />Standorte bearbeiten</Button>
           </div>
           <div className="demo-note"><Info size={15} />Zentral für {companySetup.companyName} gespeichert</div>
-        </footer>
+        </footer>}
   </>;
 }
