@@ -69,7 +69,11 @@ it("updates the open comparison and its open details after a remote correction w
   fireEvent.click(b.querySelector("summary")!);
   expect(b.open).toBe(true);
   fireEvent.click(within(b).getByText("Ablesungen & Rechenweg"));
-  const table = within(b).getByRole("table", { name: "November 2026" });
+  const november = within(b).getByRole("table", { name: "November 2026" });
+  const table = within(b).getByRole("table", { name: "Dezember 2026" });
+  expect(within(november).getByText("01.11.2026")).toBeTruthy();
+  expect(within(november).queryByText("01.12.2026")).toBeNull();
+  expect(within(table).getByText("01.12.2026")).toBeTruthy();
   expect(
     within(table)
       .getAllByRole("columnheader")

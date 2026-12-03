@@ -277,6 +277,13 @@ function HistoryGrid({
               : null,
         );
         const mean = observedMean(values);
+        const siteDetails = details.get(site.id) ?? [];
+        // The closing reading contributes to the previous month's consumption,
+        // but the reading itself belongs in the table for its calendar date.
+        const readingPeriods =
+          !isStock && siteDetails.some(({ day }) => day === closingDay)
+            ? [...periods, closingDay.slice(0, 7)]
+            : periods;
         return (
           <details className="site-history-card" key={site.id} aria-label={site.name}>
             <summary>
@@ -345,11 +352,10 @@ function HistoryGrid({
                   </p>
                 )}
                 <div className="site-history-tables">
-                  {periods.map((month) => {
-                    const entries = (details.get(site.id) ?? []).filter(
+                  {readingPeriods.map((month) => {
+                    const entries = siteDetails.filter(
                       ({ day }) =>
-                        day.slice(0, 7) === month ||
-                        (!isStock && month === lastPeriod && day === closingDay),
+                        day.slice(0, 7) === month && (month <= lastPeriod || day === closingDay),
                     );
                     return (
                       <div className="site-history-scroll" key={month}>
