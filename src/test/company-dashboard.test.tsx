@@ -1,7 +1,11 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { loadTeamWorkspace } from "@/lib/team-access";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { CompanyDashboard } from "@/components/company-dashboard";
 import type { CompanySetupState } from "@/lib/company-setup";
+
+vi.mock("@/lib/team-access", () => ({ loadTeamWorkspace: vi.fn() }));
 
 const state: CompanySetupState = {
   companyId: "test-company",
@@ -70,4 +74,23 @@ it("leaves the shared admin presentation unchanged unless opted in", () => {
   render(<CompanyDashboard state={state} />);
   expect(screen.getByText("Auffällige Standorte")).toBeVisible();
   expect(screen.getByText("Fehlende Meldungen")).toBeVisible();
+});
+
+it("shows only assigned active readers when a location is opened", async () => {
+  const reader = { user_id: "one", branch_id: "nord", branch_name: "Nord", alias: "Lena.Zeller.Athos.Thale",
+    active: true, must_change_password: false, created_at: null, revoked_at: null };
+  vi.mocked(loadTeamWorkspace).mockResolvedValue({
+    company: { id: state.companyId, name: "Athos" }, branches: [], readers: [
+      reader, { ...reader, user_id: "two", alias: "Dirk.Otto.Athos.Thale" },
+      { ...reader, user_id: "three", branch_id: "west", alias: "Andy.West" },
+      { ...reader, user_id: "four", active: false, alias: "Eva.Nord" },
+    ],
+  });
+  const client = new QueryClient();
+  render(<QueryClientProvider client={client}><CompanyDashboard state={state} focusOnActions /></QueryClientProvider>);
+  fireEvent.click(screen.getByRole("button", { name: "Zum Standort" }));
+  expect(await screen.findByText("Dirk Otto, Lena Zeller")).toBeVisible();
+  expect(screen.queryByText(/Standortdaten bearbeiten|Standorte bearbeiten|Zentral für Athos gespeichert/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Schließen" }));
+  expect(screen.queryByText("Dirk Otto, Lena Zeller")).not.toBeInTheDocument();
 });
