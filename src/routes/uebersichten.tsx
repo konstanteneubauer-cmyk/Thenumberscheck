@@ -68,6 +68,7 @@ const readingTime = new Intl.DateTimeFormat("de-DE", {
 });
 const valueWithUnit = (n: number, unit: string) => number.format(n) + " " + unit;
 const refreshMs = 15_000;
+const highUsageHint = "hoher Verbrauch, bitte prüfen";
 
 function Choice({
   label,
@@ -385,17 +386,41 @@ function HistoryGrid({
                                 <td colSpan={isStock ? 4 : 6}>Keine Ablesungen</td>
                               </tr>
                             )}
-                            {entries.map(({ entry, amount, reference }) => {
+                            {entries.map(({ entry, amount, reference, highUsageDays }) => {
                               const date = new Date(entry.recorded_at);
                               return (
-                                <tr key={entry.id}>
-                                  <td>{readingDate.format(date)}</td>
+                                <tr
+                                  key={entry.id}
+                                  className={
+                                    highUsageDays !== null ? "site-history-high-usage" : undefined
+                                  }
+                                  title={highUsageDays !== null ? highUsageHint : undefined}
+                                >
+                                  <td>
+                                    {readingDate.format(date)}
+                                    {highUsageDays !== null && (
+                                      <>
+                                        <small className="site-history-gap">
+                                          {highUsageDays} {highUsageDays === 1 ? "Tag" : "Tage"}
+                                        </small>
+                                        <span className="sr-only">{highUsageHint}</span>
+                                      </>
+                                    )}
+                                  </td>
                                   <td>{readingTime.format(date)}</td>
                                   <td>{number.format(entry.value)}</td>
                                   <td>{entry.unit}</td>
                                   {!isStock && (
                                     <>
-                                      <td>{amount === null ? "–" : valueWithUnit(amount, unit)}</td>
+                                      <td
+                                        className={
+                                          highUsageDays !== null
+                                            ? "site-history-high-amount"
+                                            : undefined
+                                        }
+                                      >
+                                        {amount === null ? "–" : valueWithUnit(amount, unit)}
+                                      </td>
                                       <td>
                                         {reference === null
                                           ? "–"

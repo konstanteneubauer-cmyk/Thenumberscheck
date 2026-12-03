@@ -1351,6 +1351,10 @@
 .site-history-table th,.site-history-table td { border-bottom:1px solid var(--border); padding:7px 4px; text-align:center; overflow-wrap:anywhere; }
 .site-history-table th { font-weight:650; }
 .site-history-table td[colspan] { color:var(--muted-foreground); }
+.site-history-high-usage > td { background:var(--danger-bg, #fceae7); }
+.site-history-high-usage > td:first-child,.site-history-high-usage > .site-history-high-amount { background:color-mix(in srgb, var(--destructive) 15%, var(--card)); }
+.site-history-high-amount { font-weight:700; }
+.site-history-gap { display:block; font-size:.75rem; }
 @media (max-width:680px) {
   .site-history-card > summary { grid-template-columns:minmax(0,1fr) auto; }
   .site-history-months { grid-column:1/-1; grid-row:2; }

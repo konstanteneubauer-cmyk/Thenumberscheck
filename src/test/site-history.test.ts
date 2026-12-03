@@ -121,3 +121,40 @@ it("uses the configured capacity for water and keeps raw differences in cubic me
     reference: 6 / 120,
   });
 });
+
+it("marks 70 kWh in 30 days using the site's earlier pace, but not 40 kWh for four weeks", () => {
+  const prior = [
+    point("i", "2026-09-01", 4),
+    point("i", "2026-09-15", 12),
+    point("i", "2026-10-01", 20),
+    point("i", "2026-10-15", 36),
+    point("i", "2026-11-01", 55),
+  ];
+  const rows = readingDetails(
+    sites,
+    [...prior, point("i", "2026-12-01", 125), point("i", "2026-12-15", 160)],
+    meter,
+    false,
+  ).get("i")!;
+  expect(rows.map((row) => row.highUsageDays)).toEqual([null, null, null, null, null, 30, 14]);
+  expect(rows[5]?.amount).toBe(70);
+  const longer = readingDetails(sites, [...prior, point("i", "2026-11-29", 95)], meter, false)
+    .get("i")!
+    .at(-1);
+  expect(longer).toMatchObject({ amount: 40, highUsageDays: null });
+});
+
+it("does not mark short history or blend the rates of different branches", () => {
+  const data = [
+    point("i", "2026-09-01", 0),
+    point("i", "2026-09-15", 8),
+    point("i", "2026-10-01", 16),
+    point("i", "2026-10-15", 24),
+    point("n", "2026-11-01", 50),
+    point("n", "2026-12-01", 200),
+  ];
+  expect(readingDetails(sites, data, meter, false).get("n")!.at(-1)).toMatchObject({
+    amount: 150,
+    highUsageDays: null,
+  });
+});

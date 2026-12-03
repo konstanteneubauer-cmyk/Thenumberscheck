@@ -70,6 +70,7 @@ export type ReadingDetail = {
   day: string;
   amount: number | null;
   reference: number | null;
+  highUsageDays: number | null;
 };
 
 export function readingDetails(
@@ -105,6 +106,7 @@ export function readingDetails(
       atTime.set(time, entries);
     }
     let previous: ReadingDetail | undefined;
+    const usualRates: number[] = [];
     for (const time of [...atTime.keys()].sort((a, b) => a - b)) {
       const batch = atTime.get(time)!;
       const entry = batch[0]!;
@@ -113,7 +115,8 @@ export function readingDetails(
         (other) => other.value === entry.value && other.unit === entry.unit,
       );
       if (!identical) {
-        for (const entry of batch) details.push({ entry, day, amount: null, reference: null });
+        for (const entry of batch)
+          details.push({ entry, day, amount: null, reference: null, highUsageDays: null });
         previous = undefined;
         continue;
       }
@@ -121,7 +124,20 @@ export function readingDetails(
         !isStock && valid(entry) && previous && entry.value >= previous.entry.value
           ? entry.value - previous.entry.value
           : null;
-      const row = { entry, day, amount, reference: null };
+      const row: ReadingDetail = { entry, day, amount, reference: null, highUsageDays: null };
+      if (amount !== null && previous && day !== previous.day) {
+        // Compare by Berlin calendar days, including across daylight-saving changes.
+        const days = (Date.parse(day) - Date.parse(previous.day)) / 86_400_000;
+        const daily = amount / days;
+        const upper = Math.max(0, ...usualRates);
+        if (usualRates.length >= 3 && upper > 0 && daily > upper * 1.25 + 1e-10) {
+          row.highUsageDays = days;
+        } else {
+          // A spike must not raise the bar for the following readings.
+          usualRates.push(daily);
+          if (usualRates.length > 6) usualRates.shift();
+        }
+      }
       details.push(row);
       if (
         amount !== null &&
