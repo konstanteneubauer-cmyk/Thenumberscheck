@@ -32,11 +32,13 @@ import {
   groupLabels,
   units,
   validateBranches,
+  validateBranch,
   validateMetrics,
   type MetricConfig,
   type MetricGroup,
 } from "@/lib/setup";
 import {
+  saveCompanyBranch,
   saveCompanyStep1,
   saveCompanyStep2Complete,
   saveCompanyStep2Draft,
@@ -82,6 +84,7 @@ export function CompanySetupWizard({
   const [otherLabel, setOtherLabel] = useState(state.otherCapacityLabel);
   const [plannedCount, setPlannedCount] = useState<number>(state.plannedBranchCount ?? Math.max(1, state.branches.length));
   const [step2Errors, setStep2Errors] = useState<Record<string, Record<string, string>>>({});
+  const [branchFeedback, setBranchFeedback] = useState<{id: string; text: string; error?: boolean} | null>(null);
   const [removeId, setRemoveId] = useState<string | null>(null);
 
   // Step 3 local form state
@@ -148,6 +151,7 @@ export function CompanySetupWizard({
   };
 
   const updateBranch = (id: string, patch: Partial<CompanySetupBranch>) => {
+    setBranchFeedback(previous => previous?.id === id ? null : previous);
     setBranches((prev) => prev.map((b) => (b.id === id ? { ...b, ...patch } : b)));
     setStep2Errors((prev) => {
       const { [id]: _removed, ...rest } = prev;
@@ -155,6 +159,33 @@ export function CompanySetupWizard({
     });
     setStatusMessage("");
     setSaveError("");
+  };
+
+  const saveBranchCard = async (branch: CompanySetupBranch) => {
+    if (saving) return;
+    const issues = validateBranch(branch, state.industry);
+    setStep2Errors(previous => ({ ...previous, [branch.id]: issues }));
+    if (Object.keys(issues).length) {
+      setBranchFeedback({ id: branch.id, error: true, text: "Bitte die markierten Angaben prüfen." });
+      return;
+    }
+    setSaving(true);
+    setBranchFeedback({ id: branch.id, text: "Wird gespeichert …" });
+    try {
+      const saved = await saveCompanyBranch(state, branch);
+      const next = branches.map(item => item.id === branch.id ? saved : item);
+      setBranches(next);
+      onStateChange({ ...state, branches: next, plannedBranchCount: plannedCount, otherCapacityLabel: otherLabel });
+      setStep2Errors(previous => {
+        const { [branch.id]: cleared, ...remaining } = previous;
+        return remaining;
+      });
+      setBranchFeedback({ id: saved.id, text: "Standort gespeichert." });
+    } catch (error) {
+      setBranchFeedback({ id: branch.id, error: true, text: error instanceof Error ? error.message : "Speichern fehlgeschlagen." });
+    } finally {
+      setSaving(false);
+    }
   };
 
   const addBranchCard = () => {
@@ -653,6 +684,11 @@ export function CompanySetupWizard({
                         />
                       </WizardField>
                     ))}
+                  </div>
+                  <div className="mt-4 flex flex-wrap items-center justify-end gap-3">
+                    {branchFeedback?.id === branch.id && <span role={branchFeedback.error ? "alert" : "status"} className={branchFeedback.error ? "field-error" : "text-sm text-muted-foreground"}>{branchFeedback.text}</span>}
+                    <Button type="button" size="sm" variant="outline" className="border-blue-200 bg-blue-50 text-blue-950 hover:bg-blue-100"
+                      disabled={saving} onClick={() => void saveBranchCard(branch)}>Standort speichern</Button>
                   </div>
                 </article>
               );
