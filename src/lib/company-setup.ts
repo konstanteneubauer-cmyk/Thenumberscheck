@@ -482,6 +482,26 @@ export async function saveCompanyStep2Draft(
   };
 }
 
+export async function saveCompanyBranch(state: CompanySetupState, branch: CompanySetupBranch): Promise<CompanySetupBranch> {
+  const values = {
+    city: branch.city.trim(),
+    area_sqm: toNumber(branch.area),
+    capacity_counts: serializeCapacityCounts(branch.counts, state.industry),
+  };
+  const query = branch.persisted
+    ? supabase.from("branches").update(values).eq("id", branch.id).eq("company_id", state.companyId)
+    : supabase.from("branches").insert({
+        ...values, company_id: state.companyId, name: branch.name.trim(),
+        ...(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(branch.id) ? { id: branch.id } : {}),
+      });
+  const { data, error } = await query.select("id,name,city,area_sqm,capacity_counts").single();
+  if (error || !data) throw new Error(`Standort „${branch.name}“ konnte nicht gespeichert werden.`);
+  return {
+    id: data.id, name: data.name, city: data.city ?? "", area: String(data.area_sqm ?? ""),
+    counts: parseCapacityCounts(data.capacity_counts), persisted: true,
+  };
+}
+
 export async function saveCompanyStep2Complete(
   state: CompanySetupState,
   branches: CompanySetupBranch[],
@@ -495,47 +515,7 @@ export async function saveCompanyStep2Complete(
   const persistedBranches: CompanySetupBranch[] = [];
 
   for (const branch of branches) {
-    const areaNum = toNumber(branch.area);
-    const serializedCounts = serializeCapacityCounts(branch.counts, state.industry) as unknown as NonNullable<Json>;
-    if (branch.persisted) {
-      const { error } = await supabase
-        .from("branches")
-        .update({
-          city: branch.city.trim(),
-          area_sqm: areaNum,
-          capacity_counts: serializedCounts,
-        })
-        .eq("id", branch.id)
-        .eq("company_id", state.companyId);
-      if (error) throw new Error(`Der Standort „${branch.name}“ konnte nicht aktualisiert werden.`);
-      persistedBranches.push({
-        ...branch,
-        city: branch.city.trim(),
-        area: String(areaNum),
-        persisted: true,
-      });
-    } else {
-      const { data, error } = await supabase
-        .from("branches")
-        .insert({
-          company_id: state.companyId,
-          name: branch.name.trim(),
-          city: branch.city.trim(),
-          area_sqm: areaNum,
-          capacity_counts: serializedCounts,
-        })
-        .select("id, name, city, area_sqm, capacity_counts")
-        .single();
-      if (error || !data) throw new Error(`Der Standort „${branch.name}“ konnte nicht gespeichert werden.`);
-      persistedBranches.push({
-        id: data.id,
-        persisted: true,
-        name: data.name,
-        city: data.city ?? "",
-        area: data.area_sqm != null ? String(data.area_sqm) : String(areaNum),
-        counts: parseCapacityCounts(data.capacity_counts),
-      });
-    }
+    persistedBranches.push(await saveCompanyBranch(state, branch));
   }
 
   const nextStep: 1 | 2 | 3 = 3;
