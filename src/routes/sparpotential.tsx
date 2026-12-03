@@ -1,3 +1,4 @@
+import { StockAdvicePanel } from "@/components/stock-advice-panel";
 import { CompanySignature } from "@/components/company-signature";
 import { SignOutButton } from "@/components/sign-out-button";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
@@ -81,6 +82,7 @@ function SavingsPage() {
           <p>TNC vergleicht vollständige Verbrauchsmonate nach Berliner Kalenderdatum. Eine Ablesung am 1. des Folgemonats schließt den gewählten Monat ab. Kurze Zeiträume und unplausible Zählerverläufe werden nicht als Monatsverbrauch gewertet. Der Median ist der mittlere Verbrauch pro m² und Tag. Öffnungszeiten, Auslastung und Ausstattung können Unterschiede erklären. Die Beträge sind rechnerische Potentiale.</p>
         </details>
       </section>}
+    <StockAdvicePanel companyId={access.companyId} />
   </AppShell>;
 }
 
