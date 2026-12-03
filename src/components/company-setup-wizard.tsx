@@ -653,9 +653,6 @@ export function CompanySetupWizard({
                         aria-invalid={!!err["name"]}
                         onChange={(ev) => updateBranch(branch.id, { name: ev.target.value })}
                       />
-                      {branch.persisted && (
-                        <span className="form-footnote">Gespeicherter Standortname bleibt unverändert.</span>
-                      )}
                     </WizardField>
 
                     <WizardField id={fid("city")} label="Ort" error={err["city"]}>
