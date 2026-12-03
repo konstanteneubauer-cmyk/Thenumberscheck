@@ -146,6 +146,75 @@ export type Database = {
           },
         ]
       }
+      closure_periods: {
+        Row: {
+          branch_id: string
+          closed_reading_id: string
+          company_id: string
+          created_at: string
+          created_by: string
+          id: string
+          note: string | null
+          reading_type: string
+          reopened_reading_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          branch_id: string
+          closed_reading_id: string
+          company_id: string
+          created_at?: string
+          created_by?: string
+          id?: string
+          note?: string | null
+          reading_type: string
+          reopened_reading_id: string
+          updated_at?: string
+        }
+        Update: {
+          branch_id?: string
+          closed_reading_id?: string
+          company_id?: string
+          created_at?: string
+          created_by?: string
+          id?: string
+          note?: string | null
+          reading_type?: string
+          reopened_reading_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "closure_periods_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "closure_periods_closed_reading_id_fkey"
+            columns: ["closed_reading_id"]
+            isOneToOne: false
+            referencedRelation: "readings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "closure_periods_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "closure_periods_reopened_reading_id_fkey"
+            columns: ["reopened_reading_id"]
+            isOneToOne: false
+            referencedRelation: "readings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       companies: {
         Row: {
           created_at: string | null
@@ -288,6 +357,149 @@ export type Database = {
           },
         ]
       }
+      order_plans: {
+        Row: {
+          article: string
+          branch_id: string
+          company_id: string
+          created_at: string
+          created_by: string
+          distribution_cost: number
+          id: string
+          quantity: number
+          separate_shipping_cost: number
+          status: string
+          supplier: string
+          unit: string
+          updated_at: string
+          window_end: string
+          window_start: string
+        }
+        ComputedFields: never
+        Insert: {
+          article: string
+          branch_id: string
+          company_id: string
+          created_at?: string
+          created_by?: string
+          distribution_cost: number
+          id?: string
+          quantity: number
+          separate_shipping_cost: number
+          status?: string
+          supplier: string
+          unit: string
+          updated_at?: string
+          window_end: string
+          window_start: string
+        }
+        Update: {
+          article?: string
+          branch_id?: string
+          company_id?: string
+          created_at?: string
+          created_by?: string
+          distribution_cost?: number
+          id?: string
+          quantity?: number
+          separate_shipping_cost?: number
+          status?: string
+          supplier?: string
+          unit?: string
+          updated_at?: string
+          window_end?: string
+          window_start?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_plans_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_plans_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      purchases: {
+        Row: {
+          article: string
+          base_unit: string
+          branch_id: string
+          company_id: string
+          created_at: string
+          created_by: string
+          delivery_cost: number
+          id: string
+          pack_count: number
+          price_basis: string
+          price_total: number
+          purchased_on: string
+          supplier: string
+          units_per_pack: number
+          updated_at: string
+          vat_rate: number
+        }
+        ComputedFields: never
+        Insert: {
+          article: string
+          base_unit: string
+          branch_id: string
+          company_id: string
+          created_at?: string
+          created_by?: string
+          delivery_cost: number
+          id?: string
+          pack_count: number
+          price_basis: string
+          price_total: number
+          purchased_on: string
+          supplier: string
+          units_per_pack: number
+          updated_at?: string
+          vat_rate: number
+        }
+        Update: {
+          article?: string
+          base_unit?: string
+          branch_id?: string
+          company_id?: string
+          created_at?: string
+          created_by?: string
+          delivery_cost?: number
+          id?: string
+          pack_count?: number
+          price_basis?: string
+          price_total?: number
+          purchased_on?: string
+          supplier?: string
+          units_per_pack?: number
+          updated_at?: string
+          vat_rate?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchases_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "purchases_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       readings: {
         Row: {
           branch_id: string
@@ -384,6 +596,51 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "registration_requests_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      supplier_shipping_quotes: {
+        Row: {
+          company_id: string
+          created_at: string
+          created_by: string
+          id: string
+          max_quantity: number
+          shared_shipping_cost: number
+          supplier: string
+          unit: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          company_id: string
+          created_at?: string
+          created_by?: string
+          id?: string
+          max_quantity: number
+          shared_shipping_cost: number
+          supplier: string
+          unit: string
+          updated_at?: string
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          created_by?: string
+          id?: string
+          max_quantity?: number
+          shared_shipping_cost?: number
+          supplier?: string
+          unit?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "supplier_shipping_quotes_company_id_fkey"
             columns: ["company_id"]
             isOneToOne: false
             referencedRelation: "companies"
