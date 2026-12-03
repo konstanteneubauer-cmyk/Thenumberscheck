@@ -118,6 +118,11 @@ function meterPeriod(
   };
 }
 
+export const materialDifference = 0.15;
+export function isAboveCompanyReference(row: SiteResult) {
+  return row.difference !== null && row.difference >= materialDifference - 1e-12;
+}
+
 export function compareSites(
   sites: ComparisonSite[],
   samples: Sample[],
@@ -201,8 +206,6 @@ export function compareSites(
       a.site.name.localeCompare(b.site.name, "de"),
   );
   const priority =
-    rows
-      .filter((row) => row.difference !== null && row.difference >= 0.15 - 1e-12)
-      .sort((a, b) => b.excess! - a.excess!)[0] ?? null;
+    rows.filter(isAboveCompanyReference).sort((a, b) => b.excess! - a.excess!)[0] ?? null;
   return { rows, peers: rows.filter((row) => ids.has(row.site.id)), period, reference, priority };
 }

@@ -1,90 +1,119 @@
 import { expect, it } from "vitest";
-import { compareSavings, savingsMonthWindow } from "../lib/savings";
+import { compareMeterSavings } from "../lib/meter-savings";
+import { savingsMonthWindow } from "../lib/savings";
+import { capacityBasis, compareSites } from "../lib/site-comparison";
 
 const sites = [
-  { id: "a", name: "Nord", area_sqm: 100 },
-  { id: "b", name: "Süd", area_sqm: 200 },
+  { id: "i", name: "Innenstadt", area: "100", counts: { seats: "20" } },
+  { id: "n", name: "Nord", area: "200", counts: { seats: "60" } },
+  { id: "w", name: "West", area: "250", counts: { seats: "40" } },
 ];
-function point(branch_id: string, date: string, value: number) {
-  return {
-    branch_id,
-    reading_type: "strom",
-    unit: "kWh",
-    recorded_at: date.includes("T") ? date : date + "T12:00:00Z",
-    value,
-  };
+const strom = {
+  id: "strom",
+  label: "Strom",
+  unit: "kWh",
+  basis: { key: "area", label: "m²" },
+} as const;
+const wasser = {
+  id: "wasser",
+  label: "Wasser",
+  unit: "Liter",
+  basis: capacityBasis("Restaurant / Gastronomie", ""),
+} as const;
+function point(branch_id: string, recorded_at: string, value: number, unit = "kWh") {
+  return { id: branch_id + recorded_at + value, branch_id, recorded_at, value, unit };
 }
-const points = [
-  point("a", "2026-11-01", 100),
-  point("a", "2026-12-01", 140),
-  point("b", "2026-11-01", 300),
-  point("b", "2026-12-01", 340),
-];
+function month(
+  amounts: number[],
+  unit = "kWh",
+  from = "2026-10-31T23:00:00Z",
+  to = "2026-11-30T23:00:00Z",
+) {
+  return sites.flatMap(({ id }, index) => [
+    point(id, from, 100, unit),
+    point(id, to, 100 + amounts[index]!, unit),
+  ]);
+}
+const electricity = (samples: ReturnType<typeof month>) =>
+  compareMeterSavings(sites, samples, "2026-11", strom);
 
-it("normalises by floor area and attributes the closing reading to the consumed month", () => {
-  const rows = compareSavings(sites, points, "2026-11");
-  expect(rows).toHaveLength(2);
-  expect(rows[0]).toMatchObject({
-    branch: { id: "a" },
-    from: "2026-11-01",
-    to: "2026-12-01",
-    amount: 40,
-  });
-  expect(rows[0]?.potential).toBeCloseTo(10);
-  expect(rows[1]?.potential).toBe(0);
-  expect(compareSavings(sites, points, "2026-12")).toEqual([]);
+it("uses the identical weighted electricity comparison and the closing reading of the following month", () => {
+  const points = month([70, 55, 65]);
+  const comparison = compareSites(sites, points, "2026-11", strom);
+  const result = electricity(points);
+  expect(result).toMatchObject({ comparable: true, count: 3 });
+  expect(result.opportunities).toHaveLength(1);
+  const row = result.opportunities[0]!;
+  expect(row).toMatchObject({ site: sites[0], unit: "kWh", from: "2026-11-01", to: "2026-12-01" });
+  expect(row.difference).toBe(comparison.priority?.difference);
+  expect(row.difference).toBeCloseTo(1.02631579);
+  expect(row.quantity).toBeCloseTo(35.45454545);
+  expect(row.quantity * 0.3).toBeCloseTo(10.63636);
+  expect(compareMeterSavings(sites, points, "2026-12", strom).comparable).toBe(false);
+  expect(electricity([...points, point("n", "2026-11-15T12:00:00Z", 120)])).toEqual(result);
 });
 
-it("does not mistake a short interval for a monthly comparison", () => {
-  expect(
-    compareSavings(
-      sites,
-      [points[1]!, point("a", "2026-12-02", 180), points[3]!, point("b", "2026-12-02", 380)],
-      "2026-12",
-    ),
-  ).toEqual([]);
+it("uses water per seat rather than floor area and converts liters back to cubic meters for the tariff", () => {
+  const points = month([13, 17, 10], "m³");
+  const comparison = compareSites(sites, points, "2026-11", wasser);
+  const result = compareMeterSavings(sites, points, "2026-11", wasser);
+  expect(result.opportunities).toHaveLength(1);
+  const row = result.opportunities[0]!;
+  expect(row).toMatchObject({ site: sites[0], unit: "m³" });
+  expect(row.difference).toBeCloseTo(0.95);
+  expect(row.difference).toBe(comparison.priority?.difference);
+  expect(row.quantity * 1000).toBe(comparison.priority?.excess);
+  expect(row.quantity * 2.5).toBeCloseTo(15.83333);
 });
 
-it("requires unambiguous month boundaries, valid area and consistent meter readings", () => {
-  for (const replacement of [point("b", "2026-12-02", 340), point("b", "2026-12-01", 290)]) {
-    expect(compareSavings(sites, [...points.slice(0, 3), replacement], "2026-11")).toEqual([]);
+it("does not price partial periods even when the site comparison shows a priority", () => {
+  const points = month([70, 55, 65], "kWh", "2026-11-03T12:00:00Z", "2026-11-20T12:00:00Z");
+  expect(compareSites(sites, points, "2026-11", strom).priority).not.toBeNull();
+  expect(electricity(points)).toEqual({ comparable: false, count: 0, opportunities: [] });
+});
+
+it("does not estimate without three comparable sites, a valid basis, and consistent meter readings", () => {
+  const points = month([70, 55, 65]);
+  for (const data of [
+    points.slice(0, 4),
+    [...points, point("n", "2026-11-15T12:00:00Z", 10)],
+    [...points, point("n", "2026-12-01T10:00:00Z", 154)],
+    [...points, point("n", "2026-11-15T12:00:00Z", 120, "m³")],
+  ]) {
+    expect(electricity(data)).toEqual({ comparable: false, count: 2, opportunities: [] });
   }
   expect(
-    compareSavings(
-      sites.map((s) => ({ ...s, area_sqm: null })),
-      points,
+    compareMeterSavings(
+      sites.map((s) => (s.id === "i" ? { ...s, counts: {} } : s)),
+      month([13, 17, 10], "m³"),
       "2026-11",
+      wasser,
     ),
-  ).toEqual([]);
-  expect(
-    compareSavings(sites, [...points, point("b", "2026-12-01T10:00:00Z", 339)], "2026-11"),
-  ).toEqual([]);
-  expect(compareSavings(sites, [...points, point("b", "2026-11-15", 10)], "2026-11")).toEqual([]);
+  ).toMatchObject({ comparable: false, count: 2 });
 });
 
-it("allows a consistent extra reading inside the selected month", () => {
-  const actual = compareSavings(sites, [...points, point("b", "2026-11-15", 320)], "2026-11");
-  expect(actual).toEqual(compareSavings(sites, points, "2026-11"));
+it("distinguishes no estimate yet from a full month without a relevant deviation", () => {
+  expect(electricity(month([0, 0, 0]))).toEqual({ comparable: true, count: 3, opportunities: [] });
+  expect(electricity(month([21, 40, 50]))).toEqual({
+    comparable: true,
+    count: 3,
+    opportunities: [],
+  });
+  expect(electricity(month([23, 40, 47])).opportunities[0]?.difference).toBeCloseTo(0.15);
 });
 
 it("includes Berlin midnight at both month boundaries, including year rollover", () => {
-  const window = savingsMonthWindow("2026-12");
-  expect(window).toEqual({
+  expect(savingsMonthWindow("2026-12")).toEqual({
     from: "2026-12-01",
     to: "2027-01-01",
     queryFrom: "2026-11-30T00:00:00.000Z",
     queryUntil: "2027-01-02T00:00:00.000Z",
   });
-  const result = compareSavings(
+  const result = compareMeterSavings(
     sites,
-    [
-      point("a", "2026-11-30T23:00:00Z", 100),
-      point("a", "2026-12-31T23:00:00Z", 140),
-      point("b", "2026-11-30T23:00:00Z", 300),
-      point("b", "2026-12-31T23:00:00Z", 340),
-    ],
+    month([70, 55, 65], "kWh", "2026-11-30T23:00:00Z", "2026-12-31T23:00:00Z"),
     "2026-12",
+    strom,
   );
-  expect(result).toHaveLength(2);
-  expect(result[0]).toMatchObject({ from: window.from, to: window.to, days: 31 });
+  expect(result.opportunities[0]).toMatchObject({ from: "2026-12-01", to: "2027-01-01" });
 });
