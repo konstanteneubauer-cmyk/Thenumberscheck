@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { notifyReadingChange } from "./reading-changes";
 import { supabase } from "@/integrations/supabase/client";
 import { invokeTeamAction } from "@/lib/team-access";
 
@@ -109,6 +110,7 @@ export async function saveReaderReading(input: ReadingInput): Promise<void> {
     throw new Error(
       "Die Ablesung konnte nicht gespeichert werden. Ihr Zugriff oder die Eingabe wurde serverseitig abgelehnt.",
     );
+  notifyReadingChange();
 }
 
 export function localDateTimeValue(date = new Date()): string {

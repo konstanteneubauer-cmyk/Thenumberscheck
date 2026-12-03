@@ -1,0 +1,79 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ComponentType, ReactNode } from "react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+
+const { loadComparisonSettings, loadComparisonReadings } = vi.hoisted(() => ({
+  loadComparisonSettings: vi.fn(),
+  loadComparisonReadings: vi.fn(),
+}));
+vi.mock("@/lib/site-comparison-data", () => ({ loadComparisonSettings, loadComparisonReadings }));
+vi.mock("@/components/app-shell", () => ({
+  AppShell: ({ children }: { children: ReactNode }) => children,
+}));
+vi.mock("@/components/sign-out-button", () => ({ SignOutButton: () => null }));
+vi.mock("@tanstack/react-router", () => ({
+  createFileRoute: () => (options: { component: ComponentType }) => ({
+    options,
+    useRouteContext: () => ({ access: { userId: "u", companyId: "c", companyName: "Test" } }),
+  }),
+  Link: ({ children }: { children: ReactNode }) => children,
+}));
+import { Route } from "@/routes/uebersichten";
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+it("updates the open comparison and its open details after a remote correction without interaction", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-03T08:00:00Z"));
+  const sites = [
+    { id: "a", name: "A", area: "100", counts: {} },
+    { id: "b", name: "B", area: "100", counts: {} },
+    { id: "c", name: "C", area: "200", counts: {} },
+  ];
+  loadComparisonSettings.mockResolvedValue({
+    sites,
+    earliest: "2026-11",
+    metrics: [{ id: "strom", label: "Strom", unit: "kWh", basis: { key: "area", label: "m²" } }],
+  });
+  let consumption = 1400;
+  loadComparisonReadings.mockImplementation(async () =>
+    sites.flatMap((s, i) =>
+      [0, [1000, consumption, 1600][i]!].map((value, k) => ({
+        id: s.id + k,
+        branch_id: s.id,
+        value,
+        unit: "kWh",
+        recorded_at: k ? "2026-12-01T08:00:00Z" : "2026-11-01T08:00:00Z",
+      })),
+    ),
+  );
+  const Page = Route.options.component!;
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <Page />
+    </QueryClientProvider>,
+  );
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(100);
+  });
+  expect(screen.getByText("B verbraucht mehr Strom pro m²")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Standort prüfen" }));
+  expect(
+    within(screen.getByRole("dialog")).getByText("+40 %", {
+      normalizer: (t) => t.replace(/\s/g, " "),
+    }),
+  ).toBeTruthy();
+  consumption = 800;
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(15_100);
+  });
+  expect(screen.getByText("A verbraucht mehr Strom pro m²")).toBeTruthy();
+  expect(within(screen.getByRole("dialog")).getByText("8,5 kWh/m²")).toBeTruthy();
+  expect(loadComparisonReadings.mock.calls.length).toBeGreaterThan(1);
+  client.clear();
+});

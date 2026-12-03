@@ -66,7 +66,7 @@ export function AppShell({
       ? readerNavigation
       : accountAccess?.kind === "company_member" && accountAccess.role === "leitung"
         ? companyNavigation
-        : navigation.filter((item) => item.to !== "/team" && item.to !== "/einstellungen" && item.to !== "/sparpotential");
+        : navigation.filter((item) => item.to !== "/team" && item.to !== "/einstellungen" && item.to !== "/sparpotential" && item.to !== "/uebersichten");
 
   return (
     <div className="app-shell">
@@ -103,9 +103,6 @@ export function AppShell({
                 <Link to={item.to} className={item.to === "/uebersichten" ? "nav-comparison" : undefined}>
                   <item.icon aria-hidden="true" />
                   <span>{item.name}</span>
-                  {item.to === "/uebersichten" && (
-                    <span className="nav-later">Später</span>
-                  )}
                 </Link>
               </Button>
             ))}

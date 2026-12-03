@@ -143,7 +143,7 @@ export function ReadingForm({ branchId, materials, onStart, onSaved }: ReadingFo
             />
             {readingType === "betriebsmittel" && (
               <small id="reading-unit-hint">
-                Bitte erfassen Sie die Menge in der angegebenen Einheit.
+                Bitte erfassen Sie den aktuell gezählten Lagerbestand in der angegebenen Einheit.
               </small>
             )}
           </div>

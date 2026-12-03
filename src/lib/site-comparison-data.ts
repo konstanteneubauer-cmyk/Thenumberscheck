@@ -1,0 +1,62 @@
+import { supabase } from "@/integrations/supabase/client";
+import { loadCompanySetup } from "./company-setup";
+import { capacityBasis, type ComparisonMetric, type Sample } from "./site-comparison";
+import { savingsDay, savingsMonthWindow } from "./savings";
+
+export async function loadComparisonSettings(companyId: string, companyName: string) {
+  const [setup, earliest] = await Promise.all([
+    loadCompanySetup(companyId, companyName),
+    supabase
+      .from("readings")
+      .select("recorded_at,branches!inner(company_id)")
+      .eq("branches.company_id", companyId)
+      .order("recorded_at")
+      .limit(1),
+  ]);
+  if (earliest.error) throw earliest.error;
+  const capacity = capacityBasis(setup.industry, setup.otherCapacityLabel);
+  const metrics: ComparisonMetric[] = [
+    { id: "strom", label: "Strom", unit: "kWh", basis: { key: "area", label: "m²" } },
+    { id: "wasser", label: "Wasser", unit: "Liter", basis: capacity },
+  ];
+  for (const item of setup.metrics?.items ?? []) {
+    if (item.materialId && !metrics.some((m) => m.id === item.materialId))
+      metrics.push({ id: item.materialId, label: item.name, unit: item.unit, basis: capacity });
+  }
+  const first = earliest.data[0]?.recorded_at;
+  return {
+    sites: setup.branches.filter((site) => site.persisted),
+    metrics,
+    earliest: first ? savingsDay(new Date(first)).slice(0, 7) : null,
+  };
+}
+
+export async function loadComparisonReadings(
+  companyId: string,
+  month: string,
+  metricId: string,
+  signal: AbortSignal,
+) {
+  const { queryFrom, queryUntil } = savingsMonthWindow(month);
+  const isMeter = metricId === "strom" || metricId === "wasser";
+  const points: Sample[] = [];
+  let after = "";
+  for (;;) {
+    let query = supabase
+      .from("readings")
+      .select("id,branch_id,value,unit,recorded_at,branches!inner(company_id)")
+      .eq("branches.company_id", companyId)
+      .eq("reading_type", isMeter ? metricId : "betriebsmittel")
+      .gte("recorded_at", queryFrom)
+      .lt("recorded_at", queryUntil)
+      .order("id")
+      .limit(500);
+    if (!isMeter) query = query.eq("material_id", metricId);
+    if (after) query = query.gt("id", after);
+    const { data, error } = await query.abortSignal(signal);
+    if (error) throw error;
+    points.push(...data);
+    if (data.length < 500) return points;
+    after = data[data.length - 1]!.id;
+  }
+}
