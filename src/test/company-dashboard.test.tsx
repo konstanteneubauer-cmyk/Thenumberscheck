@@ -1,3 +1,6 @@
+import { loadComparisonReadings } from "@/lib/site-comparison-data";
+import { monthDay } from "@/lib/site-comparison";
+import { savingsDay } from "@/lib/savings";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { loadTeamWorkspace } from "@/lib/team-access";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -5,6 +8,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { CompanyDashboard } from "@/components/company-dashboard";
 import type { CompanySetupState } from "@/lib/company-setup";
 
+vi.mock("@/lib/site-comparison-data", () => ({ loadComparisonReadings: vi.fn().mockResolvedValue([]) }));
 vi.mock("@/lib/team-access", () => ({ loadTeamWorkspace: vi.fn() }));
 
 const state: CompanySetupState = {
@@ -39,7 +43,7 @@ it("prioritises today's decisions and does not display placeholder figures", () 
     "Heute wichtig",
     "Standortstatus",
   ]);
-  expect(screen.getByText("Verbrauchsprüfung noch nicht verfügbar.")).toBeVisible();
+  expect(screen.getByText("Die Monatswerte finden Sie im Standortstatus.")).toBeVisible();
   expect(screen.queryByText("Auffällige Standorte")).not.toBeInTheDocument();
   expect(screen.queryByText("Fehlende Meldungen")).not.toBeInTheDocument();
   expect(screen.queryByText("Offen", { exact: true })).not.toBeInTheDocument();
@@ -93,4 +97,18 @@ it("shows only assigned active readers when a location is opened", async () => {
   expect(screen.queryByText(/Standortdaten bearbeiten|Standorte bearbeiten|Zentral für Athos gespeichert/)).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Schließen" }));
   expect(screen.queryByText("Dirk Otto, Lena Zeller")).not.toBeInTheDocument();
+});
+
+it("shows measured consumption for the last complete calendar month", async () => {
+  const month = savingsDay(new Date()).slice(0,7);
+  const from = monthDay(month,-1,1);
+  const to = monthDay(month,0,1);
+  vi.mocked(loadComparisonReadings).mockImplementation(async (_company,_month,meter) => meter === "strom" ? [
+    {id:"1", branch_id:"nord", unit:"kWh", value:300, recorded_at:from+"T10:00:00Z"},
+    {id:"2", branch_id:"nord", unit:"kWh", value:375, recorded_at:to+"T10:00:00Z"},
+  ] : []);
+  render(<CompanyDashboard state={state} focusOnActions />);
+  expect(await screen.findByText("Strom: 75 kWh")).toBeVisible();
+  expect(screen.getByText("2 erfasst")).toBeVisible();
+  expect(screen.getByText("Wasser: Ablesungen fehlen")).toBeVisible();
 });
