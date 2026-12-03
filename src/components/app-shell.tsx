@@ -10,9 +10,9 @@ import type { ReactNode } from "react";
 const navigation = [
   { name: "Startseite", to: "/dashboard", icon: House },
   { name: "Standorte", to: "/filialen", icon: MapPin },
-  { name: "Meldungen", to: "/monatsmeldung", icon: ClipboardList },
   { name: "Standortvergleich", to: "/uebersichten", icon: ChartNoAxesColumnIncreasing },
   { name: "Sparpotential", to: "/sparpotential", icon: Coins },
+  { name: "Meldungen", to: "/monatsmeldung", icon: ClipboardList },
   { name: "Team", to: "/team", icon: UsersRound },
   { name: "Einstellungen", to: "/einstellungen", icon: Settings },
 ] as const;
