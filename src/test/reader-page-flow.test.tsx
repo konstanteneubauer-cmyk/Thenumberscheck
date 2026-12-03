@@ -1,5 +1,5 @@
 import type { ComponentType, ReactNode } from "react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const loadReaderWorkspace = vi.hoisted(() => vi.fn());
@@ -97,6 +97,7 @@ describe("simulated reader password and branch flow", () => {
     expect(screen.getByText("Eigene Teststandort", { exact: true })).toBeVisible();
 
     fireEvent.change(screen.getByLabelText(/Zählerstand/), { target: { value: "123,45" } });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Ablesung speichern" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Ablesung speichern" }));
     expect(await screen.findByRole("status")).toHaveTextContent(
       "sicher für Ihren zugewiesenen Standort",
@@ -126,7 +127,7 @@ describe("simulated reader password and branch flow", () => {
     expect(saveReaderReading).not.toHaveBeenCalled();
 
     fireEvent.change(stand, { target: { value: "12,5" } });
-    expect(save).toBeEnabled();
+    await waitFor(() => expect(save).toBeEnabled());
 
     fireEvent.click(screen.getByRole("button", { name: "Betriebsmittel" }));
     expect(screen.getByLabelText(/^Menge/)).toBeVisible();
@@ -137,7 +138,7 @@ describe("simulated reader password and branch flow", () => {
     fireEvent.change(material, { target: { value: "soap" } });
     expect(screen.getByLabelText(/^Menge in Flaschen/)).toBeVisible();
     fireEvent.change(screen.getByLabelText(/^Menge in Flaschen/), { target: { value: "0" } });
-    expect(save).toBeEnabled();
+    await waitFor(() => expect(save).toBeEnabled());
   });
 
   it("blocks an old pre-reset session before Auth is changed", async () => {

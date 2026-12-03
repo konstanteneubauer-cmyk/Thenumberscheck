@@ -1,8 +1,11 @@
-// @vitest-environment node
-import { expect, it } from "vitest";
+import { webcrypto } from "node:crypto";
+import { afterEach, expect, it, vi } from "vitest";
 import { nextReadingId } from "@/lib/live-reading";
 
+afterEach(() => { vi.unstubAllGlobals(); });
+
 it("reserves one insert per observed state, independently for each location and material", async () => {
+  vi.stubGlobal("crypto", webcrypto);
   const write = () => nextReadingId("Innenstadt", "strom", null, "previous");
   const [andy, dirk] = await Promise.all([write(), write()]);
   expect(andy).toEqual(dirk);

@@ -59,6 +59,7 @@ describe("Ablesungen der Unternehmensleitung", () => {
     fireEvent.keyDown(select, { key: "Enter" });
     fireEvent.click(await screen.findByRole("option", { name: "West" }));
     fireEvent.change(screen.getByLabelText(/Zählerstand/), { target: { value: "700" } });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Ablesung speichern" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Ablesung speichern" }));
     expect(await screen.findByText("Ablesung für West gespeichert.")).toBeTruthy();
     expect(saveReaderReading).toHaveBeenCalledWith(
