@@ -140,6 +140,7 @@ function SiteReadings({
     initialPageParam: null as HistoryCursor | null,
     getNextPageParam: (page) => page.next,
     enabled: historyVisible,
+    refetchInterval: 2000,
   });
   return (
     <>

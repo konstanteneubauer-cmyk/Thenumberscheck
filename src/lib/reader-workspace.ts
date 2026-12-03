@@ -1,3 +1,4 @@
+import { latestReceived, nextReadingId } from "./live-reading";
 import { z } from "zod";
 import { notifyReadingChange } from "./reading-changes";
 import { supabase } from "@/integrations/supabase/client";
@@ -26,6 +27,7 @@ export type ReaderWorkspace = z.infer<typeof workspaceSchema>;
 export type ReadingType = "strom" | "wasser" | "betriebsmittel";
 
 export type ReadingInput = {
+  previousId?: string | null;
   branchId: string;
   readingType: ReadingType;
   materialId: string | null;
@@ -97,7 +99,14 @@ export async function saveReaderReading(input: ReadingInput): Promise<void> {
   const validation = validateReading(input);
   if (validation) throw new Error(validation);
   const value = Number(input.value.trim().replace(",", "."));
+  let id: string | undefined;
+  if (input.previousId !== undefined) {
+    const latest = await latestReceived([input.branchId], input.readingType, input.materialId);
+    if ((latest?.id ?? null) !== input.previousId) throw new Error("Neue Ablesung vorhanden. Bitte den aktuellen Stand prüfen.");
+    id = await nextReadingId(input.branchId, input.readingType, input.materialId, input.previousId);
+  }
   const { error } = await supabase.from("readings").insert({
+    ...(id && { id }),
     branch_id: input.branchId,
     material_id: input.readingType === "betriebsmittel" ? input.materialId : null,
     reading_type: input.readingType,
@@ -106,6 +115,7 @@ export async function saveReaderReading(input: ReadingInput): Promise<void> {
     recorded_at: new Date(input.recordedAt).toISOString(),
     note: input.note.trim() || null,
   });
+  if (error?.code === "23505") throw new Error("Eine Ablesung wurde bereits gespeichert. Bitte den aktuellen Stand prüfen.");
   if (error)
     throw new Error(
       "Die Ablesung konnte nicht gespeichert werden. Ihr Zugriff oder die Eingabe wurde serverseitig abgelehnt.",

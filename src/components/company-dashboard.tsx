@@ -1,3 +1,4 @@
+import { useLatestReading } from "./use-latest-reading";
 import { useState } from "react";
 import { Building2, MapPin, FileCheck2, Hourglass, TriangleAlert, CircleCheck, CalendarDays, Megaphone, Info, Store, ArrowRight, ChevronDown, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -8,6 +9,13 @@ import type { CompanySetupState } from "@/lib/company-setup";
 export function getCompanyDashboardSummary(state: CompanySetupState) {
   const total = state.branches.filter(branch => branch.persisted).length;
   return { total, complete: 0, missing: total, flagged: 0 };
+}
+
+function LatestCompanyReading({ branches }: { branches: { id: string; name: string }[] }) {
+  const snapshot = useLatestReading(branches.map(branch => branch.id));
+  const row = snapshot?.row;
+  if (!row) return snapshot?.failed ? <p>Letzte Ablesung momentan nicht abrufbar.</p> : null;
+  return <p>Zuletzt eingegangen · {branches.find(branch => branch.id === row.branch_id)?.name} · {row.reading_type === "strom" ? "Strom" : row.reading_type === "wasser" ? "Wasser" : "Lagerbestand"} · <strong>{Number(row.value).toLocaleString("de-DE")} {row.unit}</strong></p>;
 }
 
 export function CompanyDashboard({ state: companySetup, onEdit, focusOnActions = false }: {
@@ -89,6 +97,7 @@ export function CompanyDashboard({ state: companySetup, onEdit, focusOnActions =
             <h2>Standortstatus</h2>
             <span>{persistedBranches.length} {persistedBranches.length === 1 ? "Standort" : "Standorte"}</span>
           </div>
+          {focusOnActions && <LatestCompanyReading branches={persistedBranches} />}
           {persistedBranches.length === 0 ? (
             <div className="setup-card cloud-empty">
               <Store size={26} aria-hidden="true" />

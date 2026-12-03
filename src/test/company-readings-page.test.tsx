@@ -8,6 +8,7 @@ const { loadReadingSites, loadSiteReadings, saveReaderReading } = vi.hoisted(() 
   loadSiteReadings: vi.fn(),
   saveReaderReading: vi.fn(),
 }));
+vi.mock("@/lib/live-reading", () => ({ latestReceived: async () => null }));
 vi.mock("@/lib/company-readings", () => ({ loadReadingSites, loadSiteReadings }));
 vi.mock("@/lib/reader-workspace", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/reader-workspace")>()),

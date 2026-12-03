@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   ClipboardList,
   Eye,
@@ -57,11 +57,15 @@ function ReaderPage() {
   const [busy, setBusy] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
+  const loadSequence = useRef(0);
   const load = useCallback(async () => {
+    const sequence = ++loadSequence.current;
     setLoadError("");
     try {
-      setWorkspace(await loadReaderWorkspace());
+      const next = await loadReaderWorkspace();
+      if (sequence === loadSequence.current) setWorkspace(next);
     } catch (error) {
+      if (sequence !== loadSequence.current) return;
       setWorkspace(null);
       setLoadError(
         error instanceof Error ? error.message : "Ihre Standortdaten konnten nicht geladen werden.",
@@ -80,16 +84,21 @@ function ReaderPage() {
 
   useEffect(() => {
     if (access?.kind !== "company_member" || access.role !== "filialleiter") return;
+    let pending = false;
     const refresh = () => {
-      if (document.visibilityState === "visible") void load();
+      if (pending || document.hidden) return;
+      pending = true;
+      void load().finally(() => { pending = false; });
     };
+    const interval = tab === "history" ? window.setInterval(refresh, 2000) : undefined;
     window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", refresh);
     return () => {
+      window.clearInterval(interval);
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [access, load]);
+  }, [access, load, tab]);
 
   const signOut = async () => {
     setSigningOut(true);

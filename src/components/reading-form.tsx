@@ -1,3 +1,4 @@
+import { useLatestReading } from "./use-latest-reading";
 import { useRef, useState, type FormEvent } from "react";
 import { Droplets, History, Package, Save, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -29,6 +30,11 @@ export function ReadingForm({ branchId, materials, onStart, onSaved }: ReadingFo
   const material = materials.find((item) => item.id === materialId);
 
   const isMaterial = readingType === "betriebsmittel";
+  const snapshot = useLatestReading([branchId], readingType, isMaterial ? materialId : null);
+  const [baseline, setBaseline] = useState<string | null | undefined>();
+  const currentId = snapshot?.row?.id ?? null;
+  const changed = Boolean(value) && baseline !== undefined && baseline !== currentId;
+  const resetDraft = () => { setValue(""); setBaseline(undefined); setError(""); };
   const unit =
     readingType === "strom" ? "kWh" : readingType === "wasser" ? "m³" : (material?.unit ?? "");
   const reading = {
@@ -44,7 +50,7 @@ export function ReadingForm({ branchId, materials, onStart, onSaved }: ReadingFo
 
   const submitReading = async (event: FormEvent) => {
     event.preventDefault();
-    if (inFlight.current) return;
+    if (inFlight.current || !snapshot || snapshot.failed || changed) return;
     if (validation) {
       setError(validation);
       return;
@@ -54,7 +60,7 @@ export function ReadingForm({ branchId, materials, onStart, onSaved }: ReadingFo
     setError("");
     onStart();
     try {
-      await saveReaderReading(reading);
+      await saveReaderReading({ ...reading, previousId: currentId });
       setValue("");
       setNote("");
       setRecordedAt(localDateTimeValue());
@@ -85,7 +91,7 @@ export function ReadingForm({ branchId, materials, onStart, onSaved }: ReadingFo
           <button
             type="button"
             className={readingType === "strom" ? "is-active" : ""}
-            onClick={() => setReadingType("strom")}
+            onClick={() => { if (readingType !== "strom") resetDraft(); setReadingType("strom"); }}
           >
             <Zap size={18} />
             Strom
@@ -93,7 +99,7 @@ export function ReadingForm({ branchId, materials, onStart, onSaved }: ReadingFo
           <button
             type="button"
             className={readingType === "wasser" ? "is-active" : ""}
-            onClick={() => setReadingType("wasser")}
+            onClick={() => { if (readingType !== "wasser") resetDraft(); setReadingType("wasser"); }}
           >
             <Droplets size={18} />
             Wasser
@@ -101,7 +107,7 @@ export function ReadingForm({ branchId, materials, onStart, onSaved }: ReadingFo
           <button
             type="button"
             className={readingType === "betriebsmittel" ? "is-active" : ""}
-            onClick={() => setReadingType("betriebsmittel")}
+            onClick={() => { if (!isMaterial) resetDraft(); setReadingType("betriebsmittel"); }}
             disabled={!materials.length}
           >
             <Package size={18} />
@@ -117,7 +123,7 @@ export function ReadingForm({ branchId, materials, onStart, onSaved }: ReadingFo
               <select
                 id="reading-material"
                 value={materialId}
-                onChange={(event) => setMaterialId(event.target.value)}
+                onChange={(event) => { resetDraft(); setMaterialId(event.target.value); }}
               >
                 <option value="">Bitte auswählen</option>
                 {materials.map((item) => (
@@ -137,7 +143,7 @@ export function ReadingForm({ branchId, materials, onStart, onSaved }: ReadingFo
               id="reading-value"
               inputMode="decimal"
               value={value}
-              onChange={(event) => setValue(event.target.value)}
+              onChange={(event) => { if (!value) setBaseline(currentId); setValue(event.target.value); }}
               placeholder={isMaterial ? "Menge eingeben" : "Aktueller Stand"}
               aria-describedby={readingType === "betriebsmittel" ? "reading-unit-hint" : undefined}
             />
@@ -170,7 +176,12 @@ export function ReadingForm({ branchId, materials, onStart, onSaved }: ReadingFo
             placeholder="Besonderheiten zur Ablesung"
           />
         </label>
-        <Button type="submit" variant="gold" disabled={busy || Boolean(validation)}>
+        {snapshot?.failed ? <p role="alert">Der Standortstand ist gerade nicht erreichbar.</p> :
+          snapshot?.row && <p>Zuletzt eingegangen: <strong>{Number(snapshot.row.value).toLocaleString("de-DE")} {snapshot.row.unit}</strong> · abgelesen am {formatDateDe(snapshot.row.recorded_at)}</p>}
+        {changed && !snapshot?.failed && <div role="alert">Neue Ablesung vorhanden. Bitte Ihre Eingabe prüfen.
+          <Button type="button" variant="outline" onClick={() => { setBaseline(currentId); setError(""); }}>Stand geprüft</Button>
+        </div>}
+        <Button type="submit" variant="gold" disabled={busy || !snapshot || snapshot.failed || changed || Boolean(validation)}>
           <Save size={17} />
           {busy ? "Wird gespeichert …" : "Ablesung speichern"}
         </Button>
