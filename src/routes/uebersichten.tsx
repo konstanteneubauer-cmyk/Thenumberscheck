@@ -1,9 +1,9 @@
 import { CompanySignature } from "@/components/company-signature";
 import { listenForReadingChanges } from "@/lib/reading-changes";
-import { useEffect, useMemo, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
-import { CheckCircle2, ClipboardList, Droplets, Info, Zap } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { SignOutButton } from "@/components/sign-out-button";
 import { Button } from "@/components/ui/button";
@@ -14,25 +14,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { checkAccountAccess } from "@/lib/account-auth";
 import { savingsDay } from "@/lib/savings";
 import {
-  compareSites,
+  materialDifference,
   monthDay,
   monthName,
   monthOptions,
   type ComparisonMetric,
   type ComparisonSite,
   type Sample,
-  type SiteResult,
 } from "@/lib/site-comparison";
+import { historyMonths, meterMonth, observedMean, stockMonth } from "@/lib/site-history";
 import { loadComparisonSettings, loadComparisonReadings } from "@/lib/site-comparison-data";
 
 export const Route = createFileRoute("/uebersichten")({
@@ -64,7 +57,6 @@ const moment = new Intl.DateTimeFormat("de-DE", {
   timeStyle: "short",
   timeZone: "Europe/Berlin",
 });
-const shortDate = (day: string) => day.split("-").reverse().join(".");
 const unitLabel = (metric: ComparisonMetric) => metric.unit + "/" + metric.basis.label;
 const valueWithUnit = (n: number, unit: string) => number.format(n) + " " + unit;
 const refreshMs = 15_000;
@@ -122,7 +114,8 @@ function Standortvergleich() {
   const current = savingsDay(new Date()).slice(0, 7);
   const previous = monthDay(current, -1, 1).slice(0, 7);
   const [pickedMonth, setMonth] = useState("");
-  const [pickedMetric, setMetric] = useState("strom");
+  const [category, setCategory] = useState<"strom" | "wasser" | "material">("strom");
+  const [pickedMaterial, setMaterial] = useState("");
   const scope = [access.userId, access.companyId];
   const settings = useQuery({
     queryKey: ["comparison-settings", ...scope],
@@ -132,17 +125,27 @@ function Standortvergleich() {
   const month = pickedMonth || (settings.data?.earliest === current ? current : previous);
   const earliest = settings.data?.earliest;
   const firstOption = earliest && earliest < previous ? earliest : previous;
-  const months = useMemo(() => monthOptions(current, firstOption), [current, firstOption]);
-  const metric =
-    settings.data?.metrics.find((m) => m.id === pickedMetric) ?? settings.data?.metrics[0];
-  const readings = useQuery({
-    queryKey: ["comparison-readings", ...scope, month, metric?.id],
-    queryFn: ({ signal }) => loadComparisonReadings(access.companyId, month, metric!.id, signal),
-    enabled: !!metric && !!settings.data?.sites.length,
-    refetchInterval: refreshMs,
-    refetchOnWindowFocus: "always",
-    refetchOnReconnect: "always",
+  const months = monthOptions(current, firstOption);
+  const metrics = settings.data?.metrics ?? [];
+  const materials = metrics.filter((m) => m.id !== "strom" && m.id !== "wasser");
+  const isStock = category === "material";
+  const metric = isStock
+    ? (materials.find((m) => m.id === pickedMaterial) ?? materials[0])
+    : metrics.find((m) => m.id === category);
+  const visibleMonths = historyMonths(month);
+  const sites = settings.data?.sites ?? [];
+  const readings = useQueries({
+    queries: visibleMonths.map((period) => ({
+      queryKey: ["comparison-readings", ...scope, period, metric?.id],
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        loadComparisonReadings(access.companyId, period, metric!.id, signal),
+      enabled: !!metric && sites.length > 0 && !!earliest && period >= earliest,
+      refetchInterval: refreshMs,
+      refetchOnWindowFocus: "always" as const,
+      refetchOnReconnect: "always" as const,
+    })),
   });
+  const active = readings.filter((_, i) => earliest && visibleMonths[i]! >= earliest);
   return (
     <AppShell>
       <header className="dashboard-header">
@@ -154,12 +157,11 @@ function Standortvergleich() {
       </header>
       {settings.isError ? (
         <LoadError retry={() => void settings.refetch()} />
-      ) : !settings.data || !metric ? (
+      ) : !settings.data ? (
         <p role="status">Standorte werden geladen …</p>
-      ) : !settings.data.sites.length ? (
+      ) : !sites.length ? (
         <section className="report-panel">
           <h2>Ersten Standort anlegen</h2>
-          <p>Sobald Standorte und Ablesungen vorliegen, sehen Sie hier Ihre Verbrauchswerte.</p>
           <Button variant="gold" asChild>
             <Link to="/filialen">Standorte verwalten</Link>
           </Button>
@@ -167,32 +169,48 @@ function Standortvergleich() {
       ) : (
         <>
           <div className="comparison-filters">
+            <div className="site-history-tabs" role="group" aria-label="Kennzahl">
+              {(
+                [
+                  ["strom", "Strom"],
+                  ["wasser", "Wasser"],
+                  ["material", "Betriebsmittel"],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={category === id}
+                  onClick={() => setCategory(id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
             <Choice label="Vergleichsmonat" value={month} options={months} onChange={setMonth} />
-            <Choice
-              label="Kennzahl"
-              value={metric.id}
-              options={settings.data.metrics}
-              onChange={setMetric}
-            />
+            {isStock && metric && (
+              <Choice
+                label="Betriebsmittel"
+                value={metric.id}
+                options={materials}
+                onChange={setMaterial}
+              />
+            )}
           </div>
-          {readings.isError ? (
-            <LoadError retry={() => void readings.refetch()} />
-          ) : !readings.data ? (
+          {!metric ? (
+            <p>Keine Betriebsmittel hinterlegt.</p>
+          ) : active.some((query) => query.isError) ? (
+            <LoadError retry={() => active.forEach((query) => void query.refetch())} />
+          ) : active.some((query) => query.isPending) ? (
             <p role="status">Ablesungen werden verglichen …</p>
-          ) : metric.id === "strom" || metric.id === "wasser" ? (
-            <MeterOverview
-              key={month + metric.id}
-              sites={settings.data.sites}
-              samples={readings.data}
-              metric={metric}
-              month={month}
-            />
           ) : (
-            <MaterialOverview
-              sites={settings.data.sites}
-              samples={readings.data}
+            <HistoryGrid
+              key={access.companyId + ":" + metric.id}
+              sites={sites}
               metric={metric}
-              month={month}
+              isStock={isStock}
+              periods={visibleMonths}
+              samples={readings.map((query) => query.data ?? [])}
             />
           )}
         </>
@@ -201,304 +219,193 @@ function Standortvergleich() {
   );
 }
 
-function MeterOverview({
+const monthShort = new Intl.DateTimeFormat("de-DE", { month: "short", timeZone: "UTC" });
+const shortMonth = (month: string) => monthShort.format(new Date(month + "-15T12:00:00Z"));
+
+function HistoryGrid({
   sites,
-  samples,
   metric,
-  month,
+  isStock,
+  periods,
+  samples,
 }: {
   sites: ComparisonSite[];
-  samples: Sample[];
   metric: ComparisonMetric;
-  month: string;
+  isStock: boolean;
+  periods: string[];
+  samples: Sample[][];
 }) {
-  const result = useMemo(
-    () => compareSites(sites, samples, month, metric),
-    [sites, samples, month, metric],
-  );
-  const { priority, peers, period, reference, rows } = result;
-  const [detailId, setDetail] = useState<string | null>(null);
-  const detail = rows.find((row) => row.site.id === detailId);
-  const unit = unitLabel(metric);
-  const timeRange = period ? shortDate(period.from) + " bis " + shortDate(period.to) : "";
-  const eligible = peers.length >= 3;
-  const dual = peers.length === 2;
-  const top = peers[0],
-    lower = peers[1];
-  const Icon = priority ? (metric.id === "strom" ? Zap : Droplets) : eligible ? CheckCircle2 : Info;
-  let title = "Für den Vergleich fehlen passende Ablesungen";
-  let note =
-    "Jeder Standort braucht einen Anfangs- und Endstand für denselben Zeitraum und eine gültige Bezugsgröße.";
-  if (priority) {
-    title = priority.site.name + " verbraucht mehr " + metric.label + " pro " + metric.basis.label;
-    note =
-      valueWithUnit(priority.excess!, metric.unit) +
-      " mehr als beim Unternehmenswert für diesen Standort.";
-  } else if (eligible) {
-    title =
-      reference === 0
-        ? "Alle verglichenen Standorte melden null Verbrauch"
-        : "Kein Standort liegt deutlich über dem Unternehmenswert";
-    note = "Verglichen wurden " + peers.length + " von " + sites.length + " Standorten.";
-  } else if (dual && top && lower) {
-    title = "Zwei Standorte im Vergleich";
-    if (top.intensity === lower.intensity) {
-      note = top.site.name + " und " + lower.site.name + " liegen gleichauf.";
-    } else if (lower.intensity! > 0) {
-      const more = percent.format(top.intensity! / lower.intensity! - 1).replace("+", "");
-      note =
-        top.site.name +
-        " verbraucht pro " +
-        metric.basis.label +
-        " " +
-        more +
-        " mehr " +
-        metric.label +
-        " als " +
-        lower.site.name +
-        ".";
-    } else {
-      note =
-        top.site.name +
-        " liegt bei " +
-        valueWithUnit(top.intensity!, unit) +
-        ", " +
-        lower.site.name +
-        " bei null.";
+  const meter = isStock
+    ? []
+    : periods.map((month, i) => meterMonth(sites, samples[i]!, month, metric));
+  const stock = isStock
+    ? periods.map((month, i) => stockMonth(samples[i]!, month, metric.unit))
+    : [];
+  const logs = periods.map((month, i) => {
+    const bySite = new Map<string, Sample[]>();
+    for (const sample of samples[i]!) {
+      const date = new Date(sample.recorded_at);
+      if (!Number.isFinite(date.getTime()) || savingsDay(date).slice(0, 7) !== month) continue;
+      const group = bySite.get(sample.branch_id) ?? [];
+      group.push(sample);
+      bySite.set(sample.branch_id, group);
     }
-  } else if (sites.length === 1) {
-    title = "Ein Standort erfasst";
-    note =
-      "Hier sehen Sie den Einzelwert. Für einen Standortvergleich wird ein weiterer Standort benötigt.";
-  }
+    for (const group of bySite.values())
+      group.sort((a, b) => Date.parse(a.recorded_at) - Date.parse(b.recorded_at));
+    return bySite;
+  });
+  const isWater = metric.id === "wasser";
+  const unit = isWater ? "m³" : metric.unit;
+  const scale = isWater ? 1000 : 1;
+  const columnTitle = isStock
+    ? "Gezählter Bestand"
+    : `Abweichung zum Filialschnitt · ${metric.label} pro ${metric.basis.label}`;
   return (
-    <div className="comparison-page">
-      {period && !period.whole && (
-        <p className="comparison-period">
-          <Info size={17} /> Teilzeitraum {timeRange} · Für den vollen Monat fehlen Grenzablesungen.
-        </p>
-      )}
-      <section
-        className={priority ? "comparison-notice is-priority" : "comparison-notice"}
-        aria-label="Vergleichshinweis"
-      >
-        <span className="comparison-icon">
-          <Icon aria-hidden="true" />
+    <section className="site-history" aria-label="Standortverlauf">
+      <div className="site-history-head">
+        <h2>{columnTitle}</h2>
+        <span>
+          {monthName(periods[0]!)} bis {monthName(periods.at(-1)!)}
         </span>
-        <div className="comparison-message">
-          {priority && <strong className="comparison-kicker">Zuerst prüfen</strong>}
-          <h2>{title}</h2>
-          <p>{note}</p>
-        </div>
-        {priority && (
-          <div className="comparison-action">
-            <strong>{percent.format(priority.difference!)}</strong>
-            <span>zum Unternehmenswert</span>
-            <Button variant="gold" onClick={() => setDetail(priority.site.id)}>
-              Standort prüfen
-            </Button>
-          </div>
-        )}
-      </section>
-      <section aria-label="Verbrauch je Standort">
-        <h2 className="comparison-list-title">Ihre Standorte</h2>
-        <ul className="comparison-list">
-          {rows.map((row) => (
-            <li key={row.site.id}>
-              <button
-                type="button"
-                className={row === priority ? "is-priority" : ""}
-                onClick={() => setDetail(row.site.id)}
-              >
-                <strong>{row.site.name}</strong>
-                <span>{row.reason || valueWithUnit(row.intensity!, unit)}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-        {reference !== null && (
-          <p className="comparison-reference">
-            Unternehmenswert <strong>{valueWithUnit(reference, unit)}</strong> · {peers.length} von{" "}
-            {sites.length} Standorten
-          </p>
-        )}
-      </section>
-      <details className="comparison-method">
-        <summary>Wie wird verglichen?</summary>
-        <p>
-          Der Monatsverbrauch ist die Differenz zwischen dem eindeutigen Zählerstand am 1. des
-          Monats und am 1. des Folgemonats. Fehlt eine Grenze, zeigt TNC den tatsächlich abgelesenen
-          Teilzeitraum mit Datum.
-        </p>
-        <p>
-          Verglichen werden Standorte mit gleichen Anfangs- und Endtagen. Ab drei Standorten teilt
-          TNC deren Gesamtverbrauch durch die Summe der aktuell hinterlegten{" "}
-          {metric.id === "strom" ? "Flächen" : "Kapazitäten"}. Ab 15 % Mehrverbrauch wird der
-          Standort mit der größten zusätzlichen Menge zuerst angezeigt. Auslastung und
-          Öffnungszeiten können Unterschiede erklären.
-        </p>
-      </details>
-      <Dialog
-        open={!!detail}
-        onOpenChange={(open) => {
-          if (!open) setDetail(null);
-        }}
-      >
-        <DialogContent className="comparison-dialog">
-          <DialogHeader>
-            <DialogTitle>{detail?.site.name}</DialogTitle>
-            <DialogDescription>
-              {metric.label} · {monthName(month)}
-            </DialogDescription>
-          </DialogHeader>
-          {detail && (
-            <SiteDetails row={detail} metric={metric} peers={peers} reference={reference} />
-          )}
-        </DialogContent>
-      </Dialog>
-    </div>
-  );
-}
-
-function SiteDetails({
-  row,
-  metric,
-  peers,
-  reference,
-}: {
-  row: SiteResult;
-  metric: ComparisonMetric;
-  peers: SiteResult[];
-  reference: number | null;
-}) {
-  const m = row.measured;
-  const unit = unitLabel(metric);
-  return (
-    <>
-      {row.reason && <p className="comparison-reason">{row.reason}</p>}
-      {m && (
-        <dl className="comparison-values">
-          <dt>Anfangsstand · {moment.format(new Date(m.first.recorded_at))}</dt>
-          <dd>{valueWithUnit(m.first.value, m.first.unit)}</dd>
-          <dt>Endstand · {moment.format(new Date(m.last.recorded_at))}</dt>
-          <dd>{valueWithUnit(m.last.value, m.last.unit)}</dd>
-          <dt>Verbrauch im Zeitraum</dt>
-          <dd>{valueWithUnit(m.amount, metric.unit)}</dd>
-          {row.size > 0 && (
-            <>
-              <dt>{metric.id === "strom" ? "Hinterlegte Fläche" : "Hinterlegte Kapazität"}</dt>
-              <dd>
-                {number.format(row.size)}{" "}
-                {metric.basis.key === "area" ? "m²" : "(" + metric.basis.label + ")"}
-              </dd>
-            </>
-          )}
-          {row.intensity !== null && (
-            <>
-              <dt>Verbrauch pro {metric.basis.label}</dt>
-              <dd>{valueWithUnit(row.intensity, unit)}</dd>
-            </>
-          )}
-          {reference !== null && !row.reason && (
-            <>
-              <dt>Unternehmenswert</dt>
-              <dd>{valueWithUnit(reference, unit)}</dd>
-            </>
-          )}
-          {row.difference !== null && (
-            <>
-              <dt>Abweichung</dt>
-              <dd>{percent.format(row.difference)}</dd>
-            </>
-          )}
-        </dl>
-      )}
-      {m && !row.reason && peers.length > 1 && (
-        <p>Verglichene Standorte: {peers.map((p) => p.site.name).join(", ")}.</p>
-      )}
-      {!m && <p>Bitte prüfen Sie die gespeicherten Ablesungen dieses Standorts.</p>}
-      {!m && (
-        <Button variant="gold" asChild>
-          <Link to="/ablesungen">Zu den Ablesungen</Link>
-        </Button>
-      )}
-    </>
-  );
-}
-
-function MaterialOverview({
-  sites,
-  samples,
-  metric,
-  month,
-}: {
-  sites: ComparisonSite[];
-  samples: Sample[];
-  metric: ComparisonMetric;
-  month: string;
-}) {
-  const latest = new Map<string, Sample>();
-  const conflicting = new Set<string>();
-  for (const sample of samples) {
-    if (savingsDay(new Date(sample.recorded_at)).slice(0, 7) !== month) continue;
-    const before = latest.get(sample.branch_id);
-    if (!before || Date.parse(sample.recorded_at) > Date.parse(before.recorded_at)) {
-      latest.set(sample.branch_id, sample);
-      conflicting.delete(sample.branch_id);
-    } else if (
-      Date.parse(sample.recorded_at) === Date.parse(before.recorded_at) &&
-      (before.value !== sample.value || before.unit !== sample.unit)
-    ) {
-      conflicting.add(sample.branch_id);
-    }
-  }
-  return (
-    <section className="comparison-page">
-      <div className="comparison-notice">
-        <span className="comparison-icon">
-          <ClipboardList />
-        </span>
-        <div className="comparison-message">
-          <h2>Zuletzt gezählter Lagerbestand</h2>
-          <p>
-            Jeder Wert ist eine Bestandsaufnahme im gewählten Monat. Für den Verbrauch wären
-            zusätzlich Lieferungen und Umlagerungen erforderlich.
-          </p>
-        </div>
       </div>
-      <div>
-        <h2 className="comparison-list-title">{metric.label}</h2>
-        <ul className="comparison-list">
-          {sites.map((site) => {
-            const row = latest.get(site.id);
-            const size = Number((site.counts[metric.basis.key] ?? "").replace(",", "."));
-            return (
-              <li key={site.id}>
-                <div>
-                  <strong>{site.name}</strong>
-                  <span>
-                    {conflicting.has(site.id) ? (
-                      "Zählstände zum selben Zeitpunkt prüfen"
-                    ) : row ? (
-                      <>
-                        {valueWithUnit(row.value, row.unit)} ·{" "}
-                        {moment.format(new Date(row.recorded_at))}
-                        <small className="block">
-                          {size > 0 && row.unit === metric.unit
-                            ? valueWithUnit(row.value / size, unitLabel(metric))
-                            : "Bezugsgröße oder Einheit prüfen"}
-                        </small>
-                      </>
-                    ) : (
-                      "Zählung fehlt"
-                    )}
-                  </span>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      </div>
+      {sites.map((site) => {
+        const rows = periods.map((_, i) => meter[i]?.get(site.id));
+        const counts = periods.map((_, i) => stock[i]?.get(site.id));
+        const values = periods.map((_, i) =>
+          isStock
+            ? (counts[i]?.value ?? null)
+            : rows[i]?.measured
+              ? rows[i]!.measured!.amount / scale
+              : null,
+        );
+        const mean = observedMean(values);
+        return (
+          <details className="site-history-card" key={site.id} aria-label={site.name}>
+            <summary>
+              <span className="site-history-name">
+                <strong>{site.name}</strong>
+                <span>
+                  {isStock ? "Ø Monatsbestand" : "Monatsdurchschnitt"}:{" "}
+                  {mean.value === null ? "–" : valueWithUnit(mean.value, unit)}
+                </span>
+                {mean.count > 0 && mean.count < periods.length && (
+                  <small>
+                    {mean.count} von {periods.length} Monaten
+                  </small>
+                )}
+              </span>
+              <span className="site-history-months">
+                {periods.map((month, i) => {
+                  const value = isStock ? values[i] : rows[i]?.difference;
+                  const flagged = !isStock && value != null && value >= materialDifference - 1e-12;
+                  return (
+                    <span key={month}>
+                      <span title={monthName(month)}>{shortMonth(month)}</span>
+                      <strong
+                        className={flagged ? "is-high" : ""}
+                        aria-label={value == null ? "Nicht vergleichbar" : undefined}
+                      >
+                        {value == null
+                          ? "–"
+                          : isStock
+                            ? valueWithUnit(value, unit)
+                            : percent.format(value)}
+                      </strong>
+                    </span>
+                  );
+                })}
+              </span>
+              <span className="site-history-toggle">
+                <span className="when-closed">Verlauf öffnen</span>
+                <span className="when-open">Verlauf schließen</span>
+                <ChevronDown size={16} aria-hidden="true" />
+              </span>
+            </summary>
+            <div className="site-history-body">
+              <dl className="site-history-values">
+                {periods.map((month, i) => (
+                  <div key={month}>
+                    <dt>
+                      <strong>{monthName(month)}</strong>
+                    </dt>
+                    <dd>
+                      {values[i] == null ? "Keine Monatsdaten" : valueWithUnit(values[i]!, unit)}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+              <details className="site-history-method">
+                <summary>{isStock ? "Bestandsablesungen" : "Ablesungen & Rechenweg"}</summary>
+                {mean.value !== null && (
+                  <p className="mt-2">
+                    {isStock ? "Ø Monatsbestand" : "Monatsdurchschnitt"}: (
+                    {values
+                      .filter((value) => value !== null)
+                      .map((value) => number.format(value!))
+                      .join(" + ")}
+                    ) ÷ {mean.count} = {valueWithUnit(mean.value, unit)}
+                  </p>
+                )}
+                <dl>
+                  {periods.map((month, i) => {
+                    const row = rows[i],
+                      measured = row?.measured,
+                      count = counts[i];
+                    return (
+                      <div key={month}>
+                        <dt>
+                          <strong>{monthName(month)}</strong>
+                        </dt>
+                        <dd>
+                          {isStock ? (
+                            count ? (
+                              moment.format(new Date(count.recorded_at)) +
+                              " · " +
+                              valueWithUnit(count.value, unit)
+                            ) : (
+                              "Kein eindeutiger Bestand"
+                            )
+                          ) : measured ? (
+                            <>
+                              <span>
+                                {moment.format(new Date(measured.first.recorded_at))}:{" "}
+                                {valueWithUnit(measured.first.value, unit)} ·{" "}
+                                {moment.format(new Date(measured.last.recorded_at))}:{" "}
+                                {valueWithUnit(measured.last.value, unit)}
+                              </span>
+                              <span>
+                                Endstand minus Anfangsstand:{" "}
+                                {valueWithUnit(measured.amount / scale, unit)}
+                              </span>
+                              {row.reference !== null && (
+                                <span>
+                                  {valueWithUnit(measured.amount, metric.unit)} ÷{" "}
+                                  {number.format(row.size)} {metric.basis.label} ={" "}
+                                  {valueWithUnit(measured.amount / row.size, unitLabel(metric))}.
+                                  Filialschnitt ({row.peers} Standorte, gerundet):{" "}
+                                  {valueWithUnit(row.reference, unitLabel(metric))}.
+                                </span>
+                              )}
+                            </>
+                          ) : (
+                            "Keine eindeutigen Ablesungen für den vollen Monat."
+                          )}
+                          {(logs[i]?.get(site.id) ?? []).map((entry) => (
+                            <span className="text-muted-foreground" key={entry.id}>
+                              {moment.format(new Date(entry.recorded_at))} ·{" "}
+                              {valueWithUnit(entry.value, entry.unit)}
+                            </span>
+                          ))}
+                        </dd>
+                      </div>
+                    );
+                  })}
+                </dl>
+              </details>
+            </div>
+          </details>
+        );
+      })}
     </section>
   );
 }

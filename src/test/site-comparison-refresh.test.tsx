@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ComponentType, ReactNode } from "react";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
 const { loadComparisonSettings, loadComparisonReadings } = vi.hoisted(() => ({
@@ -40,16 +40,18 @@ it("updates the open comparison and its open details after a remote correction w
     metrics: [{ id: "strom", label: "Strom", unit: "kWh", basis: { key: "area", label: "m²" } }],
   });
   let consumption = 1400;
-  loadComparisonReadings.mockImplementation(async () =>
-    sites.flatMap((s, i) =>
-      [0, [1000, consumption, 1600][i]!].map((value, k) => ({
-        id: s.id + k,
-        branch_id: s.id,
-        value,
-        unit: "kWh",
-        recorded_at: k ? "2026-12-01T08:00:00Z" : "2026-11-01T08:00:00Z",
-      })),
-    ),
+  loadComparisonReadings.mockImplementation(async (_company, month) =>
+    month !== "2026-11"
+      ? []
+      : sites.flatMap((s, i) =>
+          [0, [1000, consumption, 1600][i]!].map((value, k) => ({
+            id: s.id + k,
+            branch_id: s.id,
+            value,
+            unit: "kWh",
+            recorded_at: k ? "2026-12-01T08:00:00Z" : "2026-11-01T08:00:00Z",
+          })),
+        ),
   );
   const Page = Route.options.component!;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -61,19 +63,19 @@ it("updates the open comparison and its open details after a remote correction w
   await act(async () => {
     await vi.advanceTimersByTimeAsync(100);
   });
-  expect(screen.getByText("B verbraucht mehr Strom pro m²")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Standort prüfen" }));
-  expect(
-    within(screen.getByRole("dialog")).getByText("+40 %", {
-      normalizer: (t) => t.replace(/\s/g, " "),
-    }),
-  ).toBeTruthy();
+  const b = document.querySelector<HTMLDetailsElement>('details[aria-label="B"]')!;
+  expect(within(b).getByText("+40 %", { normalizer: (t) => t.replace(/\s/g, " ") })).toBeTruthy();
+  expect(within(b).getByText("Monatsdurchschnitt: 1.400 kWh")).toBeTruthy();
+  fireEvent.click(b.querySelector("summary")!);
+  expect(b.open).toBe(true);
   consumption = 800;
   await act(async () => {
     await vi.advanceTimersByTimeAsync(15_100);
   });
-  expect(screen.getByText("A verbraucht mehr Strom pro m²")).toBeTruthy();
-  expect(within(screen.getByRole("dialog")).getByText("8,5 kWh/m²")).toBeTruthy();
+  const a = document.querySelector<HTMLDetailsElement>('details[aria-label="A"]')!;
+  expect(within(a).getByText("+17,6 %", { normalizer: (t) => t.replace(/\s/g, " ") })).toBeTruthy();
+  expect(within(b).getByText("Monatsdurchschnitt: 800 kWh")).toBeTruthy();
+  expect(b.open).toBe(true);
   expect(loadComparisonReadings.mock.calls.length).toBeGreaterThan(1);
   client.clear();
 });
