@@ -105,6 +105,40 @@ describe("simulated reader password and branch flow", () => {
     );
   });
 
+  it("keeps save disabled for invalid values and labels material quantities with their unit", async () => {
+    loadReaderWorkspace.mockResolvedValue({
+      ...completedWorkspace,
+      materials: [
+        { id: "paper", name: "Papierhandtücher", unit: "Packungen" },
+        { id: "soap", name: "Spülmittel", unit: "Flaschen" },
+      ],
+    });
+    renderReader();
+
+    const stand = await screen.findByLabelText(/Zählerstand/);
+    const save = screen.getByRole("button", { name: "Ablesung speichern" });
+    for (const value of ["", "abc", "-1"]) {
+      fireEvent.change(stand, { target: { value } });
+      expect(save).toBeDisabled();
+    }
+    fireEvent.submit(save.closest("form")!);
+    expect(saveReaderReading).not.toHaveBeenCalled();
+
+    fireEvent.change(stand, { target: { value: "12,5" } });
+    expect(save).toBeEnabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Betriebsmittel" }));
+    expect(screen.getByLabelText(/^Menge/)).toBeVisible();
+    expect(save).toBeDisabled();
+    const material = screen.getByLabelText(/^Betriebsmittel/);
+    fireEvent.change(material, { target: { value: "paper" } });
+    expect(screen.getByLabelText(/^Menge in Packungen/)).toBeVisible();
+    fireEvent.change(material, { target: { value: "soap" } });
+    expect(screen.getByLabelText(/^Menge in Flaschen/)).toBeVisible();
+    fireEvent.change(screen.getByLabelText(/^Menge in Flaschen/), { target: { value: "0" } });
+    expect(save).toBeEnabled();
+  });
+
   it("blocks an old pre-reset session before Auth is changed", async () => {
     loadReaderWorkspace.mockResolvedValue(workspace);
     ensureReaderPasswordChangeSession.mockRejectedValue(

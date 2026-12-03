@@ -5,6 +5,7 @@ import { formatDateDe } from "@/lib/account-auth";
 import {
   localDateTimeValue,
   saveReaderReading,
+  validateReading,
   type ReaderWorkspace,
   type ReadingType,
 } from "@/lib/reader-workspace";
@@ -27,25 +28,33 @@ export function ReadingForm({ branchId, materials, onStart, onSaved }: ReadingFo
   const inFlight = useRef(false);
   const material = materials.find((item) => item.id === materialId);
 
+  const isMaterial = readingType === "betriebsmittel";
+  const unit =
+    readingType === "strom" ? "kWh" : readingType === "wasser" ? "m³" : (material?.unit ?? "");
+  const reading = {
+    branchId,
+    readingType,
+    materialId: isMaterial ? (material?.id ?? null) : null,
+    value,
+    unit,
+    recordedAt,
+    note,
+  };
+  const validation = validateReading(reading);
+
   const submitReading = async (event: FormEvent) => {
     event.preventDefault();
     if (inFlight.current) return;
+    if (validation) {
+      setError(validation);
+      return;
+    }
     inFlight.current = true;
-    const unit =
-      readingType === "strom" ? "kWh" : readingType === "wasser" ? "m³" : (material?.unit ?? "");
     setBusy(true);
     setError("");
     onStart();
     try {
-      await saveReaderReading({
-        branchId,
-        readingType,
-        materialId: readingType === "betriebsmittel" ? materialId : null,
-        value,
-        unit,
-        recordedAt,
-        note,
-      });
+      await saveReaderReading(reading);
       setValue("");
       setNote("");
       setRecordedAt(localDateTimeValue());
@@ -121,20 +130,15 @@ export function ReadingForm({ branchId, materials, onStart, onSaved }: ReadingFo
           )}
           <div className="setup-field">
             <label htmlFor="reading-value">
-              Zählerstand (
-              {readingType === "strom"
-                ? "kWh"
-                : readingType === "wasser"
-                  ? "m³"
-                  : (material?.unit ?? "Einheit")}
-              ) <span className="required">*</span>
+              {isMaterial ? (unit ? `Menge in ${unit}` : "Menge") : `Zählerstand (${unit})`}{" "}
+              <span className="required">*</span>
             </label>
             <input
               id="reading-value"
               inputMode="decimal"
               value={value}
               onChange={(event) => setValue(event.target.value)}
-              placeholder="Aktueller Stand"
+              placeholder={isMaterial ? "Menge eingeben" : "Aktueller Stand"}
               aria-describedby={readingType === "betriebsmittel" ? "reading-unit-hint" : undefined}
             />
             {readingType === "betriebsmittel" && (
@@ -166,7 +170,7 @@ export function ReadingForm({ branchId, materials, onStart, onSaved }: ReadingFo
             placeholder="Besonderheiten zur Ablesung"
           />
         </label>
-        <Button type="submit" variant="gold" disabled={busy}>
+        <Button type="submit" variant="gold" disabled={busy || Boolean(validation)}>
           <Save size={17} />
           {busy ? "Wird gespeichert …" : "Ablesung speichern"}
         </Button>
