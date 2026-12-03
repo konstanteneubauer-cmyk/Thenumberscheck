@@ -1,3 +1,4 @@
+import { CompanySignature } from "@/components/company-signature";
 import { SignOutButton } from "@/components/sign-out-button";
 import { BranchSelect } from "@/components/branch-select";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
@@ -44,7 +45,7 @@ function CompanyReadingsPage() {
       <header className="dashboard-header">
         <div className="page-heading">
           <h1>Ablesungen</h1>
-          <p>{access.companyName}</p>
+          <CompanySignature name={access.companyName} />
         </div>
         <SignOutButton />
       </header>

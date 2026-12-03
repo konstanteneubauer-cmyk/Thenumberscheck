@@ -1,3 +1,4 @@
+import { CompanySignature } from "@/components/company-signature";
 import { SignOutButton } from "@/components/sign-out-button";
 import { useQuery } from "@tanstack/react-query";
 import { checkAccountAccess } from "@/lib/account-auth";
@@ -21,6 +22,7 @@ function Standortvergleich() {
       <header className="dashboard-header">
         <div className="page-heading">
         <h1>Standortvergleich</h1>
+          {signedIn && <CompanySignature name={access.companyName} />}
         <p>Der Vergleich der Verbrauchswerte Ihrer Standorte ist in Vorbereitung.</p>
         </div>
         {signedIn && <SignOutButton />}

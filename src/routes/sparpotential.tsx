@@ -1,3 +1,4 @@
+import { CompanySignature } from "@/components/company-signature";
 import { SignOutButton } from "@/components/sign-out-button";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -57,7 +58,7 @@ function SavingsPage() {
   const results = query.data?.results ?? [];
   const opportunities = results.filter(row => row.potential >= 0.01);
   return <AppShell>
-    <header className="dashboard-header"><div className="page-heading"><h1>Sparpotential</h1><p>{access.companyName} · Strom und Wasser</p></div>
+    <header className="dashboard-header"><div className="page-heading"><h1>Sparpotential</h1><CompanySignature name={access.companyName} /></div>
       <label className="setup-field">Verbrauchsmonat<input type="month" value={month} max={currentMonth}
         onChange={event => { const value = event.target.value; if (/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(value) && value <= currentMonth) setMonth(value); }} /></label>
       <SignOutButton />

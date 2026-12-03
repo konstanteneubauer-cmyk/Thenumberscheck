@@ -1,3 +1,4 @@
+import { CompanySignature } from "@/components/company-signature";
 import { SignOutButton } from "@/components/sign-out-button";
 import { createFileRoute, Link, Navigate, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
@@ -160,7 +161,7 @@ function Dashboard() {
         <header className="dashboard-header">
           <div className="page-heading">
             <h1>Startseite</h1>
-            <p>{companySetup.companyName} · Unternehmensleitung</p>
+            <CompanySignature name={companySetup.companyName} />
           </div>
           <div className="header-actions">
             <SignOutButton />

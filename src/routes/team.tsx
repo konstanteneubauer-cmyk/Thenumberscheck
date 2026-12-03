@@ -1,3 +1,4 @@
+import { CompanySignature } from "@/components/company-signature";
 import { SignOutButton } from "@/components/sign-out-button";
 import { BranchSelect } from "@/components/branch-select";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
@@ -276,7 +277,7 @@ function TeamPage() {
       <header className="dashboard-header">
         <div className="page-heading">
           <h1>Team</h1>
-          <p>{access.companyName}</p>
+          <CompanySignature name={access.companyName} />
         </div>
         <div className="header-actions">
           <Button

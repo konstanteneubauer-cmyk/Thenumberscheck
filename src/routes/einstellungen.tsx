@@ -1,3 +1,4 @@
+import { CompanySignature } from "@/components/company-signature";
 import { SignOutButton } from "@/components/sign-out-button";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { ChartNoAxesColumnIncreasing, MapPin, Pencil, UserRound } from "lucide-react";
@@ -28,7 +29,7 @@ function SettingsPage() {
       <header className="dashboard-header">
         <div className="page-heading">
           <h1>Einstellungen</h1>
-          <p>{access.companyName} · Unternehmensleitung</p>
+          <CompanySignature name={access.companyName} />
         </div>
         <div className="header-actions flex-wrap">
           <SignOutButton />
