@@ -24,9 +24,12 @@ import { Route } from "@/routes/uebersichten";
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 it("updates the open comparison and its open details after a remote correction without interaction", async () => {
+  // The tooltip measures its anchor in browsers; jsdom has no layout engine.
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-12-03T08:00:00Z"));
   const sites = [
