@@ -297,6 +297,13 @@ function HistoryGrid({
         );
         const mean = observedMean(values);
         const meanLabel = isStock ? "Ø Monatsbestand" : "Ø je Messzeitraum";
+        const meanCalculation =
+          mean.value === null
+            ? undefined
+            : `(${values
+                .filter((value) => value !== null)
+                .map((value) => readingNumber.format(value!))
+                .join(" + ")}) ÷ ${mean.count} = ${valueWithUnit(mean.value, unit)}`;
         const siteDetails = details.get(site.id) ?? [];
         // Preserve the boundary row in its own table for the reading-to-reading warning.
         const readingPeriods =
@@ -308,7 +315,7 @@ function HistoryGrid({
             <summary>
               <span className="site-history-name">
                 <strong>{site.name}</strong>
-                <span>
+                <span title={meanCalculation}>
                   {meanLabel}: {mean.value === null ? "–" : valueWithUnit(mean.value, unit)}
                 </span>
                 {mean.count > 0 && mean.count < periods.length && (
@@ -371,16 +378,6 @@ function HistoryGrid({
               </dl>
               <details className="site-history-method">
                 <summary>{isStock ? "Bestandsablesungen" : "Ablesungen & Rechenweg"}</summary>
-                {mean.value !== null && (
-                  <p className="mt-2">
-                    {meanLabel}: (
-                    {values
-                      .filter((value) => value !== null)
-                      .map((value) => number.format(value!))
-                      .join(" + ")}
-                    ) ÷ {mean.count} = {valueWithUnit(mean.value, unit)}
-                  </p>
-                )}
                 <div className="site-history-tables">
                   {readingPeriods.map((month) => {
                     const entries = siteDetails.filter(
