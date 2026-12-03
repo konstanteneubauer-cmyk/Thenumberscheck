@@ -21,12 +21,18 @@ export const groupLabels: Record<MetricGroup, { title: string; text: string }> =
 };
 
 export function denominatorsFor(industry: string, otherLabel = ""): Denominator[] {
+  const capacity = industryCapacity(industry, otherLabel);
+  const required = industry === "Kindergarten / Kita" || industry === "Pflege / Altenheim";
+  return [...capacity, { key: "staff", label: "Angestellte", min: 0, optional: !required }];
+}
+
+function industryCapacity(industry: string, otherLabel: string): Denominator[] {
   switch (industry) {
     case "Fitnessstudio": return [{ key: "members", label: "Mitglieder", min: 0 }];
     case "Restaurant / Gastronomie":
     case "Bäckerei / Café": return [{ key: "seats", label: "Sitzplätze", min: 0 }];
-    case "Kindergarten / Kita": return [{ key: "children", label: "Angemeldete Kinder", min: 0 }, { key: "staff", label: "Mitarbeiterzahl (gesamt)", min: 0 }];
-    case "Pflege / Altenheim": return [{ key: "residents", label: "Bewohner", min: 0 }, { key: "staff", label: "Mitarbeiterzahl (gesamt)", min: 0 }];
+    case "Kindergarten / Kita": return [{ key: "children", label: "Angemeldete Kinder", min: 0 }];
+    case "Pflege / Altenheim": return [{ key: "residents", label: "Bewohner", min: 0 }];
     case "Hotel / Pension": return [{ key: "rooms", label: "Zimmer", min: 1 }, { key: "beds", label: "Betten (optional)", min: 0, optional: true }];
     case "Physiotherapie / Reha": return [{ key: "places", label: "Behandlungsplätze", min: 1 }];
     default: return [{ key: "other", label: otherLabel.trim() || "Vergleichsgröße", min: 0 }];
