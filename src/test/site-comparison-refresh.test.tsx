@@ -66,9 +66,15 @@ it("updates the open comparison and its open details after a remote correction w
     await vi.advanceTimersByTimeAsync(100);
   });
   const b = document.querySelector<HTMLDetailsElement>('details[aria-label="B"]')!;
-  expect(
-    within(b).getByText("+40 %", { normalizer: (t) => t.replace(/\s/g, " ") }),
-  ).toHaveAttribute("title", "(1.400 kWh ÷ 100 m²) ÷ (4.000 kWh ÷ 400 m²) − 1 ≈ +40 %");
+  const tip = within(b)
+    .getByText("+40 %", { normalizer: (t) => t.replace(/\s/g, " ") })
+    .getAttribute("title");
+  expect(tip).toContain("05.11.2026 bis 26.11.2026: 40");
+  expect(tip).toContain("B: 1.400 kWh ÷ 100 m² = 14 kWh pro m²");
+  expect(tip).toContain(
+    "3 Filialen zusammen: (1.400 + 1.000 + 1.600) kWh ÷ 400 m² (Gesamtfläche) = 10 kWh pro m²",
+  );
+  expect(tip?.replace(/\s/g, " ")).toContain("140 % − 100 % = +40 %");
   fireEvent.click(b.querySelector("summary")!);
   expect(b.open).toBe(true);
   fireEvent.click(within(b).getByText("Ablesungen & Rechenweg"));

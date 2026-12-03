@@ -53,6 +53,11 @@ const percent = new Intl.NumberFormat("de-DE", {
   maximumFractionDigits: 1,
   signDisplay: "exceptZero",
 });
+const unsignedPercent = new Intl.NumberFormat("de-DE", {
+  style: "percent",
+  maximumFractionDigits: 1,
+});
+const rateNumber = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 3 });
 const readingDate = new Intl.DateTimeFormat("de-DE", {
   dateStyle: "medium",
   timeZone: "Europe/Berlin",
@@ -255,6 +260,43 @@ function HistoryGrid({
   const referenceUnit = unit + " pro " + basis;
   const ratioText = (amount: number, size: number) =>
     operand.format(amount) + " " + unit + " ÷ " + operand.format(size) + " " + basis;
+  const shownRate = (rate: number) =>
+    (Math.abs(rate - Number(rate.toFixed(3))) > 1e-12 ? "≈ " : "= ") +
+    rateNumber.format(rate) +
+    " " +
+    referenceUnit;
+  type MonthRow = NonNullable<ReturnType<ReturnType<typeof meterMonth>["get"]>>;
+  const explainPercent = (site: ComparisonSite, row: MonthRow | undefined) => {
+    if (!row?.measured || row.difference === null || !row.referenceTotals) return undefined;
+    const { difference, measured, referenceTotals } = row;
+    const total = referenceTotals.amount / scale;
+    const areaOrCapacity = basis === "m²" ? "Gesamtfläche" : "Gesamtkapazität";
+    const own = measured.amount / scale;
+    const compared = referenceTotals.contributors.length;
+    const terms = [...referenceTotals.contributors].sort(
+      (a, b) =>
+        Number(b.id === site.id) - Number(a.id === site.id) || a.name.localeCompare(b.name, "de"),
+    );
+    const contributions =
+      compared <= 6
+        ? "(" + terms.map(({ amount }) => operand.format(amount / scale)).join(" + ") + ")"
+        : operand.format(total);
+    const start = readingDate.format(new Date(measured.first.recorded_at));
+    const end = readingDate.format(new Date(measured.last.recorded_at));
+    const period = start === end ? start : start + " bis " + end;
+    const per = basis === "m²" ? "Quadratmeter" : basis;
+    const explanation =
+      difference === 0
+        ? `Gleich viel ${metric.label} pro ${per} wie im Filialschnitt.`
+        : `${unsignedPercent.format(Math.abs(difference))} ${difference > 0 ? "mehr" : "weniger"} ${metric.label} pro ${per} als im Filialschnitt.`;
+    return [
+      `${period}: ${explanation}`,
+      `${site.name}: ${ratioText(own, row.size)} ${shownRate(own / row.size)}`,
+      `${compared} Filialen zusammen: ${contributions} ${unit} ÷ ${operand.format(referenceTotals.size)} ${basis} (${areaOrCapacity}) ${shownRate(total / referenceTotals.size)}`,
+      `Eigener Wert ÷ Filialschnitt ≈ ${unsignedPercent.format(1 + difference)} (ungerundet gerechnet).`,
+      `Der Filialschnitt entspricht 100 % (also 1): ${unsignedPercent.format(1 + difference)} − 100 % = ${percent.format(difference)}.`,
+    ].join("\n");
+  };
   const columnTitle = isStock
     ? "Gezählter Bestand"
     : `Abweichung zum Filialschnitt · ${metric.label} pro ${metric.basis.label}`;
@@ -284,10 +326,7 @@ function HistoryGrid({
                 {periods.map((month, i) => {
                   const row = rows[i];
                   const value = isStock ? stock[i]?.get(site.id)?.value : row?.difference;
-                  const calculation =
-                    !isStock && value != null && row?.measured && row.referenceTotals
-                      ? `(${ratioText(row.measured.amount / scale, row.size)}) ÷ (${ratioText(row.referenceTotals.amount / scale, row.referenceTotals.size)}) − 1 ≈ ${percent.format(value)}`
-                      : undefined;
+                  const calculation = isStock ? undefined : explainPercent(site, row);
                   const flagged = !isStock && value != null && value >= materialDifference - 1e-12;
                   return (
                     <span key={month}>

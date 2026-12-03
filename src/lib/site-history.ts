@@ -27,6 +27,11 @@ export function meterMonth(
       : {
           amount: result.peers.reduce((sum, row) => sum + row.measured!.amount, 0),
           size: result.peers.reduce((sum, row) => sum + row.size, 0),
+          contributors: result.peers.map((row) => ({
+            id: row.site.id,
+            name: row.site.name,
+            amount: row.measured!.amount,
+          })),
         };
   return new Map(
     result.rows.map((row) => [
