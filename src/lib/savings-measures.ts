@@ -2,7 +2,7 @@
 export type Purchase = {
   id: string; branch_id: string; article: string; supplier: string; purchased_on: string;
   pack_count: number; units_per_pack: number; base_unit: string;
-  price_total: number; delivery_cost: number; price_basis: "netto" | "brutto"; vat_rate: number;
+  price_total: number; delivery_cost: number; price_basis: string; vat_rate: number;
 };
 export type OrderPlan = {
   id: string; branch_id: string; supplier: string; article: string; quantity: number; unit: string;

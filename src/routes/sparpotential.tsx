@@ -1,3 +1,4 @@
+import { SavingsMeasurePanel } from "@/components/savings-measure-panel";
 import { StockAdvicePanel } from "@/components/stock-advice-panel";
 import { CompanySignature } from "@/components/company-signature";
 import { SignOutButton } from "@/components/sign-out-button";
@@ -83,6 +84,7 @@ function SavingsPage() {
         </details>
       </section>}
     <StockAdvicePanel companyId={access.companyId} />
+    <SavingsMeasurePanel company={access.companyId} key={access.companyId} />
   </AppShell>;
 }
 
