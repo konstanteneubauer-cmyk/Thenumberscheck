@@ -1349,7 +1349,13 @@
 .site-history-table:has(th:nth-child(4):last-child) { min-width:340px; }
 .site-history-table caption { padding:7px; background:var(--muted); font-weight:700; border-radius:8px 8px 0 0; }
 .site-history-table th,.site-history-table td { border-bottom:1px solid var(--border); padding:7px 4px; text-align:center; overflow-wrap:anywhere; }
-.site-history-table th { font-weight:650; }
+.site-history-table th { font-weight:650; vertical-align:middle; }
+.site-history-cell { display:block; width:min(100%, 5rem); }
+.site-history-table :is(th,td):nth-child(odd) > .site-history-cell { margin-inline-start:auto; }
+.site-history-table :is(th,td):nth-child(even) > .site-history-cell { margin-inline-end:auto; }
+.site-history-table :is(th,td):first-child > .site-history-cell { width:min(100%, 6.5rem); }
+.site-history-table :is(th,td):nth-child(5) > .site-history-cell { width:min(100%, 9rem); }
+.site-history-table :is(th,td):nth-child(6) > .site-history-cell { width:min(100%, 7.5rem); }
 .site-history-table td[colspan] { color:var(--muted-foreground); }
 .site-history-high-usage > td { background:var(--danger-bg, #fceae7); }
 .site-history-high-usage > td:first-child,.site-history-high-usage > .site-history-high-amount { background:color-mix(in srgb, var(--destructive) 15%, var(--card)); }

@@ -54,6 +54,7 @@ export const Route = createFileRoute("/uebersichten")({
 });
 
 const number = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 2 });
+const readingNumber = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 12 });
 const percent = new Intl.NumberFormat("de-DE", {
   style: "percent",
   maximumFractionDigits: 1,
@@ -347,8 +348,11 @@ function HistoryGrid({
               <dl className="site-history-values">
                 {periods.map((month, i) => {
                   const measured = rows[i]?.measured;
+                  const calculation = measured
+                    ? `${readingNumber.format(measured.last.value)} ${unit} − ${readingNumber.format(measured.first.value)} ${unit} = ${readingNumber.format(measured.amount / scale)} ${unit}`
+                    : undefined;
                   return (
-                    <div key={month}>
+                    <div key={month} title={calculation}>
                       <dt>
                         <strong>{monthName(month)}</strong>
                       </dt>
@@ -359,6 +363,7 @@ function HistoryGrid({
                             : "Kein Messzeitraum"
                           : valueWithUnit(values[i]!, unit)}
                         {measured && <small className="block">{measuredDates(measured)}</small>}
+                        {calculation && <span className="sr-only">Rechenweg: {calculation}</span>}
                       </dd>
                     </div>
                   );
@@ -388,17 +393,29 @@ function HistoryGrid({
                           <caption>{monthName(month)}</caption>
                           <thead>
                             <tr>
-                              <th scope="col">Datum</th>
-                              <th scope="col">Uhrzeit</th>
-                              <th scope="col">{isStock ? "Bestand" : "Stand"}</th>
-                              <th scope="col">Einheit</th>
+                              <th scope="col">
+                                <span className="site-history-cell">Datum</span>
+                              </th>
+                              <th scope="col">
+                                <span className="site-history-cell">Uhrzeit</span>
+                              </th>
+                              <th scope="col">
+                                <span className="site-history-cell">
+                                  {isStock ? "Bestand" : "Stand"}
+                                </span>
+                              </th>
+                              <th scope="col">
+                                <span className="site-history-cell">Einheit</span>
+                              </th>
                               {!isStock && (
                                 <>
-                                  <th scope="col" title="Differenz zur vorigen Ablesung">
-                                    Verbrauch
+                                  <th scope="col">
+                                    <span className="site-history-cell">
+                                      Verbrauch zur letzten Ablesung
+                                    </span>
                                   </th>
                                   <th scope="col" title="Für denselben Ablesezeitraum">
-                                    Filialschnitt
+                                    <span className="site-history-cell">Filialschnitt</span>
                                   </th>
                                 </>
                               )}
@@ -421,19 +438,31 @@ function HistoryGrid({
                                   title={highUsageDays !== null ? highUsageHint : undefined}
                                 >
                                   <td>
-                                    {readingDate.format(date)}
-                                    {highUsageDays !== null && (
-                                      <>
-                                        <small className="site-history-gap">
-                                          {highUsageDays} {highUsageDays === 1 ? "Tag" : "Tage"}
-                                        </small>
-                                        <span className="sr-only">{highUsageHint}</span>
-                                      </>
-                                    )}
+                                    <span className="site-history-cell">
+                                      {readingDate.format(date)}
+                                      {highUsageDays !== null && (
+                                        <>
+                                          <small className="site-history-gap">
+                                            {highUsageDays} {highUsageDays === 1 ? "Tag" : "Tage"}
+                                          </small>
+                                          <span className="sr-only">{highUsageHint}</span>
+                                        </>
+                                      )}
+                                    </span>
                                   </td>
-                                  <td>{readingTime.format(date)}</td>
-                                  <td>{number.format(entry.value)}</td>
-                                  <td>{entry.unit}</td>
+                                  <td>
+                                    <span className="site-history-cell">
+                                      {readingTime.format(date)}
+                                    </span>
+                                  </td>
+                                  <td>
+                                    <span className="site-history-cell">
+                                      {number.format(entry.value)}
+                                    </span>
+                                  </td>
+                                  <td>
+                                    <span className="site-history-cell">{entry.unit}</span>
+                                  </td>
                                   {!isStock && (
                                     <>
                                       <td
@@ -443,15 +472,19 @@ function HistoryGrid({
                                             : undefined
                                         }
                                       >
-                                        {amount === null ? "–" : valueWithUnit(amount, unit)}
+                                        <span className="site-history-cell">
+                                          {amount === null ? "–" : valueWithUnit(amount, unit)}
+                                        </span>
                                       </td>
                                       <td>
-                                        {reference === null
-                                          ? "–"
-                                          : valueWithUnit(
-                                              reference,
-                                              unit + "/" + metric.basis.label,
-                                            )}
+                                        <span className="site-history-cell">
+                                          {reference === null
+                                            ? "–"
+                                            : valueWithUnit(
+                                                reference,
+                                                unit + "/" + metric.basis.label,
+                                              )}
+                                        </span>
                                       </td>
                                     </>
                                   )}
