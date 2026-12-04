@@ -80,7 +80,7 @@ it("updates the open comparison and its open details after a remote correction w
   fireEvent.blur(deviation);
   fireEvent.click(b.querySelector("summary")!);
   expect(b.open).toBe(true);
-  fireEvent.click(within(b).getByText("Ablesungen & Rechenweg"));
+  expect(b.querySelector("details")).toBeNull();
   expect(within(b).queryByText(/Ø je Messzeitraum/)).toBeNull();
   expect(b.querySelector(".site-history-values")).toBeNull();
   const table = within(b).getByRole("table", { name: "November 2026" });
@@ -98,13 +98,8 @@ it("updates the open comparison and its open details after a remote correction w
     "Stand",
     "Einheit",
     "Verbrauch zur letzten Ablesung",
-    "Filialschnitt",
   ]);
   expect(within(table).getByText("1.400 kWh")).toBeTruthy();
-  const referenceCell = within(table).getByText("10 kWh pro m²").closest("td")!;
-  fireEvent.focus(referenceCell);
-  expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("4.000 kWh ÷ 400 m² ≈ 10 kWh pro m²");
-  fireEvent.blur(referenceCell);
   consumption = 800;
   await act(async () => {
     await vi.advanceTimersByTimeAsync(15_100);
@@ -113,7 +108,6 @@ it("updates the open comparison and its open details after a remote correction w
   expect(within(a).getByText("+17,6 %", { normalizer: (t) => t.replace(/\s/g, " ") })).toBeTruthy();
   expect(b.open).toBe(true);
   expect(within(table).getByText("800 kWh")).toBeTruthy();
-  expect(within(table).getByText("8,5 kWh pro m²")).toBeTruthy();
   expect(loadComparisonReadings.mock.calls.length).toBeGreaterThan(1);
   client.clear();
 });

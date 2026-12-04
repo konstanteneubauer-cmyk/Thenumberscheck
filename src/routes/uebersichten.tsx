@@ -353,8 +353,7 @@ function HistoryGrid({
               </span>
             </summary>
             <div className="site-history-body">
-              <details className="site-history-method">
-                <summary>{isStock ? "Bestandsablesungen" : "Ablesungen & Rechenweg"}</summary>
+              <div className="site-history-method">
                 <div className="site-history-tables">
                   {readingPeriods.map((month) => {
                     const entries = siteDetails.filter(
@@ -388,9 +387,6 @@ function HistoryGrid({
                                       Verbrauch zur letzten Ablesung
                                     </span>
                                   </th>
-                                  <MouseHint content="Für denselben Ablesezeitraum"><th scope="col">
-                                    <span className="site-history-cell">Filialschnitt</span>
-                                  </th></MouseHint>
                                 </>
                               )}
                             </tr>
@@ -398,11 +394,11 @@ function HistoryGrid({
                           <tbody>
                             {entries.length === 0 && (
                               <tr>
-                                <td colSpan={isStock ? 4 : 6}>Keine Ablesungen</td>
+                                <td colSpan={isStock ? 4 : 5}>Keine Ablesungen</td>
                               </tr>
                             )}
                             {entries.map(
-                              ({ entry, amount, reference, referenceTotals, highUsageDays }) => {
+                              ({ entry, amount, highUsageDays }) => {
                                 const date = new Date(entry.recorded_at);
                                 return (
                                   <MouseHint key={entry.id} content={highUsageDays !== null ? highUsageHint : undefined}><tr
@@ -448,17 +444,6 @@ function HistoryGrid({
                                             {amount === null ? "–" : valueWithUnit(amount, unit)}
                                           </span>
                                         </td>
-                                        <MouseHint content={
-                                            reference === null || !referenceTotals
-                                              ? undefined
-                                              : `${ratioText(referenceTotals.amount, referenceTotals.size)} ≈ ${valueWithUnit(reference, referenceUnit)}`
-                                          }><td>
-                                          <span className="site-history-cell">
-                                            {reference === null
-                                              ? "–"
-                                              : valueWithUnit(reference, referenceUnit)}
-                                          </span>
-                                        </td></MouseHint>
                                       </>
                                     )}
                                   </tr></MouseHint>
@@ -471,7 +456,7 @@ function HistoryGrid({
                     );
                   })}
                 </div>
-              </details>
+              </div>
             </div>
           </details>
         );
