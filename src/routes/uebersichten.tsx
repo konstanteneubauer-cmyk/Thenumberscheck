@@ -325,6 +325,12 @@ function HistoryGrid({
             <summary>
               <span className="site-history-name">
                 <strong>{site.name}</strong>
+                {!isStock && (
+                  <span className="site-history-comparison-label">
+                    <span className="site-history-divider" aria-hidden="true" />
+                    Filiale im Vergleich:
+                  </span>
+                )}
               </span>
               <span className="site-history-months">
                 {periods.map((month, i) => {
