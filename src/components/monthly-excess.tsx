@@ -12,8 +12,8 @@ export function monthlyObservations(entries: ReadingDetail[], size: number) {
   const comparable = intervals.filter(row => row.amount !== null && row.reference !== null);
   const above = comparable.filter(row => row.amount! > row.reference! * size + 1e-9).length;
   const count = comparable.length;
-  const periodLabel = count === 1 ? "Zeitraum" : "Zeiträumen";
-  const comparison = count ? `${above} von ${count} ${periodLabel} über dem Schnitt` : "Kein vergleichbarer Zeitraum";
+  const readingLabel = count === 1 ? "Ablesung" : "Ablesungen";
+  const comparison = count ? `Bei ${above} von ${count} ${readingLabel} lag der Verbrauch über dem Standortdurchschnitt.` : "Kein vergleichbarer Zeitraum";
   const period = entries.length >= 2
     ? Number(entries[0]!.day.slice(-2)) + ". bis " + calendarDate.format(new Date(entries.at(-1)!.day))
     : "";

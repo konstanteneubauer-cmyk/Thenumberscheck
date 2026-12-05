@@ -108,7 +108,7 @@ it("updates the open comparison and its open details after a remote correction w
   expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("(1.400 + 1.000 + 1.600) kWh ÷ 400 m² Gesamtfläche ≈ 10 kWh pro m²");
   expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("1.400 kWh − 1.000 kWh ≈ 400 kWh");
   fireEvent.blur(excess);
-  expect(table).toHaveTextContent("1 von 1 Zeitraum über dem Schnitt");
+  expect(table).toHaveTextContent("Bei 1 von 1 Ablesung lag der Verbrauch über dem Standortdurchschnitt.");
   expect(table).toHaveTextContent("5. bis 26. November");
   expect(table).toHaveTextContent("Keine auffällige Ablesung");
   consumption = 800;
