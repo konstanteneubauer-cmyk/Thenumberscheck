@@ -341,7 +341,10 @@ function HistoryGrid({
                   </span>
                 )}
               </span>
-              <span className="site-history-months">
+              <span
+                className="site-history-months"
+                style={{ gridRowEnd: `span ${Math.ceil(periods.length / 3)}` }}
+              >
                 {periods.map((month, i) => {
                   const row = rows[i];
                   const value = isStock ? stock[i]?.get(site.id)?.value : row?.difference;
