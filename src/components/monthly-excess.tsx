@@ -1,4 +1,5 @@
 import { useState, useSyncExternalStore } from "react";
+import { MouseHint } from "@/components/ui/tooltip";
 import type { ReadingDetail } from "@/lib/site-history";
 
 const euros = new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" });
@@ -40,7 +41,8 @@ export function usagePattern(entries: ReadingDetail[], size: number) {
   return ["Wiederholt", elevated + " einzelne Ableseintervalle über dem Standortvergleich"];
 }
 
-export function MonthlyExcess({ rateKey, unit, excess, entries, size }: {
+export function MonthlyExcess({ rateKey, unit, excess, entries, size, actual, expected, basis }: {
+  actual: number; expected: number; basis: string;
   rateKey: string; unit: string; excess: number; entries: ReadingDetail[]; size: number;
 }) {
   const [fallback, setFallback] = useState("");
@@ -55,7 +57,19 @@ export function MonthlyExcess({ rateKey, unit, excess, entries, size }: {
       <div>
         <span>Mehrkosten im Standortvergleich</span>
         <strong>{excess === 0 || valid ? euros.format(excess === 0 ? 0 : excess * rate) : "–"}</strong>
-        <label>{quantity.format(excess)} {unit} × <input
+        <label><MouseHint content={
+          <div className="comparison-calculation">
+            <h3>Mehrverbrauch</h3>
+            <section><b>Verbrauch am Standort</b><div>{quantity.format(actual)} {unit}</div></section>
+            <section><b>Vergleichswert für diesen Standort</b>
+              <div>{new Intl.NumberFormat("de-DE", { maximumFractionDigits: 4 }).format(expected / size)} {unit} pro {basis} × {quantity.format(size)} {basis} ≈ {quantity.format(expected)} {unit}</div>
+            </section>
+            <footer>Mehrverbrauch über dem Vergleichswert
+              <strong>{quantity.format(actual)} − {quantity.format(expected)} ≈ {quantity.format(actual - expected)} {unit}</strong>
+              {actual < expected && <div>Angesetzter Mehrverbrauch: 0 {unit}</div>}
+            </footer>
+          </div>
+        }><span>{quantity.format(excess)} {unit}</span></MouseHint> × <input
           aria-label={"Arbeitspreis in Euro pro " + unit} inputMode="decimal" placeholder="Preis"
           value={price} onChange={(event) => {
             const value = event.target.value;

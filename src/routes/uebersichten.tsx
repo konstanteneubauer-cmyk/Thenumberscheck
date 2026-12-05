@@ -396,6 +396,9 @@ function HistoryGrid({
                                 <MonthlyExcess
                                   rateKey={JSON.stringify(["comparison-rate", companyId, site.id, metric.id])}
                                   unit={unit}
+                                  actual={comparison.measured.amount / scale}
+                                  expected={comparison.reference * comparison.size / scale}
+                                  basis={basis}
                                   excess={Math.max(0, (comparison.measured.amount - comparison.reference * comparison.size) / scale)}
                                   entries={entries}
                                   size={comparison.size}

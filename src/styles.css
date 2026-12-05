@@ -1321,20 +1321,20 @@
 .site-history-head { display:flex; justify-content:space-between; align-items:baseline; gap:10px; flex-wrap:wrap; }
 .site-history-head h2 { font-family:var(--font-heading); font-weight:700; font-size:clamp(18px,2vw,24px); }
 .site-history-head > span { color:var(--muted-foreground); font-size:.875rem; }
-.site-history-card { border:1px solid var(--border); border-radius:16px; background:var(--card); overflow:hidden; }
+.site-history-card { --month-cream: linear-gradient(110deg, #f8eedb, #fcf6eb 58%, #f8eedc); border:1px solid var(--border); border-radius:16px; background:var(--card); overflow:hidden; }
 .site-history-card > summary { display:grid; grid-template-columns:minmax(16rem,1fr) minmax(0,2fr) auto; gap:7px clamp(10px,2vw,24px); align-items:center; padding:16px; list-style:none; cursor:pointer; }
 .site-history-card > summary::-webkit-details-marker { display:none; }
 .site-history-card > summary:focus-visible { outline:2px solid var(--gold); outline-offset:-3px; }
 .site-history-name { grid-column:1; grid-row:1; display:flex; align-items:flex-end; justify-content:space-between; gap:.75rem; align-self:end; min-width:0; overflow-wrap:anywhere; }
-.site-history-comparison-label { display:inline-flex; align-items:flex-end; gap:.8rem; min-width:0; font-family:var(--font-heading); font-weight:650; line-height:1.15; }
+.site-history-comparison-label { display:inline-flex; align-items:flex-end; gap:.55rem; min-width:0; font-family:var(--font-heading); font-size:.88rem; font-weight:650; line-height:1.15; }
 .site-history-divider { display:inline-flex; flex-shrink:0; align-items:center; gap:5px; }
 .site-history-divider::before,.site-history-divider::after { content:""; width:2px; height:2.5rem; background:var(--gold); }
 .site-history-divider::after { height:1.65rem; }
-.site-history-name > strong { font-family:var(--font-heading); font-size:1.35rem; }
+.site-history-name > strong { flex-shrink:0; max-width:55%; font-family:var(--font-heading); font-size:1.12rem; }
 .site-history-months { grid-column:2; grid-row-start:1; grid-template-rows:subgrid; align-self:stretch; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; text-align:center; }
 .site-history-months > span { display:grid; gap:3px; font-size:.82rem; }
-.site-history-months strong { display:block; padding:5px 2px; background:var(--muted); border-radius:8px; font-size:.9rem; }
-.site-history-months strong.is-high { background:var(--pending-bg); color:var(--gold-dark); }
+.site-history-months strong { display:block; padding:5px 2px; background:var(--month-cream); border-radius:8px; font-size:.9rem; }
+.site-history-months strong.is-high { background:linear-gradient(110deg,#f6d4ca,#fbe2da); color:#813929; }
 .site-history-toggle { grid-column:3; grid-row:1; align-self:end; display:inline-flex; align-items:center; gap:6px; justify-self:end; padding:7px 10px; border:1px solid var(--gold); border-radius:9px; font-size:.82rem; font-weight:650; white-space:nowrap; }
 .site-history-card .when-open { display:none; }
 .site-history-card[open] .when-open { display:inline; }
@@ -1347,7 +1347,7 @@
 .site-history-scroll { min-width:0; overflow-x:auto; }
 .site-history-table { width:100%; table-layout:fixed; border-collapse:collapse; text-align:center; font-variant-numeric:tabular-nums; min-width:560px; }
 .site-history-table:has(th:nth-child(4):last-child) { min-width:340px; }
-.site-history-table caption { padding:7px; background:var(--muted); font-weight:700; border-radius:8px 8px 0 0; }
+.site-history-table caption { padding:7px; background:var(--month-cream); font-weight:700; border-radius:8px 8px 0 0; }
 .site-history-table th,.site-history-table td { border-bottom:1px solid var(--border); padding:7px 4px; text-align:center; overflow-wrap:anywhere; }
 .site-history-table th { font-weight:650; vertical-align:middle; }
 .site-history-cell { display:block; width:min(100%, 5rem); }
@@ -1409,7 +1409,7 @@
   grid-template-columns: minmax(0, 30%) minmax(0, 1fr);
   padding: .8rem clamp(1rem, 1.5vw, 1.75rem);
   text-align: left;
-  background: linear-gradient(110deg, #f8eedb, #fcf6eb 58%, #f8eedc);
+  background: var(--month-cream);
   color: var(--foreground);
   font-family: var(--font-heading);
   border-radius: .75rem;
@@ -1420,7 +1420,8 @@
   border-inline-start: 1px solid var(--gold);
   padding-inline-start: clamp(1rem, 2vw, 2.25rem);
 }
-.monthly-excess span { font-size: 1rem; font-weight: 700; }
+.monthly-excess > div + div > strong { font-size: 1.18rem; }
+.monthly-excess > div > span { font-size: 1rem; font-weight: 700; }
 .monthly-excess strong { font-size: clamp(1.35rem, 2vw, 1.8rem); font-weight: 700; line-height: 1.15; }
 .monthly-excess :is(label, small) { font-size: .875rem; line-height: 1.4; }
 .monthly-excess input {
