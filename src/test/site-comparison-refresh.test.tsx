@@ -107,7 +107,9 @@ it("updates the open comparison and its open details after a remote correction w
   const excess = within(table).getByText("400 kWh");
   fireEvent.focus(excess);
   expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("Verbrauch am Standort für November");
-  expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("1.400 − 1.000 ≈ 400 kWh");
+  expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("1.400 + 1.000 + 1.600 = 4.000 kWh");
+  expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("4.000 kWh ÷ 400 m² Gesamtfläche ≈ 10 kWh pro m²");
+  expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("1.400 kWh − 1.000 kWh ≈ 400 kWh");
   fireEvent.blur(excess);
   expect(table).toHaveTextContent("Noch offen");
   consumption = 800;

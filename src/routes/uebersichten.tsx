@@ -283,6 +283,11 @@ function HistoryGrid({
     " " +
     referenceUnit;
   type MonthRow = NonNullable<ReturnType<ReturnType<typeof meterMonth>["get"]>>;
+  const contributionTerms = (referenceTotals: NonNullable<MonthRow["referenceTotals"]>, site: ComparisonSite) =>
+    [...referenceTotals.contributors].sort(
+      (a, b) =>
+        Number(b.id === site.id) - Number(a.id === site.id) || a.name.localeCompare(b.name, "de"),
+    ).map(({ amount }) => operand.format(amount / scale));
   const explainPercent = (month: string, site: ComparisonSite, row: MonthRow | undefined) => {
     if (!row?.measured || row.difference === null || !row.referenceTotals) return undefined;
     const { difference, measured, referenceTotals } = row;
@@ -290,11 +295,7 @@ function HistoryGrid({
     const areaOrCapacity = basis === "m²" ? "Gesamtfläche" : "Gesamtkapazität";
     const own = measured.amount / scale;
     const compared = referenceTotals.contributors.length;
-    const terms = [...referenceTotals.contributors].sort(
-      (a, b) =>
-        Number(b.id === site.id) - Number(a.id === site.id) || a.name.localeCompare(b.name, "de"),
-    );
-    const contributions = "(" + terms.map(({ amount }) => operand.format(amount / scale)).join(" + ") + ")";
+    const contributions = "(" + contributionTerms(referenceTotals, site).join(" + ") + ")";
     const size = operand.format(referenceTotals.size);
     return (
       <div className="comparison-calculation">
@@ -391,9 +392,12 @@ function HistoryGrid({
                         <table className="site-history-table">
                           <caption>{monthName(month)}</caption>
                           <thead>
-                            {comparison?.reference != null && comparison.measured && (
+                            {comparison?.reference != null && comparison.measured && comparison.referenceTotals && (
                               <tr><td colSpan={5}>
                                 <MonthlyExcess
+                                  terms={contributionTerms(comparison.referenceTotals, site)}
+                                  total={comparison.referenceTotals.amount / scale}
+                                  totalSize={comparison.referenceTotals.size}
                                   monthLabel={fullMonth(month)}
                                   rateKey={JSON.stringify(["comparison-rate", companyId, site.id, metric.id])}
                                   unit={unit}

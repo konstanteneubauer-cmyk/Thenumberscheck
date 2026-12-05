@@ -41,7 +41,8 @@ export function usagePattern(entries: ReadingDetail[], size: number) {
   return ["Wiederholt", elevated + " einzelne Ableseintervalle über dem Standortvergleich"];
 }
 
-export function MonthlyExcess({ monthLabel, rateKey, unit, excess, entries, size, actual, expected, basis }: {
+export function MonthlyExcess({ monthLabel, rateKey, unit, excess, entries, size, actual, expected, basis, terms, total, totalSize }: {
+  terms: string[]; total: number; totalSize: number;
   monthLabel: string; actual: number; expected: number; basis: string;
   rateKey: string; unit: string; excess: number; entries: ReadingDetail[]; size: number;
 }) {
@@ -51,6 +52,8 @@ export function MonthlyExcess({ monthLabel, rateKey, unit, excess, entries, size
   }, () => "");
   const rate = /^\d+(?:[.,]\d+)?$/.test(price) ? Number(price.replace(",", ".")) : NaN;
   const valid = Number.isFinite(rate) && rate > 0;
+  const totalText = total.toLocaleString("de-DE", { maximumFractionDigits: 12 });
+  const referenceRate = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 4 }).format(total / totalSize);
   const [pattern, duration] = usagePattern(entries, size);
   return (
     <div className="monthly-excess">
@@ -61,11 +64,15 @@ export function MonthlyExcess({ monthLabel, rateKey, unit, excess, entries, size
           <div className="comparison-calculation">
             <h3>Mehrverbrauch</h3>
             <section><b>Verbrauch am Standort für {monthLabel}</b><div>{quantity.format(actual)} {unit}</div></section>
+            <section><b>Durchschnitt der {terms.length} Standorte</b>
+              <div>{terms.join(" + ")} = {totalText} {unit}</div>
+              <div>{totalText} {unit} ÷ {quantity.format(totalSize)} {basis} {basis === "m²" ? "Gesamtfläche" : "Gesamtkapazität"} ≈ {referenceRate} {unit} pro {basis}</div>
+            </section>
             <section><b>Vergleichswert für diesen Standort</b>
-              <div>{new Intl.NumberFormat("de-DE", { maximumFractionDigits: 4 }).format(expected / size)} {unit} pro {basis} × {quantity.format(size)} {basis} ≈ {quantity.format(expected)} {unit}</div>
+              <div>{referenceRate} {unit} pro {basis} × {quantity.format(size)} {basis} ≈ {quantity.format(expected)} {unit}</div>
             </section>
             <footer>Mehrverbrauch über dem Vergleichswert
-              <strong>{quantity.format(actual)} − {quantity.format(expected)} ≈ {quantity.format(actual - expected)} {unit}</strong>
+              <strong>{quantity.format(actual)} {unit} − {quantity.format(expected)} {unit} ≈ {quantity.format(actual - expected)} {unit}</strong>
               {actual < expected && <div>Angesetzter Mehrverbrauch: 0 {unit}</div>}
             </footer>
           </div>
