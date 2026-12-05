@@ -1326,8 +1326,8 @@
 .site-history-card > summary::-webkit-details-marker { display:none; }
 .site-history-card > summary:focus-visible { outline:2px solid var(--gold); outline-offset:-3px; }
 .site-history-name { grid-column:1; grid-row:1; display:flex; align-items:flex-end; justify-content:space-between; gap:.75rem; align-self:end; min-width:0; overflow-wrap:anywhere; }
-.site-history-comparison-label { display:inline-flex; align-items:flex-end; gap:.8rem; flex-shrink:0; font-family:var(--font-heading); font-weight:650; line-height:1.15; }
-.site-history-divider { display:inline-flex; align-items:center; gap:5px; }
+.site-history-comparison-label { display:inline-flex; align-items:flex-end; gap:.8rem; min-width:0; font-family:var(--font-heading); font-weight:650; line-height:1.15; }
+.site-history-divider { display:inline-flex; flex-shrink:0; align-items:center; gap:5px; }
 .site-history-divider::before,.site-history-divider::after { content:""; width:2px; height:2.5rem; background:var(--gold); }
 .site-history-divider::after { height:1.65rem; }
 .site-history-name > strong { font-family:var(--font-heading); font-size:1.35rem; }

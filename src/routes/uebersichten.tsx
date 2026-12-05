@@ -337,7 +337,7 @@ function HistoryGrid({
                 {!isStock && (
                   <span className="site-history-comparison-label">
                     <span className="site-history-divider" aria-hidden="true" />
-                    Filiale im Vergleich:
+                    {metric.label} pro {basis} im Standortvergleich
                   </span>
                 )}
               </span>
