@@ -1404,9 +1404,34 @@
 }
 .comparison-calculation footer strong { display: block; font-size: 1.25rem; }
 
-.monthly-excess { display:flex; flex-wrap:wrap; gap:.75rem 1.5rem; padding:.65rem 1rem; text-align:left; background:var(--muted); color:var(--foreground); border-radius:8px; }
-.monthly-excess > div { display:grid; align-content:start; }
-.monthly-excess > div + div { border-inline-start:1px solid var(--gold); padding-inline-start:1rem; }
-.monthly-excess strong { font-family:var(--font-heading); font-size:1.2rem; }
-.monthly-excess :is(span,label,small) { font-size:.875rem; }
-.monthly-excess input { width:4.4rem; border:1px solid var(--border); background:var(--background); border-radius:5px; padding:0 .3rem; }
+.monthly-excess {
+  display: grid;
+  grid-template-columns: minmax(0, 30%) minmax(0, 1fr);
+  padding: .8rem clamp(1rem, 1.5vw, 1.75rem);
+  text-align: left;
+  background: linear-gradient(110deg, #f8eedb, #fcf6eb 58%, #f8eedc);
+  color: var(--foreground);
+  font-family: var(--font-heading);
+  border-radius: .75rem;
+}
+.monthly-excess > div { display: grid; align-content: start; gap: .2rem; }
+.monthly-excess > div:first-child { padding-inline-end: 1rem; }
+.monthly-excess > div + div {
+  border-inline-start: 1px solid var(--gold);
+  padding-inline-start: clamp(1rem, 2vw, 2.25rem);
+}
+.monthly-excess span { font-size: 1rem; font-weight: 700; }
+.monthly-excess strong { font-size: clamp(1.35rem, 2vw, 1.8rem); font-weight: 700; line-height: 1.15; }
+.monthly-excess :is(label, small) { font-size: .875rem; line-height: 1.4; }
+.monthly-excess input {
+  width: 4.4rem;
+  padding: 0 .3rem;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: #fffbf4;
+  color: inherit;
+  font: inherit;
+}
+@media (max-width: 720px) {
+  .monthly-excess { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
