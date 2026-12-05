@@ -69,7 +69,7 @@ export function MonthlyExcess({ monthLabel, price, unit, excess, entries, size, 
         <small>{period}</small>
       </div>
       <div>
-        <span>Ausreißer im eigenen Verlauf</span>
+        <span>Verbrauch im eigenen Standortverlauf</span>
         <strong>{outliers}</strong>
         {firstDate && <small>{firstDate}</small>}
       </div>
