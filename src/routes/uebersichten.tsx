@@ -143,9 +143,12 @@ function Standortvergleich() {
     ? (materials.find((m) => m.id === pickedMaterial) ?? materials[0])
     : metrics.find((m) => m.id === category);
   const visibleMonths = historyMonths(month);
+  // Earlier readings supply a baseline for the first visible month.
+  const baselineMonths = isStock ? [] : historyMonths(monthDay(month, -3, 1).slice(0, 7));
+  const queryMonths = [...visibleMonths, ...baselineMonths];
   const sites = settings.data?.sites ?? [];
   const readings = useQueries({
-    queries: visibleMonths.map((period) => ({
+    queries: queryMonths.map((period) => ({
       queryKey: ["comparison-readings", ...scope, period, metric?.id],
       queryFn: ({ signal }: { signal: AbortSignal }) =>
         loadComparisonReadings(access.companyId, period, metric!.id, signal),
@@ -155,7 +158,7 @@ function Standortvergleich() {
       refetchOnReconnect: "always" as const,
     })),
   });
-  const active = readings.filter((_, i) => earliest && visibleMonths[i]! >= earliest);
+  const active = readings.filter((_, i) => earliest && queryMonths[i]! >= earliest);
   return (
     <AppShell>
       <header className="dashboard-header">
@@ -398,7 +401,7 @@ function HistoryGrid({
                               </tr>
                             )}
                             {entries.map(
-                              ({ entry, amount, highUsageDays }) => {
+                              ({ entry, amount, highUsageDays, highUsageDifference }) => {
                                 const date = new Date(entry.recorded_at);
                                 return (
                                   <MouseHint key={entry.id} content={highUsageDays !== null ? highUsageHint : undefined}><tr
@@ -442,6 +445,9 @@ function HistoryGrid({
                                           }>
                                           <span className="site-history-cell">
                                             {amount === null ? "–" : valueWithUnit(amount, unit)}
+                                            {highUsageDifference !== null && (
+                                              <small className="block">{percent.format(highUsageDifference)}</small>
+                                            )}
                                           </span>
                                         </td>
                                       </>

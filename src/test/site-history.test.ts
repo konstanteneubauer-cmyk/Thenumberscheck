@@ -183,3 +183,15 @@ it("does not mark short history or blend the rates of different branches", () =>
     highUsageDays: null,
   });
 });
+
+it.each([[134, false], [135, false], [136, true]])(
+  "marks the interval only above 35 percent (daily use %i)",
+  (amount, flagged) => {
+    const samples = [0, 100, 200, 300, 300 + amount].map((value, i) =>
+      point("i", "2026-10-0" + (i + 1), value),
+    );
+    const row = readingDetails(sites, samples, meter, false).get("i")!.at(-1)!;
+    expect(row.highUsageDays).toBe(flagged ? 1 : null);
+    if (flagged) expect(row.highUsageDifference).toBeCloseTo(0.36);
+  },
+);

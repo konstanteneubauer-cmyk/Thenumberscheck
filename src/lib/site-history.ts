@@ -86,6 +86,7 @@ export type ReadingDetail = {
   reference: number | null;
   referenceTotals: ReferenceTotals | null;
   highUsageDays: number | null;
+  highUsageDifference: number | null;
 };
 
 export function readingDetails(
@@ -138,6 +139,7 @@ export function readingDetails(
             reference: null,
             referenceTotals: null,
             highUsageDays: null,
+            highUsageDifference: null,
           });
         previous = undefined;
         continue;
@@ -153,14 +155,16 @@ export function readingDetails(
         reference: null,
         referenceTotals: null,
         highUsageDays: null,
+        highUsageDifference: null,
       };
       if (amount !== null && previous && day !== previous.day) {
         // Compare by Berlin calendar days, including across daylight-saving changes.
         const days = (Date.parse(day) - Date.parse(previous.day)) / 86_400_000;
         const daily = amount / days;
         const upper = Math.max(0, ...usualRates);
-        if (usualRates.length >= 3 && upper > 0 && daily > upper * 1.25 + 1e-10) {
+        if (usualRates.length >= 3 && upper > 0 && daily > upper * 1.35 + 1e-10) {
           row.highUsageDays = days;
+          row.highUsageDifference = daily / upper - 1;
         } else {
           // A spike must not raise the bar for the following readings.
           usualRates.push(daily);
