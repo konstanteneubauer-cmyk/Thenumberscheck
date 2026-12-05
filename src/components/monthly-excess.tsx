@@ -37,8 +37,7 @@ export function MonthlyExcess({ monthLabel, price, unit, excess, entries, size, 
   price: string; unit: string; excess: number; entries: ReadingDetail[]; size: number;
 }) {
   const rate = priceNumber(price);
-  const totalText = total.toLocaleString("de-DE", { maximumFractionDigits: 12 });
-  const referenceRate = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 4 }).format(total / totalSize);
+  const referenceRate = quantity.format(total / totalSize);
   const { comparison, period, outliers, firstDate } = monthlyObservations(entries, size);
   return (
     <div className="monthly-excess">
@@ -50,8 +49,7 @@ export function MonthlyExcess({ monthLabel, price, unit, excess, entries, size, 
             <h3>Mehrverbrauch</h3>
             <section><b>Verbrauch am Standort für {monthLabel}</b><div>{quantity.format(actual)} {unit}</div></section>
             <section><b>Durchschnitt der {terms.length} Standorte</b>
-              <div>{terms.join(" + ")} = {totalText} {unit}</div>
-              <div>{totalText} {unit} ÷ {quantity.format(totalSize)} {basis} {basis === "m²" ? "Gesamtfläche" : "Gesamtkapazität"} ≈ {referenceRate} {unit} pro {basis}</div>
+              <div>({terms.join(" + ")}) {unit} ÷ {quantity.format(totalSize)} {basis} {basis === "m²" ? "Gesamtfläche" : "Gesamtkapazität"} ≈ {referenceRate} {unit} pro {basis}</div>
             </section>
             <section><b>Vergleichswert für diesen Standort</b>
               <div>{referenceRate} {unit} pro {basis} × {quantity.format(size)} {basis} ≈ {quantity.format(expected)} {unit}</div>
