@@ -237,8 +237,8 @@ function Standortvergleich() {
   );
 }
 
-const monthShort = new Intl.DateTimeFormat("de-DE", { month: "short", timeZone: "UTC" });
-const shortMonth = (month: string) => monthShort.format(new Date(month + "-15T12:00:00Z"));
+const monthFormatter = new Intl.DateTimeFormat("de-DE", { month: "long", timeZone: "UTC" });
+const fullMonth = (month: string) => monthFormatter.format(new Date(month + "-15T12:00:00Z"));
 
 function HistoryGrid({
   sites,
@@ -290,7 +290,7 @@ function HistoryGrid({
     const size = operand.format(referenceTotals.size);
     return (
       <div className="comparison-calculation">
-        <h3>{monthName(month).split(" ")[0]}</h3>
+        <h3>{fullMonth(month)}</h3>
         <section><b>{site.name} · {metric.label} pro {basis}</b>
           <div>{ratioText(own, row.size)} {shownRate(own / row.size)}</div>
         </section>
@@ -345,7 +345,7 @@ function HistoryGrid({
                   const flagged = !isStock && value != null && value >= materialDifference - 1e-12;
                   return (
                     <span key={month}>
-                      <MouseHint content={monthName(month)}><span>{shortMonth(month)}</span></MouseHint>
+                      <span>{fullMonth(month)}</span>
                       <MouseHint content={calculation}><strong
                         className={flagged ? "is-high" : ""}
                         aria-label={value == null ? "Nicht vergleichbar" : undefined}
