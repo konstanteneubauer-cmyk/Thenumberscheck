@@ -4,31 +4,31 @@ import type { ReadingDetail } from "@/lib/site-history";
 
 const euros = new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" });
 const quantity = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 2 });
-export function usagePattern(entries: ReadingDetail[], size: number) {
-  let longest = 0;
-  let run = 0;
-  let elevated = 0;
-  let compared = 0;
-  // The first reading starts the month tile's measured period.
-  for (const row of entries.slice(1)) {
-    if (row.amount === null || row.reference === null) {
-      run = 0;
-      continue;
-    }
-    compared++;
-    if (row.amount > row.reference * size + 1e-9) {
-      elevated++;
-      longest = Math.max(longest, ++run);
-    } else {
-      run = 0;
-    }
+const calendarDate = new Intl.DateTimeFormat("de-DE", { day: "numeric", month: "long", timeZone: "UTC" });
+
+export function monthlyObservations(entries: ReadingDetail[], size: number) {
+  // Start at the month's first reading, as the percentage tile does.
+  const intervals = entries.slice(1);
+  const comparable = intervals.filter(row => row.amount !== null && row.reference !== null);
+  const above = comparable.filter(row => row.amount! > row.reference! * size + 1e-9).length;
+  const count = comparable.length;
+  const periodLabel = count === 1 ? "Zeitraum" : "Zeiträumen";
+  const comparison = count ? `${above} von ${count} ${periodLabel} über dem Schnitt` : "Kein vergleichbarer Zeitraum";
+  const period = entries.length >= 2
+    ? Number(entries[0]!.day.slice(-2)) + ". bis " + calendarDate.format(new Date(entries.at(-1)!.day))
+    : "";
+
+  // Include every red row shown in this month's table, including a boundary reading.
+  const first = entries.findIndex(row => row.highUsageDays !== null);
+  const flagged = entries.filter(row => row.highUsageDays !== null).length;
+  let outliers = "Keine auffällige Ablesung";
+  if (flagged === 1) outliers = "1 auffällige Ablesung";
+  if (flagged > 1) {
+    const consecutive = entries.slice(first, first + flagged).every(row => row.highUsageDays !== null);
+    outliers = flagged + " auffällige Ablesungen" + (consecutive ? " in Folge" : "");
   }
-  if (longest >= 2) return ["Anhaltend", longest + " Ableseintervalle in Folge über dem Standortvergleich"];
-  if (!compared || compared < entries.length - 1) return ["Noch offen", "Zu wenige vergleichbare Ablesungen"];
-  if (!elevated) return ["Kein Mehrverbrauch", ""];
-  if (compared === 1) return ["Noch offen", "Ein vergleichbares Ableseintervall"];
-  if (elevated === 1) return ["Einmalig", "Ein Ableseintervall über dem Standortvergleich"];
-  return ["Wiederholt", elevated + " einzelne Ableseintervalle über dem Standortvergleich"];
+  const firstDate = first >= 0 ? "Erstmals am " + calendarDate.format(new Date(entries[first]!.day)) : "";
+  return { comparison, period, outliers, firstDate };
 }
 
 export function MonthlyExcess({ monthLabel, price, unit, excess, entries, size, actual, expected, basis, terms, total, totalSize }: {
@@ -39,7 +39,7 @@ export function MonthlyExcess({ monthLabel, price, unit, excess, entries, size, 
   const rate = priceNumber(price);
   const totalText = total.toLocaleString("de-DE", { maximumFractionDigits: 12 });
   const referenceRate = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 4 }).format(total / totalSize);
-  const [pattern, duration] = usagePattern(entries, size);
+  const { comparison, period, outliers, firstDate } = monthlyObservations(entries, size);
   return (
     <div className="monthly-excess">
       <div>
@@ -63,7 +63,16 @@ export function MonthlyExcess({ monthLabel, price, unit, excess, entries, size, 
           </div>
         }><span>{quantity.format(excess)} {unit}</span></MouseHint>{rate !== null && <> × {price.replace(".", ",")} €/{unit}</>}</small>
       </div>
-      <div><span>Einmalig oder anhaltend?</span><strong>{pattern}</strong><small>{duration}</small></div>
+      <div>
+        <span>Verbrauch pro {basis} im Standortvergleich</span>
+        <strong>{comparison}</strong>
+        <small>{period}</small>
+      </div>
+      <div>
+        <span>Ausreißer im eigenen Verlauf</span>
+        <strong>{outliers}</strong>
+        {firstDate && <small>{firstDate}</small>}
+      </div>
     </div>
   );
 }
