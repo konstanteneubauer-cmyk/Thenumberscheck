@@ -112,14 +112,13 @@ it("updates the open comparison and its open details after a remote correction w
   HTMLElement.prototype.scrollIntoView ??= () => {};
   const page = within(document.body);
   const picker = page.getByRole("combobox", { name: "Vergleichsmonat" });
-  expect(picker).toHaveTextContent("November 2026");
-  fireEvent.keyDown(picker, { key: "Enter" });
-  fireEvent.click(page.getByRole("option", { name: "Filter entfernen" }));
   expect(picker).toHaveTextContent("Alle Monate");
-  await act(async () => { await vi.advanceTimersByTimeAsync(100); });
   expect(page.getByText("November 2026 bis Dezember 2026")).toBeTruthy();
   fireEvent.keyDown(picker, { key: "Enter" });
   fireEvent.click(page.getByRole("option", { name: "November 2026" }));
   expect(picker).toHaveTextContent("November 2026");
+  fireEvent.keyDown(picker, { key: "Enter" });
+  fireEvent.click(page.getByRole("option", { name: "Filter entfernen" }));
+  expect(picker).toHaveTextContent("Alle Monate");
   client.clear();
 });

@@ -125,7 +125,7 @@ function Standortvergleich() {
   );
   const current = savingsDay(new Date()).slice(0, 7);
   const previous = monthDay(current, -1, 1).slice(0, 7);
-  const [pickedMonth, setMonth] = useState("");
+  const [pickedMonth, setMonth] = useState("all");
   const [category, setCategory] = useState<"strom" | "wasser" | "material">("strom");
   const [pickedMaterial, setMaterial] = useState("");
   const scope = [access.userId, access.companyId];
@@ -135,7 +135,7 @@ function Standortvergleich() {
     refetchInterval: 60_000,
   });
   const allMonths = pickedMonth === "all";
-  const month = allMonths ? current : pickedMonth || (settings.data?.earliest === current ? current : previous);
+  const month = allMonths ? current : pickedMonth;
   const earliest = settings.data?.earliest;
   const firstOption = earliest && earliest < previous ? earliest : previous;
   const months = monthOptions(current, firstOption);
@@ -205,7 +205,7 @@ function Standortvergleich() {
             </div>
             <Choice
               label="Vergleichsmonat"
-              value={allMonths ? "all" : month}
+              value={pickedMonth}
               displayValue={allMonths ? "Alle Monate" : undefined}
               options={[{ id: "all", label: "Filter entfernen" }, ...months]}
               onChange={setMonth}
