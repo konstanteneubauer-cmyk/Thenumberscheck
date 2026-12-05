@@ -200,7 +200,12 @@ function Standortvergleich() {
                 </button>
               ))}
             </div>
-            <Choice label="Vergleichsmonat" value={month} options={months} onChange={setMonth} />
+            <Choice
+              label="Vergleichsmonat"
+              value={month}
+              options={pickedMonth ? [{ id: "reset", label: "Filter entfernen" }, ...months] : months}
+              onChange={(value) => setMonth(value === "reset" ? "" : value)}
+            />
             {isStock && metric && (
               <Choice
                 label="Betriebsmittel"
