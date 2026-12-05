@@ -1403,3 +1403,10 @@
   background: linear-gradient(120deg, var(--accent), var(--gold-light));
 }
 .comparison-calculation footer strong { display: block; font-size: 1.25rem; }
+
+.monthly-excess { display:flex; flex-wrap:wrap; gap:.75rem 1.5rem; padding:.65rem 1rem; text-align:left; background:var(--muted); color:var(--foreground); border-radius:8px; }
+.monthly-excess > div { display:grid; align-content:start; }
+.monthly-excess > div + div { border-inline-start:1px solid var(--gold); padding-inline-start:1rem; }
+.monthly-excess strong { font-family:var(--font-heading); font-size:1.2rem; }
+.monthly-excess :is(span,label,small) { font-size:.875rem; }
+.monthly-excess input { width:4.4rem; border:1px solid var(--border); background:var(--background); border-radius:5px; padding:0 .3rem; }

@@ -1,3 +1,4 @@
+import { MonthlyExcess } from "@/components/monthly-excess";
 import { MouseHint } from "@/components/ui/tooltip";
 import { CompanySignature } from "@/components/company-signature";
 import { listenForReadingChanges } from "@/lib/reading-changes";
@@ -228,6 +229,7 @@ function Standortvergleich() {
           ) : (
             <HistoryGrid
               key={access.companyId + ":" + metric.id}
+              companyId={access.companyId}
               sites={sites}
               metric={metric}
               isStock={isStock}
@@ -245,12 +247,14 @@ const monthFormatter = new Intl.DateTimeFormat("de-DE", { month: "long", timeZon
 const fullMonth = (month: string) => monthFormatter.format(new Date(month + "-15T12:00:00Z"));
 
 function HistoryGrid({
+  companyId,
   sites,
   metric,
   isStock,
   periods,
   samples,
 }: {
+  companyId: string;
   sites: ComparisonSite[];
   metric: ComparisonMetric;
   isStock: boolean;
@@ -376,7 +380,8 @@ function HistoryGrid({
             <div className="site-history-body">
               <div className="site-history-method">
                 <div className="site-history-tables">
-                  {readingPeriods.map((month) => {
+                  {readingPeriods.map((month, i) => {
+                    const comparison = rows[i];
                     const entries = siteDetails.filter(
                       ({ day }) =>
                         day.slice(0, 7) === month && (month <= lastPeriod || day === closingDay),
@@ -386,6 +391,17 @@ function HistoryGrid({
                         <table className="site-history-table">
                           <caption>{monthName(month)}</caption>
                           <thead>
+                            {comparison?.reference != null && comparison.measured && (
+                              <tr><td colSpan={5}>
+                                <MonthlyExcess
+                                  rateKey={JSON.stringify(["comparison-rate", companyId, site.id, metric.id])}
+                                  unit={unit}
+                                  excess={Math.max(0, (comparison.measured.amount - comparison.reference * comparison.size) / scale)}
+                                  entries={entries}
+                                  size={comparison.size}
+                                />
+                              </td></tr>
+                            )}
                             <tr>
                               <th scope="col">
                                 <span className="site-history-cell">Datum</span>

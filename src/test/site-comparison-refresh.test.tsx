@@ -100,6 +100,11 @@ it("updates the open comparison and its open details after a remote correction w
     "Verbrauch zur letzten Ablesung",
   ]);
   expect(within(table).getByText("1.400 kWh")).toBeTruthy();
+  fireEvent.change(within(table).getByRole("textbox", { name: "Arbeitspreis in Euro pro kWh" }), {
+    target: { value: "0,24" },
+  });
+  expect(table).toHaveTextContent("96,00 €");
+  expect(table).toHaveTextContent("Noch offen");
   consumption = 800;
   await act(async () => {
     await vi.advanceTimersByTimeAsync(15_100);
@@ -108,6 +113,7 @@ it("updates the open comparison and its open details after a remote correction w
   expect(within(a).getByText("+17,6 %", { normalizer: (t) => t.replace(/\s/g, " ") })).toBeTruthy();
   expect(b.open).toBe(true);
   expect(within(table).getByText("800 kWh")).toBeTruthy();
+  expect(table).toHaveTextContent("0,00 €");
   expect(loadComparisonReadings.mock.calls.length).toBeGreaterThan(1);
   HTMLElement.prototype.scrollIntoView ??= () => {};
   const page = within(document.body);
