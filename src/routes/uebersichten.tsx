@@ -76,16 +76,18 @@ function Choice({
   value,
   options,
   onChange,
+  displayValue,
 }: {
   label: string;
   value: string;
   options: { id: string; label: string }[];
   onChange: (value: string) => void;
+  displayValue?: string;
 }) {
   return (
     <Select value={value} onValueChange={onChange}>
       <SelectTrigger aria-label={label} className="branch-select-trigger">
-        <SelectValue />
+        <SelectValue>{displayValue}</SelectValue>
       </SelectTrigger>
       <SelectContent align="start" className="branch-select-menu">
         {options.map((option) => (
@@ -132,7 +134,8 @@ function Standortvergleich() {
     queryFn: () => loadComparisonSettings(access.companyId, access.companyName),
     refetchInterval: 60_000,
   });
-  const month = pickedMonth || (settings.data?.earliest === current ? current : previous);
+  const allMonths = pickedMonth === "all";
+  const month = allMonths ? current : pickedMonth || (settings.data?.earliest === current ? current : previous);
   const earliest = settings.data?.earliest;
   const firstOption = earliest && earliest < previous ? earliest : previous;
   const months = monthOptions(current, firstOption);
@@ -142,9 +145,9 @@ function Standortvergleich() {
   const metric = isStock
     ? (materials.find((m) => m.id === pickedMaterial) ?? materials[0])
     : metrics.find((m) => m.id === category);
-  const visibleMonths = historyMonths(month);
+  const visibleMonths = allMonths ? months.map(({ id }) => id).reverse() : historyMonths(month);
   // Earlier readings supply a baseline for the first visible month.
-  const baselineMonths = isStock ? [] : historyMonths(monthDay(month, -3, 1).slice(0, 7));
+  const baselineMonths = isStock || allMonths ? [] : historyMonths(monthDay(month, -3, 1).slice(0, 7));
   const queryMonths = [...visibleMonths, ...baselineMonths];
   const sites = settings.data?.sites ?? [];
   const readings = useQueries({
@@ -202,9 +205,10 @@ function Standortvergleich() {
             </div>
             <Choice
               label="Vergleichsmonat"
-              value={month}
-              options={pickedMonth ? [{ id: "reset", label: "Filter entfernen" }, ...months] : months}
-              onChange={(value) => setMonth(value === "reset" ? "" : value)}
+              value={allMonths ? "all" : month}
+              displayValue={allMonths ? "Alle Monate" : undefined}
+              options={[{ id: "all", label: "Filter entfernen" }, ...months]}
+              onChange={setMonth}
             />
             {isStock && metric && (
               <Choice
