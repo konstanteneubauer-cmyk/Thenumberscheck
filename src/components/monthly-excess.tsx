@@ -41,8 +41,8 @@ export function usagePattern(entries: ReadingDetail[], size: number) {
   return ["Wiederholt", elevated + " einzelne Ableseintervalle über dem Standortvergleich"];
 }
 
-export function MonthlyExcess({ rateKey, unit, excess, entries, size, actual, expected, basis }: {
-  actual: number; expected: number; basis: string;
+export function MonthlyExcess({ monthLabel, rateKey, unit, excess, entries, size, actual, expected, basis }: {
+  monthLabel: string; actual: number; expected: number; basis: string;
   rateKey: string; unit: string; excess: number; entries: ReadingDetail[]; size: number;
 }) {
   const [fallback, setFallback] = useState("");
@@ -60,7 +60,7 @@ export function MonthlyExcess({ rateKey, unit, excess, entries, size, actual, ex
         <label><MouseHint content={
           <div className="comparison-calculation">
             <h3>Mehrverbrauch</h3>
-            <section><b>Verbrauch am Standort</b><div>{quantity.format(actual)} {unit}</div></section>
+            <section><b>Verbrauch am Standort für {monthLabel}</b><div>{quantity.format(actual)} {unit}</div></section>
             <section><b>Vergleichswert für diesen Standort</b>
               <div>{new Intl.NumberFormat("de-DE", { maximumFractionDigits: 4 }).format(expected / size)} {unit} pro {basis} × {quantity.format(size)} {basis} ≈ {quantity.format(expected)} {unit}</div>
             </section>

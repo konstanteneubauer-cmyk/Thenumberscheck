@@ -394,6 +394,7 @@ function HistoryGrid({
                             {comparison?.reference != null && comparison.measured && (
                               <tr><td colSpan={5}>
                                 <MonthlyExcess
+                                  monthLabel={fullMonth(month)}
                                   rateKey={JSON.stringify(["comparison-rate", companyId, site.id, metric.id])}
                                   unit={unit}
                                   actual={comparison.measured.amount / scale}

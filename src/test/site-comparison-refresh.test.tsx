@@ -106,6 +106,7 @@ it("updates the open comparison and its open details after a remote correction w
   expect(table).toHaveTextContent("96,00 €");
   const excess = within(table).getByText("400 kWh");
   fireEvent.focus(excess);
+  expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("Verbrauch am Standort für November");
   expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("1.400 − 1.000 ≈ 400 kWh");
   fireEvent.blur(excess);
   expect(table).toHaveTextContent("Noch offen");
