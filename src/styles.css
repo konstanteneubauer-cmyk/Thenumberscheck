@@ -1327,6 +1327,14 @@
 .site-history-card > summary:focus-visible { outline:2px solid var(--gold); outline-offset:-3px; }
 .site-history-name { grid-column:1; grid-row:1; display:flex; align-items:flex-end; justify-content:space-between; gap:.75rem; align-self:end; min-width:0; overflow-wrap:anywhere; }
 .site-history-comparison-label { display:inline-flex; align-items:flex-end; gap:.55rem; min-width:0; font-family:var(--font-heading); font-size:.88rem; font-weight:650; line-height:1.15; }
+@media (min-width: 841px) {
+  .site-history-name:has(.site-history-comparison-label) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) min(9.25rem, 55%);
+    justify-self: stretch;
+  }
+  .site-history-name:has(.site-history-comparison-label) > strong { max-width: 100%; }
+}
 .site-history-divider { display:inline-flex; flex-shrink:0; align-items:center; gap:5px; }
 .site-history-divider::before,.site-history-divider::after { content:""; width:2px; height:2.5rem; background:var(--gold); }
 .site-history-divider::after { height:1.65rem; }
