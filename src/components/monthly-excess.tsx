@@ -1,19 +1,9 @@
-import { useState, useSyncExternalStore } from "react";
+import { priceNumber } from "@/lib/utility-prices";
 import { MouseHint } from "@/components/ui/tooltip";
 import type { ReadingDetail } from "@/lib/site-history";
 
 const euros = new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" });
 const quantity = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 2 });
-const eventName = "comparison-rate-changed";
-function subscribe(refresh: () => void) {
-  window.addEventListener(eventName, refresh);
-  window.addEventListener("storage", refresh);
-  return () => {
-    window.removeEventListener(eventName, refresh);
-    window.removeEventListener("storage", refresh);
-  };
-}
-
 export function usagePattern(entries: ReadingDetail[], size: number) {
   let longest = 0;
   let run = 0;
@@ -41,17 +31,12 @@ export function usagePattern(entries: ReadingDetail[], size: number) {
   return ["Wiederholt", elevated + " einzelne Ableseintervalle über dem Standortvergleich"];
 }
 
-export function MonthlyExcess({ monthLabel, rateKey, unit, excess, entries, size, actual, expected, basis, terms, total, totalSize }: {
+export function MonthlyExcess({ monthLabel, price, unit, excess, entries, size, actual, expected, basis, terms, total, totalSize }: {
   terms: string[]; total: number; totalSize: number;
   monthLabel: string; actual: number; expected: number; basis: string;
-  rateKey: string; unit: string; excess: number; entries: ReadingDetail[]; size: number;
+  price: string; unit: string; excess: number; entries: ReadingDetail[]; size: number;
 }) {
-  const [fallback, setFallback] = useState("");
-  const price = useSyncExternalStore(subscribe, () => {
-    try { return localStorage.getItem(rateKey) ?? ""; } catch { return fallback; }
-  }, () => "");
-  const rate = /^\d+(?:[.,]\d+)?$/.test(price) ? Number(price.replace(",", ".")) : NaN;
-  const valid = Number.isFinite(rate) && rate > 0;
+  const rate = priceNumber(price);
   const totalText = total.toLocaleString("de-DE", { maximumFractionDigits: 12 });
   const referenceRate = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 4 }).format(total / totalSize);
   const [pattern, duration] = usagePattern(entries, size);
@@ -59,8 +44,8 @@ export function MonthlyExcess({ monthLabel, rateKey, unit, excess, entries, size
     <div className="monthly-excess">
       <div>
         <span>Mehrkosten im Standortvergleich</span>
-        <strong>{excess === 0 || valid ? euros.format(excess === 0 ? 0 : excess * rate) : "–"}</strong>
-        <label><MouseHint content={
+        <strong>{excess === 0 ? euros.format(0) : rate === null ? "–" : euros.format(excess * rate)}</strong>
+        <small><MouseHint content={
           <div className="comparison-calculation">
             <h3>Mehrverbrauch</h3>
             <section><b>Verbrauch am Standort für {monthLabel}</b><div>{quantity.format(actual)} {unit}</div></section>
@@ -76,15 +61,7 @@ export function MonthlyExcess({ monthLabel, rateKey, unit, excess, entries, size
               {actual < expected && <div>Angesetzter Mehrverbrauch: 0 {unit}</div>}
             </footer>
           </div>
-        }><span>{quantity.format(excess)} {unit}</span></MouseHint> × <input
-          aria-label={"Arbeitspreis in Euro pro " + unit} inputMode="decimal" placeholder="Preis"
-          value={price} onChange={(event) => {
-            const value = event.target.value;
-            setFallback(value);
-            try { localStorage.setItem(rateKey, value); } catch { /* Use component state. */ }
-            window.dispatchEvent(new Event(eventName));
-          }}
-        /> €/{unit}</label>
+        }><span>{quantity.format(excess)} {unit}</span></MouseHint>{rate !== null && <> × {price.replace(".", ",")} €/{unit}</>}</small>
       </div>
       <div><span>Einmalig oder anhaltend?</span><strong>{pattern}</strong><small>{duration}</small></div>
     </div>

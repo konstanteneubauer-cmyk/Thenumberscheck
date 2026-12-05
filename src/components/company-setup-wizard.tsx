@@ -1,3 +1,5 @@
+import { UtilityPriceFields } from "@/components/utility-price-fields";
+import { enableMetricGroups } from "@/lib/setup";
 import { MouseHint } from "@/components/ui/tooltip";
 import { postalOptions, resolvedPostalCode } from "@/lib/postal-codes";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -100,7 +102,7 @@ export function CompanySetupWizard({
 
   // Step 3 local form state
   const [metrics, setMetrics] = useState<CompanySetupMetricConfig>(() =>
-    state.metrics ?? defaultMetrics(state.industry || industries[0]!),
+    enableMetricGroups(state.metrics ?? defaultMetrics(state.industry || industries[0]!)),
   );
   const [step3Error, setStep3Error] = useState<string | null>(null);
 
@@ -119,9 +121,9 @@ export function CompanySetupWizard({
     setOtherLabel(state.otherCapacityLabel);
     setPlannedCount(state.plannedBranchCount ?? Math.max(1, state.branches.length));
     if (state.metrics) {
-      setMetrics(state.metrics);
+      setMetrics(enableMetricGroups(state.metrics));
     } else if (state.industry) {
-      setMetrics(defaultMetrics(state.industry));
+      setMetrics(enableMetricGroups(defaultMetrics(state.industry)));
     }
   }, [state]);
 
@@ -152,7 +154,7 @@ export function CompanySetupWizard({
       onStateChange(next);
       setBranches(next.branches);
       setPlannedCount(next.plannedBranchCount ?? next.branches.length);
-      if (!next.metrics) setMetrics(defaultMetrics(next.industry));
+      if (!next.metrics) setMetrics(enableMetricGroups(defaultMetrics(next.industry)));
       setStep(2);
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : "Die Unternehmensdaten konnten nicht gespeichert werden.");
@@ -255,19 +257,13 @@ export function CompanySetupWizard({
       onStateChange(next);
       setBranches(next.branches);
       setPlannedCount(next.branches.length);
-      if (!next.metrics) setMetrics(defaultMetrics(next.industry));
+      if (!next.metrics) setMetrics(enableMetricGroups(defaultMetrics(next.industry)));
       setStep(3);
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : "Der Standortn konnten nicht gespeichert werden.");
     } finally {
       setSaving(false);
     }
-  };
-
-  const toggleGroup = (g: MetricGroup) => {
-    setMetrics((prev) => ({ ...prev, groups: { ...prev.groups, [g]: !prev.groups[g] } }));
-    setStep3Error(null);
-    setSaveError("");
   };
 
   const setMetricItems = (fn: (items: CompanySetupMetricItem[]) => CompanySetupMetricItem[]) => {
@@ -285,8 +281,8 @@ export function CompanySetupWizard({
         (i) => !preservedKeys.has(`${i.name.toLowerCase()}::${i.unit.toLowerCase()}`),
       );
       return {
+        ...prev,
         industry: state.industry,
-        groups: defaults.groups,
         items: [...freshDefaults, ...preserved],
       };
     });
@@ -788,20 +784,14 @@ export function CompanySetupWizard({
                       <h2>{groupLabels[g].title}</h2>
                       <p>{groupLabels[g].text}</p>
                     </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={on}
-                      aria-label={`${groupLabels[g].title} erfassen`}
-                      className="switch"
-                      disabled={saving}
-                      onClick={() => toggleGroup(g)}
-                    >
-                      <span />
-                    </button>
+
                   </div>
 
-                  {on && (g === "betriebsmittel" || g === "zusatz") && (
+                  {(g === "strom" || g === "wasser") && (
+                    <UtilityPriceFields utility={g} prices={metrics.prices} branches={branches.filter(b => b.persisted)}
+                      disabled={saving} onChange={prices => setMetrics(prev => ({ ...prev, prices }))} />
+                  )}
+                  {(g === "betriebsmittel" || g === "zusatz") && (
                     <div className="metric-items">
                       {list.length === 0 && <p className="muted">Noch keine Artikel – fügen Sie unten einen hinzu.</p>}
                       {list.map((i) => {

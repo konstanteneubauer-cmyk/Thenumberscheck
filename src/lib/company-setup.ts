@@ -1,3 +1,4 @@
+import { utilityPricesSchema, type UtilityPrices } from "./utility-prices";
 import { postalOptions, resolvedPostalCode } from "./postal-codes";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
@@ -25,6 +26,7 @@ export type CompanySetupMetricItem = MetricItem & {
 };
 
 export type CompanySetupMetricConfig = {
+  prices?: UtilityPrices;
   industry: string;
   groups: Record<MetricGroup, boolean>;
   items: CompanySetupMetricItem[];
@@ -204,7 +206,8 @@ function parseStoredMetricConfig(raw: unknown): CompanySetupMetricConfig | null 
     }
     items.push(next);
   }
-  return { industry, groups, items };
+  const prices = utilityPricesSchema.safeParse(rec["prices"]);
+  return { industry, groups, items, ...(prices.success && { prices: prices.data }) };
 }
 
 export function mergeMaterialsIntoMetrics(
@@ -214,7 +217,7 @@ export function mergeMaterialsIntoMetrics(
 ): CompanySetupMetricConfig {
   const base: CompanySetupMetricConfig = storedConfig
     ? {
-        industry: storedConfig.industry,
+        ...storedConfig,
         groups: { ...storedConfig.groups },
         items: storedConfig.items.map((item) => ({ ...item })),
       }
@@ -435,7 +438,6 @@ export async function saveCompanyStep1(
       use_branch_managers: input.useBranchManagers,
       other_capacity_label: state.otherCapacityLabel,
       branch_drafts: serializeDraftBranches(nextBranches),
-      metric_config: (state.metrics as unknown as Json) ?? null,
       current_step: nextStep,
       setup_completed: state.setupCompleted,
     },
@@ -471,7 +473,6 @@ export async function saveCompanyStep2Draft(
       use_branch_managers: state.useBranchManagers,
       other_capacity_label: otherCapacityLabel.trim(),
       branch_drafts: serializeDraftBranches(branches),
-      metric_config: (state.metrics as unknown as Json) ?? null,
       current_step: state.setupCompleted ? state.currentStep : 2,
       setup_completed: state.setupCompleted,
     },
@@ -538,7 +539,6 @@ export async function saveCompanyStep2Complete(
       use_branch_managers: state.useBranchManagers,
       other_capacity_label: otherCapacityLabel.trim(),
       branch_drafts: [] as unknown as NonNullable<Json>,
-      metric_config: (state.metrics as unknown as Json) ?? null,
       current_step: nextStep,
       setup_completed: state.setupCompleted,
     },
@@ -594,7 +594,7 @@ export async function saveCompanyStep3Complete(
   }
 
   const nextConfig: CompanySetupMetricConfig = {
-    industry: config.industry,
+    ...config,
     groups: { ...config.groups },
     items: updatedItems,
   };

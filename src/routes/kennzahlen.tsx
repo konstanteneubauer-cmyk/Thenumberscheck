@@ -1,3 +1,5 @@
+import { UtilityPriceFields } from "@/components/utility-price-fields";
+import { enableMetricGroups } from "@/lib/setup";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { ArrowLeft, Check, Droplets, Info, Package, Plus, Sparkles, Trash2, Zap } from "lucide-react";
@@ -30,7 +32,7 @@ function Kennzahlen() {
     const c = loadCompany(); setCompany(c);
     const b = loadBranches();
     setBranchesOk(!!c && !!b && b.branches.length > 0 && Object.keys(validateBranches(b, c.industry)).length === 0);
-    if (c) setConfig(loadMetrics() ?? defaultMetrics(c.industry));
+    if (c) setConfig(enableMetricGroups(loadMetrics() ?? defaultMetrics(c.industry)));
     checkAccountAccess()
       .then(setAccess)
       .catch(() => setAccess({ kind: "anonymous" }))
@@ -96,16 +98,16 @@ function Kennzahlen() {
 
   if (!company || !config || !branchesOk) return <AppShell><SetupProgress current={3}/><section className="coming-soon"><Info/><h2>Bitte zuerst Ihre Standorte erfassen</h2><p>Kennzahlen legen Sie fest, sobald Schritt {company ? 2 : 1} vollständig ist.</p><Button variant="branch" asChild><Link to={company ? "/filialen" : "/einrichtung"}><ArrowLeft/>Zu Schritt {company ? 2 : 1}</Link></Button></section></AppShell>;
 
-  const toggleGroup = (g: MetricGroup) => { setConfig(c => c && ({ ...c, groups: { ...c.groups, [g]: !c.groups[g] } })); setError(null); };
   const setItems = (fn: (items: MetricItem[]) => MetricItem[]) => setConfig(c => c && ({ ...c, items: fn(c.items) }));
   const finish = () => { const e = validateMetrics(config); setError(e); if (e) return; saveMetrics(config); markComplete(); navigate({ to: "/dashboard" }); };
   const industryChanged = config.industry !== company.industry;
 
   return <AppShell><SetupProgress current={3}/><header className="page-heading setup-heading"><h1>Kennzahlen festlegen</h1><p>Welche Artikel sollen Ihre Standorte erfassen – und in welcher Bestell- bzw. Verpackungseinheit?</p></header>
-    {industryChanged && <p className="setup-hint"><Info size={16}/>Ihre Branche wurde geändert. <Button variant="link" className="inline-link" onClick={() => setConfig(c => c && ({ ...defaultMetrics(company.industry), items: [...defaultMetrics(company.industry).items, ...c.items.filter(i => i.custom)] }))}>Vorschläge für {company.industry} übernehmen</Button></p>}
+    {industryChanged && <p className="setup-hint"><Info size={16}/>Ihre Branche wurde geändert. <Button variant="link" className="inline-link" onClick={() => setConfig(c => c && ({ ...c, industry: company.industry, items: [...defaultMetrics(company.industry).items, ...c.items.filter(i => i.custom)] }))}>Vorschläge für {company.industry} übernehmen</Button></p>}
     <div className="metric-groups">{(Object.keys(groupLabels) as MetricGroup[]).map(g => { const Icon = icons[g]; const on = config.groups[g]; const list = config.items.filter(i => i.group === g); return <section key={g} className={`setup-card metric-group ${on ? "on" : ""}`}>
-      <div className="setup-card-head"><span className="branch-pin"><Icon/></span><div><h2>{groupLabels[g].title}</h2><p>{groupLabels[g].text}</p></div><button type="button" role="switch" aria-checked={on} aria-label={`${groupLabels[g].title} erfassen`} className="switch" onClick={() => toggleGroup(g)}><span/></button></div>
-      {on && (g === "betriebsmittel" || g === "zusatz") && <div className="metric-items">{list.length === 0 && <p className="muted">Noch keine Artikel – fügen Sie unten einen hinzu.</p>}{list.map(i => <div key={i.id} className="metric-item"><input type="checkbox" aria-label={`${i.name} erfassen`} checked={i.active} onChange={() => setItems(items => items.map(x => x.id === i.id ? { ...x, active: !x.active } : x))}/><span>{i.name}</span><select className="metric-unit-select" aria-label={`Erfassungseinheit für ${i.name}`} disabled={!i.active} value={units.includes(i.unit) ? i.unit : "__custom"} onChange={e => setItems(items => items.map(x => x.id === i.id ? { ...x, unit: e.target.value === "__custom" ? "" : e.target.value } : x))}>{units.map(u => <option value={u} key={u}>{u}</option>)}<option value="__custom">Andere Einheit …</option></select>{!units.includes(i.unit) && <input className="metric-custom-unit" aria-label={`Eigene Einheit für ${i.name}`} placeholder="Einheit eingeben" maxLength={35} disabled={!i.active} value={i.unit} onChange={e => setItems(items => items.map(x => x.id === i.id ? { ...x, unit: e.target.value } : x))}/>} {i.custom && <Button type="button" variant="ghost" size="icon" aria-label={`${i.name} entfernen`} onClick={() => setItems(items => items.filter(x => x.id !== i.id))}><Trash2/></Button>}</div>)}<AddItem onAdd={(name, unit) => setItems(items => [...items, customItem(g, name, unit)])}/></div>}
+      <div className="setup-card-head"><span className="branch-pin"><Icon/></span><div><h2>{groupLabels[g].title}</h2><p>{groupLabels[g].text}</p></div></div>
+      {(g === "strom" || g === "wasser") && <UtilityPriceFields utility={g} prices={config.prices} branches={loadBranches()?.branches ?? []} onChange={prices => setConfig(prev => prev && ({ ...prev, prices }))}/>}
+      {(g === "betriebsmittel" || g === "zusatz") && <div className="metric-items">{list.length === 0 && <p className="muted">Noch keine Artikel – fügen Sie unten einen hinzu.</p>}{list.map(i => <div key={i.id} className="metric-item"><input type="checkbox" aria-label={`${i.name} erfassen`} checked={i.active} onChange={() => setItems(items => items.map(x => x.id === i.id ? { ...x, active: !x.active } : x))}/><span>{i.name}</span><select className="metric-unit-select" aria-label={`Erfassungseinheit für ${i.name}`} disabled={!i.active} value={units.includes(i.unit) ? i.unit : "__custom"} onChange={e => setItems(items => items.map(x => x.id === i.id ? { ...x, unit: e.target.value === "__custom" ? "" : e.target.value } : x))}>{units.map(u => <option value={u} key={u}>{u}</option>)}<option value="__custom">Andere Einheit …</option></select>{!units.includes(i.unit) && <input className="metric-custom-unit" aria-label={`Eigene Einheit für ${i.name}`} placeholder="Einheit eingeben" maxLength={35} disabled={!i.active} value={i.unit} onChange={e => setItems(items => items.map(x => x.id === i.id ? { ...x, unit: e.target.value } : x))}/>} {i.custom && <Button type="button" variant="ghost" size="icon" aria-label={`${i.name} entfernen`} onClick={() => setItems(items => items.filter(x => x.id !== i.id))}><Trash2/></Button>}</div>)}<AddItem onAdd={(name, unit) => setItems(items => [...items, customItem(g, name, unit)])}/></div>}
     </section>; })}</div>
     <p className="setup-hint"><Info size={16}/>Sie legen für jeden Artikel die Einheit fest, zum Beispiel Rollen, Flaschen oder Kartons. Der Standort meldet ganze Gebinde. Bereits gespeicherte Mengen behalten ihre damalige Einheit; bei einem Einheitenwechsel wird nicht automatisch umgerechnet.</p>
     {error && <p className="field-error" role="alert">{error}</p>}

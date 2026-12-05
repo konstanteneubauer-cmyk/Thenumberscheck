@@ -39,6 +39,7 @@ it("updates the open comparison and its open details after a remote correction w
   ];
   loadComparisonSettings.mockResolvedValue({
     sites,
+    prices: { strom: { standard: "0,39", branches: { b: "0,24" } } },
     earliest: "2026-11",
     metrics: [{ id: "strom", label: "Strom", unit: "kWh", basis: { key: "area", label: "m²" } }],
   });
@@ -100,9 +101,6 @@ it("updates the open comparison and its open details after a remote correction w
     "Verbrauch zur letzten Ablesung",
   ]);
   expect(within(table).getByText("1.400 kWh")).toBeTruthy();
-  fireEvent.change(within(table).getByRole("textbox", { name: "Arbeitspreis in Euro pro kWh" }), {
-    target: { value: "0,24" },
-  });
   expect(table).toHaveTextContent("96,00 €");
   const excess = within(table).getByText("400 kWh");
   fireEvent.focus(excess);

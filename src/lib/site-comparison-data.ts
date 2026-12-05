@@ -25,6 +25,7 @@ export async function loadComparisonSettings(companyId: string, companyName: str
   }
   const first = earliest.data[0]?.recorded_at;
   return {
+    prices: setup.metrics?.prices,
     sites: setup.branches.filter((site) => site.persisted),
     metrics,
     earliest: first ? savingsDay(new Date(first)).slice(0, 7) : null,

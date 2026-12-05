@@ -1,3 +1,4 @@
+import { priceError, type UtilityPrices } from "./utility-prices";
 import { companySchema, draftKey, industries, type Company } from "./demo";
 
 /** Local-first setup data. Everything stays in this browser's localStorage. */
@@ -10,7 +11,7 @@ export type BranchDraft = { id: string; name: string; city: string; area: string
 export type BranchStore = { branches: BranchDraft[]; otherLabel: string };
 export type MetricGroup = "strom" | "wasser" | "betriebsmittel" | "zusatz";
 export type MetricItem = { id: string; group: "betriebsmittel" | "zusatz"; name: string; unit: string; active: boolean; custom?: boolean };
-export type MetricConfig = { industry: string; groups: Record<MetricGroup, boolean>; items: MetricItem[] };
+export type MetricConfig = { prices?: UtilityPrices; industry: string; groups: Record<MetricGroup, boolean>; items: MetricItem[] };
 
 export const units = ["Stück", "Rollen", "Großrollen", "Pakete", "Packungen", "Kartons", "Flaschen", "Kanister", "Gebinde", "Kisten", "Boxen", "Säcke", "Beutel", "Eimer", "Liter", "kg"];
 export const groupLabels: Record<MetricGroup, { title: string; text: string }> = {
@@ -98,12 +99,19 @@ export function defaultMetrics(industry: string): MetricConfig {
     items: [item("betriebsmittel", "Toilettenpapier", "Rollen"), item("betriebsmittel", "Papierhandtücher", "Pakete"), item("betriebsmittel", "Reinigungsmittel", "Liter"), ...zusatz],
   };
 }
+export function enableMetricGroups<T extends MetricConfig>(config: T): T {
+  return {
+    ...config,
+    groups: { strom: true, wasser: true, betriebsmittel: true, zusatz: true },
+    items: config.items.map(item => config.groups[item.group] ? item : { ...item, active: false }),
+  };
+}
 export function customItem(group: MetricItem["group"], name: string, unit: string): MetricItem { return { id: newId(), group, name: name.trim(), unit, active: true, custom: true }; }
 export function validateMetrics(config: MetricConfig): string | null {
   if (!Object.values(config.groups).some(Boolean)) return "Bitte wählen Sie mindestens einen Bereich aus.";
   if (config.items.some(i => i.active && config.groups[i.group] && (!i.unit.trim() || i.unit.length > 35)))
     return "Bitte für jeden aktiven Artikel eine gültige Erfassungseinheit festlegen.";
-  return null;
+  return priceError(config.prices);
 }
 
 /** Demo-free summary for a real company: no report has been submitted yet. */
