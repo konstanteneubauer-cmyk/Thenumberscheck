@@ -1316,7 +1316,18 @@
 /* Standortvergleich: same inline disclosure pattern as the start page. */
 .site-history-tabs { display:flex; flex-wrap:wrap; gap:4px; background:var(--card); padding:3px; border:1px solid var(--border); border-radius:12px; }
 .site-history-tabs button { padding:8px 14px; border-radius:8px; cursor:pointer; font-weight:650; }
-.site-history-tabs button[aria-pressed="true"] { color:var(--primary-foreground); background:var(--primary); }
+.site-history-tabs .branch-select-trigger {
+  height: auto;
+  min-height: 0;
+  border: none;
+  box-shadow: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 650;
+}
+.site-history-tabs button[aria-pressed="true"],
+.site-history-tabs .branch-select-trigger:not([data-placeholder]) { color:var(--primary-foreground); background:var(--primary); }
 .site-history { display:grid; gap:12px; }
 .site-history-head { display:flex; justify-content:space-between; align-items:baseline; gap:10px; flex-wrap:wrap; }
 .site-history-head h2 { font-family:var(--font-heading); font-weight:700; font-size:clamp(18px,2vw,24px); }

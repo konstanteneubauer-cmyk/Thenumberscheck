@@ -85,12 +85,12 @@ function Choice({
   value: string;
   options: { id: string; label: string }[];
   onChange: (value: string) => void;
-  displayValue?: string;
+  displayValue?: string | undefined;
 }) {
   return (
     <Select value={value} onValueChange={onChange}>
       <SelectTrigger aria-label={label} className="branch-select-trigger">
-        <SelectValue>{displayValue}</SelectValue>
+        <SelectValue placeholder={label}>{displayValue}</SelectValue>
       </SelectTrigger>
       <SelectContent align="start" className="branch-select-menu">
         {options.map((option) => (
@@ -193,7 +193,6 @@ function Standortvergleich() {
                 [
                   ["strom", "Strom"],
                   ["wasser", "Wasser"],
-                  ["material", "Betriebsmittel"],
                 ] as const
               ).map(([id, label]) => (
                 <button
@@ -205,6 +204,22 @@ function Standortvergleich() {
                   {label}
                 </button>
               ))}
+              {materials.length > 0 ? (
+                <Choice
+                  label="Betriebsmittel"
+                  value={isStock && metric ? metric.id : ""}
+                  displayValue={isStock && metric ? "Betriebsmittel · " + metric.label : undefined}
+                  options={materials}
+                  onChange={(id) => {
+                    setMaterial(id);
+                    setCategory("material");
+                  }}
+                />
+              ) : (
+                <button type="button" aria-pressed={isStock} onClick={() => setCategory("material")}>
+                  Betriebsmittel
+                </button>
+              )}
             </div>
             <Choice
               label="Vergleichsmonat"
@@ -213,14 +228,6 @@ function Standortvergleich() {
               options={[{ id: "all", label: "Filter entfernen" }, ...months]}
               onChange={setMonth}
             />
-            {isStock && metric && (
-              <Choice
-                label="Betriebsmittel"
-                value={metric.id}
-                options={materials}
-                onChange={setMaterial}
-              />
-            )}
           </div>
           {!metric ? (
             <p>Keine Betriebsmittel hinterlegt.</p>
