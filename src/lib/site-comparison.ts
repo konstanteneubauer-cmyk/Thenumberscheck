@@ -38,6 +38,10 @@ const singular: Record<string, string> = {
   rooms: "Zimmer",
   places: "Behandlungsplatz",
 };
+export function countedBasis(label: string, count: number) {
+  return label === singular.seats && count !== 1 ? "Sitzplätze" : label;
+}
+
 export function capacityBasis(industry: string, custom: string): Basis {
   const basis = denominatorsFor(industry, custom)[0]!;
   return { key: basis.key, label: singular[basis.key] ?? basis.label };

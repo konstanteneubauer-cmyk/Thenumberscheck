@@ -20,6 +20,7 @@ import {
 import { checkAccountAccess } from "@/lib/account-auth";
 import { savingsDay } from "@/lib/savings";
 import {
+  countedBasis,
   materialDifference,
   monthDay,
   monthName,
@@ -281,7 +282,7 @@ function HistoryGrid({
   const basis = metric.basis.label;
   const referenceUnit = unit + " pro " + basis;
   const ratioText = (amount: number, size: number) =>
-    operand.format(amount) + " " + unit + " ÷ " + operand.format(size) + " " + basis;
+    operand.format(amount) + " " + unit + " ÷ " + operand.format(size) + " " + countedBasis(basis, size);
   const shownRate = (rate: number) =>
     (Math.abs(rate - Number(rate.toFixed(3))) > 1e-12 ? "≈ " : "= ") +
     rateNumber.format(rate) +
@@ -309,7 +310,7 @@ function HistoryGrid({
           <div>{ratioText(own, row.size)} {shownRate(own / row.size)}</div>
         </section>
         <section><b>Durchschnitt der {compared} Standorte</b>
-          <div>{contributions} {unit} ÷ {size} {basis} {areaOrCapacity} {shownRate(total / referenceTotals.size)}</div>
+          <div>{contributions} {unit} ÷ {size} {countedBasis(basis, referenceTotals.size)} {areaOrCapacity} {shownRate(total / referenceTotals.size)}</div>
         </section>
         <section><b>{site.name} im Vergleich</b>
           <div>{operand.format(own / row.size)} ÷ ({contributions} ÷ {size}) × 100 % ≈ {unsignedPercent.format(1 + difference)}</div>

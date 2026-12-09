@@ -1,6 +1,6 @@
 import { priceNumber } from "@/lib/utility-prices";
 import { MouseHint } from "@/components/ui/tooltip";
-import type { ComparisonSite, Measured } from "@/lib/site-comparison";
+import { countedBasis, type ComparisonSite, type Measured } from "@/lib/site-comparison";
 
 const euros = new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" });
 const quantity = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 2 });
@@ -56,7 +56,7 @@ export function MonthlyExcess({
   const referenceRate = quantity.format(total / totalSize);
   const averageFormula = (
     <div>
-      ({terms.join(" + ")}) {unit} ÷ {quantity.format(totalSize)} {basis}{" "}
+      ({terms.join(" + ")}) {unit} ÷ {quantity.format(totalSize)} {countedBasis(basis, totalSize)}{" "}
       {basis === "m²" ? "Gesamtfläche" : "Gesamtkapazität"} ≈ {referenceRate} {unit} pro {basis}
     </div>
   );
@@ -96,7 +96,7 @@ export function MonthlyExcess({
                 <section key={peer.id}>
                   <b>{peer.name}</b>
                   <div>
-                    {quantity.format(peer.usage)} {unit} ÷ {quantity.format(peer.size)} {basis} ≈{" "}
+                    {quantity.format(peer.usage)} {unit} ÷ {quantity.format(peer.size)} {countedBasis(basis, peer.size)} ≈{" "}
                     {precise.format(peer.intensity)} {unit}/{basis}
                   </div>
                 </section>
@@ -139,7 +139,7 @@ export function MonthlyExcess({
                 <section>
                   <b>Vergleichswert für diesen Standort</b>
                   <div>
-                    {referenceRate} {unit} pro {basis} × {quantity.format(size)} {basis} ≈{" "}
+                    {referenceRate} {unit} pro {basis} × {quantity.format(size)} {countedBasis(basis, size)} ≈{" "}
                     {quantity.format(expected)} {unit}
                   </div>
                 </section>
