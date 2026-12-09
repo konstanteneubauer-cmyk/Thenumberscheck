@@ -13,13 +13,13 @@ async function loadStockAdvice(companyId: string, today: string) {
   for (const site of sites) {
     for (let offset = 0; ; offset += 500) {
       const { data, error } = await supabase.from("readings")
-        .select("material_id,materials(name,active),unit,value,recorded_at")
+        .select("material_id,materials(name,active,unit),unit,value,recorded_at")
         .eq("branch_id", site.id).eq("reading_type", "betriebsmittel")
         .gte("recorded_at", since).lte("recorded_at", new Date().toISOString())
         .order("recorded_at").order("created_at").order("id").range(offset, offset + 499);
       if (error) throw error;
       for (const row of data) {
-        if (row.material_id && row.materials?.active) counts.push({
+        if (row.material_id && row.materials?.active && row.unit === row.materials.unit) counts.push({
           site: site.id, material: row.material_id, name: row.materials.name, unit: row.unit,
           value: Number(row.value), day: savingsDay(new Date(row.recorded_at)),
         });

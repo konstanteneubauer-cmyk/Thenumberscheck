@@ -200,6 +200,13 @@ function parseStoredMetricConfig(raw: unknown): CompanySetupMetricConfig | null 
       unit,
       active: Boolean(itemRec["active"]),
     };
+    if (itemRec["pastPrices"] && typeof itemRec["pastPrices"] === "object") {
+      const pastPrices = Object.entries(itemRec["pastPrices"]).flatMap(([unit, raw]) => {
+        const price = tariffSchema.safeParse(raw);
+        return price.success ? [[unit, price.data] as const] : [];
+      });
+      next.pastPrices = Object.fromEntries(pastPrices);
+    }
     const tariff = tariffSchema.safeParse(itemRec["tariff"]);
     if (tariff.success) next.tariff = tariff.data;
     if (itemRec["custom"] === true) next.custom = true;
@@ -576,7 +583,7 @@ export async function saveCompanyStep3Complete(
         .eq("id", item.materialId)
         .eq("company_id", state.companyId);
       if (error) throw new Error(`Der Artikel „${item.name}“ konnte nicht aktualisiert werden.`);
-      updatedItems.push({ ...item, active: item.active });
+      updatedItems.push({ ...item, unit: item.unit.trim() });
     } else if (isEffectiveActive) {
       const { data, error } = await supabase
         .from("materials")
@@ -601,6 +608,15 @@ export async function saveCompanyStep3Complete(
     items: updatedItems,
   };
 
+  const savedUnits = new Map(state.metrics?.items.map(item => [item.materialId, item.unit]));
+  const storedItems = updatedItems.map(item => {
+    const expectedUnit = item.materialId && savedUnits.get(item.materialId);
+    if (!expectedUnit) return item;
+    if (expectedUnit !== item.unit && !Object.hasOwn(item.pastPrices ?? {}, expectedUnit)) {
+      item.pastPrices = { ...item.pastPrices, [expectedUnit]: { standard: "", branches: {} } };
+    }
+    return { ...item, expectedUnit };
+  });
   const { error: setupError } = await supabase.from("company_setup").upsert(
     {
       company_id: state.companyId,
@@ -610,13 +626,14 @@ export async function saveCompanyStep3Complete(
       use_branch_managers: state.useBranchManagers,
       other_capacity_label: state.otherCapacityLabel,
       branch_drafts: serializeDraftBranches(state.branches),
-      metric_config: nextConfig as unknown as Json,
+      metric_config: { ...nextConfig, items: storedItems } as unknown as Json,
       current_step: 3,
       setup_completed: true,
       completed_at: new Date().toISOString(),
     },
     { onConflict: "company_id" },
   );
+  if (setupError?.code === "40001") throw new Error("Die Einheit wurde zwischenzeitlich geändert. Bitte laden Sie die Kennzahlen neu.");
   if (setupError) throw new Error("Die Einrichtung konnte nicht abgeschlossen werden.");
 
   return {

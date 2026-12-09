@@ -35,6 +35,7 @@ function CompanyReadingsPage() {
   const sites = useQuery({
     queryKey: ["reading-sites", access.userId, access.companyId],
     queryFn: () => loadReadingSites(access.companyId),
+    refetchInterval: 15_000,
   });
   const branches = sites.data?.branches ?? [];
   const selected =

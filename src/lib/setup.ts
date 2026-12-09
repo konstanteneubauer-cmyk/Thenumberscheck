@@ -10,7 +10,7 @@ export type Denominator = { key: string; label: string; min: 0 | 1; optional?: b
 export type BranchDraft = { id: string; name: string; city: string; area: string; counts: Record<string, string> };
 export type BranchStore = { branches: BranchDraft[]; otherLabel: string };
 export type MetricGroup = "strom" | "wasser" | "betriebsmittel" | "zusatz";
-export type MetricItem = { tariff?: Tariff; id: string; group: "betriebsmittel" | "zusatz"; name: string; unit: string; active: boolean; custom?: boolean };
+export type MetricItem = { pastPrices?: Record<string, Tariff>; tariff?: Tariff; id: string; group: "betriebsmittel" | "zusatz"; name: string; unit: string; active: boolean; custom?: boolean };
 export type MetricConfig = { prices?: UtilityPrices; industry: string; groups: Record<MetricGroup, boolean>; items: MetricItem[] };
 
 export const units = ["Stück", "Rollen", "Großrollen", "Pakete", "Packungen", "Kartons", "Flaschen", "Kanister", "Gebinde", "Kisten", "Boxen", "Säcke", "Beutel", "Eimer", "Liter", "kg"];
@@ -158,3 +158,14 @@ export function resolveSetup(company: Company | null, branches: BranchStore | nu
   return { status: "complete", company, branches, metrics };
 }
 export function loadSetup(): SetupState { return resolveSetup(loadCompany(), loadBranches(), loadMetrics(), read(completeKey) === true); }
+
+export function changeMaterialUnit<T extends MetricItem>(item: T, unit: string): T {
+  if (item.unit.trim() === unit.trim()) return { ...item, unit };
+  const pastPrices: Record<string, Tariff> = item.tariff && item.unit.trim()
+    ? { ...item.pastPrices, [item.unit.trim()]: item.tariff }
+    : { ...item.pastPrices };
+  const next = { ...item, unit, pastPrices };
+  delete next.tariff;
+  if (Object.hasOwn(pastPrices, unit.trim())) next.tariff = pastPrices[unit.trim()]!;
+  return next;
+}

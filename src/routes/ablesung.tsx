@@ -91,7 +91,7 @@ function ReaderPage() {
       pending = true;
       void load().finally(() => { pending = false; });
     };
-    const interval = tab === "history" ? window.setInterval(refresh, 2000) : undefined;
+    const interval = window.setInterval(refresh, tab === "history" ? 2000 : 15_000);
     window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", refresh);
     return () => {

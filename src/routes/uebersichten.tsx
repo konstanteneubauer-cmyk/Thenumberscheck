@@ -30,7 +30,7 @@ import {
   type ComparisonSite,
   type Sample,
 } from "@/lib/site-comparison";
-import { type ReadingDetail, historyMonths, meterMonth, readingDetails, stockMonth } from "@/lib/site-history";
+import { type ReadingDetail, historyMonths, meterMonth, readingDetails, stockMonth, stockUnitForMonth } from "@/lib/site-history";
 import { loadComparisonSettings, loadComparisonReadings } from "@/lib/site-comparison-data";
 
 export const Route = createFileRoute("/uebersichten")({
@@ -307,13 +307,17 @@ function HistoryGrid({
   periods: string[];
   samples: Sample[][];
 }) {
-  const meter = periods.map((month, i) => meterMonth(sites, samples[i]!, month, metric));
+  const compareMonth = (month: string, points: Sample[]) => {
+    const unit = isStock ? stockUnitForMonth(points, month, metric) : metric.unit;
+    return meterMonth(sites, points, month, { ...metric, unit });
+  };
+  const meter = periods.map((month, i) => compareMonth(month, samples[i]!));
   const priorMonth = monthDay(periods[0]!, -1, 1).slice(0, 7);
   const priorMeter = samples.length > periods.length
-    ? meterMonth(sites, samples.at(-1)!, priorMonth, metric)
+    ? compareMonth(priorMonth, samples.at(-1)!)
     : null;
   const stock = isStock
-    ? periods.map((month, i) => stockMonth(samples[i]!, month, metric.unit))
+    ? periods.map((month, i) => stockMonth(samples[i]!, month, stockUnitForMonth(samples[i]!, month, metric)))
     : [];
   const details = readingDetails(sites, samples.flat(), metric, isStock);
   const lastPeriod = periods.at(-1)!;
@@ -322,14 +326,6 @@ function HistoryGrid({
   const unit = isWater ? "m³" : metric.unit;
   const scale = isWater ? 1000 : 1;
   const basis = metric.basis.label;
-  const referenceUnit = unit + " pro " + basis;
-  const ratioText = (amount: number, size: number) =>
-    operand.format(amount) + " " + countedUnit(amount, unit) + " ÷ " + operand.format(size) + " " + countedBasis(basis, size);
-  const shownRate = (rate: number) =>
-    (Math.abs(rate - Number(rate.toFixed(3))) > 1e-12 ? "≈ " : "= ") +
-    rateNumber.format(rate) +
-    " " +
-    referenceUnit;
   type MonthRow = NonNullable<ReturnType<ReturnType<typeof meterMonth>["get"]>>;
   const contributionTerms = (referenceTotals: NonNullable<MonthRow["referenceTotals"]>, site: ComparisonSite) =>
     [...referenceTotals.contributors].sort(
@@ -339,6 +335,16 @@ function HistoryGrid({
   const explainPercent = (month: string, site: ComparisonSite, row: MonthRow | undefined) => {
     if (!row?.measured || row.difference === null || !row.referenceTotals) return undefined;
     const { difference, measured, referenceTotals } = row;
+    const unit = isWater ? "m³" : measured.first.unit;
+    const referenceUnit = unit + " pro " + basis;
+    const ratioText = (amount: number, size: number) =>
+      operand.format(amount) + " " + countedUnit(amount, unit) + " ÷ " + operand.format(size) + " " + countedBasis(basis, size);
+    const shownRate = (rate: number) =>
+      (Math.abs(rate - Number(rate.toFixed(3))) > 1e-12 ? "≈ " : "= ") +
+      rateNumber.format(rate) +
+      " " +
+      referenceUnit;
+
     const total = referenceTotals.amount / scale;
     const areaOrCapacity = basis === "m²" ? "Gesamtfläche" : "Gesamtkapazität";
     const own = measured.amount / scale;
@@ -443,6 +449,9 @@ function HistoryGrid({
                 <div className="site-history-tables">
                   {readingPeriods.map((month, i) => {
                     const comparison = rows[i];
+                    const monthUnit = isStock ? comparison?.measured?.first.unit ?? unit : unit;
+                    const tariff = monthUnit === metric.unit ? metric.tariff : metric.pastPrices?.[monthUnit];
+                    const previous = i === 0 ? priorMeter?.get(site.id)?.measured : rows[i - 1]?.measured;
                     const entries = siteDetails.filter(
                       ({ day }) =>
                         day.slice(0, 7) === month && (month <= lastPeriod || day === closingDay),
@@ -464,9 +473,9 @@ function HistoryGrid({
                                   total={comparison.referenceTotals.amount / scale}
                                   totalSize={comparison.referenceTotals.size}
                                   monthLabel={fullMonth(month)}
-                                  price={isStock ? branchPrice(metric.tariff, site.id) : sitePrice(prices, metric.id, site.id)}
+                                  price={isStock ? branchPrice(tariff, site.id) : sitePrice(prices, metric.id, site.id)}
                                   isMaterial={isStock}
-                                  unit={unit}
+                                  unit={monthUnit}
                                   actual={comparison.measured.amount / scale}
                                   expected={comparison.reference * comparison.size / scale}
                                   basis={basis}
@@ -475,7 +484,7 @@ function HistoryGrid({
                                   peers={comparison.referenceTotals.contributors}
                                   scale={scale}
                                   measured={comparison.measured}
-                                  previous={i === 0 ? priorMeter?.get(site.id)?.measured : rows[i - 1]?.measured}
+                                  previous={isStock && previous?.first.unit !== monthUnit ? null : previous}
                                   previousLabel={fullMonth(monthDay(month, -1, 1).slice(0, 7))}
                                   size={comparison.size}
                                 />
@@ -549,8 +558,8 @@ function HistoryGrid({
                                       <td className={stockWarning ? "site-history-high-amount" : undefined}>
                                         <span className="site-history-cell">
                                           {stockChange == null ? "–" : stockChange > 0
-                                            ? "Zugang +" + valueWithUnit(stockChange, unit)
-                                            : valueWithUnit(Math.abs(stockChange), unit)}
+                                            ? "Zugang +" + valueWithUnit(stockChange, entry.unit)
+                                            : valueWithUnit(Math.abs(stockChange), entry.unit)}
                                           {stockWarning?.kind === "rapid-drop" && (
                                             <small className="block">{percent.format(stockWarning.quantity / (stockWarning.days * stockWarning.referenceDaily) - 1)}</small>
                                           )}

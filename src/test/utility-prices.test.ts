@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { resolveInitialCompanySetup } from "@/lib/company-setup";
-import { defaultMetrics, validateMetrics } from "@/lib/setup";
+import { changeMaterialUnit, defaultMetrics, validateMetrics } from "@/lib/setup";
 import { branchPrice, sitePrice } from "@/lib/utility-prices";
 
 it("restores shared prices from company settings and applies each utility's exceptions independently", () => {
@@ -49,4 +49,15 @@ it("restores prices per material and falls back to the standard after clearing a
   expect(validateMetrics(config)).toBeNull();
   soap.tariff.branches.west = "-1";
   expect(validateMetrics(config)).toBeTruthy();
+});
+
+it("keeps standard and branch prices separate for each packaging unit", () => {
+  const item = defaultMetrics("Restaurant / Gastronomie").items[0]!;
+  item.tariff = { standard: "2", branches: { west: "3" } };
+  const carton = changeMaterialUnit(item, "Kartons");
+  expect(carton.tariff).toBeUndefined();
+  carton.tariff = { standard: "12", branches: {} };
+  const original = changeMaterialUnit(carton, item.unit);
+  expect(original.tariff).toEqual(item.tariff);
+  expect(changeMaterialUnit(original, "Kartons").tariff).toEqual(carton.tariff);
 });

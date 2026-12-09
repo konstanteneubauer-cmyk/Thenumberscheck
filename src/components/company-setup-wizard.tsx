@@ -1,8 +1,7 @@
 import { MetricItemEditor, useItemDrafts } from "@/components/metric-item-editor";
 import { useQueryClient } from "@tanstack/react-query";
 import { MaterialPriceFields, UtilityPriceFields } from "@/components/utility-price-fields";
-import { enableMetricGroups } from "@/lib/setup";
-import { MouseHint } from "@/components/ui/tooltip";
+import { changeMaterialUnit, enableMetricGroups } from "@/lib/setup";
 import { postalOptions, resolvedPostalCode } from "@/lib/postal-codes";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Link } from "@tanstack/react-router";
@@ -315,6 +314,7 @@ export function CompanySetupWizard({
         queryKey: ["comparison-settings"],
         predicate: query => query.queryKey[2] === state.companyId,
       });
+      void queryClient.invalidateQueries({ queryKey: ["reading-sites"] });
       onStateChange(next);
       onCompleted(next);
     } catch (err) {
@@ -828,16 +828,16 @@ export function CompanySetupWizard({
                               }
                             />
                             <span>{i.name}</span>
-                            <MouseHint content={locked ? "Einheit gespeicherter Artikel bleibt unverändert" : undefined}><span className="hint-control"><select
+                            <span className="hint-control"><select
                               className="metric-unit-select"
                               aria-label={`Erfassungseinheit für ${i.name}`}
-                              disabled={saving || !i.active || locked}
+                              disabled={saving || !i.active}
                               value={units.includes(i.unit) ? i.unit : "__custom"}
                               onChange={(e) =>
                                 setMetricItems((items) =>
                                   items.map((x) =>
                                     x.id === i.id
-                                      ? { ...x, unit: e.target.value === "__custom" ? "" : e.target.value }
+                                      ? changeMaterialUnit(x, e.target.value === "__custom" ? "" : e.target.value)
                                       : x,
                                   ),
                                 )
@@ -849,18 +849,18 @@ export function CompanySetupWizard({
                                 </option>
                               ))}
                               <option value="__custom">Andere Einheit …</option>
-                            </select></span></MouseHint>
+                            </select></span>
                             {!units.includes(i.unit) && (
                               <input
                                 className="metric-custom-unit"
                                 aria-label={`Eigene Einheit für ${i.name}`}
                                 placeholder="Einheit eingeben"
                                 maxLength={35}
-                                disabled={saving || !i.active || locked}
+                                disabled={saving || !i.active}
                                 value={i.unit}
                                 onChange={(e) =>
                                   setMetricItems((items) =>
-                                    items.map((x) => (x.id === i.id ? { ...x, unit: e.target.value } : x)),
+                                    items.map((x) => (x.id === i.id ? changeMaterialUnit(x, e.target.value) : x)),
                                   )
                                 }
                               />
@@ -900,8 +900,7 @@ export function CompanySetupWizard({
 
           <p className="setup-hint">
             <Info size={16} />
-            Sie legen für jeden Artikel die Einheit fest, zum Beispiel Rollen, Flaschen oder Kartons. Bereits
-            gespeicherte Artikel behalten ihre Einheit.
+            Sie legen für jeden Artikel die Einheit fest, zum Beispiel Rollen, Flaschen oder Kartons. Frühere Zählungen behalten ihre Einheit. Bei einem Wechsel gilt der Preis der gewählten Einheit.
           </p>
 
           {step3Error && (

@@ -12,7 +12,7 @@ export type Sample = {
   unit: string;
 };
 export type Basis = { key: string; label: string };
-export type ComparisonMetric = { tariff?: Tariff; id: string; label: string; unit: string; basis: Basis };
+export type ComparisonMetric = { pastPrices?: Record<string, Tariff>; tariff?: Tariff; id: string; label: string; unit: string; basis: Basis };
 export type Measured = {
   first: Sample;
   last: Sample;

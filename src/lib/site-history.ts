@@ -14,6 +14,14 @@ export function historyMonths(last: string) {
 
 type ReferenceTotals = { amount: number; size: number };
 
+export function stockUnitForMonth(samples: Sample[], month: string, metric: ComparisonMetric) {
+  if (!metric.pastPrices) return metric.unit;
+  const units = new Set(samples.filter(sample => Number.isFinite(Date.parse(sample.recorded_at)) &&
+    savingsDay(new Date(sample.recorded_at)).startsWith(month)).map(sample => sample.unit));
+  const [unit] = units;
+  return units.size === 1 && unit && Object.hasOwn(metric.pastPrices, unit) ? unit : metric.unit;
+}
+
 export function meterMonth(
   sites: ComparisonSite[],
   samples: Sample[],
@@ -114,7 +122,7 @@ export function readingDetails(
   const result = new Map<string, ReadingDetail[]>();
   const expected = isStock ? metric.unit : meterUnit[metric.id as "strom" | "wasser"];
   const valid = (sample: Sample) =>
-    sample.unit === expected && Number.isFinite(sample.value) && sample.value >= 0;
+    (sample.unit === expected || (isStock && Object.hasOwn(metric.pastPrices ?? {}, sample.unit))) && Number.isFinite(sample.value) && sample.value >= 0;
   for (const site of sites) {
     const size = toNumber(
       metric.basis.key === "area" ? site.area : (site.counts[metric.basis.key] ?? ""),
@@ -153,6 +161,10 @@ export function readingDetails(
         previous = undefined;
         stockRates = [];
         continue;
+      }
+      if (isStock && previous && entry.unit !== previous.entry.unit) {
+        previous = undefined;
+        stockRates = [];
       }
       const amount =
         !isStock && valid(entry) && previous && entry.value >= previous.entry.value

@@ -21,7 +21,7 @@ export async function loadComparisonSettings(companyId: string, companyName: str
   ];
   for (const item of setup.metrics?.items ?? []) {
     if (item.materialId && !metrics.some((m) => m.id === item.materialId))
-      metrics.push({ id: item.materialId, label: item.name, unit: item.unit, basis: capacity, ...(item.tariff && { tariff: item.tariff }) });
+      metrics.push({ id: item.materialId, label: item.name, unit: item.unit, basis: capacity, ...(item.tariff && { tariff: item.tariff }), ...(item.pastPrices && { pastPrices: item.pastPrices }) });
   }
   const first = earliest.data[0]?.recorded_at;
   return {

@@ -1,6 +1,6 @@
 import { countedUnit } from "@/lib/material-unit";
 import { useLatestReading } from "./use-latest-reading";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Droplets, History, Package, Save, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatDateDe } from "@/lib/account-auth";
@@ -38,6 +38,15 @@ export function ReadingForm({ branchId, materials, onStart, onSaved }: ReadingFo
   const resetDraft = () => { setValue(""); setBaseline(undefined); setError(""); };
   const unit =
     readingType === "strom" ? "kWh" : readingType === "wasser" ? "m³" : (material?.unit ?? "");
+  const previousUnit = useRef(unit);
+  useEffect(() => {
+    if (isMaterial && previousUnit.current !== unit && value) {
+      setValue("");
+      setBaseline(undefined);
+      setError("Die Einheit hat sich geändert. Bitte geben Sie den Bestand erneut ein.");
+    }
+    previousUnit.current = unit;
+  }, [unit, isMaterial, value]);
   const reading = {
     branchId,
     readingType,

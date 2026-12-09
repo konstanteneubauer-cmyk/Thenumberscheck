@@ -5,6 +5,7 @@ import {
   observedMean,
   readingDetails,
   stockMonth,
+  stockUnitForMonth,
 } from "../lib/site-history";
 import type { ComparisonMetric, Sample } from "../lib/site-comparison";
 
@@ -259,4 +260,16 @@ it("compares visible declines per seat and excludes restocks and mismatched peri
   const details = readingDetails(sites, samples, metric, true);
   expect(details.get("i")?.map(row => row.stockChange)).toEqual([undefined, -2, 4, -2]);
   expect(meterMonth(sites, samples.slice(1), "2026-10", metric).get("i")?.difference).toBeNull();
+});
+
+it("keeps historical units and starts a fresh interval after changing the counting unit", () => {
+  const metric = { ...soap, unit: "Kartons", pastPrices: { Flaschen: { standard: "2", branches: {} } } };
+  const samples = [
+    soapPoint("i", "2026-09-01", 10), soapPoint("i", "2026-09-08", 8),
+    point("i", "2026-10-01", 2, "Kartons"), point("i", "2026-10-08", 1, "Kartons"),
+  ];
+  expect(stockUnitForMonth(samples, "2026-09", metric)).toBe("Flaschen");
+  expect(stockUnitForMonth(samples, "2026-10", metric)).toBe("Kartons");
+  const rows = readingDetails(sites, samples, metric, true).get("i")!;
+  expect(rows.map(row => row.stockChange)).toEqual([undefined, -2, undefined, -1]);
 });
