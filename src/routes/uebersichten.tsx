@@ -416,19 +416,12 @@ function HistoryGrid({
                   const formula = explainPercent(month, site, row);
                   const calculation = isStock ? (
                     <div className="max-h-[min(75dvh,var(--radix-tooltip-content-available-height))] overflow-auto">
-                      <div className="comparison-calculation pb-3">
-                        <section><b>{metric.label} · {fullMonth(month)}</b>
-                          <div>Letzter Bestand: {balance == null ? "–" : valueWithUnit(balance, unit)}</div>
-                          <div>Schätzung aus den Bestandsrückgängen innerhalb des Monats. Zugänge können Verbrauch verdecken.</div>
-                          {row?.measured && <div>
-                            {siteDetails.filter((item) => item.day.startsWith(month) && item.entry.id !== row.measured?.first.id && (item.stockChange ?? 0) < 0)
-                              .map((item) => number.format(Math.abs(item.stockChange!))).join(" + ") || "0"}
-                            {" = "}{valueWithUnit(row.measured.amount, unit)}
-                          </div>}
-                          {!formula && <div>Kein Vergleich für diesen Zeitraum möglich.</div>}
-                        </section>
-                      </div>
-                      {formula}
+                      {formula ?? (
+                        <div className="comparison-calculation pb-3">
+                          <h3>{fullMonth(month)}</h3>
+                          <div>Kein Vergleich für diesen Zeitraum möglich.</div>
+                        </div>
+                      )}
                       {stockHint(warning)}
                     </div>
                   ) : formula;
