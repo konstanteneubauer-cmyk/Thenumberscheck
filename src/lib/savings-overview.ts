@@ -215,13 +215,10 @@ export function savingsReports(
 }
 export function overview(reports: MonthlyReport[]) {
   const totals = [0, 1, 2].map((index) => sumKnown(reports.map((r) => r.values[index] ?? null)));
-  const full = reports.filter((r) => r.complete && r.total !== null);
-  const base = sumKnown(full.map((r) => r.total));
+  const total = sumKnown(totals);
   return {
     totals,
-    total: sumKnown(totals),
-    full,
-    base,
-    annual: base === null ? null : money((base * 12) / full.length),
+    total,
+    annual: total === null ? null : money((total * 12) / reports.length),
   };
 }

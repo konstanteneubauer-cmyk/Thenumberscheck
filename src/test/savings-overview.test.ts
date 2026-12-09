@@ -56,7 +56,7 @@ function samples(month: string, last: string) {
   }
   return rows;
 }
-it("sums positive excess at local rates and purchasing savings once, excluding incomplete months from annualisation", () => {
+it("sums positive excess at local rates and purchasing savings once, including incomplete months in annualisation", () => {
   const data = savingsReports(
     settings,
     [...samples("2026-10", "31"), ...samples("2026-11", "12")],
@@ -71,8 +71,8 @@ it("sums positive excess at local rates and purchasing savings once, excluding i
     purchase: 5,
     saving: 24.98,
   });
-  expect(overview(data)).toMatchObject({ total: 1162.74, base: 581.37, annual: 6976.44 });
-  expect(overview(data.slice(1)).annual).toBeNull();
+  expect(overview(data)).toMatchObject({ total: 1162.74, annual: 6976.44 });
+  expect(overview(data.slice(1)).annual).toBe(6976.44);
 });
 it("keeps unavailable values distinct from zero and leaves unpriced usage out of forecasts", () => {
   const month = "2026-10";
@@ -84,7 +84,7 @@ it("keeps unavailable values distinct from zero and leaves unpriced usage out of
   );
   expect(data[0]!.strom.rows[0]!.saving).toBeNull();
   expect(data[0]!.strom.total).toBeNull();
-  expect(overview(data).annual).toBeNull();
+  expect(overview(data).annual).toBe(359.64);
   expect(overview(savingsReports(settings, [], [month], "2026-12-01")).total).toBeNull();
 });
 
@@ -109,4 +109,18 @@ it("selects benchmarks independently and never counts a unit twice", () => {
     purchase: 2.5,
   });
   expect(article.rows[1]!.saving).toBe(0);
+});
+
+it("projects the displayed total across all four selected partial months without intermediate rounding", () => {
+  const months = ["2026-09", "2026-10", "2026-11", "2026-12"];
+  const values = [
+    [64.69, 7.05, 84.63],
+    [198.91, 23.52, 113.32],
+    [375.08, 26.34, 76.36],
+    [6.87, 4.66, 43.11],
+  ];
+  const reports = savingsReports(settings, [], months, "2026-12-09");
+  expect(overview(reports).annual).toBeNull();
+  const result = overview(reports.map((report, i) => ({ ...report, values: values[i]! })));
+  expect(result).toMatchObject({ total: 1024.54, annual: 3073.62 });
 });

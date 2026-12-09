@@ -304,8 +304,8 @@ export function SavingsMeter({
             result={euro(saving * 12)}
             caption="pro Jahr"
           >
-            {euro(saving)} × 12 Monate. Die Gesamtübersicht verwendet den Mittelwert aller
-            vollständigen Monate.
+            {euro(saving)} × 12 Monate. Die Gesamtübersicht verwendet den Mittelwert aller gewählten
+            Monate.
           </Advice>
         )}
         {saving === null && (

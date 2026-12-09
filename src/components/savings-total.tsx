@@ -68,7 +68,7 @@ export function SavingsTotal({
   onRange: (from: string, to: string) => void;
   onMonth: (month: string) => void;
 }) {
-  const { totals, total, full, base, annual } = overview(reports);
+  const { totals, total, annual } = overview(reports);
   const first = reports[0]!.month,
     last = reports.at(-1)!.month;
   const best = reports
@@ -158,25 +158,24 @@ export function SavingsTotal({
           title="Auf ein Jahr gerechnet"
           value={euro(annual)}
           note={
-            full.length
-              ? "Basis: " + full.length + (full.length === 1 ? " voller Monat" : " volle Monate")
-              : "Vollständiger Monat fehlt"
+            total === null
+              ? "Keine berechenbaren Werte"
+              : "Basis: " + reports.length + (reports.length === 1 ? " Monat" : " Monate")
           }
           formula={
-            base === null ? (
-              "Für die Hochrechnung fehlen vollständige Monatsdaten oder Preise."
+            total === null ? (
+              "Für den gewählten Zeitraum liegen keine berechenbaren Beträge vor."
             ) : (
               <>
-                <b>Vollständige Monate</b>
-                {full.map((r) => (
-                  <div key={r.month}>
-                    {monthName(r.month)} · {euro(r.total)}
-                  </div>
-                ))}
-                <p>Ø {euro(base / full.length)} pro Monat</p>
+                <b>{period} · Alle Standorte</b>
                 <p>
-                  {euro(base)} ÷ {full.length} × 12
+                  {add(totals)} = {euro(total)}
                 </p>
+                <b>Hochrechnung auf 12 Monate</b>
+                <p>
+                  {euro(total)} ÷ {reports.length} × 12
+                </p>
+                {partial && <p>Teilmonate zählen als ganze Monate.</p>}
               </>
             )
           }
@@ -234,7 +233,7 @@ export function SavingsTotal({
         {partial && (
           <p className="sp-muted">
             * Teilmonat oder fehlende Vergleichsdaten. Die Summe enthält nur berechenbare Beträge.
-            Für die Hochrechnung zählen vollständige Monate.
+            Für die Hochrechnung zählt jeder gewählte Monat, auch ein Teilmonat.
           </p>
         )}
       </div>
