@@ -214,7 +214,7 @@ it("shows a recent unusually fast stock drop, no warning for restock, and flags 
   const details = readingDetails(sites, samples, soap, true);
   expect(details.get("n")!.map((row) => row.stockWarning)).toEqual([
     undefined, undefined, undefined, undefined,
-    { kind: "rapid-drop", days: 7, quantity: 3 },
+    { kind: "rapid-drop", days: 7, quantity: 3, referenceDaily: 1 / 11 },
     undefined, undefined,
   ]);
   expect(details.get("n")!.every((row) => row.amount === null && row.highUsageDays === null)).toBe(true);

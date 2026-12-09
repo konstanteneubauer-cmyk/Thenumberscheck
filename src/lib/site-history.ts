@@ -82,7 +82,7 @@ export function observedMean(values: (number | null)[]) {
 
 export type StockWarning =
   | { kind: "empty" }
-  | { kind: "rapid-drop"; days: number; quantity: number };
+  | { kind: "rapid-drop"; days: number; quantity: number; referenceDaily: number };
 
 export type ReadingDetail = {
   entry: Sample;
@@ -194,7 +194,7 @@ export function readingDetails(
             const daily = quantity / days;
             const upper = Math.max(0, ...stockRates.map((rate) => rate.daily));
             if (stockRates.length >= 3 && upper > 0 && quantity >= 2 && daily > upper * 1.35 + 1e-10) {
-              row.stockWarning = { kind: "rapid-drop", days, quantity };
+              row.stockWarning = { kind: "rapid-drop", days, quantity, referenceDaily: upper };
             } else {
               stockRates.push({ endDay: day, daily });
               if (stockRates.length > 6) stockRates.shift();
