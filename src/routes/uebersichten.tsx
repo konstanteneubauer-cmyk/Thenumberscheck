@@ -312,10 +312,6 @@ function HistoryGrid({
     return meterMonth(sites, points, month, { ...metric, unit });
   };
   const meter = periods.map((month, i) => compareMonth(month, samples[i]!));
-  const priorMonth = monthDay(periods[0]!, -1, 1).slice(0, 7);
-  const priorMeter = samples.length > periods.length
-    ? compareMonth(priorMonth, samples.at(-1)!)
-    : null;
   const stock = isStock
     ? periods.map((month, i) => stockMonth(samples[i]!, month, stockUnitForMonth(samples[i]!, month, metric)))
     : [];
@@ -451,7 +447,6 @@ function HistoryGrid({
                     const comparison = rows[i];
                     const monthUnit = isStock ? comparison?.measured?.first.unit ?? unit : unit;
                     const tariff = monthUnit === metric.unit ? metric.tariff : metric.pastPrices?.[monthUnit];
-                    const previous = i === 0 ? priorMeter?.get(site.id)?.measured : rows[i - 1]?.measured;
                     const entries = siteDetails.filter(
                       ({ day }) =>
                         day.slice(0, 7) === month && (month <= lastPeriod || day === closingDay),
@@ -483,9 +478,6 @@ function HistoryGrid({
                                   site={site}
                                   peers={comparison.referenceTotals.contributors}
                                   scale={scale}
-                                  measured={comparison.measured}
-                                  previous={isStock && previous?.first.unit !== monthUnit ? null : previous}
-                                  previousLabel={fullMonth(monthDay(month, -1, 1).slice(0, 7))}
                                   size={comparison.size}
                                 />
                               </td></tr>

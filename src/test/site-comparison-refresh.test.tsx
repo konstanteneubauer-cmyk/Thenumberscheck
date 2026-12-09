@@ -123,12 +123,13 @@ it("updates the open comparison and its open details after a remote correction w
   fireEvent.focus(annual);
   expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("96,00 € × 12 Monate");
   fireEvent.blur(annual);
-  expect(table).toHaveTextContent("Kein Vergleich möglich");
-  const trend = within(december).getByText("+20 %");
-  fireEvent.focus(trend);
-  expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("1.400 kWh ÷ 21 Tage");
-  expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("160 kWh ÷ 2 Tage");
-  fireEvent.blur(trend);
+  expect(table).toHaveTextContent("75 % höherer Verbrauch");
+  expect(table).toHaveTextContent("pro m² gegenüber C");
+  const comparison = within(december).getByText("100 % höherer Verbrauch");
+  fireEvent.focus(comparison);
+  expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("160 kWh ÷ 100 m² ≈ 1,6 kWh/m²");
+  expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("160 kWh ÷ 200 m² ≈ 0,8 kWh/m²");
+  fireEvent.blur(comparison);
   consumption = 800;
   await act(async () => {
     await vi.advanceTimersByTimeAsync(15_100);
@@ -138,6 +139,7 @@ it("updates the open comparison and its open details after a remote correction w
   expect(b.open).toBe(true);
   expect(within(table).getByText("800 kWh")).toBeTruthy();
   expect(table).toHaveTextContent("0,00 €");
+  expect(table).toHaveTextContent("gleichauf mit C");
   expect(loadComparisonReadings.mock.calls.length).toBeGreaterThan(1);
   HTMLElement.prototype.scrollIntoView ??= () => {};
   const page = within(document.body);
