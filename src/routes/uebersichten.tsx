@@ -6,7 +6,7 @@ import { listenForReadingChanges } from "@/lib/reading-changes";
 import { useEffect, useState } from "react";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
-import { ChevronDown } from "lucide-react";
+import { Calendar, ChevronDown } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { SignOutButton } from "@/components/sign-out-button";
 import { Button } from "@/components/ui/button";
@@ -396,7 +396,12 @@ function HistoryGrid({
                     return (
                       <div className="site-history-scroll" key={month}>
                         <table className="site-history-table">
-                          <caption>{monthName(month)}</caption>
+                          <caption>
+                            <span className="site-history-month-title">
+                              <Calendar aria-hidden="true" />
+                              {monthName(month)}
+                            </span>
+                          </caption>
                           <thead>
                             {comparison?.reference != null && comparison.measured && comparison.referenceTotals && (
                               <tr><td colSpan={5}>

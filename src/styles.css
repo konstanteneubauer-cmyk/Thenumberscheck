@@ -1351,11 +1351,32 @@
 .site-history-body { padding:14px 16px; border-top:1px solid var(--border); }
 .site-history-method { border-top:1px solid var(--border); padding-top:8px; font-size:.88rem; }
 .site-history-method summary { cursor:pointer; font-weight:650; }
-.site-history-tables { display:grid; gap:14px; margin-top:12px; }
-.site-history-scroll { min-width:0; overflow-x:auto; }
+.site-history-tables { display: grid; gap: 2rem; margin-top: 12px; }
+.site-history-scroll {
+  min-width: 0;
+  overflow-x: auto;
+  padding-bottom: 1rem;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  box-shadow: var(--soft-shadow);
+}
 .site-history-table { width:100%; table-layout:fixed; border-collapse:collapse; text-align:center; font-variant-numeric:tabular-nums; min-width:560px; }
 .site-history-table:has(th:nth-child(4):last-child) { min-width:340px; }
-.site-history-table caption { padding:7px; background:var(--month-cream); font-weight:700; border-radius:8px 8px 0 0; }
+.site-history-table caption {
+  padding: .65rem clamp(1rem, 1.5vw, 1.75rem);
+  background: var(--sidebar-gradient);
+  color: var(--sidebar-foreground);
+  border-bottom: 2px solid var(--gold);
+}
+.site-history-month-title {
+  display: flex;
+  align-items: center;
+  gap: .85rem;
+  font: 700 clamp(1.35rem, 1.8vw, 1.75rem)/1.2 var(--font-heading);
+}
+.site-history-month-title svg { width: 1em; height: 1em; color: var(--gold); }
+.site-history-table thead td[colspan] { padding: 0; border-bottom: none; }
 .site-history-table th,.site-history-table td { border-bottom:1px solid var(--border); padding:7px 4px; text-align:center; overflow-wrap:anywhere; }
 .site-history-table th { font-weight:650; vertical-align:middle; }
 .site-history-cell { display:block; width:min(100%, 5rem); }
@@ -1421,7 +1442,7 @@
   background: var(--month-cream);
   color: var(--foreground);
   font-family: var(--font-heading);
-  border-radius: .75rem;
+  border-radius: 0 0 .75rem .75rem;
 }
 .monthly-excess > div { display: grid; align-content: start; gap: .2rem; min-width: 0; }
 .monthly-excess > div + div {
@@ -1429,7 +1450,7 @@
   padding-inline-start: 1rem;
 }
 .monthly-excess > div > span { font-size: 1rem; font-weight: 700; }
-.monthly-excess strong { font-size: clamp(1.35rem, 2vw, 1.8rem); font-weight: 700; line-height: 1.15; }
+.monthly-excess strong { font-size: clamp(1.15rem, 1.4vw, 1.35rem); font-weight: 700; line-height: 1.15; }
 .monthly-excess :is(label, small) { font-size: .875rem; line-height: 1.4; }
 .monthly-excess input {
   width: 4.4rem;
