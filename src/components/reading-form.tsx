@@ -1,3 +1,4 @@
+import { countedUnit } from "@/lib/material-unit";
 import { useLatestReading } from "./use-latest-reading";
 import { useRef, useState, type FormEvent } from "react";
 import { Droplets, History, Package, Save, Zap } from "lucide-react";
@@ -177,7 +178,7 @@ export function ReadingForm({ branchId, materials, onStart, onSaved }: ReadingFo
           />
         </label>
         {snapshot?.failed ? <p role="alert">Der Standortstand ist gerade nicht erreichbar.</p> :
-          snapshot?.row && <p>Zuletzt eingegangen: <strong>{Number(snapshot.row.value).toLocaleString("de-DE")} {snapshot.row.unit}</strong> · abgelesen am {formatDateDe(snapshot.row.recorded_at)}</p>}
+          snapshot?.row && <p>Zuletzt eingegangen: <strong>{Number(snapshot.row.value).toLocaleString("de-DE")} {countedUnit(Number(snapshot.row.value), snapshot.row.unit)}</strong> · abgelesen am {formatDateDe(snapshot.row.recorded_at)}</p>}
         {changed && !snapshot?.failed && <div role="alert">Neue Ablesung vorhanden. Bitte Ihre Eingabe prüfen.
           <Button type="button" variant="outline" onClick={() => { setBaseline(currentId); setError(""); }}>Stand geprüft</Button>
         </div>}
@@ -223,7 +224,7 @@ export function ReadingHistory({
                 <span>{formatDateDe(reading.recorded_at)}</span>
               </div>
               <b>
-                {Number(reading.value).toLocaleString("de-DE")} {reading.unit}
+                {Number(reading.value).toLocaleString("de-DE")} {countedUnit(Number(reading.value), reading.unit)}
               </b>
               {reading.note && <p>{reading.note}</p>}
             </article>

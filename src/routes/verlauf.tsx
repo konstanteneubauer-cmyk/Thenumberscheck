@@ -1,3 +1,4 @@
+import { countedUnit } from "@/lib/material-unit";
 import { BranchSelect } from "@/components/branch-select";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
@@ -62,7 +63,7 @@ function Verlauf() {
         {expanded===r.month && <div className="report-history-details">
           {setup.metrics.groups.wasser && <div><span>Wasserzähler</span><strong>{r.water || "–"} m³</strong></div>}
           {setup.metrics.groups.strom && <div><span>Stromzähler</span><strong>{r.electricity || "–"} kWh</strong></div>}
-          {items.map(i=><div key={i.id}><span>{i.name}</span><strong>{r.quantities[i.id] || "–"} {i.unit}</strong></div>)}
+          {items.map(i=><div key={i.id}><span>{i.name}</span><strong>{r.quantities[i.id] || "–"} {countedUnit(Number(r.quantities[i.id]?.replace(",", ".")), i.unit)}</strong></div>)}
           {r.notes && <p className="report-history-note">Notiz: {r.notes}</p>}
           {r.status==="draft" && <p className="report-history-note">Zum Bearbeiten unter „Monatsmeldung“ diesen Monat auswählen.</p>}
         </div>}

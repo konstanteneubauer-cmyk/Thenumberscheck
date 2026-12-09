@@ -1,3 +1,4 @@
+import { countedUnit } from "@/lib/material-unit";
 import { useRecentReadings } from "./use-latest-reading";
 
 export function RecentReadings({ branches }: { branches: { id: string; name: string }[] }) {
@@ -10,7 +11,7 @@ export function RecentReadings({ branches }: { branches: { id: string; name: str
       {snapshot.row.map(row => <li key={row.id}>
         {branches.length > 1 && <>{branches.find(branch => branch.id === row.branch_id)?.name} · </>}
         {row.reading_type === "strom" ? "Strom" : row.reading_type === "wasser" ? "Wasser" : row.materials?.name || "Lagerbestand"}
-        {" · "}<strong>{Number(row.value).toLocaleString("de-DE")} {row.unit}</strong>
+        {" · "}<strong>{Number(row.value).toLocaleString("de-DE")} {countedUnit(Number(row.value), row.unit)}</strong>
         {" · "}{new Date(row.recorded_at).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" })}
       </li>)}
     </ul>

@@ -1,3 +1,4 @@
+import { countedUnit } from "@/lib/material-unit";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { savingsDay } from "@/lib/savings";
@@ -38,9 +39,9 @@ export function StockAdvicePanel({ companyId }: { companyId: string }) {
     {query.isError ? <p role="alert">Lagerbestände konnten nicht geladen werden. <Button variant="outline" onClick={() => query.refetch()}>Erneut versuchen</Button></p> :
       !query.data ? <p>Lagerbestände werden geprüft …</p> :
       !query.data.rows.length ? <p>Aktuell kein Hinweis aus den vorliegenden Zählungen.</p> :
-      query.data.rows.map(({ last, duration, destinations }) => <article key={last.site + last.material} className="my-3 rounded-xl border p-4">
+      query.data.rows.map(({ last, duration, destinations }) => last && <article key={last.site + last.material} className="my-3 rounded-xl border p-4">
         <h3 className="font-heading text-xl font-bold">{query.data.names.get(last.site)} · {last.name}</h3>
-        <p>Bei jeder Zählung über {duration} Tage: <strong>{last.value.toLocaleString("de-DE")} {last.unit}</strong>.</p>
+        <p>Bei jeder Zählung über {duration} Tage: <strong>{last.value.toLocaleString("de-DE")} {countedUnit(last.value, last.unit)}</strong>.</p>
         <p><strong>Vorerst nicht nachbestellen.</strong> Bestand und Bedarf vor der nächsten Bestellung prüfen.</p>
         {destinations.length > 0 && <p>Zuletzt mit Nullbestand gemeldet: {destinations.map(id => query.data.names.get(id)).join(", ")}. Bei Bedarf zuerst umlagern.</p>}
       </article>)}

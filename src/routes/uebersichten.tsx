@@ -1,3 +1,4 @@
+import { countedUnit } from "@/lib/material-unit";
 import { sitePrice, type UtilityPrices } from "@/lib/utility-prices";
 import { MonthlyExcess } from "@/components/monthly-excess";
 import { MouseHint } from "@/components/ui/tooltip";
@@ -70,7 +71,7 @@ const readingTime = new Intl.DateTimeFormat("de-DE", {
   timeStyle: "short",
   timeZone: "Europe/Berlin",
 });
-const valueWithUnit = (n: number, unit: string) => number.format(n) + " " + unit;
+const valueWithUnit = (n: number, unit: string) => number.format(n) + " " + countedUnit(n, unit);
 const refreshMs = 15_000;
 const highUsageHint = "hoher Verbrauch, bitte prüfen";
 
@@ -517,13 +518,13 @@ function HistoryGrid({
                                           <small className="block">
                                             Ungewöhnlich schneller Bestandsrückgang:
                                             {" "}{valueWithUnit(stockWarning.quantity, entry.unit)}
-                                            {" "}weniger in {stockWarning.days} Tagen · Lagerbewegungen prüfen
+                                            {" "}weniger in {stockWarning.days} {stockWarning.days === 1 ? "Tag" : "Tagen"} · Lagerbewegungen prüfen
                                           </small>
                                         )}
                                       </span>
                                     </td>
                                     <td>
-                                      <span className="site-history-cell">{entry.unit}</span>
+                                      <span className="site-history-cell">{countedUnit(Number(entry.value), entry.unit)}</span>
                                     </td>
                                     {!isStock && (
                                       <>
