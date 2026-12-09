@@ -87,6 +87,7 @@ export function MonthlyExcess({
   const prior = dailyUsage(previous, scale);
   const change = current && prior && prior.daily > 0 ? current.daily / prior.daily - 1 : null;
   const trend = change === null ? "–" : (change > 0 ? "+" : "") + percent.format(change);
+  const sameAmount = isMaterial && current && prior && current.amount === prior.amount;
   const monthly = excess === 0 ? 0 : rate === null ? null : Number((excess * rate).toFixed(2));
   const annual = monthly === null ? "–" : euros.format(monthly * 12);
   return (
@@ -241,6 +242,7 @@ export function MonthlyExcess({
         <small>
           {change === null ? "Kein Vergleich möglich" : "pro Tag gegenüber " + previousLabel}
         </small>
+        {sameAmount && <small>{displayAmount(current.amount)} wie im Vormonat</small>}
       </div>
     </div>
   );
