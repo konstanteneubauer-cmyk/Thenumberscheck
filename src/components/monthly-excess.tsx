@@ -1,88 +1,243 @@
 import { priceNumber } from "@/lib/utility-prices";
 import { MouseHint } from "@/components/ui/tooltip";
-import type { ReadingDetail } from "@/lib/site-history";
+import type { ComparisonSite, Measured } from "@/lib/site-comparison";
 
 const euros = new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" });
 const quantity = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 2 });
-const calendarDate = new Intl.DateTimeFormat("de-DE", { day: "numeric", month: "long", timeZone: "UTC" });
+const percent = new Intl.NumberFormat("de-DE", { style: "percent", maximumFractionDigits: 1 });
+const precise = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 5 });
 
-export function monthlyObservations(entries: ReadingDetail[], size: number) {
-  // Start at the month's first reading, as the percentage tile does.
-  const intervals = entries.slice(1);
-  const comparable = intervals.filter(row => row.amount !== null && row.reference !== null);
-  const above = comparable.filter(row => row.amount! > row.reference! * size + 1e-9).length;
-  const count = comparable.length;
-  const readingLabel = count === 1 ? "Ablesung" : "Ablesungen";
-  const comparison = `Bei ${above} von ${count} ${readingLabel} lag der Verbrauch über dem `;
-  const period = entries.length >= 2
-    ? Number(entries[0]!.day.slice(-2)) + ". bis " + calendarDate.format(new Date(entries.at(-1)!.day))
-    : "";
-
-  // Include every red row shown in this month's table, including a boundary reading.
-  const first = entries.findIndex(row => row.highUsageDays !== null);
-  const flagged = entries.filter(row => row.highUsageDays !== null).length;
-  let outliers = "Keine auffällige Ablesung";
-  if (flagged === 1) outliers = "1 auffällige Ablesung";
-  if (flagged > 1) {
-    const consecutive = entries.slice(first, first + flagged).every(row => row.highUsageDays !== null);
-    outliers = flagged + " auffällige Ablesungen" + (consecutive ? " in Folge" : "");
-  }
-  const firstDate = first >= 0 ? "Erstmals am " + calendarDate.format(new Date(entries[first]!.day)) : "";
-  return { comparison, count, period, outliers, firstDate };
+function dailyUsage(period: Measured | null | undefined, scale: number) {
+  if (!period) return null;
+  const days = (Date.parse(period.to) - Date.parse(period.from)) / 86_400_000;
+  if (days <= 0) return null;
+  const amount = period.amount / scale;
+  return { days, amount, daily: amount / days };
 }
 
-export function MonthlyExcess({ monthLabel, price, unit, excess, entries, size, actual, expected, basis, terms, total, totalSize }: {
-  terms: string[]; total: number; totalSize: number;
-  monthLabel: string; actual: number; expected: number; basis: string;
-  price: string; unit: string; excess: number; entries: ReadingDetail[]; size: number;
+export function MonthlyExcess({
+  monthLabel,
+  price,
+  unit,
+  excess,
+  size,
+  actual,
+  expected,
+  basis,
+  terms,
+  total,
+  totalSize,
+  site,
+  peers,
+  scale,
+  measured,
+  previous,
+  previousLabel,
+}: {
+  site: ComparisonSite;
+  peers: { id: string; name: string; amount: number; size: number }[];
+  scale: number;
+  measured: Measured;
+  previous: Measured | null | undefined;
+  previousLabel: string;
+  terms: string[];
+  total: number;
+  totalSize: number;
+  monthLabel: string;
+  actual: number;
+  expected: number;
+  basis: string;
+  price: string;
+  unit: string;
+  excess: number;
+  size: number;
 }) {
   const rate = priceNumber(price);
   const referenceRate = quantity.format(total / totalSize);
   const averageFormula = (
-    <div>({terms.join(" + ")}) {unit} ÷ {quantity.format(totalSize)} {basis} {basis === "m²" ? "Gesamtfläche" : "Gesamtkapazität"} ≈ {referenceRate} {unit} pro {basis}</div>
+    <div>
+      ({terms.join(" + ")}) {unit} ÷ {quantity.format(totalSize)} {basis}{" "}
+      {basis === "m²" ? "Gesamtfläche" : "Gesamtkapazität"} ≈ {referenceRate} {unit} pro {basis}
+    </div>
   );
-  const { comparison, count, period, outliers, firstDate } = monthlyObservations(entries, size);
+  const ranked = peers
+    .map((peer) => ({
+      ...peer,
+      usage: peer.amount / scale,
+      intensity: peer.amount / scale / peer.size,
+    }))
+    .sort((a, b) => a.intensity - b.intensity);
+  const best = ranked[0]!;
+  const leaders = ranked.filter((peer) => peer.intensity === best.intensity);
+  const isLeader = leaders.some((peer) => peer.id === site.id);
+  const own = actual / size;
+  const difference =
+    best.intensity > 0
+      ? percent.format(own / best.intensity - 1)
+      : quantity.format(own) + " " + unit;
+  const summary = isLeader
+    ? "Niedrigster Verbrauch pro " + basis
+    : site.name + " verbraucht " + difference + " mehr pro " + basis;
+  const current = dailyUsage(measured, scale);
+  const prior = dailyUsage(previous, scale);
+  const change = current && prior && prior.daily > 0 ? current.daily / prior.daily - 1 : null;
+  const trend = change === null ? "–" : (change > 0 ? "+" : "") + percent.format(change);
+  const monthly = excess === 0 ? 0 : rate === null ? null : Number((excess * rate).toFixed(2));
+  const annual = monthly === null ? "–" : euros.format(monthly * 12);
   return (
     <div className="monthly-excess">
       <div>
+        <span>{leaders.length > 1 ? "Sparsamste Standorte" : "Sparsamster Standort"}</span>
+        <MouseHint
+          content={
+            <div className="comparison-calculation">
+              <h3>Vergleich mit {best.name}</h3>
+              {ranked.map((peer) => (
+                <section key={peer.id}>
+                  <b>{peer.name}</b>
+                  <div>
+                    {quantity.format(peer.usage)} {unit} ÷ {quantity.format(peer.size)} {basis} ≈{" "}
+                    {precise.format(peer.intensity)} {unit}/{basis}
+                  </div>
+                </section>
+              ))}
+              <footer>
+                {!isLeader && best.intensity > 0 && (
+                  <div>
+                    {precise.format(own)} ÷ {precise.format(best.intensity)} × 100 % − 100 %
+                  </div>
+                )}
+                <strong>{summary}</strong>
+              </footer>
+            </div>
+          }
+        >
+          <strong>{leaders.map((peer) => peer.name).join(", ")}</strong>
+        </MouseHint>
+        <small>{summary}</small>
+      </div>
+      <div>
         <span>Mehrkosten im Standortvergleich</span>
-        <strong>{excess === 0 ? euros.format(0) : rate === null ? "–" : euros.format(excess * rate)}</strong>
-        <small><MouseHint content={
-          <div className="comparison-calculation">
-            <h3>Mehrverbrauch</h3>
-            <section><b>Verbrauch am Standort für {monthLabel}</b><div>{quantity.format(actual)} {unit}</div></section>
-            <section><b>Durchschnitt der {terms.length} Standorte</b>
-              {averageFormula}
-            </section>
-            <section><b>Vergleichswert für diesen Standort</b>
-              <div>{referenceRate} {unit} pro {basis} × {quantity.format(size)} {basis} ≈ {quantity.format(expected)} {unit}</div>
-            </section>
-            <footer>Mehrverbrauch über dem Vergleichswert
-              <strong>{quantity.format(actual)} {unit} − {quantity.format(expected)} {unit} ≈ {quantity.format(actual - expected)} {unit}</strong>
-              {actual < expected && <div>Angesetzter Mehrverbrauch: 0 {unit}</div>}
-            </footer>
-          </div>
-        }><span>{quantity.format(excess)} {unit}</span></MouseHint>{rate !== null && <> × {price.replace(".", ",")} €/{unit}</>}</small>
-      </div>
-      <div>
-        <span>Verbrauch pro {basis} im Standortvergleich</span>
         <strong>
-          {count === 0 ? "Kein vergleichbarer Zeitraum" : (
-            <>{comparison}<MouseHint content={
-              <div className="comparison-calculation">
-                <h3>Standortdurchschnitt</h3>
-                <section><b>{monthLabel} · {terms.length} Standorte</b></section>
-                <footer>{averageFormula}</footer>
-              </div>
-            }><span>Standortdurchschnitt</span></MouseHint>.</>
-          )}
+          {excess === 0 ? euros.format(0) : rate === null ? "–" : euros.format(excess * rate)}
         </strong>
-        <small>{period}</small>
+        <small>
+          <MouseHint
+            content={
+              <div className="comparison-calculation">
+                <h3>Mehrverbrauch</h3>
+                <section>
+                  <b>Verbrauch am Standort für {monthLabel}</b>
+                  <div>
+                    {quantity.format(actual)} {unit}
+                  </div>
+                </section>
+                <section>
+                  <b>Durchschnitt der {terms.length} Standorte</b>
+                  {averageFormula}
+                </section>
+                <section>
+                  <b>Vergleichswert für diesen Standort</b>
+                  <div>
+                    {referenceRate} {unit} pro {basis} × {quantity.format(size)} {basis} ≈{" "}
+                    {quantity.format(expected)} {unit}
+                  </div>
+                </section>
+                <footer>
+                  Mehrverbrauch über dem Vergleichswert
+                  <strong>
+                    {quantity.format(actual)} {unit} − {quantity.format(expected)} {unit} ≈{" "}
+                    {quantity.format(actual - expected)} {unit}
+                  </strong>
+                  {actual < expected && <div>Angesetzter Mehrverbrauch: 0 {unit}</div>}
+                </footer>
+              </div>
+            }
+          >
+            <span>
+              {quantity.format(excess)} {unit}
+            </span>
+          </MouseHint>
+          {rate !== null && (
+            <>
+              {" "}
+              × {price.replace(".", ",")} €/{unit}
+            </>
+          )}
+        </small>
       </div>
       <div>
-        <span>Verbrauch im eigenen Standortverlauf</span>
-        <strong>{outliers}</strong>
-        {firstDate && <small>{firstDate}</small>}
+        <span>Mehrkosten pro Jahr</span>
+        <MouseHint
+          content={
+            monthly !== null && (
+              <div className="comparison-calculation">
+                <h3>Hochrechnung</h3>
+                <section>
+                  <b>Mehrkosten im {monthLabel}</b>
+                  <div>
+                    {rate === null ? (
+                      euros.format(monthly)
+                    ) : (
+                      <>
+                        {quantity.format(excess)} {unit} × {price.replace(".", ",")} €/{unit} ≈{" "}
+                        {euros.format(monthly)}
+                      </>
+                    )}
+                  </div>
+                </section>
+                <section>
+                  Wenn die Mehrkosten jeden Monat gleich bleiben
+                  <div>{euros.format(monthly)} × 12 Monate</div>
+                </section>
+                <footer>
+                  Geschätzte Mehrkosten<strong>{annual} pro Jahr</strong>
+                </footer>
+              </div>
+            )
+          }
+        >
+          <strong>{annual}</strong>
+        </MouseHint>
+        <small>{monthly === null ? "Preis fehlt" : "bei gleichbleibenden Mehrkosten"}</small>
+      </div>
+      <div>
+        <span>Verbrauch zum Vormonat</span>
+        <MouseHint
+          content={
+            current &&
+            prior &&
+            change !== null && (
+              <div className="comparison-calculation">
+                <h3>Vergleich mit {previousLabel}</h3>
+                <section>
+                  <b>{previousLabel}</b>
+                  <div>
+                    {quantity.format(prior.amount)} {unit} ÷ {prior.days}{" "}
+                    {prior.days === 1 ? "Tag" : "Tage"} ≈ {precise.format(prior.daily)} {unit}/Tag
+                  </div>
+                </section>
+                <section>
+                  <b>{monthLabel}</b>
+                  <div>
+                    {quantity.format(current.amount)} {unit} ÷ {current.days}{" "}
+                    {current.days === 1 ? "Tag" : "Tage"} ≈ {precise.format(current.daily)} {unit}
+                    /Tag
+                  </div>
+                </section>
+                <footer>
+                  {precise.format(current.daily)} ÷ {precise.format(prior.daily)} × 100 % − 100 %
+                  <strong>{trend} pro Tag</strong>
+                </footer>
+              </div>
+            )
+          }
+        >
+          <strong>{trend}</strong>
+        </MouseHint>
+        <small>
+          {change === null ? "Kein Vergleich möglich" : "pro Tag gegenüber " + previousLabel}
+        </small>
       </div>
     </div>
   );

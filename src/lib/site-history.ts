@@ -30,6 +30,7 @@ export function meterMonth(
           contributors: result.peers.map((row) => ({
             id: row.site.id,
             name: row.site.name,
+            size: row.size,
             amount: row.measured!.amount,
           })),
         };

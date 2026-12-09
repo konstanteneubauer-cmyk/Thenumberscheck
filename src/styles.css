@@ -1414,7 +1414,8 @@
 
 .monthly-excess {
   display: grid;
-  grid-template-columns: minmax(0, 30%) minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: 1fr 1.22fr 1fr 1fr;
+  column-gap: 1rem;
   padding: .8rem clamp(1rem, 1.5vw, 1.75rem);
   text-align: left;
   background: var(--month-cream);
@@ -1422,13 +1423,11 @@
   font-family: var(--font-heading);
   border-radius: .75rem;
 }
-.monthly-excess > div { display: grid; align-content: start; gap: .2rem; }
-.monthly-excess > div:first-child { padding-inline-end: 1rem; }
+.monthly-excess > div { display: grid; align-content: start; gap: .2rem; min-width: 0; }
 .monthly-excess > div + div {
   border-inline-start: 1px solid var(--gold);
-  padding-inline-start: clamp(1rem, 2vw, 2.25rem);
+  padding-inline-start: 1rem;
 }
-.monthly-excess > div + div > strong { font-size: 1.18rem; }
 .monthly-excess > div > span { font-size: 1rem; font-weight: 700; }
 .monthly-excess strong { font-size: clamp(1.35rem, 2vw, 1.8rem); font-weight: 700; line-height: 1.15; }
 .monthly-excess :is(label, small) { font-size: .875rem; line-height: 1.4; }
@@ -1441,9 +1440,9 @@
   color: inherit;
   font: inherit;
 }
-@media (max-width: 720px) {
+@media (max-width: 1200px) {
   .monthly-excess { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); row-gap: .75rem; }
-  .monthly-excess > div:last-child { grid-column: 2; }
+  .monthly-excess > div:nth-child(3) { border: 0; padding: 0; }
 }
 
 .utility-prices { margin: 1.2rem 0 0 3.5rem; min-width: 0; }

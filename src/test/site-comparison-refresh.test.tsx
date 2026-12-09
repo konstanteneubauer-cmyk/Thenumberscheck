@@ -45,8 +45,14 @@ it("updates the open comparison and its open details after a remote correction w
   });
   let consumption = 1400;
   loadComparisonReadings.mockImplementation(async (_company, month) =>
-    month !== "2026-11"
-      ? []
+    month === "2026-12"
+      ? sites.flatMap(s => [2000, 2160].map((value, i) => ({
+          id: s.id + (i + 2),
+          branch_id: s.id,
+          value,
+          unit: "kWh",
+          recorded_at: i ? "2026-12-03T08:00:00Z" : "2026-12-01T08:00:00Z",
+        })))
       : sites.flatMap((s, i) =>
           [0, [1000, consumption, 1600][i]!, 2000].map((value, k) => ({
             id: s.id + k,
@@ -108,17 +114,21 @@ it("updates the open comparison and its open details after a remote correction w
   expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("(1.400 + 1.000 + 1.600) kWh ÷ 400 m² Gesamtfläche ≈ 10 kWh pro m²");
   expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("1.400 kWh − 1.000 kWh ≈ 400 kWh");
   fireEvent.blur(excess);
-  expect(table).toHaveTextContent("Bei 1 von 1 Ablesung lag der Verbrauch über dem Standortdurchschnitt.");
-  const average = within(table).getByText("Standortdurchschnitt");
-  fireEvent.focus(average);
-  const averageTip = document.querySelector('[role="tooltip"]');
-  expect(averageTip).toHaveTextContent("November · 3 Standorte");
-  expect(averageTip).toHaveTextContent("(1.400 + 1.000 + 1.600) kWh ÷ 400 m² Gesamtfläche ≈ 10 kWh pro m²");
-  expect(averageTip).not.toHaveTextContent("Eigener Verbrauch");
-  expect(averageTip).not.toHaveTextContent("5. bis 26.");
-  fireEvent.blur(average);
-  expect(table).toHaveTextContent("5. bis 26. November");
-  expect(table).toHaveTextContent("Keine auffällige Ablesung");
+  const best = within(table).getByText("C");
+  fireEvent.focus(best);
+  expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("1.600 kWh ÷ 200 m² ≈ 8 kWh/m²");
+  expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("B verbraucht 75 % mehr pro m²");
+  fireEvent.blur(best);
+  const annual = within(table).getByText("1.152,00 €");
+  fireEvent.focus(annual);
+  expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("96,00 € × 12 Monate");
+  fireEvent.blur(annual);
+  expect(table).toHaveTextContent("Kein Vergleich möglich");
+  const trend = within(december).getByText("+20 %");
+  fireEvent.focus(trend);
+  expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("1.400 kWh ÷ 21 Tage");
+  expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("160 kWh ÷ 2 Tage");
+  fireEvent.blur(trend);
   consumption = 800;
   await act(async () => {
     await vi.advanceTimersByTimeAsync(15_100);
