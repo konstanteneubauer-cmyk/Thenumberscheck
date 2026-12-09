@@ -499,7 +499,7 @@ function HistoryGrid({
                               </th>
                               <th scope="col">
                                 <span className="site-history-cell">
-                                  {isStock ? "Geschätzter Verbrauch seit letzter Zählung" : "Verbrauch zur letzten Ablesung"}
+                                  {isStock ? "Verbrauch seit letzter Zählung" : "Verbrauch zur letzten Ablesung"}
                                 </span>
                               </th>
                             </tr>
