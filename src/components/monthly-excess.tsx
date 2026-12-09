@@ -8,12 +8,21 @@ const calendarDate = new Intl.DateTimeFormat("de-DE", { day: "numeric", month: "
 
 export function monthlyObservations(entries: ReadingDetail[], size: number) {
   // Start at the month's first reading, as the percentage tile does.
-  const intervals = entries.slice(1);
-  const comparable = intervals.filter(row => row.amount !== null && row.reference !== null);
-  const above = comparable.filter(row => row.amount! > row.reference! * size + 1e-9).length;
+  const comparable = entries.slice(1).flatMap((row, i) => {
+    if (row.amount === null || row.reference === null || !row.referenceTotals) return [];
+    return [{
+      from: entries[i]!.day,
+      to: row.day,
+      amount: row.amount,
+      reference: row.reference,
+      totals: row.referenceTotals,
+      above: row.amount > row.reference * size + 1e-9,
+    }];
+  });
+  const above = comparable.filter(interval => interval.above).length;
   const count = comparable.length;
   const readingLabel = count === 1 ? "Ablesung" : "Ablesungen";
-  const comparison = count ? `Bei ${above} von ${count} ${readingLabel} lag der Verbrauch über dem Standortdurchschnitt.` : "Kein vergleichbarer Zeitraum";
+  const comparison = `Bei ${above} von ${count} ${readingLabel} lag der Verbrauch über dem `;
   const period = entries.length >= 2
     ? Number(entries[0]!.day.slice(-2)) + ". bis " + calendarDate.format(new Date(entries.at(-1)!.day))
     : "";
@@ -28,7 +37,7 @@ export function monthlyObservations(entries: ReadingDetail[], size: number) {
     outliers = flagged + " auffällige Ablesungen" + (consecutive ? " in Folge" : "");
   }
   const firstDate = first >= 0 ? "Erstmals am " + calendarDate.format(new Date(entries[first]!.day)) : "";
-  return { comparison, period, outliers, firstDate };
+  return { comparison, comparable, period, outliers, firstDate };
 }
 
 export function MonthlyExcess({ monthLabel, price, unit, excess, entries, size, actual, expected, basis, terms, total, totalSize }: {
@@ -38,7 +47,7 @@ export function MonthlyExcess({ monthLabel, price, unit, excess, entries, size, 
 }) {
   const rate = priceNumber(price);
   const referenceRate = quantity.format(total / totalSize);
-  const { comparison, period, outliers, firstDate } = monthlyObservations(entries, size);
+  const { comparison, comparable, period, outliers, firstDate } = monthlyObservations(entries, size);
   return (
     <div className="monthly-excess">
       <div>
@@ -63,7 +72,24 @@ export function MonthlyExcess({ monthLabel, price, unit, excess, entries, size, 
       </div>
       <div>
         <span>Verbrauch pro {basis} im Standortvergleich</span>
-        <strong>{comparison}</strong>
+        <strong>
+          {comparable.length === 0 ? "Kein vergleichbarer Zeitraum" : (
+            <>{comparison}<MouseHint content={
+              <div className="comparison-calculation">
+                <h3>Standortdurchschnitt</h3>
+                {comparable.map(({ from, to, amount, reference, totals, above }) => (
+                  <section key={to}>
+                    <b>{Number(from.slice(-2))}. bis {calendarDate.format(new Date(to))} · {totals.amounts.length} Standorte</b>
+                    <div>({totals.amounts.map(value => quantity.format(value)).join(" + ")}) {unit} ÷ {quantity.format(totals.size)} {basis} {basis === "m²" ? "Gesamtfläche" : "Gesamtkapazität"} ≈ {quantity.format(reference)} {unit} pro {basis}</div>
+                    <div>Eigener Verbrauch: {quantity.format(amount)} {unit} ÷ {quantity.format(size)} {basis} ≈ {quantity.format(amount / size)} {unit} pro {basis}</div>
+                    <b>{above ? "Über dem Durchschnitt" : "Am oder unter dem Durchschnitt"}</b>
+                  </section>
+                ))}
+                <footer>{monthLabel}<strong>{comparison}Standortdurchschnitt.</strong></footer>
+              </div>
+            }><span>Standortdurchschnitt</span></MouseHint>.</>
+          )}
+        </strong>
         <small>{period}</small>
       </div>
       <div>

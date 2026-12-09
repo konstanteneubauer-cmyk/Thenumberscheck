@@ -109,6 +109,13 @@ it("updates the open comparison and its open details after a remote correction w
   expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("1.400 kWh − 1.000 kWh ≈ 400 kWh");
   fireEvent.blur(excess);
   expect(table).toHaveTextContent("Bei 1 von 1 Ablesung lag der Verbrauch über dem Standortdurchschnitt.");
+  const average = within(table).getByText("Standortdurchschnitt");
+  fireEvent.focus(average);
+  const averageTip = document.querySelector('[role="tooltip"]');
+  expect(averageTip).toHaveTextContent("5. bis 26. November · 3 Standorte");
+  expect(averageTip).toHaveTextContent("(1.000 + 1.400 + 1.600) kWh ÷ 400 m² Gesamtfläche ≈ 10 kWh pro m²");
+  expect(averageTip).toHaveTextContent("Eigener Verbrauch: 1.400 kWh ÷ 100 m² ≈ 14 kWh pro m²");
+  fireEvent.blur(average);
   expect(table).toHaveTextContent("5. bis 26. November");
   expect(table).toHaveTextContent("Keine auffällige Ablesung");
   consumption = 800;
