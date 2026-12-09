@@ -1,0 +1,229 @@
+import { CalendarDays, ChevronDown, Droplets, Package, Zap } from "lucide-react";
+import { monthName } from "@/lib/site-comparison";
+import { overview, type MonthlyReport } from "@/lib/savings-overview";
+import { Calculation, Stat, euro, num } from "./savings-ui";
+
+const titles = ["Strom", "Wasser", "Betriebsmittel"];
+const icons = [Zap, Droplets, Package] as const;
+function breakdown(report: MonthlyReport, index: number) {
+  const items =
+    index === 2
+      ? report.materials.flatMap((m) =>
+          m.rows.map((r) => ({
+            name: m.metric.label + " · " + r.site.name,
+            value: r.saving,
+            formula: r.saving !== null ? num(r.amount, 3) + " × " + euro(r.delta) + " = " : "",
+          })),
+        )
+      : (index === 0 ? report.strom : report.wasser).rows.map((r) => ({
+          name: r.site.name,
+          value: r.saving,
+          formula:
+            r.excess && r.saving !== null
+              ? num(r.excess, 3) + (index === 0 ? " kWh" : " m³") + " × " + num(r.rate, 5) + " € = "
+              : "",
+        }));
+  return (
+    <>
+      {!items.length && "Keine Artikel eingerichtet."}
+      {items.map((item, i) => (
+        <div key={i}>
+          {item.name} · {item.formula}
+          {item.value === null ? "Daten fehlen" : euro(item.value)}
+        </div>
+      ))}
+    </>
+  );
+}
+function add(values: (number | null)[]) {
+  return (
+    values
+      .filter((v) => v !== null)
+      .map(euro)
+      .join(" + ") || "Keine vergleichbaren Daten"
+  );
+}
+export function SavingsTotal({
+  reports,
+  options,
+  onRange,
+  onMonth,
+}: {
+  reports: MonthlyReport[];
+  options: { id: string; label: string }[];
+  onRange: (from: string, to: string) => void;
+  onMonth: (month: string) => void;
+}) {
+  const { totals, total, full, base, annual } = overview(reports);
+  const first = reports[0]!.month,
+    last = reports.at(-1)!.month;
+  const best = reports
+    .filter((r) => r.total !== null && r.total > 0)
+    .sort((a, b) => b.total! - a.total!)[0];
+  const peak = best ? best.values.indexOf(Math.max(...best.values.map((v) => v ?? 0))) : 0;
+  const partial = reports.some((r) => !r.complete);
+  const period =
+    first === last
+      ? monthName(first)
+      : monthName(first).replace(
+          first.slice(0, 4) === last.slice(0, 4) ? " " + first.slice(0, 4) : "",
+          "",
+        ) +
+        " bis " +
+        monthName(last);
+  return (
+    <section className="sp-panel">
+      <div className="sp-bar">
+        <CalendarDays />
+        <h2>Gesamtes Sparpotential · Alle Standorte</h2>
+        <details className="sp-period">
+          <summary>
+            {period}
+            <ChevronDown />
+          </summary>
+          <div>
+            {["Von", "Bis"].map((label, i) => (
+              <label key={label}>
+                {label}
+                <select
+                  value={i ? last : first}
+                  onChange={(event) => {
+                    const id = event.target.value;
+                    if (i) onRange(id < first ? id : first, id);
+                    else onRange(id, id > last ? id : last);
+                  }}
+                >
+                  {options.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+          </div>
+        </details>
+      </div>
+      <div className="sp-stats sp-total">
+        {titles.map((title, i) => (
+          <Stat
+            key={title}
+            icon={icons[i]!}
+            title={title}
+            value={euro(totals[i]!)}
+            note={i === 2 ? "Preisvorteil im Einkauf" : "Mehrverbrauch"}
+            formula={
+              <>
+                <b>
+                  {i === 2
+                    ? "Bestandsrückgänge × Preisabstand zum günstigsten Standort"
+                    : "Mehrverbrauch gegenüber dem Standortdurchschnitt × Standortpreis"}
+                </b>
+                {reports.map((r) => (
+                  <div key={r.month}>
+                    {monthName(r.month)} · {euro(r.values[i]!)}
+                  </div>
+                ))}
+              </>
+            }
+          />
+        ))}
+        <Stat
+          title={"Gesamt für " + reports.length + (reports.length === 1 ? " Monat" : " Monate")}
+          value={euro(total)}
+          note={partial ? "Bisher erfasst" : "Ø " + euro(total! / reports.length) + " pro Monat"}
+          formula={
+            <>
+              <b>{period}</b>
+              <p>{add(totals)}</p>Die Berechnung nutzt die hinterlegten Preise. Tarifalternativen,
+              Lagerwerte und weitere Hinweise werden separat ausgewiesen.
+            </>
+          }
+        />
+        <Stat
+          title="Auf ein Jahr gerechnet"
+          value={euro(annual)}
+          note={
+            full.length
+              ? "Basis: " + full.length + (full.length === 1 ? " voller Monat" : " volle Monate")
+              : "Vollständiger Monat fehlt"
+          }
+          formula={
+            base === null ? (
+              "Für die Hochrechnung fehlen vollständige Monatsdaten oder Preise."
+            ) : (
+              <>
+                <b>Vollständige Monate</b>
+                {full.map((r) => (
+                  <div key={r.month}>
+                    {monthName(r.month)} · {euro(r.total)}
+                  </div>
+                ))}
+                <p>Ø {euro(base / full.length)} pro Monat</p>
+                <p>
+                  {euro(base)} ÷ {full.length} × 12
+                </p>
+              </>
+            )
+          }
+        />
+      </div>
+      <div className="sp-body">
+        <div className="sp-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Monat</th>
+                {titles.map((t) => (
+                  <th key={t}>{t}</th>
+                ))}
+                <th>Gesamt</th>
+              </tr>
+            </thead>
+            <tbody>
+              {reports.map((r) => (
+                <tr key={r.month}>
+                  <td>
+                    <button type="button" onClick={() => onMonth(r.month)}>
+                      {monthName(r.month)}
+                      {!r.complete ? " *" : ""}
+                    </button>
+                  </td>
+                  {r.values.map((v, i) => (
+                    <td key={i}>
+                      <Calculation
+                        title={titles[i] + " · " + monthName(r.month)}
+                        formula={breakdown(r, i)}
+                      >
+                        {euro(v)}
+                      </Calculation>
+                    </td>
+                  ))}
+                  <td>
+                    <b>
+                      <Calculation title={monthName(r.month)} formula={add(r.values)}>
+                        {euro(r.total)}
+                      </Calculation>
+                    </b>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {best && (
+          <p>
+            <b>Größtes Sparpotential im {monthName(best.month)}</b> · Auf {titles[peak]} entfallen{" "}
+            {euro(best.values[peak]!)} von {euro(best.total)}.
+          </p>
+        )}
+        {partial && (
+          <p className="sp-muted">
+            * Teilmonat oder fehlende Vergleichsdaten. Die Summe enthält nur berechenbare Beträge.
+            Für die Hochrechnung zählen vollständige Monate.
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}

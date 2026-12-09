@@ -3,17 +3,23 @@ import { SavingsMeasurePanel } from "@/components/savings-measure-panel";
 import { StockAdvicePanel } from "@/components/stock-advice-panel";
 import { CompanySignature } from "@/components/company-signature";
 import { SignOutButton } from "@/components/sign-out-button";
-import { createFileRoute, Link, redirect } from "@tanstack/react-router";
-import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { checkAccountAccess } from "@/lib/account-auth";
-import { savingsDay } from "@/lib/savings";
-import { compareMeterSavings, isMeterMetric } from "@/lib/meter-savings";
+import { savingsDay, savingsMonthWindow } from "@/lib/savings";
 import { listenForReadingChanges } from "@/lib/reading-changes";
-import { materialDifference, monthDay } from "@/lib/site-comparison";
-import { loadComparisonReadings, loadComparisonSettings } from "@/lib/site-comparison-data";
+import { monthDay, monthOptions, monthName } from "@/lib/site-comparison";
+import { loadComparisonSettings } from "@/lib/site-comparison-data";
+
+import { supabase } from "@/integrations/supabase/client";
+import { SavingsTotal } from "@/components/savings-total";
+import { SavingsMeter } from "@/components/savings-meter";
+import { readingDetails } from "@/lib/site-history";
+import { savingsReports, type SavingsReading } from "@/lib/savings-overview";
+import "@/components/savings.css";
 
 export const Route = createFileRoute("/sparpotential")({
   ssr: false,
@@ -28,180 +34,209 @@ export const Route = createFileRoute("/sparpotential")({
   component: SavingsPage,
 });
 
-const format = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 2 });
-const percent = new Intl.NumberFormat("de-DE", {
-  style: "percent",
-  maximumFractionDigits: 1,
-  signDisplay: "exceptZero",
-});
-const euros = new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" });
-function shortDate(day: string) {
-  return day.split("-").reverse().join(".");
+async function loadRange(company: string, from: string, to: string, signal: AbortSignal) {
+  const readings: SavingsReading[] = [];
+  let after = "";
+  const start = savingsMonthWindow(monthDay(from, -3, 1).slice(0, 7)).queryFrom;
+  const end = savingsMonthWindow(to).queryUntil;
+  for (;;) {
+    let query = supabase
+      .from("readings")
+      .select(
+        "id,branch_id,recorded_at,reading_type,material_id,value,unit,branches!inner(company_id)",
+      )
+      .eq("branches.company_id", company)
+      .gte("recorded_at", start)
+      .lt("recorded_at", end)
+      .order("id")
+      .limit(500);
+    if (after) query = query.gt("id", after);
+    const { data, error } = await query.abortSignal(signal);
+    if (error) throw error;
+    readings.push(...data);
+    if (data.length < 500) return readings;
+    after = data[data.length - 1]!.id;
+  }
 }
-
 function SavingsPage() {
   const { access } = Route.useRouteContext();
-  const queryClient = useQueryClient();
-  const currentMonth = savingsDay(new Date()).slice(0, 7);
-  const [month, setMonth] = useState(() => monthDay(currentMonth, -1, 1).slice(0, 7));
-  const scope = [access.userId, access.companyId];
+  const { userId, companyId, companyName } = access;
+  const client = useQueryClient();
+  const today = savingsDay(new Date()),
+    current = today.slice(0, 7);
+  const [range, setRange] = useState<string[]>([]);
+  const [month, setMonth] = useState("");
+  const [selected, setSelected] = useState("");
+  const [id, setId] = useState("strom");
+  const settings = useQuery({
+    queryKey: ["comparison-settings", userId, companyId],
+    queryFn: () => loadComparisonSettings(companyId, companyName),
+    refetchInterval: 60000,
+  });
+  const data = settings.data;
+  const earliest = data?.earliest && data.earliest < current ? data.earliest : current;
+  const options = monthOptions(current, earliest);
+  const from =
+    range[0] && range[0] >= earliest ? range[0] : options[Math.min(3, options.length - 1)]!.id;
+  const to = range[1] && range[1] >= from ? range[1] : current;
+  const query = useQuery({
+    queryKey: ["savings-range", userId, companyId, from, to],
+    queryFn: ({ signal }) => loadRange(companyId, from, to, signal),
+    enabled: !!data?.sites.length,
+    refetchInterval: 60000,
+  });
   useEffect(
     () =>
       listenForReadingChanges(() => {
-        void queryClient.invalidateQueries({
-          queryKey: ["comparison-readings", access.userId, access.companyId],
-        });
+        void client.invalidateQueries({ queryKey: ["savings-range", userId, companyId] });
+        void client.invalidateQueries({ queryKey: ["stock-advice", companyId] });
       }),
-    [queryClient, access.userId, access.companyId],
+    [client, userId, companyId],
   );
-  const settings = useQuery({
-    queryKey: ["comparison-settings", ...scope],
-    queryFn: () => loadComparisonSettings(access.companyId, access.companyName),
-    refetchInterval: 60_000,
-  });
-  const sites = settings.data?.sites ?? [];
-  const metrics = (settings.data?.metrics ?? []).filter(isMeterMetric);
-  const materials = (settings.data?.metrics ?? []).filter((metric) => !isMeterMetric(metric));
-  const readings = useQueries({
-    queries: metrics.map((metric) => ({
-      queryKey: ["comparison-readings", ...scope, month, metric.id],
-      queryFn: ({ signal }: { signal: AbortSignal }) =>
-        loadComparisonReadings(access.companyId, month, metric.id, signal),
-      enabled: sites.length > 0,
-      refetchInterval: 15_000,
-      refetchOnWindowFocus: "always" as const,
-      refetchOnReconnect: "always" as const,
-    })),
-  });
-  const pending =
-    settings.isPending || (sites.length > 0 && readings.some((query) => query.isPending));
-  const errored = settings.isError || (sites.length > 0 && readings.some((query) => query.isError));
-  const comparisons = metrics.map((metric, i) => ({
-    metric,
-    ...compareMeterSavings(sites, readings[i]?.data ?? [], month, metric),
-  }));
+  const reports = useMemo(
+    () =>
+      data && query.data
+        ? savingsReports(
+            data,
+            query.data,
+            monthOptions(to, from)
+              .map((o) => o.id)
+              .reverse(),
+            today,
+          )
+        : [],
+    [data, query.data, from, to, today],
+  );
+  const report =
+    reports.find((r) => r.month === month) ??
+    reports.filter((r) => r.month < current && r.total !== null).at(-1) ??
+    reports.at(-1);
+  const metric = data?.metrics.find((m) => m.id === id) ?? data?.metrics[0];
+  const site = data?.sites.find((s) => s.id === selected) ?? data?.sites[0];
+  const details = useMemo(
+    () =>
+      data && metric && query.data && (metric.id === "strom" || metric.id === "wasser")
+        ? readingDetails(
+            data.sites,
+            query.data.filter(
+              (r) => r.reading_type === metric.id && savingsDay(new Date(r.recorded_at)) <= today,
+            ),
+            metric,
+            false,
+          )
+        : null,
+    [data, query.data, metric, today],
+  );
+  const material = report?.materials.find((m) => m.metric.id === metric?.id);
   return (
     <AppShell>
       <header className="dashboard-header">
         <div className="page-heading">
           <h1>Sparpotential</h1>
-          <CompanySignature name={access.companyName} />
+          <CompanySignature name={companyName} />
         </div>
-        <label className="setup-field">
-          Verbrauchsmonat
-          <input
-            type="month"
-            value={month}
-            max={currentMonth}
-            onChange={(event) => {
-              const value = event.target.value;
-              if (/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(value) && value <= currentMonth)
-                setMonth(value);
-            }}
-          />
-        </label>
         <SignOutButton />
       </header>
-      {errored ? (
-        <div role="alert" className="report-panel">
-          Die Vergleichsdaten konnten nicht geladen werden.{" "}
-          <Button
-            variant="outline"
-            onClick={() => {
-              void settings.refetch();
-              if (sites.length > 0) readings.forEach((query) => void query.refetch());
-            }}
-          >
-            Erneut versuchen
-          </Button>
-        </div>
-      ) : pending ? (
-        <p role="status">Ablesungen werden verglichen …</p>
-      ) : (
-        <section className="report-panel">
-          <h2>Wo lohnt sich ein Blick?</h2>
-          <p>
-            Dieselbe Vergleichsbasis wie im <Link to="/uebersichten">Standortvergleich</Link>: Strom
-            pro m², Wasser pro{" "}
-            {metrics.find((metric) => metric.id === "wasser")?.basis.label ?? "Kapazitätseinheit"}.
-          </p>
-          {comparisons.map(({ metric, comparable, count, opportunities }) => (
-            <section className="my-4" key={metric.id}>
-              <h3 className="font-heading text-xl font-bold">{metric.label}</h3>
-              {!comparable ? (
-                <p>
-                  Noch kein Monatsvergleich möglich ({count} von {sites.length} Standorten mit
-                  passenden Daten). Benötigt werden mindestens drei Standorte mit eindeutigen
-                  Monatsgrenzen und hinterlegter Bezugsgröße.
-                </p>
-              ) : !opportunities.length ? (
-                <p>Kein deutlicher Mehrverbrauch unter den {count} verglichenen Standorten.</p>
-              ) : (
-                opportunities.map((row) => (
-                  <article className="my-4 rounded-xl border p-4" key={month + ":" + row.site.id}>
-                    <h4 className="font-heading text-xl font-bold">{row.site.name}</h4>
-                    <strong className="text-2xl">
-                      {format.format(row.quantity)} {row.unit} Mehrverbrauch
-                    </strong>
-                    <p>
-                      {percent.format(row.difference)} zum Unternehmenswert · {count} von{" "}
-                      {sites.length} Standorten · {shortDate(row.from)} bis {shortDate(row.to)}
-                    </p>
-                    <EuroEstimate unit={row.unit} quantity={row.quantity} />
-                  </article>
-                ))
-              )}
-            </section>
-          ))}
-          <details className="mt-4">
-            <summary>Wie wird das berechnet?</summary>
-            <p>
-              Der Unternehmenswert ergibt sich aus dem Gesamtverbrauch der vergleichbaren Standorte
-              geteilt durch ihre gesamte Fläche bzw. Kapazität. TNC zeigt Mehrverbrauch ab{" "}
-              {format.format(materialDifference * 100)} % über diesem Wert. Eine Ablesung am 1. des
-              Folgemonats schließt den Verbrauchsmonat ab. Der Euro-Betrag ist der rechnerische
-              Mehrverbrauch mal Arbeitspreis, keine garantierte Einsparung. Öffnungszeiten,
-              Auslastung und Ausstattung können Unterschiede erklären.
-            </p>
-          </details>
-        </section>
-      )}
-      {materials.length > 0 && sites.length > 0 && (
-        <MaterialSavings
-          userId={access.userId}
-          companyId={access.companyId}
-          month={month}
-          sites={sites}
-          materials={materials}
-        />
-      )}
-      <StockAdvicePanel companyId={access.companyId} />
-      <SavingsMeasurePanel company={access.companyId} key={access.companyId} />
+      <div className="sp-page">
+        {settings.isError || query.isError ? (
+          <div role="alert">
+            Vergleichsdaten konnten nicht geladen werden.{" "}
+            <Button onClick={() => (settings.isError ? settings.refetch() : query.refetch())}>
+              Erneut versuchen
+            </Button>
+          </div>
+        ) : data && !site ? (
+          <p>Bitte zuerst Standorte anlegen.</p>
+        ) : !data || !report || !site || !metric ? (
+          <p role="status">Ablesungen werden verglichen …</p>
+        ) : (
+          <>
+            <SavingsTotal
+              reports={reports}
+              options={options}
+              onRange={(a, b) => {
+                setRange([a, b]);
+                setMonth("");
+              }}
+              onMonth={(value) => {
+                setMonth(value);
+                document.getElementById("sp-detail")?.scrollIntoView({ block: "start" });
+              }}
+            />
+            <h2 id="sp-detail">Details nach Bereich und Standort</h2>
+            <div className="sp-filter">
+              <div className="sp-tabs">
+                {["strom", "wasser"].map((t) => (
+                  <button
+                    type="button"
+                    key={t}
+                    aria-pressed={metric.id === t}
+                    onClick={() => setId(t)}
+                  >
+                    {t === "strom" ? "Strom" : "Wasser"}
+                  </button>
+                ))}
+                {report.materials.length > 0 && (
+                  <select
+                    aria-label="Betriebsmittel"
+                    className={material ? "active" : ""}
+                    value={material ? metric.id : ""}
+                    onChange={(event) => setId(event.target.value)}
+                  >
+                    <option disabled hidden value="">
+                      Betriebsmittel
+                    </option>
+                    {report.materials.map((m) => (
+                      <option key={m.metric.id} value={m.metric.id}>
+                        Betriebsmittel · {m.metric.label}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+              <select
+                aria-label="Verbrauchsmonat"
+                value={report.month}
+                onChange={(e) => setMonth(e.target.value)}
+              >
+                {reports.map((r) => (
+                  <option key={r.month} value={r.month}>
+                    {monthName(r.month)}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="Standort"
+                value={site.id}
+                onChange={(e) => setSelected(e.target.value)}
+              >
+                {data.sites.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {material ? (
+              <MaterialSavings report={material} siteId={site.id} month={report.month} />
+            ) : (
+              <SavingsMeter
+                report={metric.id === "wasser" ? report.wasser : report.strom}
+                siteId={site.id}
+                month={report.month}
+                details={details?.get(site.id) ?? []}
+              />
+            )}
+          </>
+        )}
+        {data && (
+          <div hidden={!material && data.metrics.length > 2} className="sp-list">
+            <h2>Einkauf und Lager · Alle Artikel und Standorte</h2>
+            <StockAdvicePanel companyId={companyId} metrics={data.metrics} />
+            <SavingsMeasurePanel company={companyId} key={companyId} />
+          </div>
+        )}
+      </div>
     </AppShell>
-  );
-}
-
-function EuroEstimate({ quantity, unit }: { quantity: number; unit: string }) {
-  const [price, setPrice] = useState("");
-  const rate = Number(price.replace(",", "."));
-  return (
-    <details className="mt-3">
-      <summary>Potential in Euro berechnen</summary>
-      <label className="setup-field mt-2">
-        Arbeitspreis in € pro {unit}
-        <input
-          inputMode="decimal"
-          value={price}
-          onChange={(event) => setPrice(event.target.value)}
-        />
-      </label>
-      {price && (
-        <p aria-live="polite">
-          {Number.isFinite(quantity * rate) && rate > 0
-            ? euros.format(quantity * rate) + " rechnerisches Potential im Zeitraum"
-            : "Bitte einen positiven Arbeitspreis eingeben."}
-        </p>
-      )}
-    </details>
   );
 }

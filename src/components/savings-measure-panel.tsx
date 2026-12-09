@@ -1,51 +1,164 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { Tags, Truck, ShoppingCart } from "lucide-react";
+import { Advice } from "./savings-ui";
+import { useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { BranchSelect } from "@/components/branch-select";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { loadMeasures, meterHistory, type MeasureData } from "@/lib/savings-measure-data";
-import { comparePurchasePrices, detectHiddenIncreases, suggestBundles, closureConsumption } from "@/lib/savings-measures";
+import {
+  comparePurchasePrices,
+  detectHiddenIncreases,
+  suggestBundles,
+  closureConsumption,
+} from "@/lib/savings-measures";
 import { savingsDay } from "@/lib/savings";
 
-const number = (v: number) => v.toLocaleString("de-DE", {maximumFractionDigits: 4});
-const euros = (v: number) => v.toLocaleString("de-DE", { style:"currency", currency:"EUR" });
-const date = (v: string) => v.slice(0,10).split("-").reverse().join(".");
+const number = (v: number) => v.toLocaleString("de-DE", { maximumFractionDigits: 4 });
+const euros = (v: number) => v.toLocaleString("de-DE", { style: "currency", currency: "EUR" });
+const date = (v: string) => v.slice(0, 10).split("-").reverse().join(".");
 const modes = ["Einkauf", "Bestellplanung", "Versandangebot", "Schließzeit"] as const;
-type Mode = typeof modes[number];
-function Results({ title, children, empty }: {title: string; children: ReactNode[]; empty: string}) {
-  return <section className="my-4"><h3 className="font-heading text-xl font-bold">{title}</h3>
-    {children.length ? <ul className="space-y-2">{children.map((line,i) => <li key={i}>{line}</li>)}</ul> : <p>{empty}</p>}</section>;
-}
-
-export function SavingsMeasurePanel({company}: {company: string}) {
-  const query = useQuery({queryKey:["savings-measures",company],queryFn:()=>loadMeasures(company),refetchInterval:60_000});
+type Mode = (typeof modes)[number];
+export function SavingsMeasurePanel({ company }: { company: string }) {
+  const query = useQuery({
+    queryKey: ["savings-measures", company],
+    queryFn: () => loadMeasures(company),
+    refetchInterval: 60_000,
+  });
   const data = query.data;
-  if (!data || query.isError) return <section className="report-panel"><h2>Einkauf und Schließzeiten</h2>{query.isError ?
-    <Button variant="outline" onClick={()=>query.refetch()}>Daten erneut laden</Button> : <p>Daten werden geladen …</p>}</section>;
-  const site = (id: string) => data.sites.find(s=>s.id===id)?.name ?? "Standort";
+  if (!data || query.isError)
+    return (
+      <section className="report-panel">
+        <h2>Einkauf</h2>
+        {query.isError ? (
+          <Button variant="outline" onClick={() => query.refetch()}>
+            Daten erneut laden
+          </Button>
+        ) : (
+          <p>Daten werden geladen …</p>
+        )}
+      </section>
+    );
+  const site = (id: string) => data.sites.find((s) => s.id === id)?.name ?? "Standort";
   const today = savingsDay(new Date());
-  const bundles = suggestBundles(data.plans.filter(p=>p.window_end>=today),data.quotes);
-  return <section className="report-panel"><h2>Einkauf und Schließzeiten</h2>
-    <Results title="Einkaufspreise vergleichen" empty="Für den Vergleich denselben Artikel an zwei Standorten erfassen.">
-      {comparePurchasePrices(data.purchases).map(r=><>{site(r.site)} · {r.article}: Bei {r.bestSupplier} zahlte {site(r.bestSite)} {number(r.bestUnitPrice)} € je {r.unit}. Bei gleicher Menge wie beim letzten Einkauf wären das <strong>{euros(r.lastSaving)} weniger</strong> (netto inkl. Versand).</>)}
-    </Results>
-    <Results title="Versteckte Preiserhöhungen" empty="Kein Anstieg aus vergleichbaren Einkäufen ermittelt.">
-      {detectHiddenIncreases(data.purchases).map(r=><>{site(r.site)} · {r.article}, {r.supplier}: {number(r.before)} → {number(r.after)} € je {r.unit} netto inkl. Versand am {date(r.to)}. <strong>+{number(r.percent)} %</strong>. {r.packChanged && <>Packungsinhalt: {r.packBefore} → {r.packAfter}.</>}</>)}
-    </Results>
-    <Results title="Bestellungen bündeln" empty="Aktuell kein günstigerer gemeinsamer Versand ermittelt.">
-      {bundles.map(r=><>{r.orders[0]?.supplier} · {Array.from(new Set(r.orders.map(o=>site(o.branch_id)))).join(", ")} · {date(r.windowStart)} bis {date(r.windowEnd)}. {r.status==="saving" ? <>Lieferung an {site(r.hub!)}: <strong>{euros(r.saving!)} Sparpotential</strong> nach Versand und Weiterverteilung.</> : <>Versandangebot und Verteilkosten ergänzen.</>}</>)}
-    </Results>
-    <Results title="Verbrauch während der Schließzeit" empty="Kein Prüfhinweis aus erfassten Schließzeiten.">
-      {data.closures.flatMap(c=>{
-        const r=closureConsumption({...c,closed:c.closed??undefined,reopened:c.reopened??undefined});
-        if(r.status==="none") return [];
-        return [<>{site(c.branch_id)} · {c.reading_type==="strom"?"Strom":"Wasser"} · {date(c.closed?.recorded_at??"")}: {r.status==="consumption" ? <><strong>{number(r.amount)} {r.unit}</strong> während der Schließzeit. Geplanten Betrieb prüfen.</> : "Zählerverlauf prüfen."}</>];
-      })}
-    </Results>
-    <details><summary>Daten erfassen und offene Bestellungen verwalten</summary>
-      <MeasureForm company={company} data={data} refresh={()=>query.refetch()} />
-    </details>
-  </section>;
+  const bundles = suggestBundles(
+    data.plans.filter((p) => p.window_end >= today),
+    data.quotes,
+  );
+  const hikes = detectHiddenIncreases(data.purchases);
+  const comparisons = comparePurchasePrices(data.purchases);
+  return (
+    <section>
+      {hikes.map((r, i) => (
+        <Advice
+          key={"h" + i}
+          icon={Tags}
+          title={"Versteckte Preiserhöhung · " + r.article}
+          info={
+            site(r.site) +
+            " · " +
+            r.supplier +
+            " · " +
+            number(r.before) +
+            " € → " +
+            number(r.after) +
+            " € netto inkl. Versand" +
+            (r.packChanged ? " · Packungsinhalt " + r.packBefore + " → " + r.packAfter : "")
+          }
+          result={number(r.percent) + " % teurer"}
+          caption={"je " + r.unit}
+        >
+          ({number(r.after)} ÷ {number(r.before)} − 1) × 100 %. Vergleich vom {date(r.from)} bis{" "}
+          {date(r.to)}. Packungsgröße und Preis prüfen.
+        </Advice>
+      ))}
+      {bundles.map((r, i) => (
+        <Advice
+          key={"b" + i}
+          icon={Truck}
+          title={
+            "Bestellungen bündeln · " +
+            Array.from(new Set(r.orders.map((o) => site(o.branch_id)))).join(" und ")
+          }
+          info={r.orders[0]?.supplier + " · " + date(r.windowStart) + " bis " + date(r.windowEnd)}
+          result={r.status === "saving" ? euros(r.saving!) : "Angebot fehlt"}
+          caption="mögliche Ersparnis"
+        >
+          {r.status === "saving" ? (
+            <>
+              Einzelversand {euros(r.separate!)} − Sammelversand {euros(r.shared!)} − Verteilung{" "}
+              {euros(r.distribution!)}. Lieferung an {site(r.hub!)} prüfen.
+            </>
+          ) : (
+            "Versandangebot und Verteilkosten ergänzen."
+          )}
+        </Advice>
+      ))}
+      {comparisons.map((r, i) => (
+        <Advice
+          key={"p" + i}
+          icon={ShoppingCart}
+          title={"Einkaufspreise vergleichen · " + r.article}
+          info={
+            site(r.site) +
+            " zahlte " +
+            number(r.unitPrice) +
+            " € je " +
+            r.unit +
+            ", " +
+            site(r.bestSite) +
+            " bei " +
+            r.bestSupplier +
+            " " +
+            number(r.bestUnitPrice) +
+            " € inkl. Versand."
+          }
+          result={euros(r.lastSaving)}
+          caption="mögliche Ersparnis"
+        >
+          {number(r.lastQuantity)} × ({number(r.unitPrice)} € − {number(r.bestUnitPrice)} €) bei
+          gleicher Menge wie beim letzten Einkauf, netto inkl. Versand.
+        </Advice>
+      ))}
+      {!hikes.length && !comparisons.length && !bundles.length && (
+        <p className="sp-muted">
+          Für Preisvergleiche und Sammelbestellungen vergleichbare Einkäufe und Bestellpläne
+          erfassen.
+        </p>
+      )}
+      <details>
+        <summary>Daten erfassen und offene Bestellungen verwalten</summary>
+        <MeasureForm company={company} data={data} refresh={() => query.refetch()} />
+        <details>
+          <summary>Verbrauch während der Schließzeit</summary>
+          {data.closures.flatMap((c) => {
+            const r = closureConsumption({
+              ...c,
+              closed: c.closed ?? undefined,
+              reopened: c.reopened ?? undefined,
+            });
+            if (r.status === "none") return [];
+            return [
+              <>
+                {site(c.branch_id)} · {c.reading_type === "strom" ? "Strom" : "Wasser"} ·{" "}
+                {date(c.closed?.recorded_at ?? "")}:{" "}
+                {r.status === "consumption" ? (
+                  <>
+                    <strong>
+                      {number(r.amount)} {r.unit}
+                    </strong>{" "}
+                    während der Schließzeit. Geplanten Betrieb prüfen.
+                  </>
+                ) : (
+                  "Zählerverlauf prüfen."
+                )}
+              </>,
+            ];
+          })}
+        </details>
+      </details>
+    </section>
+  );
 }
 
 function Field({label,name,type="text",min,max}: {label:string;name:string;type?:string;min?:string;max?:string}) {
