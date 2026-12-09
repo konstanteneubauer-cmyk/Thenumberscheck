@@ -1,3 +1,4 @@
+import { MaterialSavings } from "@/components/material-savings";
 import { SavingsMeasurePanel } from "@/components/savings-measure-panel";
 import { StockAdvicePanel } from "@/components/stock-advice-panel";
 import { CompanySignature } from "@/components/company-signature";
@@ -60,6 +61,7 @@ function SavingsPage() {
   });
   const sites = settings.data?.sites ?? [];
   const metrics = (settings.data?.metrics ?? []).filter(isMeterMetric);
+  const materials = (settings.data?.metrics ?? []).filter((metric) => !isMeterMetric(metric));
   const readings = useQueries({
     queries: metrics.map((metric) => ({
       queryKey: ["comparison-readings", ...scope, month, metric.id],
@@ -163,6 +165,15 @@ function SavingsPage() {
             </p>
           </details>
         </section>
+      )}
+      {materials.length > 0 && sites.length > 0 && (
+        <MaterialSavings
+          userId={access.userId}
+          companyId={access.companyId}
+          month={month}
+          sites={sites}
+          materials={materials}
+        />
       )}
       <StockAdvicePanel companyId={access.companyId} />
       <SavingsMeasurePanel company={access.companyId} key={access.companyId} />
