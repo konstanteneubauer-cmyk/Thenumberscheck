@@ -1,10 +1,12 @@
+import { MetricItemEditor, useItemDrafts } from "@/components/metric-item-editor";
+import { useQueryClient } from "@tanstack/react-query";
 import { UtilityPriceFields } from "@/components/utility-price-fields";
 import { enableMetricGroups } from "@/lib/setup";
 import { MouseHint } from "@/components/ui/tooltip";
 import { postalOptions, resolvedPostalCode } from "@/lib/postal-codes";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -39,7 +41,6 @@ import {
   validateBranches,
   validateBranch,
   validateMetrics,
-  type MetricConfig,
   type MetricGroup,
 } from "@/lib/setup";
 import {
@@ -104,6 +105,9 @@ export function CompanySetupWizard({
   const [metrics, setMetrics] = useState<CompanySetupMetricConfig>(() =>
     enableMetricGroups(state.metrics ?? defaultMetrics(state.industry || industries[0]!)),
   );
+  const drafts = useItemDrafts();
+  const submittingMetrics = useRef(false);
+  const queryClient = useQueryClient();
   const [step3Error, setStep3Error] = useState<string | null>(null);
 
   // Shared submission feedback
@@ -289,20 +293,34 @@ export function CompanySetupWizard({
   };
 
   const submitStep3 = async () => {
-    if (saving) return;
-    const validationErr = validateMetrics(metrics as MetricConfig);
+    if (saving || submittingMetrics.current) return;
+    const pending = drafts.pendingItems();
+    if (!pending) {
+      setStep3Error("Bitte Artikel und Einheit vollständig angeben.");
+      return;
+    }
+    const config = { ...metrics, items: [...metrics.items, ...pending] };
+    const validationErr = validateMetrics(config);
     setStep3Error(validationErr);
     setSaveError("");
     if (validationErr) return;
 
+    submittingMetrics.current = true;
     setSaving(true);
     try {
-      const next = await saveCompanyStep3Complete(state, metrics);
+      setMetrics(config);
+      drafts.reset();
+      const next = await saveCompanyStep3Complete(state, config);
+      void queryClient.invalidateQueries({
+        queryKey: ["comparison-settings"],
+        predicate: query => query.queryKey[2] === state.companyId,
+      });
       onStateChange(next);
       onCompleted(next);
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : "Die Kennzahlen konnten nicht gespeichert werden.");
     } finally {
+      submittingMetrics.current = false;
       setSaving(false);
     }
   };
@@ -862,7 +880,8 @@ export function CompanySetupWizard({
                           </div>
                         );
                       })}
-                      <WizardAddItem
+                      <MetricItemEditor
+                        {...drafts.editor(g)}
                         disabled={saving}
                         onAdd={(itemName, unit) => setMetricItems((items) => [...items, customItem(g, itemName, unit)])}
                       />
@@ -939,77 +958,6 @@ function WizardField({
       </label>
       {children}
       {error && <p className="field-error">{error}</p>}
-    </div>
-  );
-}
-
-function WizardAddItem({
-  disabled,
-  onAdd,
-}: {
-  disabled: boolean;
-  onAdd: (name: string, unit: string) => void;
-}) {
-  const [itemName, setItemName] = useState("");
-  const [unit, setUnit] = useState("Stück");
-  const [ownUnit, setOwnUnit] = useState("");
-  const [err, setErr] = useState(false);
-  const selectedUnit = unit === "__custom" ? ownUnit.trim() : unit;
-
-  return (
-    <div className="add-item">
-      <input
-        aria-label="Neuer Artikel"
-        placeholder="Eigener Artikel, z. B. Müllbeutel"
-        maxLength={50}
-        value={itemName}
-        disabled={disabled}
-        aria-invalid={err}
-        onChange={(e) => {
-          setItemName(e.target.value);
-          setErr(false);
-        }}
-      />
-      <select aria-label="Einheit" value={unit} disabled={disabled} onChange={(e) => setUnit(e.target.value)}>
-        {units.map((u) => (
-          <option key={u}>{u}</option>
-        ))}
-        <option value="__custom">Andere …</option>
-      </select>
-      {unit === "__custom" && (
-        <input
-          aria-label="Eigene Einheit"
-          placeholder="Einheit"
-          maxLength={35}
-          disabled={disabled}
-          value={ownUnit}
-          onChange={(e) => {
-            setOwnUnit(e.target.value);
-            setErr(false);
-          }}
-        />
-      )}
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        disabled={disabled}
-        onClick={() => {
-          if (itemName.trim().length < 2 || !selectedUnit || selectedUnit.length > 35) {
-            setErr(true);
-            return;
-          }
-          onAdd(itemName, selectedUnit);
-          setItemName("");
-          setUnit("Stück");
-          setOwnUnit("");
-          setErr(false);
-        }}
-      >
-        <Plus />
-        Hinzufügen
-      </Button>
-      {err && <p className="field-error">Bitte Artikel und Einheit angeben.</p>}
     </div>
   );
 }
