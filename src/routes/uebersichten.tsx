@@ -168,6 +168,7 @@ function Standortvergleich() {
   const [pickedMonth, setMonth] = useState("all");
   const [category, setCategory] = useState<"strom" | "wasser" | "material">("strom");
   const [pickedMaterial, setMaterial] = useState("");
+  const [materialPrices, setMaterialPrices] = useState<Record<string, string>>({});
   const scope = [access.userId, access.companyId];
   const settings = useQuery({
     queryKey: ["comparison-settings", ...scope],
@@ -276,6 +277,8 @@ function Standortvergleich() {
             <HistoryGrid
               key={access.companyId + ":" + metric.id}
               prices={settings.data.prices}
+              materialPrice={materialPrices[metric.id] ?? ""}
+              setMaterialPrice={(price) => setMaterialPrices((current) => ({ ...current, [metric.id]: price }))}
               sites={sites}
               metric={metric}
               isStock={isStock}
@@ -294,6 +297,8 @@ const fullMonth = (month: string) => monthFormatter.format(new Date(month + "-15
 
 function HistoryGrid({
   prices,
+  materialPrice,
+  setMaterialPrice,
   sites,
   metric,
   isStock,
@@ -301,17 +306,17 @@ function HistoryGrid({
   samples,
 }: {
   prices: UtilityPrices | undefined;
+  materialPrice: string;
+  setMaterialPrice: (price: string) => void;
   sites: ComparisonSite[];
   metric: ComparisonMetric;
   isStock: boolean;
   periods: string[];
   samples: Sample[][];
 }) {
-  const meter = isStock
-    ? []
-    : periods.map((month, i) => meterMonth(sites, samples[i]!, month, metric));
+  const meter = periods.map((month, i) => meterMonth(sites, samples[i]!, month, metric));
   const priorMonth = monthDay(periods[0]!, -1, 1).slice(0, 7);
-  const priorMeter = !isStock && samples.length > periods.length
+  const priorMeter = samples.length > periods.length
     ? meterMonth(sites, samples.at(-1)!, priorMonth, metric)
     : null;
   const stock = isStock
@@ -326,7 +331,7 @@ function HistoryGrid({
   const basis = metric.basis.label;
   const referenceUnit = unit + " pro " + basis;
   const ratioText = (amount: number, size: number) =>
-    operand.format(amount) + " " + unit + " ÷ " + operand.format(size) + " " + countedBasis(basis, size);
+    operand.format(amount) + " " + countedUnit(amount, unit) + " ÷ " + operand.format(size) + " " + countedBasis(basis, size);
   const shownRate = (rate: number) =>
     (Math.abs(rate - Number(rate.toFixed(3))) > 1e-12 ? "≈ " : "= ") +
     rateNumber.format(rate) +
@@ -366,7 +371,7 @@ function HistoryGrid({
     );
   };
   const columnTitle = isStock
-    ? "Gezählter Bestand"
+    ? "Geschätzter Verbrauch pro " + basis + " · Abweichung vom Standortdurchschnitt"
     : `Abweichung zum Filialschnitt · ${metric.label} pro ${metric.basis.label}`;
   return (
     <section className="site-history" aria-label="Standortverlauf">
@@ -400,27 +405,42 @@ function HistoryGrid({
               >
                 {periods.map((month, i) => {
                   const row = rows[i];
-                  const value = isStock ? stock[i]?.get(site.id)?.value : row?.difference;
+                  const value = row?.difference;
+                  const balance = stock[i]?.get(site.id)?.value;
                   const warning = isStock
                     ? siteDetails.filter(({ day, stockWarning }) =>
                         day.slice(0, 7) === month &&
-                        stockWarning?.kind === (value === 0 ? "empty" : "rapid-drop"),
+                        stockWarning?.kind === (balance === 0 ? "empty" : "rapid-drop"),
                       ).at(-1)
                     : undefined;
-                  const calculation = isStock ? stockHint(warning) : explainPercent(month, site, row);
-                  const flagged = !isStock && value != null && value >= materialDifference - 1e-12;
+                  const formula = explainPercent(month, site, row);
+                  const calculation = isStock ? (
+                    <div className="max-h-[min(75dvh,var(--radix-tooltip-content-available-height))] overflow-auto">
+                      <div className="comparison-calculation pb-3">
+                        <section><b>{metric.label} · {fullMonth(month)}</b>
+                          <div>Letzter Bestand: {balance == null ? "–" : valueWithUnit(balance, unit)}</div>
+                          <div>Schätzung aus den Bestandsrückgängen innerhalb des Monats. Zugänge können Verbrauch verdecken.</div>
+                          {row?.measured && <div>
+                            {siteDetails.filter((item) => item.day.startsWith(month) && item.entry.id !== row.measured?.first.id && (item.stockChange ?? 0) < 0)
+                              .map((item) => number.format(Math.abs(item.stockChange!))).join(" + ") || "0"}
+                            {" = "}{valueWithUnit(row.measured.amount, unit)}
+                          </div>}
+                          {!formula && <div>Kein Vergleich für diesen Zeitraum möglich.</div>}
+                        </section>
+                      </div>
+                      {formula}
+                      {stockHint(warning)}
+                    </div>
+                  ) : formula;
+                  const flagged = value != null && value >= materialDifference - 1e-12;
                   return (
                     <span key={month}>
                       <span>{fullMonth(month)}</span>
                       <MouseHint content={calculation}><strong
                         className={flagged || warning ? "is-high" : ""}
-                        aria-label={value == null ? (isStock ? "Keine Zählung" : "Nicht vergleichbar") : undefined}
+                        aria-label={value == null ? "Nicht vergleichbar" : undefined}
                       >
-                        {value == null
-                          ? "–"
-                          : isStock
-                            ? valueWithUnit(value, unit)
-                            : percent.format(value)}
+                        {value == null ? "–" : percent.format(value)}
                       </strong></MouseHint>
                     </span>
                   );
@@ -458,7 +478,8 @@ function HistoryGrid({
                                   total={comparison.referenceTotals.amount / scale}
                                   totalSize={comparison.referenceTotals.size}
                                   monthLabel={fullMonth(month)}
-                                  price={sitePrice(prices, metric.id, site.id)}
+                                  price={isStock ? materialPrice : sitePrice(prices, metric.id, site.id)}
+                                  onMaterialPrice={isStock ? setMaterialPrice : undefined}
                                   unit={unit}
                                   actual={comparison.measured.amount / scale}
                                   expected={comparison.reference * comparison.size / scale}
@@ -489,26 +510,22 @@ function HistoryGrid({
                               <th scope="col">
                                 <span className="site-history-cell">Einheit</span>
                               </th>
-                              {!isStock && (
-                                <>
-                                  <th scope="col">
-                                    <span className="site-history-cell">
-                                      Verbrauch zur letzten Ablesung
-                                    </span>
-                                  </th>
-                                </>
-                              )}
+                              <th scope="col">
+                                <span className="site-history-cell">
+                                  {isStock ? "Geschätzter Verbrauch seit letzter Zählung" : "Verbrauch zur letzten Ablesung"}
+                                </span>
+                              </th>
                             </tr>
                           </thead>
                           <tbody>
                             {entries.length === 0 && (
                               <tr>
-                                <td colSpan={isStock ? 4 : 5}>Keine Ablesungen</td>
+                                <td colSpan={5}>Keine Ablesungen</td>
                               </tr>
                             )}
                             {entries.map(
                               (detail) => {
-                                const { entry, amount, highUsageDays, highUsageDifference, stockWarning } = detail;
+                                const { entry, amount, highUsageDays, highUsageDifference, stockWarning, stockChange } = detail;
                                 const date = new Date(entry.recorded_at);
                                 return (
                                   <MouseHint key={entry.id} content={stockHint(detail) ?? (highUsageDays !== null ? highUsageHint : undefined)}><tr
@@ -542,7 +559,18 @@ function HistoryGrid({
                                     <td>
                                       <span className="site-history-cell">{countedUnit(Number(entry.value), entry.unit)}</span>
                                     </td>
-                                    {!isStock && (
+                                    {isStock ? (
+                                      <td className={stockWarning ? "site-history-high-amount" : undefined}>
+                                        <span className="site-history-cell">
+                                          {stockChange == null ? "–" : stockChange > 0
+                                            ? "Zugang +" + valueWithUnit(stockChange, unit)
+                                            : valueWithUnit(Math.abs(stockChange), unit)}
+                                          {stockWarning?.kind === "rapid-drop" && (
+                                            <small className="block">{percent.format(stockWarning.quantity / (stockWarning.days * stockWarning.referenceDaily) - 1)}</small>
+                                          )}
+                                        </span>
+                                      </td>
+                                    ) : (
                                       <>
                                         <td
                                           className={

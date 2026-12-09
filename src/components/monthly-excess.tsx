@@ -1,3 +1,4 @@
+import { countedUnit } from "@/lib/material-unit";
 import { priceNumber } from "@/lib/utility-prices";
 import { MouseHint } from "@/components/ui/tooltip";
 import { countedBasis, type ComparisonSite, type Measured } from "@/lib/site-comparison";
@@ -18,6 +19,7 @@ function dailyUsage(period: Measured | null | undefined, scale: number) {
 export function MonthlyExcess({
   monthLabel,
   price,
+  onMaterialPrice,
   unit,
   excess,
   size,
@@ -48,10 +50,13 @@ export function MonthlyExcess({
   expected: number;
   basis: string;
   price: string;
+  onMaterialPrice?: ((price: string) => void) | undefined;
   unit: string;
   excess: number;
   size: number;
 }) {
+  const displayAmount = (value: number) =>
+    quantity.format(value) + " " + (onMaterialPrice ? countedUnit(value, unit) : unit);
   const rate = priceNumber(price);
   const referenceRate = quantity.format(total / totalSize);
   const averageFormula = (
@@ -87,7 +92,7 @@ export function MonthlyExcess({
   return (
     <div className="monthly-excess">
       <div>
-        <span>{leaders.length > 1 ? "Sparsamste Standorte" : "Sparsamster Standort"}</span>
+        <span>{onMaterialPrice ? "Geringster Verbrauch (geschätzt)" : leaders.length > 1 ? "Sparsamste Standorte" : "Sparsamster Standort"}</span>
         <MouseHint
           content={
             <div className="comparison-calculation">
@@ -96,7 +101,7 @@ export function MonthlyExcess({
                 <section key={peer.id}>
                   <b>{peer.name}</b>
                   <div>
-                    {quantity.format(peer.usage)} {unit} ÷ {quantity.format(peer.size)} {countedBasis(basis, peer.size)} ≈{" "}
+                    {displayAmount(peer.usage)} ÷ {quantity.format(peer.size)} {countedBasis(basis, peer.size)} ≈{" "}
                     {precise.format(peer.intensity)} {unit}/{basis}
                   </div>
                 </section>
@@ -114,10 +119,10 @@ export function MonthlyExcess({
         >
           <strong>{leaders.map((peer) => peer.name).join(", ")}</strong>
         </MouseHint>
-        <small>{summary}</small>
+        <small>{onMaterialPrice ? precise.format(best.intensity) + " " + countedUnit(best.intensity, unit) + " pro " + basis : summary}</small>
       </div>
       <div>
-        <span>Mehrkosten im Standortvergleich</span>
+        <span>{onMaterialPrice ? "Geschätzte Mehrkosten" : "Mehrkosten im Standortvergleich"}</span>
         <strong>
           {excess === 0 ? euros.format(0) : rate === null ? "–" : euros.format(excess * rate)}
         </strong>
@@ -129,7 +134,7 @@ export function MonthlyExcess({
                 <section>
                   <b>Verbrauch am Standort für {monthLabel}</b>
                   <div>
-                    {quantity.format(actual)} {unit}
+                    {displayAmount(actual)}
                   </div>
                 </section>
                 <section>
@@ -140,14 +145,14 @@ export function MonthlyExcess({
                   <b>Vergleichswert für diesen Standort</b>
                   <div>
                     {referenceRate} {unit} pro {basis} × {quantity.format(size)} {countedBasis(basis, size)} ≈{" "}
-                    {quantity.format(expected)} {unit}
+                    {displayAmount(expected)}
                   </div>
                 </section>
                 <footer>
                   Mehrverbrauch über dem Vergleichswert
                   <strong>
-                    {quantity.format(actual)} {unit} − {quantity.format(expected)} {unit} ≈{" "}
-                    {quantity.format(actual - expected)} {unit}
+                    {displayAmount(actual)} − {displayAmount(expected)} ≈{" "}
+                    {displayAmount(actual - expected)}
                   </strong>
                   {actual < expected && <div>Angesetzter Mehrverbrauch: 0 {unit}</div>}
                 </footer>
@@ -155,10 +160,16 @@ export function MonthlyExcess({
             }
           >
             <span>
-              {quantity.format(excess)} {unit}
+              {displayAmount(excess)}
             </span>
           </MouseHint>
-          {rate !== null && (
+          {onMaterialPrice ? (
+            <label>
+              {" "}× <input aria-label="Preis je Einheit für diesen Artikel an allen Standorten" inputMode="decimal"
+                placeholder="Preis" value={price} onChange={(event) => onMaterialPrice(event.target.value)}
+                aria-invalid={price !== "" && rate === null} /> €/{countedUnit(1, unit)}
+            </label>
+          ) : rate !== null && (
             <>
               {" "}
               × {price.replace(".", ",")} €/{unit}
@@ -180,7 +191,7 @@ export function MonthlyExcess({
                       euros.format(monthly)
                     ) : (
                       <>
-                        {quantity.format(excess)} {unit} × {price.replace(".", ",")} €/{unit} ≈{" "}
+                        {displayAmount(excess)} × {price.replace(".", ",")} €/{countedUnit(1, unit)} ≈{" "}
                         {euros.format(monthly)}
                       </>
                     )}
@@ -213,14 +224,14 @@ export function MonthlyExcess({
                 <section>
                   <b>{previousLabel}</b>
                   <div>
-                    {quantity.format(prior.amount)} {unit} ÷ {prior.days}{" "}
+                    {displayAmount(prior.amount)} ÷ {prior.days}{" "}
                     {prior.days === 1 ? "Tag" : "Tage"} ≈ {precise.format(prior.daily)} {unit}/Tag
                   </div>
                 </section>
                 <section>
                   <b>{monthLabel}</b>
                   <div>
-                    {quantity.format(current.amount)} {unit} ÷ {current.days}{" "}
+                    {displayAmount(current.amount)} ÷ {current.days}{" "}
                     {current.days === 1 ? "Tag" : "Tage"} ≈ {precise.format(current.daily)} {unit}
                     /Tag
                   </div>

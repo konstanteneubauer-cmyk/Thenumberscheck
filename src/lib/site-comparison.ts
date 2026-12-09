@@ -80,6 +80,30 @@ export function monthOptions(current: string, earliest: string) {
 }
 
 type DatedSample = { sample: Sample; time: number; day: string };
+// Only visible declines can be estimated. A delivery can mask usage between counts.
+function stockPeriod(points: DatedSample[], unit: string) {
+  const first = points[0];
+  const last = points.at(-1);
+  if (!first || !last || first.time === last.time) {
+    return { measured: null, reason: "Mindestens zwei Zählungen erforderlich" };
+  }
+  let amount = 0;
+  let previous = first;
+  for (const point of points) {
+    const { value } = point.sample;
+    if (point.sample.unit !== unit || !Number.isFinite(value) || value < 0 ||
+        (point.time === previous.time && previous.sample.value !== value)) {
+      return { measured: null, reason: "Bestand oder Einheit prüfen" };
+    }
+    amount += Math.max(0, previous.sample.value - value);
+    previous = point;
+  }
+  return {
+    measured: { first: first.sample, last: last.sample, amount, from: first.day, to: last.day, whole: false },
+    reason: "",
+  };
+}
+
 function meterPeriod(
   points: DatedSample[],
   month: string,
@@ -167,7 +191,9 @@ export function compareSites(
     const points = (groups.get(site.id) ?? []).sort(
       (a, b) => a.time - b.time || a.sample.id.localeCompare(b.sample.id),
     );
-    const { measured, reason } = meterPeriod(points, month, metric, withinCalendarMonth);
+    const { measured, reason } = withinCalendarMonth && metric.id !== "strom" && metric.id !== "wasser"
+      ? stockPeriod(points, metric.unit)
+      : meterPeriod(points, month, metric, withinCalendarMonth);
     const validSize = Number.isFinite(size) && size > 0;
     return {
       site,

@@ -242,3 +242,21 @@ it("requires a real local baseline and guards short reading gaps and single pack
     soapPoint("i", "2026-10-12", 2),
   ], soap, true).get("i")!.every((row) => !row.stockWarning)).toBe(true);
 });
+
+it("compares visible declines per seat and excludes restocks and mismatched periods", () => {
+  const metric = { ...soap, basis: { key: "seats", label: "Sitzplatz" } };
+  const samples = sites.flatMap(({ id }) => [
+    soapPoint(id, "2026-10-01", 8),
+    soapPoint(id, "2026-10-08", 6),
+    soapPoint(id, "2026-10-15", 10),
+    soapPoint(id, "2026-10-22", 8),
+  ]);
+  const rows = meterMonth(sites, samples, "2026-10", metric);
+  expect(rows.get("i")?.measured?.amount).toBe(4);
+  expect(rows.get("i")?.difference).toBeCloseTo(1);
+  expect(rows.get("w")?.difference).toBeCloseTo(0);
+  expect(rows.get("n")?.difference).toBeCloseTo(-1 / 3);
+  const details = readingDetails(sites, samples, metric, true);
+  expect(details.get("i")?.map(row => row.stockChange)).toEqual([undefined, -2, 4, -2]);
+  expect(meterMonth(sites, samples.slice(1), "2026-10", metric).get("i")?.difference).toBeNull();
+});

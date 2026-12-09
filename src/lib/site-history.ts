@@ -93,6 +93,7 @@ export type ReadingDetail = {
   highUsageDays: number | null;
   highUsageDifference: number | null;
   stockWarning?: StockWarning;
+  stockChange?: number;
 };
 
 export function readingDetails(
@@ -181,6 +182,7 @@ export function readingDetails(
         }
       }
       if (isStock && valid(entry)) {
+        if (previous) row.stockChange = entry.value - previous.entry.value;
         if (entry.value === 0) {
           row.stockWarning = { kind: "empty" };
         } else if (previous && previous.entry.value > 0) {
