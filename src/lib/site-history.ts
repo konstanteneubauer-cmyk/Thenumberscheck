@@ -80,6 +80,10 @@ export function observedMean(values: (number | null)[]) {
   };
 }
 
+export type StockWarning =
+  | { kind: "empty" }
+  | { kind: "rapid-drop"; days: number; quantity: number };
+
 export type ReadingDetail = {
   entry: Sample;
   day: string;
@@ -88,6 +92,7 @@ export type ReadingDetail = {
   referenceTotals: ReferenceTotals | null;
   highUsageDays: number | null;
   highUsageDifference: number | null;
+  stockWarning?: StockWarning;
 };
 
 export function readingDetails(
@@ -124,6 +129,8 @@ export function readingDetails(
     }
     let previous: ReadingDetail | undefined;
     const usualRates: number[] = [];
+    // Stock counts can reflect deliveries and transfers, so compare only net declines.
+    let stockRates: { endDay: string; daily: number }[] = [];
     for (const time of [...atTime.keys()].sort((a, b) => a - b)) {
       const batch = atTime.get(time)!;
       const entry = batch[0]!;
@@ -143,6 +150,7 @@ export function readingDetails(
             highUsageDifference: null,
           });
         previous = undefined;
+        stockRates = [];
         continue;
       }
       const amount =
@@ -171,6 +179,30 @@ export function readingDetails(
           usualRates.push(daily);
           if (usualRates.length > 6) usualRates.shift();
         }
+      }
+      if (isStock && valid(entry)) {
+        if (entry.value === 0) {
+          row.stockWarning = { kind: "empty" };
+        } else if (previous && previous.entry.value > 0) {
+          const days = (Date.parse(day) - Date.parse(previous.day)) / 86_400_000;
+          const quantity = previous.entry.value - entry.value;
+          // Avoid comparing same-day counts, one-off long gaps or net replenishments.
+          if (days >= 4 && days <= 28 && quantity >= 0) {
+            stockRates = stockRates.filter(
+              ({ endDay }) => Date.parse(day) - Date.parse(endDay) <= 90 * 86_400_000,
+            );
+            const daily = quantity / days;
+            const upper = Math.max(0, ...stockRates.map((rate) => rate.daily));
+            if (stockRates.length >= 3 && upper > 0 && quantity >= 2 && daily > upper * 1.35 + 1e-10) {
+              row.stockWarning = { kind: "rapid-drop", days, quantity };
+            } else {
+              stockRates.push({ endDay: day, daily });
+              if (stockRates.length > 6) stockRates.shift();
+            }
+          }
+        }
+      } else if (isStock) {
+        stockRates = [];
       }
       details.push(row);
       if (

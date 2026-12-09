@@ -150,7 +150,7 @@ function Standortvergleich() {
     : metrics.find((m) => m.id === category);
   const visibleMonths = allMonths ? months.map(({ id }) => id).reverse() : historyMonths(month);
   // Earlier readings supply a baseline for the first visible month.
-  const baselineMonths = isStock || allMonths ? [] : historyMonths(monthDay(month, -3, 1).slice(0, 7));
+  const baselineMonths = allMonths ? [] : historyMonths(monthDay(month, -3, 1).slice(0, 7));
   const queryMonths = [...visibleMonths, ...baselineMonths];
   const sites = settings.data?.sites ?? [];
   const readings = useQueries({
@@ -366,20 +366,30 @@ function HistoryGrid({
                 {periods.map((month, i) => {
                   const row = rows[i];
                   const value = isStock ? stock[i]?.get(site.id)?.value : row?.difference;
+                  const stockLabel = !isStock
+                    ? undefined
+                    : value === 0
+                      ? "Nullbestand"
+                      : siteDetails.some(({ day, stockWarning }) =>
+                          day.slice(0, 7) === month && stockWarning?.kind === "rapid-drop",
+                        )
+                        ? "Schneller Bestandsrückgang"
+                        : undefined;
                   const calculation = isStock ? undefined : explainPercent(month, site, row);
                   const flagged = !isStock && value != null && value >= materialDifference - 1e-12;
                   return (
                     <span key={month}>
                       <span>{fullMonth(month)}</span>
                       <MouseHint content={calculation}><strong
-                        className={flagged ? "is-high" : ""}
-                        aria-label={value == null ? "Nicht vergleichbar" : undefined}
+                        className={flagged || stockLabel ? "is-high" : ""}
+                        aria-label={value == null ? (isStock ? "Keine Zählung" : "Nicht vergleichbar") : undefined}
                       >
                         {value == null
                           ? "–"
                           : isStock
                             ? valueWithUnit(value, unit)
                             : percent.format(value)}
+                        {stockLabel && <small className="block">{stockLabel}</small>}
                       </strong></MouseHint>
                     </span>
                   );
@@ -466,12 +476,17 @@ function HistoryGrid({
                               </tr>
                             )}
                             {entries.map(
-                              ({ entry, amount, highUsageDays, highUsageDifference }) => {
+                              ({ entry, amount, highUsageDays, highUsageDifference, stockWarning }) => {
                                 const date = new Date(entry.recorded_at);
+                                const stockHint = stockWarning?.kind === "empty"
+                                  ? "Bestand prüfen und bei Bedarf zuerst umlagern."
+                                  : stockWarning?.kind === "rapid-drop"
+                                    ? "Zählung und Lagerbewegungen prüfen. Bestandsrückgang ist nicht gleich Verbrauch."
+                                    : undefined;
                                 return (
-                                  <MouseHint key={entry.id} content={highUsageDays !== null ? highUsageHint : undefined}><tr
+                                  <MouseHint key={entry.id} content={stockHint ?? (highUsageDays !== null ? highUsageHint : undefined)}><tr
                                     className={
-                                      highUsageDays !== null ? "site-history-high-usage" : undefined
+                                      highUsageDays !== null || stockWarning ? "site-history-high-usage" : undefined
                                     }
                                   >
                                     <td>
@@ -495,6 +510,16 @@ function HistoryGrid({
                                     <td>
                                       <span className="site-history-cell">
                                         {number.format(entry.value)}
+                                        {stockWarning?.kind === "empty" && (
+                                          <small className="block">Nullbestand · Bestand prüfen</small>
+                                        )}
+                                        {stockWarning?.kind === "rapid-drop" && (
+                                          <small className="block">
+                                            Ungewöhnlich schneller Bestandsrückgang:
+                                            {" "}{valueWithUnit(stockWarning.quantity, entry.unit)}
+                                            {" "}weniger in {stockWarning.days} Tagen · Lagerbewegungen prüfen
+                                          </small>
+                                        )}
                                       </span>
                                     </td>
                                     <td>

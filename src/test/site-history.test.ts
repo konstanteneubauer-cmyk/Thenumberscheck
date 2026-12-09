@@ -195,3 +195,50 @@ it.each([[134, false], [135, false], [136, true]])(
     if (flagged) expect(row.highUsageDifference).toBeCloseTo(0.36);
   },
 );
+
+const soap: ComparisonMetric = { ...meter, id: "seife", label: "Handseife", unit: "Flaschen" };
+const soapPoint = (site: string, day: string, value: number) => point(site, day, value, "Flaschen");
+
+it("shows a recent unusually fast stock drop, no warning for restock, and flags measured zero only", () => {
+  const samples = [
+    soapPoint("n", "2026-09-01", 8),
+    soapPoint("n", "2026-09-12", 7),
+    soapPoint("n", "2026-09-26", 6),
+    soapPoint("n", "2026-10-12", 5),
+    soapPoint("n", "2026-10-19", 2),
+    soapPoint("n", "2026-10-26", 7),
+    soapPoint("n", "2026-11-02", 6),
+    soapPoint("w", "2026-11-02", 0),
+    point("i", "2026-11-02", 0, "Liter"),
+  ];
+  const details = readingDetails(sites, samples, soap, true);
+  expect(details.get("n")!.map((row) => row.stockWarning)).toEqual([
+    undefined, undefined, undefined, undefined,
+    { kind: "rapid-drop", days: 7, quantity: 3 },
+    undefined, undefined,
+  ]);
+  expect(details.get("n")!.every((row) => row.amount === null && row.highUsageDays === null)).toBe(true);
+  expect(details.get("w")![0]?.stockWarning).toEqual({ kind: "empty" });
+  expect(details.get("i")![0]?.stockWarning).toBeUndefined();
+  expect(stockMonth(samples, "2026-11", soap.unit).get("w")?.value).toBe(0);
+  expect(stockMonth(samples, "2026-11", soap.unit).has("i")).toBe(false);
+});
+
+it("requires a real local baseline and guards short reading gaps and single packs", () => {
+  const samples = [
+    soapPoint("n", "2026-09-01", 20),
+    soapPoint("n", "2026-09-15", 19),
+    soapPoint("n", "2026-09-29", 18),
+    soapPoint("n", "2026-10-13", 17),
+    soapPoint("n", "2026-10-17", 16),
+    soapPoint("n", "2026-10-18", 13),
+    soapPoint("w", "2026-10-12", 6),
+    soapPoint("w", "2026-10-19", 1),
+  ];
+  const details = readingDetails(sites, samples, soap, true);
+  expect([...details.values()].flat().every((row) => !row.stockWarning)).toBe(true);
+  expect(readingDetails(sites, [
+    soapPoint("i", "2026-10-12", 0),
+    soapPoint("i", "2026-10-12", 2),
+  ], soap, true).get("i")!.every((row) => !row.stockWarning)).toBe(true);
+});
