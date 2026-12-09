@@ -1,8 +1,9 @@
 import { z } from "zod";
 
 export type Utility = "strom" | "wasser";
-const tariff = z.object({ standard: z.string(), branches: z.record(z.string(), z.string()) });
-export const utilityPricesSchema = z.object({ strom: tariff.optional(), wasser: tariff.optional() });
+export const tariffSchema = z.object({ standard: z.string(), branches: z.record(z.string(), z.string()) });
+export type Tariff = z.infer<typeof tariffSchema>;
+export const utilityPricesSchema = z.object({ strom: tariffSchema.optional(), wasser: tariffSchema.optional() });
 export type UtilityPrices = z.infer<typeof utilityPricesSchema>;
 
 export function priceNumber(raw: string): number | null {
@@ -12,12 +13,15 @@ export function priceNumber(raw: string): number | null {
 
 export function sitePrice(prices: UtilityPrices | undefined, metric: string, branchId: string) {
   if (metric !== "strom" && metric !== "wasser") return "";
-  const tariff = prices?.[metric];
+  return branchPrice(prices?.[metric], branchId);
+}
+
+export function branchPrice(tariff: Tariff | undefined, branchId: string) {
   return tariff?.branches[branchId] || tariff?.standard || "";
 }
 
-export function priceError(prices: UtilityPrices | undefined) {
-  for (const tariff of Object.values(prices ?? {})) {
+export function priceError(prices: UtilityPrices | undefined, items: { tariff?: Tariff }[] = []) {
+  for (const tariff of [...Object.values(prices ?? {}), ...items.map(item => item.tariff)]) {
     if (tariff && [tariff.standard, ...Object.values(tariff.branches)].some(raw => raw !== "" && priceNumber(raw) === null))
       return "Bitte geben Sie einen gültigen Preis in Euro ein.";
   }

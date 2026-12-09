@@ -1,4 +1,5 @@
-import type { Utility, UtilityPrices } from "@/lib/utility-prices";
+import { countedUnit } from "@/lib/material-unit";
+import type { Tariff, Utility, UtilityPrices } from "@/lib/utility-prices";
 
 export function UtilityPriceFields({ utility, prices, branches, disabled, onChange }: {
   utility: Utility;
@@ -7,21 +8,45 @@ export function UtilityPriceFields({ utility, prices, branches, disabled, onChan
   disabled?: boolean;
   onChange: (prices: UtilityPrices) => void;
 }) {
-  const tariff = prices?.[utility] ?? { standard: "", branches: {} };
+
   const title = utility === "strom" ? "Strompreis" : "Wasserpreis";
   const unit = utility === "strom" ? "€/kWh" : "€/m³";
-  const update = (next: typeof tariff) => onChange({ ...prices, [utility]: next });
+  return <PriceFields title={title} unit={unit} branches={branches} disabled={disabled}
+    value={prices?.[utility]} update={next => onChange({ ...prices, [utility]: next })} />;
+}
+
+type PriceProps = {
+  branches: { id: string; name: string }[];
+  disabled?: boolean | undefined;
+  update: (next: Tariff) => void;
+};
+
+export function MaterialPriceFields({ item, ...props }: PriceProps & {
+  item: { name: string; unit: string; tariff?: Tariff };
+}) {
+  return <PriceFields {...props} title="Preis" article={item.name} value={item.tariff}
+    unit={"€/" + countedUnit(1, item.unit.trim())} />;
+}
+
+function PriceFields({ title, unit, value, branches, disabled, update, article }: PriceProps & {
+  title: string;
+  unit: string;
+  value: Tariff | undefined;
+  article?: string;
+}) {
+  const tariff = value ?? { standard: "", branches: {} };
+  const label = article ? "Preis für " + article : title;
   return (
-    <fieldset disabled={disabled} className="utility-prices">
+    <fieldset disabled={disabled} className="utility-prices" aria-label={label}>
       <label>{title} für alle Standorte
-        <span><input inputMode="decimal" value={tariff.standard}
+        <span><input aria-label={article ? label + " für alle Standorte" : undefined} inputMode="decimal" value={tariff.standard}
           onChange={event => update({ ...tariff, standard: event.target.value })} /> {unit}</span>
       </label>
       <details>
         <summary>Abweichende Standortpreise</summary>
         {branches.map(branch => (
           <label key={branch.id}>{branch.name}
-            <span><input aria-label={title + " für " + branch.name} inputMode="decimal"
+            <span><input aria-label={label + " für " + branch.name} inputMode="decimal"
               placeholder={tariff.standard ? "Standard · " + tariff.standard : "Standard"}
               value={tariff.branches[branch.id] ?? ""}
               onChange={event => {

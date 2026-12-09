@@ -1,3 +1,4 @@
+import type { Tariff } from "./utility-prices";
 import { savingsDay, savingsMonthWindow, meterUnit } from "./savings";
 import { denominatorsFor, toNumber } from "./setup";
 import type { CompanySetupBranch } from "./company-setup";
@@ -11,7 +12,7 @@ export type Sample = {
   unit: string;
 };
 export type Basis = { key: string; label: string };
-export type ComparisonMetric = { id: string; label: string; unit: string; basis: Basis };
+export type ComparisonMetric = { tariff?: Tariff; id: string; label: string; unit: string; basis: Basis };
 export type Measured = {
   first: Sample;
   last: Sample;

@@ -1,4 +1,4 @@
-import { utilityPricesSchema, type UtilityPrices } from "./utility-prices";
+import { tariffSchema, utilityPricesSchema, type UtilityPrices } from "./utility-prices";
 import { postalOptions, resolvedPostalCode } from "./postal-codes";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
@@ -200,6 +200,8 @@ function parseStoredMetricConfig(raw: unknown): CompanySetupMetricConfig | null 
       unit,
       active: Boolean(itemRec["active"]),
     };
+    const tariff = tariffSchema.safeParse(itemRec["tariff"]);
+    if (tariff.success) next.tariff = tariff.data;
     if (itemRec["custom"] === true) next.custom = true;
     if (typeof itemRec["materialId"] === "string" && itemRec["materialId"]) {
       next.materialId = itemRec["materialId"];

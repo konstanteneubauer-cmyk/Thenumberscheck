@@ -1,5 +1,5 @@
 import { countedUnit } from "@/lib/material-unit";
-import { sitePrice, type UtilityPrices } from "@/lib/utility-prices";
+import { branchPrice, sitePrice, type UtilityPrices } from "@/lib/utility-prices";
 import { MonthlyExcess } from "@/components/monthly-excess";
 import { MouseHint } from "@/components/ui/tooltip";
 import { CompanySignature } from "@/components/company-signature";
@@ -168,7 +168,6 @@ function Standortvergleich() {
   const [pickedMonth, setMonth] = useState("all");
   const [category, setCategory] = useState<"strom" | "wasser" | "material">("strom");
   const [pickedMaterial, setMaterial] = useState("");
-  const [materialPrices, setMaterialPrices] = useState<Record<string, string>>({});
   const scope = [access.userId, access.companyId];
   const settings = useQuery({
     queryKey: ["comparison-settings", ...scope],
@@ -277,8 +276,6 @@ function Standortvergleich() {
             <HistoryGrid
               key={access.companyId + ":" + metric.id}
               prices={settings.data.prices}
-              materialPrice={materialPrices[metric.id] ?? ""}
-              setMaterialPrice={(price) => setMaterialPrices((current) => ({ ...current, [metric.id]: price }))}
               sites={sites}
               metric={metric}
               isStock={isStock}
@@ -297,8 +294,6 @@ const fullMonth = (month: string) => monthFormatter.format(new Date(month + "-15
 
 function HistoryGrid({
   prices,
-  materialPrice,
-  setMaterialPrice,
   sites,
   metric,
   isStock,
@@ -306,8 +301,6 @@ function HistoryGrid({
   samples,
 }: {
   prices: UtilityPrices | undefined;
-  materialPrice: string;
-  setMaterialPrice: (price: string) => void;
   sites: ComparisonSite[];
   metric: ComparisonMetric;
   isStock: boolean;
@@ -471,8 +464,8 @@ function HistoryGrid({
                                   total={comparison.referenceTotals.amount / scale}
                                   totalSize={comparison.referenceTotals.size}
                                   monthLabel={fullMonth(month)}
-                                  price={isStock ? materialPrice : sitePrice(prices, metric.id, site.id)}
-                                  onMaterialPrice={isStock ? setMaterialPrice : undefined}
+                                  price={isStock ? branchPrice(metric.tariff, site.id) : sitePrice(prices, metric.id, site.id)}
+                                  isMaterial={isStock}
                                   unit={unit}
                                   actual={comparison.measured.amount / scale}
                                   expected={comparison.reference * comparison.size / scale}

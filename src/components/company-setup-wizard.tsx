@@ -1,6 +1,6 @@
 import { MetricItemEditor, useItemDrafts } from "@/components/metric-item-editor";
 import { useQueryClient } from "@tanstack/react-query";
-import { UtilityPriceFields } from "@/components/utility-price-fields";
+import { MaterialPriceFields, UtilityPriceFields } from "@/components/utility-price-fields";
 import { enableMetricGroups } from "@/lib/setup";
 import { MouseHint } from "@/components/ui/tooltip";
 import { postalOptions, resolvedPostalCode } from "@/lib/postal-codes";
@@ -876,6 +876,12 @@ export function CompanySetupWizard({
                               >
                                 <Trash2 />
                               </Button>
+                            )}
+                            {i.active && i.unit.trim() && (
+                              <MaterialPriceFields item={i} disabled={saving} branches={branches.filter(b => b.persisted)}
+                                update={tariff => setMetricItems(items =>
+                                  items.map(item => item.id === i.id ? { ...item, tariff } : item)
+                                )} />
                             )}
                           </div>
                         );

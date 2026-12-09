@@ -1,4 +1,4 @@
-import { priceError, type UtilityPrices } from "./utility-prices";
+import { priceError, type Tariff, type UtilityPrices } from "./utility-prices";
 import { companySchema, draftKey, industries, type Company } from "./demo";
 
 /** Local-first setup data. Everything stays in this browser's localStorage. */
@@ -10,7 +10,7 @@ export type Denominator = { key: string; label: string; min: 0 | 1; optional?: b
 export type BranchDraft = { id: string; name: string; city: string; area: string; counts: Record<string, string> };
 export type BranchStore = { branches: BranchDraft[]; otherLabel: string };
 export type MetricGroup = "strom" | "wasser" | "betriebsmittel" | "zusatz";
-export type MetricItem = { id: string; group: "betriebsmittel" | "zusatz"; name: string; unit: string; active: boolean; custom?: boolean };
+export type MetricItem = { tariff?: Tariff; id: string; group: "betriebsmittel" | "zusatz"; name: string; unit: string; active: boolean; custom?: boolean };
 export type MetricConfig = { prices?: UtilityPrices; industry: string; groups: Record<MetricGroup, boolean>; items: MetricItem[] };
 
 export const units = ["Stück", "Rollen", "Großrollen", "Pakete", "Packungen", "Kartons", "Flaschen", "Kanister", "Gebinde", "Kisten", "Boxen", "Säcke", "Beutel", "Eimer", "Liter", "kg"];
@@ -111,7 +111,7 @@ export function validateMetrics(config: MetricConfig): string | null {
   if (!Object.values(config.groups).some(Boolean)) return "Bitte wählen Sie mindestens einen Bereich aus.";
   if (config.items.some(i => i.active && config.groups[i.group] && (!i.unit.trim() || i.unit.length > 35)))
     return "Bitte für jeden aktiven Artikel eine gültige Erfassungseinheit festlegen.";
-  return priceError(config.prices);
+  return priceError(config.prices, config.items.filter(item => item.active));
 }
 
 /** Demo-free summary for a real company: no report has been submitted yet. */
