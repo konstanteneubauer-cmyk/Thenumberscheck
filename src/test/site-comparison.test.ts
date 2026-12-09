@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   capacityBasis,
+  countedBasis,
   compareSites,
   monthDay,
   type ComparisonMetric,
@@ -115,4 +116,21 @@ describe("Standortvergleich aus Ablesungen", () => {
       to: "2026-11-30",
     });
   });
+});
+
+it.each([
+  ["Kindergarten / Kita", "Kind", "Kinder"],
+  ["Fitnessstudio", "Mitglied", "Mitglieder"],
+  ["Restaurant / Gastronomie", "Sitzplatz", "Sitzplätze"],
+  ["Bäckerei / Café", "Sitzplatz", "Sitzplätze"],
+  ["Physiotherapie / Reha", "Behandlungsplatz", "Behandlungsplätze"],
+  ["Hotel / Pension", "Zimmer", "Zimmer"],
+  ["Pflege / Altenheim", "Bewohner", "Bewohner"],
+  ["Sonstiges", "Kindergartenplatz", "Kindergartenplätze"],
+])("uses the right capacity forms for %s", (industry, singular, plural) => {
+  const { label } = capacityBasis(industry, "Kindergartenplatz");
+  expect(label).toBe(singular);
+  expect(countedBasis(label, 1)).toBe(singular);
+  expect(countedBasis(label, 20)).toBe(plural);
+  expect(countedBasis(label, 120)).toBe(plural);
 });

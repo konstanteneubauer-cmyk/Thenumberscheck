@@ -38,8 +38,18 @@ const singular: Record<string, string> = {
   rooms: "Zimmer",
   places: "Behandlungsplatz",
 };
+
+const plurals = new Map([
+  ["Sitzplatz", "Sitzplätze"],
+  ["Mitglied", "Mitglieder"],
+  ["Kind", "Kinder"],
+  ["Behandlungsplatz", "Behandlungsplätze"],
+  ["Kindergartenplatz", "Kindergartenplätze"],
+  ["Vergleichsgröße", "Vergleichsgrößen"],
+]);
+
 export function countedBasis(label: string, count: number) {
-  return label === singular.seats && count !== 1 ? "Sitzplätze" : label;
+  return count === 1 ? label : (plurals.get(label) ?? label);
 }
 
 export function capacityBasis(industry: string, custom: string): Basis {
