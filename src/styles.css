@@ -1387,7 +1387,6 @@
 .site-history-table :is(th,td):nth-child(6) > .site-history-cell { width:min(100%, 7.5rem); }
 .site-history-table td[colspan] { color:var(--muted-foreground); }
 .site-history-high-usage > td { background:var(--danger-bg, #fceae7); }
-.site-history-high-usage > td:first-child,.site-history-high-usage > .site-history-high-amount { background:color-mix(in srgb, var(--destructive) 15%, var(--card)); }
 .site-history-high-amount { font-weight:700; }
 .site-history-gap { display:block; font-size:.75rem; }
 @media (max-width:840px) {
