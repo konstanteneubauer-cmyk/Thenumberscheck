@@ -12,7 +12,7 @@ export function historyMonths(last: string) {
   return [-2, -1, 0].map((offset) => monthDay(last, offset, 1).slice(0, 7));
 }
 
-type ReferenceTotals = { amount: number; size: number; amounts: number[] };
+type ReferenceTotals = { amount: number; size: number };
 
 export function meterMonth(
   sites: ComparisonSite[],
@@ -193,7 +193,6 @@ export function readingDetails(
       continue;
     }
     const referenceTotals = {
-      amounts: group.map(({ row }) => row.amount!),
       amount: group.reduce((sum, { row }) => sum + row.amount!, 0),
       size: group.reduce((sum, { size }) => sum + size, 0),
     };

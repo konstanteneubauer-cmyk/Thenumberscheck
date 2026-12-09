@@ -110,7 +110,7 @@ it("shows the preceding reading's difference across month boundaries and a same-
     ["2026-10-01", 8],
   ]);
   expect(rows[1]?.reference).toBeCloseTo(18 / 550);
-  expect(rows[1]?.referenceTotals).toEqual({ amount: 18, size: 550, amounts: [8, 3, 7] });
+  expect(rows[1]?.referenceTotals).toEqual({ amount: 18, size: 550 });
   expect(rows[2]?.reference).toBeCloseTo(19 / 550);
   const sparse = samples.filter(
     (s) => !(s.branch_id === "w" && s.recorded_at.startsWith(days[1]!)),
