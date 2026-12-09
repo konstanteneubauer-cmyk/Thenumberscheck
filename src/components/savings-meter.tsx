@@ -25,7 +25,7 @@ export function SavingsMeter({
   const sizeLabel = num(size) + " " + countedBasis(basis, size);
   const quantity = (n: number | null) => (n === null ? "–" : num(n, 3) + " " + unit);
   const peers = rows.filter((r) => r.comparable).sort((a, b) => a.intensity! - b.intensity!);
-  const best = peers[0];
+  const best = rows.find((r) => r.site.id === report.leader?.site.id);
   const period = measured
     ? dateLabel(measured.from) + " bis " + dateLabel(measured.to)
     : "Ablesungen fehlen";
@@ -36,19 +36,14 @@ export function SavingsMeter({
     .sort((a, b) => b.highUsageDifference! - a.highUsageDifference!);
   const extra = water && excess !== null ? num(excess * 1000) + " Liter" : quantity(excess);
   const compare =
-    expected === null ? (
-      "Mindestens drei Standorte mit gleicher Ablesespanne und gültiger Bezugsgröße erforderlich."
+    expected === null || !best ? (
+      "Mindestens zwei Standorte mit gleicher Ablesespanne und gültiger Bezugsgröße erforderlich."
     ) : (
       <>
-        <b>Durchschnitt der {peers.length} Standorte</b>
+        <b>Sparsamster Standort · {best.site.name}</b>
         <p>
-          ({peers.map((p) => num(p.amount, 3)).join(" + ")}) {unit} ÷{" "}
-          {num(peers.reduce((s, p) => s + p.size, 0))}{" "}
-          {countedBasis(
-            basis,
-            peers.reduce((s, p) => s + p.size, 0),
-          )}{" "}
-          ≈ {num(reference, 4)} {unit} pro {basis}
+          {quantity(best.amount)} ÷ {num(best.size)} {countedBasis(basis, best.size)} ≈{" "}
+          {num(reference, 4)} {unit} pro {basis}
         </p>
         <b>Vergleichswert für {site.name}</b>
         <p>
@@ -63,7 +58,7 @@ export function SavingsMeter({
         <p>
           {excess > 0
             ? quantity(amount) + " − " + quantity(expected) + " ≈ " + extra
-            : "Kein Mehrverbrauch gegenüber dem Standortdurchschnitt."}
+            : "Kein Mehrverbrauch gegenüber dem sparsamsten Standort."}
         </p>
       )}
     </>
@@ -112,7 +107,7 @@ export function SavingsMeter({
             }
           />
           <Stat
-            title="Standortdurchschnitt"
+            title={best ? "Vergleichswert · " + best.site.name : "Sparsamster Standort"}
             value={quantity(expected)}
             note={expected === null ? "Vergleich fehlt" : "auf " + sizeLabel + " umgerechnet"}
             formula={compare}
@@ -121,14 +116,13 @@ export function SavingsMeter({
             title="Mehrverbrauch"
             value={extra}
             note={
-              row.difference === 0
-                ? "Im Durchschnitt"
-                : row.difference === null
-                  ? ""
-                  : num(Math.abs(row.difference * 100), 1) +
-                    " % " +
-                    (row.difference < 0 ? "unter" : "über") +
-                    " dem Durchschnitt"
+              !best || expected === null
+                ? "Vergleich fehlt"
+                : excess === 0
+                  ? "Niedrigster Verbrauch"
+                  : row.difference === null
+                    ? "gegenüber " + best.site.name
+                    : num(row.difference * 100, 1) + " % mehr als " + best.site.name
             }
             formula={diff}
           />
@@ -268,7 +262,7 @@ export function SavingsMeter({
                   ? num((row.intensity! / best.intensity - 1) * 100, 1) + " % mehr"
                   : quantity(amount) + " mehr"
             }
-            caption={"pro " + basis + " im Vergleich"}
+            caption={best.intensity === 0 ? "im Messzeitraum" : "pro " + basis + " im Vergleich"}
           >
             {quantity(best.amount)} ÷ {num(best.size)} {countedBasis(basis, best.size)} ×{" "}
             {sizeLabel} ≈ {quantity((best.intensity! / scale) * size)}.{" "}

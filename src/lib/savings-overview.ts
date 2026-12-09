@@ -5,7 +5,7 @@ import {
   type ComparisonSite,
   type Sample,
 } from "./site-comparison";
-import { meterMonth, stockMonth, stockUnitForMonth } from "./site-history";
+import { stockMonth, stockUnitForMonth } from "./site-history";
 import { savingsDay } from "./savings";
 import { branchPrice, priceNumber, sitePrice, type UtilityPrices } from "./utility-prices";
 import { isMeterMetric } from "./meter-savings";
@@ -36,6 +36,11 @@ function pricedSites(sites: ComparisonSite[], price: (id: string) => string) {
     delta: rate !== null && best ? rate - best.rate : null,
   }));
 }
+function lowestUsage(result: ReturnType<typeof compareSites>) {
+  if (result.peers.length < 2) return null;
+  return result.peers.reduce((best, row) => (row.intensity! < best.intensity! ? row : best));
+}
+
 function meterReport(
   settings: Settings,
   metric: ComparisonMetric,
@@ -51,16 +56,22 @@ function meterReport(
   const result =
     within.period?.to === lastDay &&
     within.period.from === month + "-01" &&
-    within.reference !== null
+    within.peers.length >= 2
       ? within
-      : full.period?.whole && full.reference !== null
+      : full.period?.whole && full.peers.length >= 2
         ? full
         : within;
+  const leader = lowestUsage(result);
+  const reference = leader ? leader.intensity! / scale : null;
   const rows = pricedSites(sites, (id) => sitePrice(prices, metric.id, id)).map((price) => {
     const row = result.rows.find((r) => r.site.id === price.site.id)!;
     const amount = row.measured ? row.measured.amount / scale : null;
-    const comparable = result.peers.includes(row) && result.reference !== null;
-    const expected = comparable ? (result.reference! * row.size) / scale : null;
+    const comparable = result.peers.includes(row) && reference !== null;
+    const expected = comparable
+      ? row.intensity === leader?.intensity
+        ? amount
+        : reference! * row.size
+      : null;
     const excess = amount !== null && expected !== null ? Math.max(0, amount - expected) : null;
     const saving =
       excess === null
@@ -70,14 +81,16 @@ function meterReport(
           : price.rate === null
             ? null
             : money(excess * price.rate);
-    return { ...price, ...row, amount, expected, excess, saving, comparable };
+    const difference = expected !== null && expected > 0 ? excess! / expected : null;
+    return { ...price, ...row, amount, expected, excess, saving, comparable, difference };
   });
   return {
     metric,
     scale,
     rows,
     period: result.period,
-    reference: result.reference === null ? null : result.reference / scale,
+    reference,
+    leader,
     complete: rows.every(
       (r) =>
         r.saving !== null &&
@@ -97,18 +110,42 @@ function materialReport(
 ) {
   const unit = stockUnitForMonth(points, month, metric);
   const tariff = unit === metric.unit ? metric.tariff : metric.pastPrices?.[unit];
-  const usage = meterMonth(sites, points, month, { ...metric, unit });
+  const usage = compareSites(
+    sites,
+    points,
+    month,
+    { ...metric, unit },
+    { withinCalendarMonth: true },
+  );
+  const leader = lowestUsage(usage);
   const stocks = stockMonth(points, month, unit);
   const rows = pricedSites(sites, (id) => branchPrice(tariff, id)).map((price) => {
-    const period = usage.get(price.site.id)?.measured;
+    const row = usage.rows.find((r) => r.site.id === price.site.id)!;
+    const period = row.measured;
     const days = period ? (Date.parse(period.to) - Date.parse(period.from)) / 86400000 : 0;
     const stock = stocks.get(price.site.id);
     const amount = period && days > 0 ? period.amount : null;
-    const saving = amount !== null && price.delta !== null ? money(amount * price.delta) : null;
+    // Only the units still needed at the benchmark can also benefit from a cheaper price.
+    const expected =
+      leader && usage.peers.includes(row) && amount !== null
+        ? Math.min(amount, leader.intensity! * row.size)
+        : null;
+    const remaining = expected ?? amount;
+    const excess = amount !== null && expected !== null ? amount - expected : null;
+    const consumption = excess !== null && price.rate !== null ? money(excess * price.rate) : null;
+    const purchase =
+      remaining !== null && price.delta !== null ? money(remaining * price.delta) : null;
+    const saving = sumKnown([consumption, purchase]);
     const reach = stock?.value === 0 ? 0 : stock && amount ? (stock.value * days) / amount : null;
     return {
       ...price,
       stock,
+      size: row.size,
+      expected,
+      remaining,
+      excess,
+      consumption,
+      purchase,
       days,
       amount,
       saving,
@@ -119,9 +156,12 @@ function materialReport(
   return {
     metric,
     unit,
+    leader,
     rows,
     total: sumKnown(rows.map((r) => r.saving)),
-    complete: rows.every((r) => r.whole && r.saving !== null),
+    complete: rows.every(
+      (r) => r.whole && r.saving !== null && r.expected !== null && r.purchase !== null,
+    ),
   };
 }
 export type MeterReport = ReturnType<typeof meterReport>;

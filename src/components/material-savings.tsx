@@ -1,6 +1,6 @@
 import { Package } from "lucide-react";
 import { countedUnit } from "@/lib/material-unit";
-import { monthName } from "@/lib/site-comparison";
+import { monthName, countedBasis } from "@/lib/site-comparison";
 import { savingsDay } from "@/lib/savings";
 import type { MaterialReport } from "@/lib/savings-overview";
 import { Calculation, Stat, euro, num, dateLabel } from "./savings-ui";
@@ -14,10 +14,25 @@ export function MaterialSavings({
   siteId: string;
   month: string;
 }) {
-  const { metric, unit, rows } = report;
-  const { site, stock, rate, amount, delta, best, saving, reach, days, whole } = rows.find(
-    (r) => r.site.id === siteId,
-  )!;
+  const { metric, unit, rows, leader } = report;
+  const {
+    site,
+    stock,
+    rate,
+    amount,
+    delta,
+    best,
+    saving,
+    reach,
+    days,
+    whole,
+    remaining,
+    expected,
+    excess,
+    consumption,
+    purchase,
+    size,
+  } = rows.find((r) => r.site.id === siteId)!;
   const qty = (n: number) => num(n, 3) + " " + countedUnit(n, unit);
   const single = countedUnit(1, unit);
   const date = stock ? dateLabel(savingsDay(new Date(stock.recorded_at))) : "";
@@ -113,20 +128,43 @@ export function MaterialSavings({
         <Stat
           title={whole ? "Sparpotential pro Jahr" : "Sparpotential im Zeitraum"}
           value={saving === null ? "–" : euro(saving * (whole ? 12 : 1))}
-          note={amount === null ? period : whole ? "bei " + qty(amount) + " pro Monat" : period}
+          note={
+            expected !== null && leader
+              ? "Verbrauch wie " + leader.site.name + (purchase !== null ? " · Bestpreis" : "")
+              : amount === null
+                ? period
+                : "Nur Preisvergleich"
+          }
           formula={
             <>
-              <b>Preisunterschied je {single}</b>
-              <p>{difference}</p>
-              {saving !== null && amount !== null && (
+              {leader && expected !== null && excess !== null && amount !== null && (
                 <>
-                  <b>Geschätzter Bedarf aus Bestandsrückgängen</b>
+                  <b>Sparsamster Standort · {leader.site.name}</b>
                   <p>
-                    {qty(amount)} × {euro(delta)} = {euro(saving)}
+                    {qty(leader.measured!.amount)} ÷ {num(leader.size)}{" "}
+                    {countedBasis(metric.basis.label, leader.size)} × {num(size)}{" "}
+                    {countedBasis(metric.basis.label, size)} ≈ {qty(expected)}
                   </p>
-                  {whole && <p>{euro(saving)} × 12 Monate</p>}
+                  <b>Geschätzter Mehrverbrauch</b>
+                  <p>
+                    ({qty(amount)} − {qty(expected)}) × {euro(rate)} je {single} ≈{" "}
+                    {euro(consumption)}
+                  </p>
                 </>
               )}
+              <b>Preisvorteil für den verbleibenden Bedarf</b>
+              <p>{difference}</p>
+              {remaining !== null && purchase !== null && (
+                <p>
+                  {qty(remaining)} × {euro(delta)} ≈ {euro(purchase)}
+                </p>
+              )}
+              {consumption !== null && purchase !== null && (
+                <p>
+                  {euro(consumption)} + {euro(purchase)} = {euro(saving)}
+                </p>
+              )}
+              {whole && saving !== null && <p>{euro(saving)} × 12 Monate</p>}
             </>
           }
         />

@@ -12,11 +12,25 @@ function breakdown(report: MonthlyReport, index: number) {
           m.rows.map((r) => ({
             name: m.metric.label + " · " + r.site.name,
             value: r.saving,
-            formula: r.saving !== null ? num(r.amount, 3) + " × " + euro(r.delta) + " = " : "",
+            formula:
+              r.saving === null
+                ? ""
+                : [
+                    r.consumption !== null
+                      ? "Verbrauch wie " + m.leader?.site.name + ": " + euro(r.consumption)
+                      : "",
+                    r.purchase !== null ? "Einkauf: " + euro(r.purchase) : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" + ") + " = ",
           })),
         )
       : (index === 0 ? report.strom : report.wasser).rows.map((r) => ({
-          name: r.site.name,
+          name:
+            r.site.name +
+            (r.comparable
+              ? " · Vergleich mit " + (index === 0 ? report.strom : report.wasser).leader?.site.name
+              : ""),
           value: r.saving,
           formula:
             r.excess && r.saving !== null
@@ -111,13 +125,13 @@ export function SavingsTotal({
             icon={icons[i]!}
             title={title}
             value={euro(totals[i]!)}
-            note={i === 2 ? "Preisvorteil im Einkauf" : "Mehrverbrauch"}
+            note={i === 2 ? "Verbrauch und Einkauf" : "Zum sparsamsten Standort"}
             formula={
               <>
                 <b>
                   {i === 2
-                    ? "Bestandsrückgänge × Preisabstand zum günstigsten Standort"
-                    : "Mehrverbrauch gegenüber dem Standortdurchschnitt × Standortpreis"}
+                    ? "Mehrverbrauch gegenüber dem sparsamsten Standort je Artikel zum eigenen Preis plus Preisvorteil für den Restbedarf"
+                    : "Mehrverbrauch gegenüber dem sparsamsten Standort × eigener Standortpreis"}
                 </b>
                 {reports.map((r) => (
                   <div key={r.month}>

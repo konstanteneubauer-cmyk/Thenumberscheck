@@ -63,10 +63,15 @@ it("sums positive excess at local rates and purchasing savings once, excluding i
     ["2026-10", "2026-11"],
     "2026-12-01",
   );
-  expect(data[0]!.strom.rows.map((r) => r.saving)).toEqual([168, 72, 0]);
-  expect(data[0]!.values).toEqual([240, 16.9, 15]);
-  expect(data[0]!.materials[0]!.rows[0]!.reach).toBe(40);
-  expect(overview(data)).toMatchObject({ total: 543.8, base: 271.9, annual: 3262.8 });
+  expect(data[0]!.strom.rows.map((r) => r.saving)).toEqual([264, 264, 0]);
+  expect(data[0]!.values).toEqual([528, 23.4, 29.97]);
+  expect(data[0]!.materials[0]!.rows[0]).toMatchObject({
+    reach: 40,
+    consumption: 19.98,
+    purchase: 5,
+    saving: 24.98,
+  });
+  expect(overview(data)).toMatchObject({ total: 1162.74, base: 581.37, annual: 6976.44 });
   expect(overview(data.slice(1)).annual).toBeNull();
 });
 it("keeps unavailable values distinct from zero and leaves unpriced usage out of forecasts", () => {
@@ -81,4 +86,27 @@ it("keeps unavailable values distinct from zero and leaves unpriced usage out of
   expect(data[0]!.strom.total).toBeNull();
   expect(overview(data).annual).toBeNull();
   expect(overview(savingsReports(settings, [], [month], "2026-12-01")).total).toBeNull();
+});
+
+it("selects benchmarks independently and never counts a unit twice", () => {
+  const month = "2026-10";
+  const points = samples(month, "31");
+  for (const point of points) {
+    if (point.branch_id === "West" && point.recorded_at.startsWith(month + "-31")) {
+      if (point.reading_type === "wasser") point.value = 40;
+      if (point.material_id === "soap") point.value = 6;
+    }
+  }
+  const [report] = savingsReports(settings, points, [month], "2026-12-01");
+  expect(report!.strom.leader?.site.name).toBe("Nord");
+  expect(report!.wasser.leader?.site.name).toBe("West");
+  const article = report!.materials[0]!;
+  expect(article.leader?.site.name).toBe("West");
+  expect(article.rows[0]).toMatchObject({
+    expected: 0.5,
+    excess: 2.5,
+    remaining: 0.5,
+    purchase: 2.5,
+  });
+  expect(article.rows[1]!.saving).toBe(0);
 });
