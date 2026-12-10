@@ -460,6 +460,10 @@ function HistoryGrid({
                               {monthName(month)}
                             </span>
                           </caption>
+                          <colgroup>
+                            <col span={4} className="site-history-paired-column" />
+                            <col />
+                          </colgroup>
                           <thead>
                             {comparison?.reference != null && comparison.measured && comparison.referenceTotals && (
                               <tr><td colSpan={5}>
