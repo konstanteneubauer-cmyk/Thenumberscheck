@@ -395,29 +395,6 @@
   background: #f0cd89;
   font-size: 14px;
 }
-.sp-peak-value {
-  display: inline-block;
-  padding: 4px 12px;
-  border-radius: 8px;
-  background: #edc575;
-  font-size: 1.15em;
-  font-weight: 700;
-  text-decoration: underline dotted #865c13;
-  text-underline-offset: 4px;
-}
-.sp-peak-hint h3, .sp-peak-hint section {
-  text-align: center;
-}
-.comparison-calculation.sp-peak-hint h3 {
-  font-size: 1.4rem;
-}
-.sp-peak-hint footer {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 1.5rem;
-}
-
 .sp-monthly-amounts {
   width: 100%;
   border-collapse: collapse;

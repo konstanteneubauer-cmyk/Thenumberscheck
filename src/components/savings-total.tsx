@@ -1,18 +1,10 @@
 import { CalendarDays, ChevronDown, Droplets, Package, Zap } from "lucide-react";
 import { monthName } from "@/lib/site-comparison";
 import { overview, sumKnown, type MonthlyReport } from "@/lib/savings-overview";
-import { MouseHint } from "@/components/ui/tooltip";
 import { Calculation, Stat, euro, num } from "./savings-ui";
 
 const titles = ["Strom", "Wasser", "Betriebsmittel"];
 const icons = [Zap, Droplets, Package] as const;
-function benchmark(report: MonthlyReport, index: number) {
-  if (index === 2) return "Je Artikel: sparsamster Verbrauch und günstigster Einkaufspreis";
-  const meter = index === 0 ? report.strom : report.wasser;
-  return meter.leader
-    ? "Niedrigster Verbrauch pro " + meter.metric.basis.label + ": " + meter.leader.site.name
-    : "Kein vergleichbarer Standort";
-}
 function breakdown(report: MonthlyReport, index: number) {
   if (index === 2) {
     const articles = report.materials.flatMap(({ metric, total }) =>
@@ -29,7 +21,7 @@ function breakdown(report: MonthlyReport, index: number) {
     return (
       <div className="sp-material-summary">
         <b>Sparpotential aller Standorte</b>
-        <p>{benchmark(report, index)}</p>
+        <p>Je Artikel: sparsamster Verbrauch und günstigster Einkaufspreis</p>
         {visible.map((row, i) => (
           <div key={i}>
             <span>{row.label}</span>
@@ -95,7 +87,6 @@ export function SavingsTotal({
   const best = reports
     .filter((r) => r.total !== null && r.total > 0)
     .sort((a, b) => b.total! - a.total!)[0];
-  const peak = best ? best.values.indexOf(Math.max(...best.values.map((v) => v ?? 0))) : 0;
   const partial = reports.some((r) => !r.complete);
   const period =
     first === last
@@ -243,37 +234,15 @@ export function SavingsTotal({
                   </td>
                   {r.values.map((v, i) => (
                     <td key={i}>
-                      {r === best && i === peak && v !== null && r.total !== null ? (
-                        <MouseHint
-                          side="top"
-                          content={
-                            <div className="comparison-calculation sp-peak-hint">
-                              <h3>
-                                {titles[i]} im {monthName(r.month).split(" ")[0]}
-                              </h3>
-                              <section>
-                                {euro(v)} von {euro(r.total)} Sparpotential aller Standorte
-                                <p>{benchmark(r, i)}</p>
-                              </section>
-                              <footer>
-                                Anteil am Monat <strong>{num((100 * v) / r.total, 1)} %</strong>
-                              </footer>
-                            </div>
-                          }
-                        >
-                          <span className="sp-value sp-peak-value">{euro(v)}</span>
-                        </MouseHint>
-                      ) : (
-                        <Calculation
-                          title={titles[i] + " · " + monthName(r.month)}
-                          {...(i === 2
-                            ? { caption: "Gesamt im " + monthName(r.month).split(" ")[0] }
-                            : {})}
-                          formula={breakdown(r, i)}
-                        >
-                          {euro(v)}
-                        </Calculation>
-                      )}
+                      <Calculation
+                        title={titles[i] + " · " + monthName(r.month)}
+                        {...(i === 2
+                          ? { caption: "Gesamt im " + monthName(r.month).split(" ")[0] }
+                          : {})}
+                        formula={breakdown(r, i)}
+                      >
+                        {euro(v)}
+                      </Calculation>
                     </td>
                   ))}
                   <td>
