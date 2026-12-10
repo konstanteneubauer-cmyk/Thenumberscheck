@@ -114,7 +114,9 @@ it("updates the open comparison and its open details after a remote correction w
   expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("Verbrauch C · auf 100 m² umgerechnet");
   expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("1.400 kWh − 800 kWh ≈ 600 kWh");
   fireEvent.blur(excess);
-  const best = within(table).getByText("C");
+  expect(table).toHaveTextContent("Stromverbrauch B");
+  expect(table).toHaveTextContent("Sparsamster Standort: C mit 8,00 kWh pro m²");
+  const best = within(table).getByText("14,00 kWh pro m²");
   fireEvent.focus(best);
   expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("1.600 kWh ÷ 200 m² ≈ 8 kWh/m²");
   expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("B verbraucht 75 % mehr pro m²");

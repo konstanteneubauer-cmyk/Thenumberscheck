@@ -6,10 +6,15 @@ import { countedBasis, type ComparisonSite } from "@/lib/site-comparison";
 
 const euros = new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" });
 const quantity = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 2 });
+const intensityFormat = new Intl.NumberFormat("de-DE", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
 const percent = new Intl.NumberFormat("de-DE", { style: "percent", maximumFractionDigits: 1 });
 const precise = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 5 });
 
 export function MonthlyExcess({
+  consumptionLabel,
   monthLabel,
   price,
   isMaterial,
@@ -24,6 +29,7 @@ export function MonthlyExcess({
   site: ComparisonSite;
   peers: { id: string; name: string; amount: number; size: number }[];
   scale: number;
+  consumptionLabel: string;
   monthLabel: string;
   actual: number;
   basis: string;
@@ -84,17 +90,17 @@ export function MonthlyExcess({
     <div className="monthly-excess">
       <div>
         <span>
-          {isMaterial
-            ? "Geringster Verbrauch (geschätzt)"
-            : leaders.length > 1
-              ? "Sparsamste Standorte"
-              : "Sparsamster Standort"}
+          {consumptionLabel} {site.name}
         </span>
-        <MouseHint content={comparisonHint(ranked)}>
-          <strong>{leaders.map((peer) => peer.name).join(", ")}</strong>
+        <MouseHint content={comparisonHint(comparisonPair, true)}>
+          <strong>
+            {intensityFormat.format(own)} {countedUnit(own, unit)} pro {basis}
+          </strong>
         </MouseHint>
         <small>
-          {precise.format(best.intensity)} {countedUnit(best.intensity, unit)} pro {basis}
+          {leaders.length === 1 ? "Sparsamster Standort" : "Sparsamste Standorte"}:{" "}
+          {leaders.map((peer) => peer.name).join(", ")} mit {intensityFormat.format(best.intensity)}{" "}
+          {countedUnit(best.intensity, unit)} pro {basis}
         </small>
       </div>
       <div>

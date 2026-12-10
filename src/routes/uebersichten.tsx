@@ -464,6 +464,7 @@ function HistoryGrid({
                             {comparison?.reference != null && comparison.measured && comparison.referenceTotals && (
                               <tr><td colSpan={5}>
                                 <MonthlyExcess
+                                  consumptionLabel={isStock ? "Verbrauch " + metric.label + " ·" : metric.id === "wasser" ? "Wasserverbrauch" : "Stromverbrauch"}
                                   monthLabel={fullMonth(month)}
                                   price={isStock ? branchPrice(tariff, site.id) : sitePrice(prices, metric.id, site.id)}
                                   isMaterial={isStock}
