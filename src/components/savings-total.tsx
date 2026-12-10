@@ -1,6 +1,7 @@
 import { CalendarDays, ChevronDown, Droplets, Package, Zap } from "lucide-react";
 import { monthName } from "@/lib/site-comparison";
 import { overview, sumKnown, type MonthlyReport } from "@/lib/savings-overview";
+import { MouseHint } from "@/components/ui/tooltip";
 import { Calculation, Stat, euro, num } from "./savings-ui";
 
 const titles = ["Strom", "Wasser", "Betriebsmittel"];
@@ -207,24 +208,45 @@ export function SavingsTotal({
             </thead>
             <tbody>
               {reports.map((r) => (
-                <tr key={r.month}>
+                <tr key={r.month} className={r === best ? "sp-peak-month" : undefined}>
                   <td>
                     <button type="button" onClick={() => onMonth(r.month)}>
                       {monthName(r.month)}
-                      {!r.complete ? " *" : ""}
                     </button>
+                    {r === best && <span className="sp-peak-label">Größtes Sparpotential</span>}
                   </td>
                   {r.values.map((v, i) => (
                     <td key={i}>
-                      <Calculation
-                        title={titles[i] + " · " + monthName(r.month)}
-                        {...(i === 2
-                          ? { caption: "Gesamt im " + monthName(r.month).split(" ")[0] }
-                          : {})}
-                        formula={breakdown(r, i)}
-                      >
-                        {euro(v)}
-                      </Calculation>
+                      {r === best && i === peak && v !== null && r.total !== null ? (
+                        <MouseHint
+                          side="top"
+                          content={
+                            <div className="comparison-calculation sp-peak-hint">
+                              <h3>
+                                {titles[i]} im {monthName(r.month).split(" ")[0]}
+                              </h3>
+                              <section>
+                                {euro(v)} von {euro(r.total)} Sparpotential
+                              </section>
+                              <footer>
+                                Anteil am Monat <strong>{num((100 * v) / r.total, 1)} %</strong>
+                              </footer>
+                            </div>
+                          }
+                        >
+                          <span className="sp-value sp-peak-value">{euro(v)}</span>
+                        </MouseHint>
+                      ) : (
+                        <Calculation
+                          title={titles[i] + " · " + monthName(r.month)}
+                          {...(i === 2
+                            ? { caption: "Gesamt im " + monthName(r.month).split(" ")[0] }
+                            : {})}
+                          formula={breakdown(r, i)}
+                        >
+                          {euro(v)}
+                        </Calculation>
+                      )}
                     </td>
                   ))}
                   <td>
@@ -239,18 +261,6 @@ export function SavingsTotal({
             </tbody>
           </table>
         </div>
-        {best && (
-          <p>
-            <b>Größtes Sparpotential im {monthName(best.month)}</b> · Auf {titles[peak]} entfallen{" "}
-            {euro(best.values[peak]!)} von {euro(best.total)}.
-          </p>
-        )}
-        {partial && (
-          <p className="sp-muted">
-            * Teilmonat oder fehlende Vergleichsdaten. Die Summe enthält nur berechenbare Beträge.
-            Für die Hochrechnung zählt jeder gewählte Monat, auch ein Teilmonat.
-          </p>
-        )}
       </div>
     </section>
   );

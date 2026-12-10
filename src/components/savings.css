@@ -378,3 +378,42 @@
 .sp-material-summary strong {
   white-space: nowrap;
 }
+
+.sp-peak-month {
+  background: linear-gradient(90deg, #f8e6bf, #fcf0d7);
+}
+.sp-peak-month td:first-child {
+  box-shadow: inset 4px 0 #c89128;
+  font-weight: 700;
+}
+.sp-peak-label {
+  display: block;
+  width: fit-content;
+  margin-top: 3px;
+  padding: 2px 10px;
+  border-radius: 12px;
+  background: #f0cd89;
+  font-size: 14px;
+}
+.sp-peak-value {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 8px;
+  background: #edc575;
+  font-size: 1.15em;
+  font-weight: 700;
+  text-decoration: underline dotted #865c13;
+  text-underline-offset: 4px;
+}
+.sp-peak-hint h3, .sp-peak-hint section {
+  text-align: center;
+}
+.comparison-calculation.sp-peak-hint h3 {
+  font-size: 1.4rem;
+}
+.sp-peak-hint footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1.5rem;
+}

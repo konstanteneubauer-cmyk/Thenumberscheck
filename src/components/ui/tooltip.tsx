@@ -35,16 +35,17 @@ TooltipContent.displayName = TooltipPrimitive.Content.displayName;
 
 export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider };
 
-export function MouseHint({ children, content }: {
+export function MouseHint({ children, content, side = "bottom" }: {
   children: React.ReactElement;
   content?: React.ReactNode;
+  side?: "top" | "bottom";
 }) {
   if (!content) return children;
   return (
     <TooltipProvider delayDuration={260}>
       <Tooltip>
         <TooltipTrigger asChild tabIndex={0}>{children}</TooltipTrigger>
-        <TooltipContent side="bottom">{content}</TooltipContent>
+        <TooltipContent side={side}>{content}</TooltipContent>
       </Tooltip>
     </TooltipProvider>
   );
