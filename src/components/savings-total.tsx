@@ -97,19 +97,23 @@ export function SavingsTotal({
         ) +
         " bis " +
         monthName(last);
-  const monthlyAmounts = (title: string, amount: (report: MonthlyReport) => number | null) => (
+  const amountTable = (
+    title: string,
+    heading: string,
+    rows: { label: string; amount: number | null }[],
+  ) => (
     <table className="sp-monthly-amounts" aria-label={title}>
       <thead>
         <tr>
-          <th scope="col">Monat</th>
+          <th scope="col">{heading}</th>
           <th scope="col">Betrag</th>
         </tr>
       </thead>
       <tbody>
-        {reports.map((r) => (
-          <tr key={r.month}>
-            <td>{monthName(r.month)}</td>
-            <td>{euro(amount(r))}</td>
+        {rows.map((row) => (
+          <tr key={row.label}>
+            <td>{row.label}</td>
+            <td>{euro(row.amount)}</td>
           </tr>
         ))}
       </tbody>
@@ -156,14 +160,22 @@ export function SavingsTotal({
             title={title}
             value={euro(totals[i]!)}
             note={i === 2 ? "Verbrauch und Einkauf" : "Zum sparsamsten Standort"}
-            formula={monthlyAmounts(title, (r) => r.values[i]!)}
+            formula={amountTable(
+              title,
+              "Monat",
+              reports.map((r) => ({ label: monthName(r.month), amount: r.values[i]! })),
+            )}
           />
         ))}
         <Stat
           title={"Gesamt für " + reports.length + (reports.length === 1 ? " Monat" : " Monate")}
           value={euro(total)}
           note={partial ? "Bisher erfasst" : "Ø " + euro(total! / reports.length) + " pro Monat"}
-          formula={monthlyAmounts("Gesamt", (r) => r.total)}
+          formula={amountTable(
+            "Gesamt",
+            "Bereich",
+            titles.map((label, i) => ({ label, amount: totals[i]! })),
+          )}
         />
         <Stat
           title="Auf ein Jahr gerechnet"
