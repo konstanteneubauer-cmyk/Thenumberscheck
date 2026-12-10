@@ -150,6 +150,12 @@ it("updates the open comparison and its open details after a remote correction w
   fireEvent.keyDown(picker, { key: "Enter" });
   fireEvent.click(page.getByRole("option", { name: "November 2026" }));
   expect(picker).toHaveTextContent("November 2026");
+  for (const card of document.querySelectorAll(".site-history-card")) {
+    expect(card.querySelectorAll("caption")).toHaveLength(1);
+    expect(card.querySelector("caption")).toHaveTextContent("November 2026");
+    expect(card.querySelector(".site-history-months")).not.toHaveTextContent(/Oktober|Dezember/);
+  }
+  expect(b.querySelector("caption")).toHaveTextContent("November 2026");
   fireEvent.keyDown(picker, { key: "Enter" });
   fireEvent.click(page.getByRole("option", { name: "Filter entfernen" }));
   expect(picker).toHaveTextContent("Alle Monate");

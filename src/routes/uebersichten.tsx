@@ -185,9 +185,9 @@ function Standortvergleich() {
   const metric = isStock
     ? (materials.find((m) => m.id === pickedMaterial) ?? materials[0])
     : metrics.find((m) => m.id === category);
-  const visibleMonths = allMonths ? months.map(({ id }) => id).reverse() : historyMonths(month);
+  const visibleMonths = allMonths ? months.map(({ id }) => id).reverse() : [month];
   // Earlier readings supply a baseline for the first visible month.
-  const baselineMonths = allMonths ? [] : historyMonths(monthDay(month, -3, 1).slice(0, 7));
+  const baselineMonths = allMonths ? [] : [...historyMonths(month).slice(0, -1), ...historyMonths(monthDay(month, -3, 1).slice(0, 7))];
   const queryMonths = [...visibleMonths, ...baselineMonths];
   const sites = settings.data?.sites ?? [];
   const readings = useQueries({
@@ -279,6 +279,7 @@ function Standortvergleich() {
               sites={sites}
               metric={metric}
               isStock={isStock}
+              allMonths={allMonths}
               periods={visibleMonths}
               samples={readings.map((query) => query.data ?? [])}
             />
@@ -297,6 +298,7 @@ function HistoryGrid({
   sites,
   metric,
   isStock,
+  allMonths,
   periods,
   samples,
 }: {
@@ -304,6 +306,7 @@ function HistoryGrid({
   sites: ComparisonSite[];
   metric: ComparisonMetric;
   isStock: boolean;
+  allMonths: boolean;
   periods: string[];
   samples: Sample[][];
 }) {
@@ -373,7 +376,7 @@ function HistoryGrid({
       <div className="site-history-head">
         <h2>{columnTitle}</h2>
         <span>
-          {monthName(periods[0]!)} bis {monthName(periods.at(-1)!)}
+          {monthName(periods[0]!)}{periods.length > 1 && " bis " + monthName(lastPeriod)}
         </span>
       </div>
       {sites.map((site) => {
@@ -381,7 +384,7 @@ function HistoryGrid({
         const siteDetails = details.get(site.id) ?? [];
         // Preserve the boundary row in its own table for the reading-to-reading warning.
         const readingPeriods =
-          !isStock && siteDetails.some(({ day }) => day === closingDay)
+          allMonths && !isStock && siteDetails.some(({ day }) => day === closingDay)
             ? [...periods, closingDay.slice(0, 7)]
             : periods;
         return (
