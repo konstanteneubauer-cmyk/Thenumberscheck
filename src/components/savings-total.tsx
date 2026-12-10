@@ -1,42 +1,54 @@
 import { CalendarDays, ChevronDown, Droplets, Package, Zap } from "lucide-react";
 import { monthName } from "@/lib/site-comparison";
-import { overview, type MonthlyReport } from "@/lib/savings-overview";
+import { overview, sumKnown, type MonthlyReport } from "@/lib/savings-overview";
 import { Calculation, Stat, euro, num } from "./savings-ui";
 
 const titles = ["Strom", "Wasser", "Betriebsmittel"];
 const icons = [Zap, Droplets, Package] as const;
 function breakdown(report: MonthlyReport, index: number) {
-  const items =
-    index === 2
-      ? report.materials.flatMap((m) =>
-          m.rows.map((r) => ({
-            name: m.metric.label + " · " + r.site.name,
-            value: r.saving,
-            formula:
-              r.saving === null
-                ? ""
-                : [
-                    r.consumption !== null
-                      ? "Verbrauch wie " + m.leader?.site.name + ": " + euro(r.consumption)
-                      : "",
-                    r.purchase !== null ? "Einkauf: " + euro(r.purchase) : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" + ") + " = ",
-          })),
-        )
-      : (index === 0 ? report.strom : report.wasser).rows.map((r) => ({
-          name:
-            r.site.name +
-            (r.comparable
-              ? " · Vergleich mit " + (index === 0 ? report.strom : report.wasser).leader?.site.name
-              : ""),
-          value: r.saving,
-          formula:
-            r.excess && r.saving !== null
-              ? num(r.excess, 3) + (index === 0 ? " kWh" : " m³") + " × " + num(r.rate, 5) + " € = "
-              : "",
-        }));
+  if (index === 2) {
+    const articles = report.materials.flatMap(({ metric, total }) =>
+      total !== null && total > 0 ? [{ label: metric.label, total }] : [],
+    );
+    const visible = articles.slice(0, 2).sort((a, b) => b.total - a.total);
+    const rest = articles.slice(2);
+    if (rest.length === 1) visible.push(rest[0]!);
+    if (rest.length > 1)
+      visible.push({
+        label: "Weitere Betriebsmittel",
+        total: sumKnown(rest.map((article) => article.total))!,
+      });
+    return (
+      <div className="sp-material-summary">
+        <b>Sparpotential aller Standorte</b>
+        {visible.map((row, i) => (
+          <div key={i}>
+            <span>{row.label}</span>
+            <strong>{euro(row.total)}</strong>
+          </div>
+        ))}
+        {!visible.length && (
+          <p>
+            {report.values[2] === null
+              ? "Keine berechenbaren Daten"
+              : "Kein Sparpotential ermittelt"}
+          </p>
+        )}
+      </div>
+    );
+  }
+  const items = (index === 0 ? report.strom : report.wasser).rows.map((r) => ({
+    name:
+      r.site.name +
+      (r.comparable
+        ? " · Vergleich mit " + (index === 0 ? report.strom : report.wasser).leader?.site.name
+        : ""),
+    value: r.saving,
+    formula:
+      r.excess && r.saving !== null
+        ? num(r.excess, 3) + (index === 0 ? " kWh" : " m³") + " × " + num(r.rate, 5) + " € = "
+        : "",
+  }));
   return (
     <>
       {!items.length && "Keine Artikel eingerichtet."}
@@ -206,6 +218,9 @@ export function SavingsTotal({
                     <td key={i}>
                       <Calculation
                         title={titles[i] + " · " + monthName(r.month)}
+                        {...(i === 2
+                          ? { caption: "Gesamt im " + monthName(r.month).split(" ")[0] }
+                          : {})}
                         formula={breakdown(r, i)}
                       >
                         {euro(v)}
