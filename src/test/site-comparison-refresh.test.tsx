@@ -127,6 +127,7 @@ it("updates the open comparison and its open details after a remote correction w
   expect(table).toHaveTextContent("pro m² gegenüber C");
   const comparison = within(december).getByText("100 % höherer Verbrauch");
   fireEvent.focus(comparison);
+  expect(Array.from(document.querySelectorAll('[role="tooltip"] section b'), (node) => node.textContent).sort()).toEqual(["B", "C"]);
   expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("160 kWh ÷ 100 m² ≈ 1,6 kWh/m²");
   expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("160 kWh ÷ 200 m² ≈ 0,8 kWh/m²");
   fireEvent.blur(comparison);

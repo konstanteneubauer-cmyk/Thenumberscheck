@@ -53,10 +53,10 @@ export function MonthlyExcess({
   const summary = isLeader
     ? "Niedrigster Verbrauch pro " + basis
     : site.name + " verbraucht " + difference + " mehr pro " + basis;
-  const comparisonHint = (
+  const comparisonHint = (peersToShow: typeof ranked) => (
     <div className="comparison-calculation">
       <h3>Vergleich mit {best.name}</h3>
-      {ranked.map((peer) => (
+      {peersToShow.map((peer) => (
         <section key={peer.id}>
           <b>{peer.name}</b>
           <div>
@@ -89,7 +89,7 @@ export function MonthlyExcess({
               ? "Sparsamste Standorte"
               : "Sparsamster Standort"}
         </span>
-        <MouseHint content={comparisonHint}>
+        <MouseHint content={comparisonHint(ranked)}>
           <strong>{leaders.map((peer) => peer.name).join(", ")}</strong>
         </MouseHint>
         <small>
@@ -189,7 +189,11 @@ export function MonthlyExcess({
       </div>
       <div>
         <span>Verbrauch gegenüber dem sparsamsten Standort</span>
-        <MouseHint content={comparisonHint}>
+        <MouseHint
+          content={comparisonHint(
+            ranked.filter((peer) => peer.id === site.id || peer.id === best.id),
+          )}
+        >
           <strong>
             {isLeader
               ? "Niedrigster Verbrauch"
