@@ -416,3 +416,25 @@
   justify-content: space-between;
   gap: 2rem;
 }
+
+.sp-meter-breakdown {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.sp-meter-breakdown :is(th, td) {
+  padding: .4rem .45rem;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+.sp-meter-breakdown :is(th, td):first-child { padding-left: 0; }
+.sp-meter-breakdown :is(th, td):last-child { padding-right: 0; text-align: right; }
+.comparison-calculation:has(.sp-meter-breakdown) footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+@media (max-width: 480px) {
+  .sp-meter-breakdown :is(th, td) { font-size: .875rem; padding-inline: .2rem; }
+}

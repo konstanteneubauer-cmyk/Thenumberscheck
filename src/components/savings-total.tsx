@@ -38,28 +38,34 @@ function breakdown(report: MonthlyReport, index: number) {
       </div>
     );
   }
-  const items = (index === 0 ? report.strom : report.wasser).rows.map((r) => ({
-    name:
-      r.site.name +
-      (r.comparable
-        ? " · Vergleich mit " + (index === 0 ? report.strom : report.wasser).leader?.site.name
-        : ""),
-    value: r.saving,
-    formula:
-      r.excess && r.saving !== null
-        ? num(r.excess, 3) + (index === 0 ? " kWh" : " m³") + " × " + num(r.rate, 5) + " € = "
-        : "",
-  }));
+  const meter = index === 0 ? report.strom : report.wasser;
+  const unit = index === 0 ? "kWh" : "m³";
+  if (!meter.rows.length) return "Keine Standorte vorhanden.";
   return (
-    <>
-      {!items.length && "Keine Artikel eingerichtet."}
-      {items.map((item, i) => (
-        <div key={i}>
-          {item.name} · {item.formula}
-          {item.value === null ? "Daten fehlen" : euro(item.value)}
-        </div>
-      ))}
-    </>
+    <table className="sp-meter-breakdown">
+      <thead>
+        <tr>
+          <th scope="col">Standort</th>
+          <th scope="col">Vergleich mit</th>
+          <th scope="col">Rechenweg</th>
+          <th scope="col">Betrag</th>
+        </tr>
+      </thead>
+      <tbody>
+        {meter.rows.map((r) => (
+          <tr key={r.site.id}>
+            <th scope="row">{r.site.name}</th>
+            <td>{r.comparable ? meter.leader?.site.name : "–"}</td>
+            <td>
+              {r.excess && r.saving !== null
+                ? `${num(r.excess, 3)} ${unit} × ${num(r.rate, 5)} €/${unit}`
+                : "–"}
+            </td>
+            <td>{r.saving === null ? "Daten fehlen" : euro(r.saving)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 function add(values: (number | null)[]) {
