@@ -107,7 +107,7 @@ export function SavingsMeter({
             }
           />
           <Stat
-            title={best ? "Vergleichswert · " + best.site.name : "Sparsamster Standort"}
+            title={best ? "Sparsamster Standort · " + best.site.name : "Sparsamster Standort"}
             value={quantity(expected)}
             note={expected === null ? "Vergleich fehlt" : "auf " + sizeLabel + " umgerechnet"}
             formula={compare}
@@ -127,7 +127,7 @@ export function SavingsMeter({
             formula={diff}
           />
           <Stat
-            title={"Mehrkosten im " + monthName(month).split(" ")[0]}
+            title={"Sparpotential · " + site.name}
             value={euro(saving)}
             note={rate === null ? "Preis fehlt" : "bei " + num(rate, 5) + " €/" + unit}
             formula={formula}
@@ -145,6 +145,7 @@ export function SavingsMeter({
                   <th>
                     {unit} pro {basis}
                   </th>
+                  <th>{best ? "Sparpotential gegenüber " + best.site.name : "Sparpotential"}</th>
                 </tr>
               </thead>
               <tbody>
@@ -179,9 +180,23 @@ export function SavingsMeter({
                       </Calculation>
                       {!p.comparable && " *"}
                     </td>
+                    <td>
+                      {euro(p.saving)}
+                      {p.difference !== null && p.difference > 0 && (
+                        <small>{num(p.difference * 100, 1)} % Mehrverbrauch</small>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
+              <tfoot>
+                <tr>
+                  <td colSpan={4}>Alle Standorte</td>
+                  <td>
+                    <b>{euro(report.total)}</b>
+                  </td>
+                </tr>
+              </tfoot>
             </table>
           </div>
           {peers.length < rows.length && (
@@ -300,7 +315,7 @@ export function SavingsMeter({
           <Advice
             icon={CalendarDays}
             title="Hochrechnung des Mehrverbrauchs"
-            info="Bei gleichbleibenden monatlichen Mehrkosten an diesem Standort."
+            info={"Bei gleichbleibendem Mehrverbrauch gegenüber " + best?.site.name + "."}
             result={euro(saving * 12)}
             caption="pro Jahr"
           >

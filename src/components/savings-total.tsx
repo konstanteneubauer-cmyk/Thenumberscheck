@@ -6,6 +6,13 @@ import { Calculation, Stat, euro, num } from "./savings-ui";
 
 const titles = ["Strom", "Wasser", "Betriebsmittel"];
 const icons = [Zap, Droplets, Package] as const;
+function benchmark(report: MonthlyReport, index: number) {
+  if (index === 2) return "Je Artikel: sparsamster Verbrauch und günstigster Einkaufspreis";
+  const meter = index === 0 ? report.strom : report.wasser;
+  return meter.leader
+    ? "Sparsamster Standort: " + meter.leader.site.name + " · pro " + meter.metric.basis.label
+    : "Kein vergleichbarer Standort";
+}
 function breakdown(report: MonthlyReport, index: number) {
   if (index === 2) {
     const articles = report.materials.flatMap(({ metric, total }) =>
@@ -22,6 +29,7 @@ function breakdown(report: MonthlyReport, index: number) {
     return (
       <div className="sp-material-summary">
         <b>Sparpotential aller Standorte</b>
+        <p>{benchmark(report, index)}</p>
         {visible.map((row, i) => (
           <div key={i}>
             <span>{row.label}</span>
@@ -149,6 +157,7 @@ export function SavingsTotal({
                 {reports.map((r) => (
                   <div key={r.month}>
                     {monthName(r.month)} · {euro(r.values[i]!)}
+                    {i < 2 && " · " + benchmark(r, i)}
                   </div>
                 ))}
               </>
@@ -226,7 +235,8 @@ export function SavingsTotal({
                                 {titles[i]} im {monthName(r.month).split(" ")[0]}
                               </h3>
                               <section>
-                                {euro(v)} von {euro(r.total)} Sparpotential
+                                {euro(v)} von {euro(r.total)} Sparpotential aller Standorte
+                                <p>{benchmark(r, i)}</p>
                               </section>
                               <footer>
                                 Anteil am Monat <strong>{num((100 * v) / r.total, 1)} %</strong>

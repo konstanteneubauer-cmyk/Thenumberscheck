@@ -119,7 +119,7 @@ export function MaterialSavings({
           note={
             best && rate !== null
               ? delta === 0
-                ? "Günstigster Preis"
+                ? "Bestpreis · " + best.site.name
                 : "je " + single + " gegenüber " + best.site.name
               : "Vergleichspreis fehlt"
           }
@@ -130,10 +130,14 @@ export function MaterialSavings({
           value={saving === null ? "–" : euro(saving * (whole ? 12 : 1))}
           note={
             expected !== null && leader
-              ? "Verbrauch wie " + leader.site.name + (purchase !== null ? " · Bestpreis" : "")
+              ? "Verbrauch wie " +
+                leader.site.name +
+                (purchase !== null && best ? " · Preis wie " + best.site.name : "")
               : amount === null
                 ? period
-                : "Nur Preisvergleich"
+                : best
+                  ? "Preisvergleich mit " + best.site.name
+                  : "Vergleichspreis fehlt"
           }
           formula={
             <>
@@ -170,14 +174,16 @@ export function MaterialSavings({
         />
       </div>
       <div className="sp-body">
-        <h3>Einkaufspreise im Vergleich</h3>
+        <h3>
+          {best ? "Einkaufspreise gegenüber " + best.site.name : "Einkaufspreise im Vergleich"}
+        </h3>
         <div className="sp-scroll">
           <table>
             <thead>
               <tr>
                 <th>Standort</th>
                 <th>Preis je {single}</th>
-                <th>Abstand zum Bestpreis</th>
+                <th>{best ? "Preisabstand zu " + best.site.name : "Abstand zum Bestpreis"}</th>
               </tr>
             </thead>
             <tbody>
