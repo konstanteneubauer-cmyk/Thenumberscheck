@@ -97,6 +97,24 @@ export function SavingsTotal({
         ) +
         " bis " +
         monthName(last);
+  const monthlyAmounts = (title: string, amount: (report: MonthlyReport) => number | null) => (
+    <table className="sp-monthly-amounts" aria-label={title}>
+      <thead>
+        <tr>
+          <th scope="col">Monat</th>
+          <th scope="col">Betrag</th>
+        </tr>
+      </thead>
+      <tbody>
+        {reports.map((r) => (
+          <tr key={r.month}>
+            <td>{monthName(r.month)}</td>
+            <td>{euro(amount(r))}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
   return (
     <section className="sp-panel">
       <div className="sp-bar">
@@ -138,37 +156,14 @@ export function SavingsTotal({
             title={title}
             value={euro(totals[i]!)}
             note={i === 2 ? "Verbrauch und Einkauf" : "Zum sparsamsten Standort"}
-            formula={
-              <table className="sp-monthly-amounts" aria-label={title}>
-                <thead>
-                  <tr>
-                    <th scope="col">Monat</th>
-                    <th scope="col">Betrag</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {reports.map((r) => (
-                    <tr key={r.month}>
-                      <td>{monthName(r.month)}</td>
-                      <td>{euro(r.values[i]!)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            }
+            formula={monthlyAmounts(title, (r) => r.values[i]!)}
           />
         ))}
         <Stat
           title={"Gesamt für " + reports.length + (reports.length === 1 ? " Monat" : " Monate")}
           value={euro(total)}
           note={partial ? "Bisher erfasst" : "Ø " + euro(total! / reports.length) + " pro Monat"}
-          formula={
-            <>
-              <b>{period}</b>
-              <p>{add(totals)}</p>Die Berechnung nutzt die hinterlegten Preise. Tarifalternativen,
-              Lagerwerte und weitere Hinweise werden separat ausgewiesen.
-            </>
-          }
+          formula={monthlyAmounts("Gesamt", (r) => r.total)}
         />
         <Stat
           title="Auf ein Jahr gerechnet"
