@@ -1,3 +1,4 @@
+import { money } from "@/lib/savings-overview";
 import { countedUnit } from "@/lib/material-unit";
 import { priceNumber } from "@/lib/utility-prices";
 import { MouseHint } from "@/components/ui/tooltip";
@@ -13,14 +14,9 @@ export function MonthlyExcess({
   price,
   isMaterial,
   unit,
-  excess,
   size,
   actual,
-  expected,
   basis,
-  terms,
-  total,
-  totalSize,
   site,
   peers,
   scale,
@@ -28,29 +24,17 @@ export function MonthlyExcess({
   site: ComparisonSite;
   peers: { id: string; name: string; amount: number; size: number }[];
   scale: number;
-  terms: string[];
-  total: number;
-  totalSize: number;
   monthLabel: string;
   actual: number;
-  expected: number;
   basis: string;
   price: string;
   isMaterial?: boolean;
   unit: string;
-  excess: number;
   size: number;
 }) {
   const displayAmount = (value: number) =>
     quantity.format(value) + " " + (isMaterial ? countedUnit(value, unit) : unit);
   const rate = priceNumber(price);
-  const referenceRate = quantity.format(total / totalSize);
-  const averageFormula = (
-    <div>
-      ({terms.join(" + ")}) {unit} ÷ {quantity.format(totalSize)} {countedBasis(basis, totalSize)}{" "}
-      {basis === "m²" ? "Gesamtfläche" : "Gesamtkapazität"} ≈ {referenceRate} {unit} pro {basis}
-    </div>
-  );
   const ranked = peers
     .map((peer) => ({
       ...peer,
@@ -91,7 +75,9 @@ export function MonthlyExcess({
       </footer>
     </div>
   );
-  const monthly = excess === 0 ? 0 : rate === null ? null : Number((excess * rate).toFixed(2));
+  const expected = isLeader ? actual : best.intensity * size;
+  const excess = Math.max(0, actual - expected);
+  const monthly = excess === 0 ? 0 : rate === null ? null : money(excess * rate);
   const annual = monthly === null ? "–" : euros.format(monthly * 12);
   return (
     <div className="monthly-excess">
@@ -111,51 +97,60 @@ export function MonthlyExcess({
         </small>
       </div>
       <div>
-        <span>{isMaterial ? "Geschätzte Mehrkosten" : "Mehrkosten im Standortvergleich"}</span>
-        <strong>
-          {excess === 0 ? euros.format(0) : rate === null ? "–" : euros.format(excess * rate)}
-        </strong>
-        <small>
-          <MouseHint
-            content={
-              <div className="comparison-calculation">
-                <h3>Mehrverbrauch</h3>
-                <section>
-                  <b>Verbrauch am Standort für {monthLabel}</b>
-                  <div>{displayAmount(actual)}</div>
-                </section>
-                <section>
-                  <b>Durchschnitt der {terms.length} Standorte</b>
-                  {averageFormula}
-                </section>
-                <section>
-                  <b>Vergleichswert für diesen Standort</b>
-                  <div>
-                    {referenceRate} {unit} pro {basis} × {quantity.format(size)}{" "}
-                    {countedBasis(basis, size)} ≈ {displayAmount(expected)}
-                  </div>
-                </section>
-                <footer>
-                  Mehrverbrauch über dem Vergleichswert
-                  <strong>
-                    {displayAmount(actual)} − {displayAmount(expected)} ≈{" "}
-                    {displayAmount(actual - expected)}
-                  </strong>
-                  {actual < expected && <div>Angesetzter Mehrverbrauch: 0 {unit}</div>}
-                </footer>
-              </div>
-            }
-          >
-            <span>{displayAmount(excess)}</span>
-          </MouseHint>
-          {rate !== null && (
-            <>
-              {" "}
-              × {price.replace(".", ",")} €/{countedUnit(1, unit)}
-            </>
-          )}
-          {isMaterial && rate === null && excess > 0 && " · Preis unter Kennzahlen festlegen"}
-        </small>
+        <span>Mehrkosten gegenüber {best.name}</span>
+        <MouseHint
+          content={
+            <div className="comparison-calculation">
+              <h3>Mehrkosten im {monthLabel}</h3>
+              <section>
+                <b>Verbrauch {site.name}</b>
+                <div>{displayAmount(actual)}</div>
+              </section>
+              <section>
+                <b>
+                  Verbrauch {best.name} · auf {quantity.format(size)} {countedBasis(basis, size)}{" "}
+                  umgerechnet
+                </b>
+                <div>{displayAmount(expected)}</div>
+              </section>
+              <section>
+                <b>Mehrverbrauch</b>
+                <div>
+                  {displayAmount(actual)} − {displayAmount(expected)} ≈ {displayAmount(excess)}
+                </div>
+              </section>
+              <footer>
+                Mehrkosten
+                <strong>
+                  {rate === null ? (
+                    excess === 0 ? (
+                      euros.format(0)
+                    ) : (
+                      "Preis fehlt"
+                    )
+                  ) : (
+                    <>
+                      {displayAmount(excess)} × {price.replace(".", ",")} €/{countedUnit(1, unit)} ≈{" "}
+                      {euros.format(monthly!)}
+                    </>
+                  )}
+                </strong>
+              </footer>
+            </div>
+          }
+        >
+          <span className="monthly-cost-trigger">
+            <strong>{monthly === null ? "–" : euros.format(monthly)}</strong>
+            <small>
+              {displayAmount(excess)}
+              {rate !== null
+                ? " × " + price.replace(".", ",") + " €/" + countedUnit(1, unit)
+                : excess > 0
+                  ? " · Preis fehlt"
+                  : ""}
+            </small>
+          </span>
+        </MouseHint>
       </div>
       <div>
         <span>Mehrkosten pro Jahr</span>

@@ -464,17 +464,12 @@ function HistoryGrid({
                             {comparison?.reference != null && comparison.measured && comparison.referenceTotals && (
                               <tr><td colSpan={5}>
                                 <MonthlyExcess
-                                  terms={contributionTerms(comparison.referenceTotals, site)}
-                                  total={comparison.referenceTotals.amount / scale}
-                                  totalSize={comparison.referenceTotals.size}
                                   monthLabel={fullMonth(month)}
                                   price={isStock ? branchPrice(tariff, site.id) : sitePrice(prices, metric.id, site.id)}
                                   isMaterial={isStock}
                                   unit={monthUnit}
                                   actual={comparison.measured.amount / scale}
-                                  expected={comparison.reference * comparison.size / scale}
                                   basis={basis}
-                                  excess={Math.max(0, (comparison.measured.amount - comparison.reference * comparison.size) / scale)}
                                   site={site}
                                   peers={comparison.referenceTotals.contributors}
                                   scale={scale}

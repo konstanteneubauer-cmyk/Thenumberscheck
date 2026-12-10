@@ -107,21 +107,21 @@ it("updates the open comparison and its open details after a remote correction w
     "Verbrauch zur letzten Ablesung",
   ]);
   expect(within(table).getByText("1.400 kWh")).toBeTruthy();
-  expect(table).toHaveTextContent("96,00 €");
-  const excess = within(table).getByText("400 kWh");
+  expect(table).toHaveTextContent("144,00 €");
+  const excess = within(table).getByText("144,00 €").parentElement!;
   fireEvent.focus(excess);
-  expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("Verbrauch am Standort für November");
-  expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("(1.400 + 1.000 + 1.600) kWh ÷ 400 m² Gesamtfläche ≈ 10 kWh pro m²");
-  expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("1.400 kWh − 1.000 kWh ≈ 400 kWh");
+  expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("Verbrauch B");
+  expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("Verbrauch C · auf 100 m² umgerechnet");
+  expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("1.400 kWh − 800 kWh ≈ 600 kWh");
   fireEvent.blur(excess);
   const best = within(table).getByText("C");
   fireEvent.focus(best);
   expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("1.600 kWh ÷ 200 m² ≈ 8 kWh/m²");
   expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("B verbraucht 75 % mehr pro m²");
   fireEvent.blur(best);
-  const annual = within(table).getByText("1.152,00 €");
+  const annual = within(table).getByText("1.728,00 €");
   fireEvent.focus(annual);
-  expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("96,00 € × 12 Monate");
+  expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("144,00 € × 12 Monate");
   fireEvent.blur(annual);
   expect(table).toHaveTextContent("75 % höherer Verbrauch");
   expect(table).toHaveTextContent("pro m² gegenüber C");

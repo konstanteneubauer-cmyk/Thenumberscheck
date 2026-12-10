@@ -1462,6 +1462,8 @@
 .monthly-excess > div > span { font-size: 1rem; font-weight: 700; }
 .monthly-excess strong { font-size: clamp(1.15rem, 1.4vw, 1.35rem); font-weight: 700; line-height: 1.15; }
 .monthly-excess :is(label, small) { font-size: .875rem; line-height: 1.4; }
+.monthly-excess .monthly-cost-trigger { display: grid; gap: .2rem; cursor: help; }
+.monthly-excess .monthly-cost-trigger small { font-weight: normal; }
 .monthly-excess input {
   width: 4.4rem;
   padding: 0 .3rem;
