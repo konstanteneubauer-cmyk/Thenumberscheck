@@ -148,19 +148,36 @@ export function SavingsTotal({
             value={euro(totals[i]!)}
             note={i === 2 ? "Verbrauch und Einkauf" : "Zum sparsamsten Standort"}
             formula={
-              <>
-                <b>
-                  {i === 2
-                    ? "Mehrverbrauch gegenüber dem sparsamsten Standort je Artikel zum eigenen Preis plus Preisvorteil für den Restbedarf"
-                    : "Mehrverbrauch gegenüber dem sparsamsten Standort × eigener Standortpreis"}
-                </b>
-                {reports.map((r) => (
-                  <div key={r.month}>
-                    {monthName(r.month)} · {euro(r.values[i]!)}
-                    {i < 2 && " · " + benchmark(r, i)}
-                  </div>
-                ))}
-              </>
+              i < 2 ? (
+                <table className="sp-monthly-amounts" aria-label={title}>
+                  <thead>
+                    <tr>
+                      <th scope="col">Monat</th>
+                      <th scope="col">Betrag</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {reports.map((r) => (
+                      <tr key={r.month}>
+                        <td>{monthName(r.month)}</td>
+                        <td>{euro(r.values[i]!)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <>
+                  <b>
+                    Mehrverbrauch gegenüber dem sparsamsten Standort je Artikel zum eigenen Preis
+                    plus Preisvorteil für den Restbedarf
+                  </b>
+                  {reports.map((r) => (
+                    <div key={r.month}>
+                      {monthName(r.month)} · {euro(r.values[i]!)}
+                    </div>
+                  ))}
+                </>
+              )
             }
           />
         ))}
