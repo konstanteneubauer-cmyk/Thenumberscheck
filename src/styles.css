@@ -1445,7 +1445,7 @@
 
 .monthly-excess {
   display: grid;
-  grid-template-columns: 1fr 1.22fr 1fr 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   column-gap: 1rem;
   padding: .8rem clamp(1rem, 1.5vw, 1.75rem);
   text-align: left;
@@ -1473,9 +1473,9 @@
   color: inherit;
   font: inherit;
 }
-@media (max-width: 1200px) {
-  .monthly-excess { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); row-gap: .75rem; }
-  .monthly-excess > div:nth-child(3) { border: 0; padding: 0; }
+@media (max-width: 700px) {
+  .monthly-excess { grid-template-columns: 1fr; row-gap: .75rem; }
+  .monthly-excess > div + div { border-inline-start: 0; border-top: 1px solid var(--gold); padding: .75rem 0 0; }
 }
 
 .utility-prices { margin: 1.2rem 0 0 3.5rem; min-width: 0; }

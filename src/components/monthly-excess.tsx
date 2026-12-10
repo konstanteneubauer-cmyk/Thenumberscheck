@@ -80,7 +80,6 @@ export function MonthlyExcess({
   const expected = isLeader ? actual : best.intensity * size;
   const excess = Math.max(0, actual - expected);
   const monthly = excess === 0 ? 0 : rate === null ? null : money(excess * rate);
-  const annual = monthly === null ? "–" : euros.format(monthly * 12);
   return (
     <div className="monthly-excess">
       <div>
@@ -153,41 +152,6 @@ export function MonthlyExcess({
             </small>
           </span>
         </MouseHint>
-      </div>
-      <div>
-        <span>Mehrkosten pro Jahr</span>
-        <MouseHint
-          content={
-            monthly !== null && (
-              <div className="comparison-calculation">
-                <h3>Hochrechnung</h3>
-                <section>
-                  <b>Mehrkosten im {monthLabel}</b>
-                  <div>
-                    {rate === null ? (
-                      euros.format(monthly)
-                    ) : (
-                      <>
-                        {displayAmount(excess)} × {price.replace(".", ",")} €/{countedUnit(1, unit)}{" "}
-                        ≈ {euros.format(monthly)}
-                      </>
-                    )}
-                  </div>
-                </section>
-                <section>
-                  Wenn die Mehrkosten jeden Monat gleich bleiben
-                  <div>{euros.format(monthly)} × 12 Monate</div>
-                </section>
-                <footer>
-                  Geschätzte Mehrkosten<strong>{annual} pro Jahr</strong>
-                </footer>
-              </div>
-            )
-          }
-        >
-          <strong>{annual}</strong>
-        </MouseHint>
-        <small>{monthly === null ? "Preis fehlt" : "bei gleichbleibenden Mehrkosten"}</small>
       </div>
       <div>
         <span>Verbrauch gegenüber dem sparsamsten Standort</span>

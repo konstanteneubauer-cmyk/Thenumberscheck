@@ -119,10 +119,7 @@ it("updates the open comparison and its open details after a remote correction w
   expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("1.600 kWh ÷ 200 m² ≈ 8 kWh/m²");
   expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("B verbraucht 75 % mehr pro m²");
   fireEvent.blur(best);
-  const annual = within(table).getByText("1.728,00 €");
-  fireEvent.focus(annual);
-  expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("144,00 € × 12 Monate");
-  fireEvent.blur(annual);
+  expect(within(table).queryByText("Mehrkosten pro Jahr")).toBeNull();
   expect(table).toHaveTextContent("75 % höherer Verbrauch");
   expect(table).toHaveTextContent("pro m² gegenüber C");
   const comparison = within(december).getByText("100 % höherer Verbrauch");
