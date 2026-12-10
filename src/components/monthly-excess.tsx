@@ -61,26 +61,30 @@ export function MonthlyExcess({
     : site.name + " verbraucht " + difference + " mehr pro " + basis;
   const selected = ranked.find((peer) => peer.id === site.id);
   const comparisonPair = selected && selected !== best ? [selected, best] : [best];
-  const comparisonHint = (peersToShow: typeof ranked, showBasis = false) => (
+  const comparisonHint = (showPercentage: boolean) => (
     <div className="comparison-calculation">
       <h3>Vergleich mit {best.name}</h3>
-      {peersToShow.map((peer) => (
+      {comparisonPair.map((peer) => (
         <section key={peer.id}>
-          <b>{showBasis ? `Verbrauch ${peer.name} pro ${basis}` : peer.name}</b>
+          <b>
+            Verbrauch {peer.name} pro {basis}
+          </b>
           <div>
             {displayAmount(peer.usage)} ÷ {quantity.format(peer.size)}{" "}
             {countedBasis(basis, peer.size)} ≈ {precise.format(peer.intensity)} {unit}/{basis}
           </div>
         </section>
       ))}
-      <footer>
-        {!isLeader && best.intensity > 0 && (
-          <div>
-            {precise.format(own)} ÷ {precise.format(best.intensity)} × 100 % − 100 %
-          </div>
-        )}
-        <strong>{summary}</strong>
-      </footer>
+      {showPercentage && (
+        <footer>
+          {!isLeader && best.intensity > 0 && (
+            <div>
+              {precise.format(own)} ÷ {precise.format(best.intensity)} × 100 % − 100 %
+            </div>
+          )}
+          <strong>{summary}</strong>
+        </footer>
+      )}
     </div>
   );
   const expected = isLeader ? actual : best.intensity * size;
@@ -92,7 +96,7 @@ export function MonthlyExcess({
         <span>
           {consumptionLabel} {site.name}
         </span>
-        <MouseHint content={comparisonHint(comparisonPair, true)}>
+        <MouseHint content={comparisonHint(false)}>
           <strong>
             {intensityFormat.format(own)} {countedUnit(own, unit)} pro {basis}
           </strong>
@@ -161,7 +165,7 @@ export function MonthlyExcess({
       </div>
       <div>
         <span>Verbrauch gegenüber dem sparsamsten Standort</span>
-        <MouseHint content={comparisonHint(comparisonPair, true)}>
+        <MouseHint content={comparisonHint(true)}>
           <strong>
             {isLeader
               ? "Niedrigster Verbrauch"
