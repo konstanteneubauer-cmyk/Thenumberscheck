@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   capacityBasis,
+  materialBasis,
   countedBasis,
   compareSites,
   monthDay,
@@ -133,4 +134,11 @@ it.each([
   expect(countedBasis(label, 1)).toBe(singular);
   expect(countedBasis(label, 20)).toBe(plural);
   expect(countedBasis(label, 120)).toBe(plural);
+});
+
+it("compares floor cleaners by site area and hygiene supplies by industry capacity", () => {
+  const seats = { key: "seats", label: "Sitzplatz" };
+  expect(materialBasis("Boden-Reiniger", seats)).toEqual({ key: "area", label: "m²" });
+  expect(materialBasis("Toilettenpapier", seats)).toEqual(seats);
+  expect(materialBasis("Handseife", seats)).toEqual(seats);
 });

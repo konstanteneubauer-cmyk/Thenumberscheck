@@ -102,7 +102,7 @@ export function MonthlyExcess({
           </strong>
         </MouseHint>
         <small>
-          {leaders.length === 1 ? "Sparsamster Standort" : "Sparsamste Standorte"}:{" "}
+          Niedrigster Verbrauch pro {basis}:{" "}
           {leaders.map((peer) => peer.name).join(", ")} mit {intensityFormat.format(best.intensity)}{" "}
           {countedUnit(best.intensity, unit)} pro {basis}
         </small>
@@ -164,7 +164,7 @@ export function MonthlyExcess({
         </MouseHint>
       </div>
       <div>
-        <span>Verbrauch gegenüber dem sparsamsten Standort</span>
+        <span>Verbrauch gegenüber {best.name}</span>
         <MouseHint content={comparisonHint(true)}>
           <strong>
             {isLeader

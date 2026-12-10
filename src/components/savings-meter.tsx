@@ -40,7 +40,7 @@ export function SavingsMeter({
       "Mindestens zwei Standorte mit gleicher Ablesespanne und gültiger Bezugsgröße erforderlich."
     ) : (
       <>
-        <b>Sparsamster Standort · {best.site.name}</b>
+        <b>Niedrigster Verbrauch pro {basis} · {best.site.name}</b>
         <p>
           {quantity(best.amount)} ÷ {num(best.size)} {countedBasis(basis, best.size)} ≈{" "}
           {num(reference, 4)} {unit} pro {basis}
@@ -107,7 +107,7 @@ export function SavingsMeter({
             }
           />
           <Stat
-            title={best ? "Sparsamster Standort · " + best.site.name : "Sparsamster Standort"}
+            title={best ? "Niedrigster Verbrauch pro " + basis + " · " + best.site.name : "Vergleichswert"}
             value={quantity(expected)}
             note={expected === null ? "Vergleich fehlt" : "auf " + sizeLabel + " umgerechnet"}
             formula={compare}
@@ -247,7 +247,7 @@ export function SavingsMeter({
         {row.comparable && best && (
           <Advice
             icon={ChartNoAxesColumn}
-            title={"Sparsamster Standort · " + best.site.name}
+            title={"Niedrigster Verbrauch pro " + basis + " · " + best.site.name}
             info={
               row.site.id === best.site.id
                 ? "Mit " +

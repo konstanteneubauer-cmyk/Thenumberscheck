@@ -10,7 +10,7 @@ function benchmark(report: MonthlyReport, index: number) {
   if (index === 2) return "Je Artikel: sparsamster Verbrauch und günstigster Einkaufspreis";
   const meter = index === 0 ? report.strom : report.wasser;
   return meter.leader
-    ? "Sparsamster Standort: " + meter.leader.site.name + " · pro " + meter.metric.basis.label
+    ? "Niedrigster Verbrauch pro " + meter.metric.basis.label + ": " + meter.leader.site.name
     : "Kein vergleichbarer Standort";
 }
 function breakdown(report: MonthlyReport, index: number) {

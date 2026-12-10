@@ -143,7 +143,7 @@ export function MaterialSavings({
             <>
               {leader && expected !== null && excess !== null && amount !== null && (
                 <>
-                  <b>Sparsamster Standort · {leader.site.name}</b>
+                  <b>Niedrigster Verbrauch pro {metric.basis.label} · {leader.site.name}</b>
                   <p>
                     {qty(leader.measured!.amount)} ÷ {num(leader.size)}{" "}
                     {countedBasis(metric.basis.label, leader.size)} × {num(size)}{" "}

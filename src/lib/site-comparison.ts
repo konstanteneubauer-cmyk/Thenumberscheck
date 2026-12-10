@@ -58,6 +58,11 @@ export function capacityBasis(industry: string, custom: string): Basis {
   return { key: basis.key, label: singular[basis.key] ?? basis.label };
 }
 
+export function materialBasis(name: string, capacity: Basis): Basis {
+  const product = name.toLocaleLowerCase("de-DE").replace(/[\s-]+/g, "");
+  return /bodenreiniger|bodenreinigungsmittel/.test(product) ? { key: "area", label: "m²" } : capacity;
+}
+
 export function monthDay(month: string, monthOffset: number, day: number) {
   const date = new Date(month + "-01T12:00:00Z");
   date.setUTCMonth(date.getUTCMonth() + monthOffset, day);
