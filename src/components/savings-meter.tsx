@@ -1,8 +1,8 @@
-import { CalendarDays, ChartNoAxesColumn, Droplets, Tags, Zap } from "lucide-react";
+import { CalendarDays, Droplets, Zap } from "lucide-react";
 import { countedBasis, monthName, monthDay } from "@/lib/site-comparison";
 import type { ReadingDetail } from "@/lib/site-history";
 import type { MeterReport } from "@/lib/savings-overview";
-import { Stat, Advice, Calculation, num, euro, dateLabel } from "./savings-ui";
+import { Stat, Calculation, num, euro, dateLabel } from "./savings-ui";
 
 export function SavingsMeter({
   report,
@@ -230,83 +230,6 @@ export function SavingsMeter({
             </p>
           )}
         </div>
-      </section>
-      <section className="sp-list">
-        <h2>Wo lohnt sich ein Blick?</h2>
-        {row.comparable && best && (
-          <Advice
-            icon={ChartNoAxesColumn}
-            title={"Niedrigster Verbrauch pro " + basis + " · " + best.site.name}
-            info={
-              row.site.id === best.site.id
-                ? "Mit " +
-                  num(row.intensity! / scale, 4) +
-                  " " +
-                  unit +
-                  " pro " +
-                  basis +
-                  " hat dieser Standort den niedrigsten Verbrauch."
-                : site.name +
-                  " verbraucht " +
-                  num(row.intensity! / scale, 4) +
-                  " " +
-                  unit +
-                  " pro " +
-                  basis +
-                  ", " +
-                  best.site.name +
-                  " " +
-                  num(best.intensity! / scale, 4) +
-                  "."
-            }
-            result={
-              row.intensity === best.intensity
-                ? "Niedrigster Verbrauch"
-                : best.intensity
-                  ? num((row.intensity! / best.intensity - 1) * 100, 1) + " % mehr"
-                  : quantity(amount) + " mehr"
-            }
-            caption={best.intensity === 0 ? "im Messzeitraum" : "pro " + basis + " im Vergleich"}
-          >
-            {quantity(best.amount)} ÷ {num(best.size)} {countedBasis(basis, best.size)} ×{" "}
-            {sizeLabel} ≈ {quantity((best.intensity! / scale) * size)}.{" "}
-            {best.intensity! > 0 && (
-              <>
-                ({num(row.intensity! / scale, 4)} ÷ {num(best.intensity! / scale, 4)} − 1) × 100 %.
-              </>
-            )}{" "}
-            Auslastung und Ausstattung vergleichen.
-          </Advice>
-        )}
-        {!water && row.best && row.delta !== null && row.delta > 0 && amount !== null && (
-          <Advice
-            icon={Tags}
-            title={
-              "Strompreis vergleichen · " +
-              row.best.site.name +
-              " zahlt " +
-              num(row.best.rate, 5) +
-              " €/kWh"
-            }
-            info={
-              "Bei gleichen Vertragskonditionen wären " +
-              num(row.delta, 5) +
-              " € je kWh weniger möglich."
-            }
-            result={euro(amount * row.delta)}
-            caption="im Messzeitraum"
-          >
-            {quantity(amount)} × ({num(rate, 5)} − {num(row.best.rate, 5)}) €/kWh. Vertragslaufzeit
-            und Grundpreis prüfen. Diese Alternative wird nicht zur Gesamtsumme addiert.
-          </Advice>
-        )}
-        {saving === null && (
-          <p>
-            {expected === null
-              ? row.reason || "Für den Vergleich fehlen passende Ablesungen."
-              : "Bitte den Preis unter Einstellungen → Kennzahlen hinterlegen."}
-          </p>
-        )}
       </section>
     </>
   );
