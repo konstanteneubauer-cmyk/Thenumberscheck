@@ -23,5 +23,5 @@ it("shows both arrivals on the next poll for both readers and the company", asyn
     expect(within(view.container).getByText("120 kWh")).toBeVisible();
     expect(within(view.container).getByText("23 m³")).toBeVisible();
   }
-  expect(views[3]!.container).toBeEmptyDOMElement();
+  expect(views[3].container).toBeEmptyDOMElement();
 });

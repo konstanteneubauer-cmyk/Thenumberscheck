@@ -2,14 +2,15 @@ import { CompanySignature } from "@/components/company-signature";
 import { SignOutButton } from "@/components/sign-out-button";
 import { BranchSelect } from "@/components/branch-select";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
-import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ClipboardList, History, MapPin } from "lucide-react";
 import { useState } from "react";
 import { AppShell } from "@/components/app-shell";
-import { ReadingForm, ReadingHistory } from "@/components/reading-form";
+import { CompanyHistory } from "@/components/company-history";
+import { ReadingForm } from "@/components/reading-form";
 import { Button } from "@/components/ui/button";
 import { checkAccountAccess } from "@/lib/account-auth";
-import { loadReadingSites, loadSiteReadings, type HistoryCursor } from "@/lib/company-readings";
+import { loadReadingSites } from "@/lib/company-readings";
 import type { ReaderWorkspace } from "@/lib/reader-workspace";
 
 export const Route = createFileRoute("/ablesungen")({
@@ -31,7 +32,7 @@ export const Route = createFileRoute("/ablesungen")({
 function CompanyReadingsPage() {
   const { access } = Route.useRouteContext();
   const [selectedId, setSelectedId] = useState("");
-  const [view, setView] = useState<"capture" | "history">("capture");
+  const [view, setView] = useState<"capture" | "history">("history");
   const sites = useQuery({
     queryKey: ["reading-sites", access.userId, access.companyId],
     queryFn: () => loadReadingSites(access.companyId),
@@ -39,7 +40,7 @@ function CompanyReadingsPage() {
   });
   const branches = sites.data?.branches ?? [];
   const selected =
-    branches.length === 1 ? branches[0] : branches.find((site) => site.id === selectedId);
+    branches.find((site) => site.id === selectedId) ?? branches[0];
 
   return (
     <AppShell>
@@ -82,25 +83,25 @@ function CompanyReadingsPage() {
             <div className="setup-field company-reading-site">
               <label htmlFor="reading-site">Standort</label>
               <BranchSelect id="reading-site" branches={branches} value={selected?.id ?? ""}
-                onValueChange={setSelectedId} emptyOption="Standort auswählen" />
+                onValueChange={setSelectedId} />
             </div>
           )}
           {selected && (
             <>
               <div className="header-actions flex-wrap mb-4" role="group" aria-label="Ansicht">
                 <Button
-                  variant={view === "capture" ? "gold" : "outline"}
-                  aria-pressed={view === "capture"}
-                  onClick={() => setView("capture")}
-                >
-                  <ClipboardList /> Neue Ablesung
-                </Button>
-                <Button
                   variant={view === "history" ? "gold" : "outline"}
                   aria-pressed={view === "history"}
                   onClick={() => setView("history")}
                 >
                   <History /> Verlauf
+                </Button>
+                <Button
+                  variant={view === "capture" ? "gold" : "outline"}
+                  aria-pressed={view === "capture"}
+                  onClick={() => setView("capture")}
+                >
+                  <ClipboardList /> Neue Ablesung
                 </Button>
               </div>
               <SiteReadings
@@ -135,14 +136,6 @@ function SiteReadings({
   const queryClient = useQueryClient();
   const [saved, setSaved] = useState(false);
   const queryKey = ["site-readings", userId, companyId, site.id];
-  const history = useInfiniteQuery({
-    queryKey,
-    queryFn: ({ pageParam }) => loadSiteReadings(site.id, pageParam),
-    initialPageParam: null as HistoryCursor | null,
-    getNextPageParam: (page) => page.next,
-    enabled: historyVisible,
-    refetchInterval: 2000,
-  });
   return (
     <>
       {saved && (
@@ -150,7 +143,7 @@ function SiteReadings({
           Ablesung für {site.name} gespeichert.
         </p>
       )}
-      <div hidden={historyVisible}>
+      {!historyVisible && (
         <ReadingForm
           branchId={site.id}
           materials={materials}
@@ -160,43 +153,9 @@ function SiteReadings({
             void queryClient.invalidateQueries({ queryKey });
           }}
         />
-      </div>
+      )}
       {historyVisible && (
-        <>
-          {history.data && (
-            <ReadingHistory
-              branchName={site.name}
-              readings={history.data.pages.flatMap((page) => page.readings)}
-            />
-          )}
-          {history.isError ? (
-            <div className="setup-card" role="alert">
-              <p>Der Verlauf konnte nicht vollständig geladen werden.</p>
-              <Button
-                variant="gold"
-                onClick={() =>
-                  void (history.isFetchNextPageError ? history.fetchNextPage() : history.refetch())
-                }
-              >
-                Erneut versuchen
-              </Button>
-            </div>
-          ) : history.isPending ? (
-            <p className="loading-note" role="status">
-              Verlauf wird geladen …
-            </p>
-          ) : (
-            history.hasNextPage && (
-              <Button
-                variant="gold"
-                disabled={history.isFetching}
-                onClick={() => void history.fetchNextPage()}
-              >
-                Weitere Ablesungen laden
-              </Button>
-            )
-          )}
-        </>
+        <CompanyHistory site={site} userId={userId} companyId={companyId} />
       )}
     </>
   );

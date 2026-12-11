@@ -13,11 +13,11 @@ export function stockAdvice(counts: StockCount[], today: string) {
     series.push(count);
     groups.set(key, series);
   }
-  const sources: { last: StockCount; duration: number }[] = [];
-  const empty: StockCount[] = [];
+  const sources = [];
+  const empty = [];
   for (const series of groups.values()) {
     // Input is in measurement order, including multiple counts on a single day.
-    const last = series[series.length - 1]!;
+    const last = series[series.length - 1];
     if (dayNumber(today) - dayNumber(last.day) > 35) continue;
     if (last.value === 0 && series.some(row => row.unit === last.unit && row.value > 0 &&
       dayNumber(last.day) - dayNumber(row.day) <= 90)) empty.push(last);
@@ -25,7 +25,7 @@ export function stockAdvice(counts: StockCount[], today: string) {
     let first = last;
     const days = new Set([last.day]);
     for (let i = series.length - 2; i >= 0; i--) {
-      const row = series[i]!;
+      const row = series[i];
       if (row.value !== last.value || row.unit !== last.unit || dayNumber(first.day) - dayNumber(row.day) > 40) break;
       days.add(row.day);
       first = row;

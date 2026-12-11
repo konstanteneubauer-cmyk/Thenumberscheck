@@ -3,13 +3,15 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import type { ComponentType, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { loadReadingSites, loadSiteReadings, saveReaderReading } = vi.hoisted(() => ({
+const { loadReadingSites, loadSiteReadings, manageReading, readingPhoto, saveReaderReading } = vi.hoisted(() => ({
   loadReadingSites: vi.fn(),
   loadSiteReadings: vi.fn(),
+  manageReading: vi.fn(),
+  readingPhoto: vi.fn(),
   saveReaderReading: vi.fn(),
 }));
 vi.mock("@/lib/live-reading", () => ({ latestReceived: async () => null }));
-vi.mock("@/lib/company-readings", () => ({ loadReadingSites, loadSiteReadings }));
+vi.mock("@/lib/company-readings", () => ({ loadReadingSites, loadSiteReadings, manageReading, readingPhoto }));
 vi.mock("@/lib/reader-workspace", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/reader-workspace")>()),
   saveReaderReading,
@@ -50,14 +52,18 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("Ablesungen der Unternehmensleitung", () => {
-  it("verlangt bei mehreren Standorten eine Auswahl und hält Speicherung und Verlauf am gewählten Standort", async () => {
+  it("öffnet den Verlauf des ersten Standorts und erfasst am ausgewählten Standort", async () => {
     loadReadingSites.mockResolvedValue({ branches, materials: [] });
     renderPage();
     const select = await screen.findByLabelText("Standort");
     expect(screen.queryByLabelText(/Zählerstand/)).toBeNull();
+    await waitFor(() => expect(loadSiteReadings).toHaveBeenCalledWith("nord", null, "strom"));
+    fireEvent.click(screen.getByRole("button", { name: "Wasser" }));
+    await waitFor(() => expect(loadSiteReadings).toHaveBeenCalledWith("nord", null, "wasser"));
     HTMLElement.prototype.scrollIntoView ??= () => {};
     fireEvent.keyDown(select, { key: "Enter" });
     fireEvent.click(await screen.findByRole("option", { name: "West" }));
+    fireEvent.click(screen.getByRole("button", { name: "Neue Ablesung" }));
     fireEvent.change(screen.getByLabelText(/Zählerstand/), { target: { value: "700" } });
     await waitFor(() => expect(screen.getByRole("button", { name: "Ablesung speichern" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Ablesung speichern" }));
@@ -66,17 +72,40 @@ describe("Ablesungen der Unternehmensleitung", () => {
       expect.objectContaining({ branchId: "west", value: "700" }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Verlauf" }));
-    await waitFor(() => expect(loadSiteReadings).toHaveBeenCalledWith("west", null));
+    await waitFor(() => expect(loadSiteReadings).toHaveBeenCalledWith("west", null, "strom"));
     fireEvent.keyDown(select, { key: "Enter" });
     fireEvent.click(await screen.findByRole("option", { name: "Nord" }));
-    await waitFor(() => expect(loadSiteReadings).toHaveBeenCalledWith("nord", null));
+    await waitFor(() => expect(loadSiteReadings).toHaveBeenCalledWith("nord", null, "strom"));
     expect(screen.queryByText("Ablesung für West gespeichert.")).toBeNull();
   });
 
-  it("öffnet bei genau einem Standort direkt das Formular", async () => {
+  it("öffnet bei genau einem Standort direkt den Verlauf", async () => {
     loadReadingSites.mockResolvedValue({ branches: branches.slice(0, 1), materials: [] });
     renderPage();
-    expect(await screen.findByLabelText(/Zählerstand/)).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Ableseverlauf · Nord" })).toBeTruthy();
     expect(screen.queryByLabelText("Standort")).toBeNull();
   });
+  it("filtert nach Jahr und Monat und öffnet Foto, Korrektur und Löschbestätigung", async () => {
+    loadReadingSites.mockResolvedValue({ branches, materials: [] });
+    const row = { id: "test", reading_type: "strom", unit: "kWh", value: 100,
+      recorded_at: "2025-11-11T12:00:00Z", note: null, photo_path: "test.jpg", material_id: null };
+    loadSiteReadings.mockResolvedValue({ readings: [
+      { ...row, id: "new", recorded_at: "2026-12-01T10:00:00Z" }, row], next: null });
+    readingPhoto.mockResolvedValue("https://example.test/test.jpg");
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "2025" }));
+    fireEvent.click(screen.getByRole("button", { name: "November" }));
+    fireEvent.click(screen.getByRole("button", { name: "Foto ansehen" }));
+    expect(await screen.findByRole("img", { name: "Foto der Ablesung" })).toHaveAttribute("src", "https://example.test/test.jpg");
+    fireEvent.click(screen.getByRole("button", { name: "Schließen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bearbeiten" }));
+    fireEvent.change(screen.getByLabelText("Wert (kWh)"), { target: { value: "112" } });
+    fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(manageReading).toHaveBeenCalledWith("nord", row, expect.objectContaining({ value: 112 })));
+    fireEvent.click(await screen.findByRole("button", { name: "Ablesung löschen" }));
+    expect(manageReading).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Endgültig löschen" }));
+    await waitFor(() => expect(manageReading).toHaveBeenCalledWith("nord", row, null));
+  });
+
 });

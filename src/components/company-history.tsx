@@ -1,0 +1,315 @@
+import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Button } from "./ui/button";
+import { formatDateDe } from "@/lib/account-auth";
+import { countedUnit } from "@/lib/material-unit";
+import { listenForReadingChanges, notifyReadingChange } from "@/lib/reading-changes";
+import { localDateTimeValue, validateReading, type ReadingType } from "@/lib/reader-workspace";
+import {
+  loadSiteReadings,
+  manageReading,
+  readingPhoto,
+  type HistoryCursor,
+  type SiteReading,
+} from "@/lib/company-readings";
+
+const categories = { strom: "Strom", wasser: "Wasser", betriebsmittel: "Betriebsmittel" } as const;
+const monthLabel = (month: string) =>
+  new Date(2000, Number(month) - 1).toLocaleString("de-DE", { month: "long" });
+const amount = (value: number, unit: string) =>
+  value.toLocaleString("de-DE", { maximumFractionDigits: 6 }) + " " + countedUnit(value, unit);
+
+export function CompanyHistory({
+  site,
+  userId,
+  companyId,
+}: {
+  site: { id: string; name: string };
+  userId: string;
+  companyId: string;
+}) {
+  const [type, setType] = useState<ReadingType>("strom");
+  const [year, setYear] = useState("");
+  const [month, setMonth] = useState("");
+  const [limit, setLimit] = useState(30);
+  const client = useQueryClient();
+  const history = useQuery({
+    queryKey: ["site-readings", userId, companyId, site.id, type],
+    queryFn: async ({ signal }) => {
+      const result: SiteReading[] = [];
+      let cursor: HistoryCursor | null = null;
+      do {
+        signal.throwIfAborted();
+        const page = await loadSiteReadings(site.id, cursor, type);
+        result.push(...page.readings);
+        cursor = page.next;
+      } while (cursor);
+      return result;
+    },
+    refetchInterval: 15000,
+  });
+  useEffect(
+    () =>
+      listenForReadingChanges(() => {
+        void client.invalidateQueries({ queryKey: ["site-readings", userId, companyId, site.id] });
+      }),
+    [client, site.id, userId, companyId],
+  );
+
+  const rows = (history.data ?? []).map((reading, index, list) => ({
+    older: list[index + 1],
+    reading,
+    period: localDateTimeValue(new Date(reading.recorded_at)).slice(0, 7),
+  }));
+  const years = [...new Set(rows.map((r) => r.period.slice(0, 4)))];
+  const inYear = rows.filter((r) => !year || r.period.startsWith(year));
+  const months = [...new Set(inYear.map((r) => r.period.slice(5)))].sort().reverse();
+  const filtered = inYear.filter((r) => !month || r.period.slice(5) === month);
+  return (
+    <section className="report-panel">
+      <h2>Ableseverlauf · {site.name}</h2>
+      <div className="header-actions flex-wrap my-3" role="group" aria-label="Bereich">
+        {(Object.keys(categories) as ReadingType[]).map((key) => (
+          <Button
+            key={key}
+            variant={type === key ? "gold" : "outline"}
+            aria-pressed={type === key}
+            onClick={() => {
+              setType(key);
+              setYear("");
+              setMonth("");
+              setLimit(30);
+            }}
+          >
+            {categories[key]}
+          </Button>
+        ))}
+      </div>
+      {history.isError ? (
+        <p role="alert">
+          Verlauf konnte nicht geladen werden.{" "}
+          <Button onClick={() => void history.refetch()}>Erneut versuchen</Button>
+        </p>
+      ) : history.isPending ? (
+        <p role="status">Ablesungen werden geladen …</p>
+      ) : (
+        <>
+          <div className="header-actions flex-wrap my-3" role="group" aria-label="Jahr">
+            {["", ...years].map((y) => (
+              <Button
+                key={y}
+                variant={y === year ? "gold" : "outline"}
+                aria-pressed={y === year}
+                onClick={() => {
+                  setYear(y);
+                  setMonth("");
+                  setLimit(30);
+                }}
+              >
+                {y || "Alle Jahre"}
+              </Button>
+            ))}
+          </div>
+          <div className="header-actions flex-wrap my-3" role="group" aria-label="Monat">
+            {["", ...months].map((m) => (
+              <Button
+                key={m}
+                variant={m === month ? "gold" : "outline"}
+                aria-pressed={m === month}
+                onClick={() => {
+                  setMonth(m);
+                  setLimit(30);
+                }}
+              >
+                {m ? monthLabel(m) : "Alle Monate"}
+              </Button>
+            ))}
+          </div>
+          {!filtered.length && <p>Für diese Auswahl sind keine Ablesungen vorhanden.</p>}
+          {filtered.slice(0, limit).map(({ reading, period, older }, index) => {
+            const delta =
+              older && older.unit === reading.unit && type !== "betriebsmittel"
+                ? Number(reading.value) - Number(older.value)
+                : null;
+            return (
+              <div key={reading.id}>
+                {filtered[index - 1]?.period !== period && (
+                  <h3 className="my-3">
+                    {monthLabel(period.slice(5))} {period.slice(0, 4)}
+                  </h3>
+                )}
+                <HistoryEntry
+                  reading={reading}
+                  branch={site.id}
+                  delta={delta}
+                  onChanged={() => {
+                    notifyReadingChange();
+                    void client.invalidateQueries();
+                  }}
+                />
+              </div>
+            );
+          })}
+          {filtered.length > limit && (
+            <Button onClick={() => setLimit(limit + 30)}>Weitere Ablesungen anzeigen</Button>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+function HistoryEntry({
+  reading,
+  branch,
+  delta,
+  onChanged,
+}: {
+  reading: SiteReading;
+  branch: string;
+  delta: number | null;
+  onChanged: () => void;
+}) {
+  const [action, setAction] = useState<"edit" | "delete" | "photo" | null>(null);
+  const [original, setOriginal] = useState(reading);
+  const [value, setValue] = useState("");
+  const [when, setWhen] = useState("");
+  const [note, setNote] = useState("");
+  const [photo, setPhoto] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  function start(next: "edit" | "delete") {
+    setOriginal(reading);
+    setValue(String(reading.value));
+    setNote(reading.note ?? "");
+    setWhen(localDateTimeValue(new Date(reading.recorded_at)));
+    setError("");
+    setAction(next);
+  }
+  async function save() {
+    if (busy) return;
+    const timestamp =
+      when === localDateTimeValue(new Date(original.recorded_at)) ? original.recorded_at : when;
+    if (action === "edit") {
+      const invalid = validateReading({
+        value,
+        recordedAt: timestamp,
+        note,
+        readingType: original.reading_type,
+        materialId: original.material_id,
+      });
+      if (invalid) {
+        setError(invalid);
+        return;
+      }
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await manageReading(
+        branch,
+        original,
+        action === "delete"
+          ? null
+          : {
+              value: Number(value.replace(",", ".")),
+              recordedAt: new Date(timestamp).toISOString(),
+              note: note.trim() || null,
+            },
+      );
+      setAction(null);
+      onChanged();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Änderung nicht gespeichert.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function showPhoto() {
+    if (!reading.photo_path) return;
+    setBusy(true);
+    setError("");
+    setPhoto("");
+    setAction("photo");
+    try {
+      setPhoto(await readingPhoto(reading.photo_path));
+    } catch {
+      setError("Das Foto konnte nicht geladen werden.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <article className="rounded-xl border bg-card p-4 mb-2">
+      <div className="flex flex-wrap justify-between gap-2">
+        <strong>{formatDateDe(reading.recorded_at)}</strong>
+        <strong>
+          {reading.material_name && reading.material_name + " · "}
+          {amount(Number(reading.value), reading.unit)}
+        </strong>
+      </div>
+      {delta !== null && delta >= 0 && (
+        <p>{amount(delta, reading.unit)} seit der vorherigen Ablesung</p>
+      )}
+      {reading.note && <p>{reading.note}</p>}
+      {!action && (
+        <div className="header-actions flex-wrap mt-3">
+          <Button variant="outline" disabled={!reading.photo_path || busy} onClick={showPhoto}>
+            {reading.photo_path ? "Foto ansehen" : "Kein Foto vorhanden"}
+          </Button>
+          <Button variant="outline" onClick={() => start("edit")}>
+            Bearbeiten
+          </Button>
+          <Button variant="outline" onClick={() => start("delete")}>
+            Ablesung löschen
+          </Button>
+        </div>
+      )}
+      {action === "edit" && (
+        <div className="setup-field mt-3">
+          <label>
+            Wert ({reading.unit})
+            <input inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} />
+          </label>
+          <label>
+            Abgelesen am
+            <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
+          </label>
+          <label>
+            Notiz
+            <textarea maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />
+          </label>
+        </div>
+      )}
+      {action === "photo" && photo && (
+        <img
+          src={photo}
+          alt="Foto der Ablesung"
+          className="max-h-96 object-contain my-3"
+          onError={() => setError("Das Foto konnte nicht angezeigt werden.")}
+        />
+      )}
+      {action === "delete" && <p className="mt-3">Diese Ablesung wirklich löschen?</p>}
+      {error && <p role="alert">{error}</p>}
+      {action && (
+        <div className="header-actions flex-wrap mt-3">
+          {action !== "photo" && (
+            <Button variant="gold" disabled={busy} onClick={save}>
+              {action === "delete" ? "Endgültig löschen" : "Speichern"}
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={() => {
+              setAction(null);
+              setError("");
+            }}
+          >
+            {action === "photo" ? "Schließen" : "Abbrechen"}
+          </Button>
+        </div>
+      )}
+    </article>
+  );
+}
