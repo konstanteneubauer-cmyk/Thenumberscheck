@@ -9,9 +9,11 @@ const icons = [Zap, Droplets, Package] as const;
 function breakdown(report: MonthlyReport, index: number) {
   if (index === 2) {
     const articles = report.materials.flatMap(({ metric, total }) =>
-      total !== null && total > 0 ? [{ label: metric.label, total }] : [],
+      total !== null && total > 0 ? [{ id: metric.id, label: metric.label, total }] : [],
     );
-    const visible = articles.slice(0, 2).sort((a, b) => b.total - a.total);
+    const visible: { id?: string; label: string; total: number }[] = articles
+      .slice(0, 2)
+      .sort((a, b) => b.total - a.total);
     const rest = articles.slice(2);
     if (rest.length === 1) visible.push(rest[0]!);
     if (rest.length > 1)
@@ -22,10 +24,19 @@ function breakdown(report: MonthlyReport, index: number) {
     return (
       <div className="sp-material-summary">
         <b>Sparpotential aller Standorte</b>
-        <p>Je Artikel: sparsamster Verbrauch und günstigster Einkaufspreis</p>
         {visible.map((row, i) => (
           <div key={i}>
-            <span>{row.label}</span>
+            {row.id ? (
+              <Link
+                className="sp-hint-link"
+                to="/uebersichten"
+                search={{ monat: report.month, artikel: row.id }}
+              >
+                {row.label}
+              </Link>
+            ) : (
+              <span>{row.label}</span>
+            )}
             <strong>{euro(row.total)}</strong>
           </div>
         ))}
@@ -263,7 +274,7 @@ export function SavingsTotal({
                   {r.values.map((v, i) => (
                     <td key={i} id={"sparbetrag-" + r.month + "-" + i} tabIndex={-1}>
                       <Calculation
-                        linked={i < 2}
+                        linked
                         title={titles[i] + " · " + monthName(r.month)}
                         {...(i === 2
                           ? { caption: "Gesamt im " + monthName(r.month).split(" ")[0] }

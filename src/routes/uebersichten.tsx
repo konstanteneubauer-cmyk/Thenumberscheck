@@ -35,7 +35,8 @@ import { loadComparisonSettings, loadComparisonReadings } from "@/lib/site-compa
 
 export const Route = createFileRoute("/uebersichten")({
   ssr: false,
-  validateSearch: (q: Record<string, unknown>): { monat?: string | undefined; bereich?: "strom" | "wasser" | undefined; standort?: string | undefined } => ({
+  validateSearch: (q: Record<string, unknown>): { artikel?: string | undefined; monat?: string | undefined; bereich?: "strom" | "wasser" | undefined; standort?: string | undefined } => ({
+    artikel: typeof q["artikel"] === "string" ? q["artikel"] : undefined,
     monat: typeof q["monat"] === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(q["monat"]) ? q["monat"] : undefined,
     bereich: q["bereich"] === "strom" || q["bereich"] === "wasser" ? q["bereich"] : undefined,
     standort: typeof q["standort"] === "string" ? q["standort"] : undefined,
@@ -172,8 +173,8 @@ function Standortvergleich() {
   const previous = monthDay(current, -1, 1).slice(0, 7);
   const target = Route.useSearch();
   const [pickedMonth, setMonth] = useState(target.monat ?? "all");
-  const [category, setCategory] = useState<"strom" | "wasser" | "material">(target.bereich ?? "strom");
-  const [pickedMaterial, setMaterial] = useState("");
+  const [category, setCategory] = useState<"strom" | "wasser" | "material">(target.artikel ? "material" : target.bereich ?? "strom");
+  const [pickedMaterial, setMaterial] = useState(target.artikel ?? "");
   const scope = [access.userId, access.companyId];
   const settings = useQuery({
     queryKey: ["comparison-settings", ...scope],
