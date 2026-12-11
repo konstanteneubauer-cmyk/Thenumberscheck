@@ -9,18 +9,18 @@ describe("Sparmaßnahmen",()=>{
   it("vergleicht gleiche Basiseinheiten standortübergreifend und rechnet inklusive Versand netto",()=>{
     expect(netUnitPrice({...purchase, price_basis:"brutto",vat_rate:19,price_total:107.1,delivery_cost:11.9,units_per_pack:50})).toBeCloseTo(2);
     const cheaper={...purchase, branch_id:"b", price_total:18};
-    expect(comparePurchasePrices([purchase,cheaper])[0].lastSaving).toBeCloseTo(12);
+    expect(comparePurchasePrices([purchase,cheaper])[0]!.lastSaving).toBeCloseTo(12);
     expect(comparePurchasePrices([purchase,{...cheaper,base_unit:"Blatt"}])).toEqual([]);
   });
   it("erkennt eine kleinere Packung bei unverändertem Preis",()=>{
-    expect(detectHiddenIncreases([purchase,{...purchase,id:"2",purchased_on:"2026-04-01",units_per_pack:15}])[0].percent).toBeCloseTo(20);
+    expect(detectHiddenIncreases([purchase,{...purchase,id:"2",purchased_on:"2026-04-01",units_per_pack:15}])[0]!.percent).toBeCloseTo(20);
   });
   it("zieht gemeinsamen Versand und Verteilung ab und prüft das Lieferfenster",()=>{
     const second={...order,id:"2",branch_id:"b",separate_shipping_cost:9,distribution_cost:3};
     const quotes=[{supplier:"Büro",unit:"Packung",shared_shipping_cost:7,max_quantity:5}];
     expect(suggestBundles([order,second],quotes)[0]).toMatchObject({status:"saving",saving:10});
     expect(suggestBundles([order,{...second,window_start:"2026-03-06",window_end:"2026-03-07"}],quotes)).toEqual([]);
-    expect(suggestBundles([order,second],[])[0].status).toBe("incomplete");
+    expect(suggestBundles([order,second],[])[0]!.status).toBe("incomplete");
   });
   it("berechnet nur zeitlich geordnete Ablesungen für denselben Standort und Zählertyp",()=>{
     const period={id:"p",branch_id:"a",reading_type:"wasser",closed:reading,reopened:{...reading,id:"2",value:120.18,recorded_at:"2026-03-02T10:00:00Z"}};

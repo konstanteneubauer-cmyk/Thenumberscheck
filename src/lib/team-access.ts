@@ -140,7 +140,7 @@ export async function suggestReaderAlias(branchId: string, base: string): Promis
     const { error } = await supabase.rpc("tnc_team_prepare_create", { p_branch_id: branchId, p_alias: candidate });
     if (!error) return candidate;
     if (!error.message.includes("alias unavailable")) throw new Error("Die Verfügbarkeit konnte nicht geprüft werden.");
-    candidate = base + "." + (100000 + crypto.getRandomValues(new Uint32Array(1))[0] % 900000);
+    candidate = base + "." + (100000 + crypto.getRandomValues(new Uint32Array(1))[0]! % 900000);
   }
   throw new Error("Es konnte kein freier Benutzername gefunden werden.");
 }

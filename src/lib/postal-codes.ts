@@ -20,7 +20,7 @@ export function resolvedPostalCode(city: string, selected?: string | null) {
   if (selected && /^\d{5}$/.test(selected) && (!options.length || options.includes(selected))) return selected;
   return options.length === 1 ? options[0]! : "";
 }
-export function teamLocation(branch: {name: string; city?: string | null; postal_code?: string | null}) {
+export function teamLocation(branch: {name: string; city?: string | null | undefined; postal_code?: string | null | undefined}) {
   const city = branch.city?.trim() ?? "";
   const place = [resolvedPostalCode(city, branch.postal_code), city].filter(Boolean).join(" ");
   return [place, branch.name].filter(Boolean).join(" · ");
