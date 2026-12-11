@@ -185,8 +185,9 @@
 .sp-muted {
   font-size: 16px;
 }
-.sp-page td button:hover {
-  text-decoration: underline;
+.sp-page td button:not(.sp-value):hover {
+  text-decoration: underline dotted var(--gold);
+  text-underline-offset: .2em;
 }
 .sp-alert {
   background: #fbe2da;
@@ -439,5 +440,6 @@
   .sp-meter-breakdown :is(th, td) { font-size: .875rem; padding-inline: .2rem; }
 }
 .sp-hint-link { text-decoration: underline; text-decoration-color: var(--gold); text-underline-offset: .2em; }
+.sp-hint-link:focus-visible, .sp-value:focus-visible { outline: 2px solid var(--gold-dark); outline-offset: 2px; }
 .sp-period-sum { display: flex; justify-content: space-between; padding-block: .35rem .7rem; }
 .sp-scroll td[id]:target { outline: 2px solid var(--gold); outline-offset: -2px; background: var(--gold-light); }
