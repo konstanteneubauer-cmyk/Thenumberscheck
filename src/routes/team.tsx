@@ -281,18 +281,6 @@ function TeamPage() {
           <CompanySignature name={access.companyName} />
         </div>
         <div className="header-actions">
-          <Button
-            variant="gold"
-            disabled={!workspace?.branches.length || busy}
-            onClick={() => {
-              setCheckVersion(n => n + 1);
-              setFormOpen(true);
-              setActionError("");
-            }}
-          >
-            <UserPlus size={17} />
-            Ableser hinzufügen
-          </Button>
           <SignOutButton />
         </div>
       </header>
@@ -304,9 +292,6 @@ function TeamPage() {
           <strong>{ownAlias && `${ownAlias} · `}Unternehmensleitung</strong>
           <p>Sie können für alle Standorte von {access.companyName} ablesen.</p>
         </div>
-        <Button variant="gold" asChild>
-          <Link to="/ablesungen">Ablesung starten <ArrowRight size={17} /></Link>
-        </Button>
       </section>
 
       </>}
@@ -377,14 +362,8 @@ function TeamPage() {
                 {visibleReaders.length} {visibleReaders.length === 1 ? "Zugang" : "Zugänge"}
               </span>
             </div>
-            {!workspace.readers.length ? (
-              <div className="setup-card cloud-empty">
-                <UsersRound size={28} />
-                <p>Noch keine Ableser vorhanden. Legen Sie den ersten persönlichen Zugang an.</p>
-              </div>
-            ) : (
               <div className="team-list">
-                <div className="team-list-head team-filter-head">
+                <div className="team-list-head team-filter-head flex-wrap">
                   <BranchSelect branches={branches.map(b => ({id:b.id,name:teamLocation(b)}))} value={filterId} emptyOption="Alle Standorte"
                     ariaLabel="Nach Standort filtern" showCity={false} onValueChange={value => {
                       setBranchFilter(value);
@@ -392,9 +371,29 @@ function TeamPage() {
                     }} />
                   <span>Name</span>
                   <span>Status</span>
-                  <span>Aktionen</span>
+                  <div className="flex flex-wrap items-center justify-between gap-2 max-[1000px]:ml-auto">
+                    <span className="max-[1000px]:hidden">Aktionen</span>
+                    <Button
+                      variant="gold"
+                      disabled={!workspace?.branches.length || busy}
+                      onClick={() => {
+                        setCheckVersion(n => n + 1);
+                        setFormOpen(true);
+                        setActionError("");
+                      }}
+                    >
+                      <UserPlus size={17} />
+                      Ableser hinzufügen
+                    </Button>
+                  </div>
                 </div>
-                {!visibleReaders.length && <p className="team-filter-empty">Keine Ableser an diesem Standort.</p>}
+                {!workspace.readers.length && (
+                  <div className="setup-card cloud-empty">
+                <UsersRound size={28} />
+                <p>Noch keine Ableser vorhanden. Legen Sie den ersten persönlichen Zugang an.</p>
+              </div>
+                )}
+                {workspace.readers.length > 0 && !visibleReaders.length && <p className="team-filter-empty">Keine Ableser an diesem Standort.</p>}
                 {visibleReaders.map((reader, index) => {
                   const key = `${reader.user_id}-${reader.branch_id}`;
                   const expanded = expandedReader === key;
@@ -440,7 +439,6 @@ function TeamPage() {
                   );
                 })}
               </div>
-            )}
           </section>
         </>
       ))}
