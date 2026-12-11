@@ -275,7 +275,7 @@ function HistoryEntry({
             Abgelesen am
             <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
           </label>
-          <label>
+          <label className="report-field">
             Notiz
             <textarea maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />
           </label>
