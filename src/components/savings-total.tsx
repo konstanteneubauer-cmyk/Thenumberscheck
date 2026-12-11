@@ -148,7 +148,7 @@ export function SavingsTotal({
             title={title}
             value={euro(totals[i]!)}
             note={i === 2 ? "Verbrauch und Einkauf" : "Zum sparsamsten Standort"}
-            formula={i === 2 && amountTable(
+            formula={amountTable(
               title,
               "Monat",
               reports.map((r) => ({
