@@ -6,88 +6,47 @@ import { Calculation, Stat, euro } from "./savings-ui";
 
 const titles = ["Strom", "Wasser", "Betriebsmittel"];
 const icons = [Zap, Droplets, Package] as const;
-function breakdown(report: MonthlyReport, index: number) {
-  if (index === 2) {
-    const articles = report.materials.flatMap(({ metric, total }) =>
-      total !== null && total > 0 ? [{ id: metric.id, label: metric.label, total }] : [],
-    );
-    const visible: { id?: string; label: string; total: number }[] = articles
-      .slice(0, 2)
-      .sort((a, b) => b.total - a.total);
-    const rest = articles.slice(2);
-    if (rest.length === 1) visible.push(rest[0]!);
-    if (rest.length > 1)
-      visible.push({
-        label: "Weitere Betriebsmittel",
-        total: sumKnown(rest.map((article) => article.total))!,
-      });
-    return (
-      <div className="sp-material-summary">
-        <b>Sparpotential aller Standorte</b>
-        {visible.map((row, i) => (
-          <div key={i}>
-            {row.id ? (
-              <Link
-                className="sp-hint-link"
-                to="/uebersichten"
-                search={{ monat: report.month, artikel: row.id }}
-              >
-                {row.label}
-              </Link>
-            ) : (
-              <span>{row.label}</span>
-            )}
-            <strong>{euro(row.total)}</strong>
-          </div>
-        ))}
-        {!visible.length && (
-          <p>
-            {report.values[2] === null
-              ? "Keine berechenbaren Daten"
-              : "Kein Sparpotential ermittelt"}
-          </p>
-        )}
-      </div>
-    );
-  }
-  const meter = index === 0 ? report.strom : report.wasser;
-  if (!meter.rows.length) return "Keine Standorte vorhanden.";
+function materialBreakdown(report: MonthlyReport) {
+  const articles = report.materials.flatMap(({ metric, total }) =>
+    total !== null && total > 0 ? [{ id: metric.id, label: metric.label, total }] : [],
+  );
+  const visible: { id?: string; label: string; total: number }[] = articles
+    .slice(0, 2)
+    .sort((a, b) => b.total - a.total);
+  const rest = articles.slice(2);
+  if (rest.length === 1) visible.push(rest[0]!);
+  if (rest.length > 1)
+    visible.push({
+      label: "Weitere Betriebsmittel",
+      total: sumKnown(rest.map((article) => article.total))!,
+    });
   return (
-    <table className="sp-meter-breakdown">
-      <thead>
-        <tr>
-          <th scope="col">Standort</th>
-          <th scope="col">Vergleich mit</th>
-          <th scope="col">Betrag</th>
-        </tr>
-      </thead>
-      <tbody>
-        {meter.rows.map((r) => (
-          <tr key={r.site.id}>
-            <th scope="row">{r.site.name}</th>
-            <td>{r.comparable ? meter.leader?.site.name : "–"}</td>
-            <td>
-              {r.saving === null ? (
-                "Daten fehlen"
-              ) : (
-                <Link
-                  className="sp-hint-link"
-                  to="/uebersichten"
-                  search={{
-                    monat: report.month,
-                    bereich: index === 0 ? "strom" : "wasser",
-                    standort: r.site.id,
-                  }}
-                  aria-label={euro(r.saving) + " im Standortvergleich öffnen · " + r.site.name}
-                >
-                  {euro(r.saving)}
-                </Link>
-              )}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <div className="sp-material-summary">
+      <b>Sparpotential aller Standorte</b>
+      {visible.map((row, i) => (
+        <div key={i}>
+          {row.id ? (
+            <Link
+              className="sp-hint-link"
+              to="/uebersichten"
+              search={{ monat: report.month, artikel: row.id }}
+            >
+              {row.label}
+            </Link>
+          ) : (
+            <span>{row.label}</span>
+          )}
+          <strong>{euro(row.total)}</strong>
+        </div>
+      ))}
+      {!visible.length && (
+        <p>
+          {report.values[2] === null
+            ? "Keine berechenbaren Daten"
+            : "Kein Sparpotential ermittelt"}
+        </p>
+      )}
+    </div>
   );
 }
 function add(values: (number | null)[]) {
@@ -107,7 +66,7 @@ export function SavingsTotal({
   reports: MonthlyReport[];
   options: { id: string; label: string }[];
   onRange: (from: string, to: string) => void;
-  onMonth: (month: string) => void;
+  onMonth: (month: string, meter?: "strom" | "wasser") => void;
 }) {
   const { totals, total, annual } = overview(reports);
   const first = reports[0]!.month,
@@ -197,7 +156,7 @@ export function SavingsTotal({
             title={title}
             value={euro(totals[i]!)}
             note={i === 2 ? "Verbrauch und Einkauf" : "Zum sparsamsten Standort"}
-            formula={amountTable(
+            formula={i === 2 && amountTable(
               title,
               "Monat",
               reports.map((r) => ({
@@ -273,16 +232,26 @@ export function SavingsTotal({
                   </td>
                   {r.values.map((v, i) => (
                     <td key={i} id={"sparbetrag-" + r.month + "-" + i} tabIndex={-1}>
-                      <Calculation
-                        linked
-                        title={titles[i] + " · " + monthName(r.month)}
-                        {...(i === 2
-                          ? { caption: "Gesamt im " + monthName(r.month).split(" ")[0] }
-                          : {})}
-                        formula={breakdown(r, i)}
-                      >
-                        {euro(v)}
-                      </Calculation>
+                      {i === 2 ? (
+                        <Calculation
+                          linked
+                          title={titles[i] + " · " + monthName(r.month)}
+                          caption={"Gesamt im " + monthName(r.month).split(" ")[0]}
+                          formula={materialBreakdown(r)}
+                        >
+                          {euro(v)}
+                        </Calculation>
+                      ) : v === null ? (
+                        euro(v)
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => onMonth(r.month, i === 0 ? "strom" : "wasser")}
+                          aria-label={titles[i] + " · " + monthName(r.month) + " · " + euro(v) + " für alle Standorte anzeigen"}
+                        >
+                          {euro(v)}
+                        </button>
+                      )}
                     </td>
                   ))}
                   <td>

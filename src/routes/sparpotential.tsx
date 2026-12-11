@@ -5,6 +5,7 @@ import { CompanySignature } from "@/components/company-signature";
 import { SignOutButton } from "@/components/sign-out-button";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { flushSync } from "react-dom";
 import { useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
@@ -160,7 +161,17 @@ function SavingsPage() {
                 setId("");
                 setMonth("");
               }}
-              onMonth={(value) => {
+              onMonth={(value, meter) => {
+                if (meter) {
+                  flushSync(() => {
+                    setMonth(value);
+                    setId(meter);
+                  });
+                  const total = document.getElementById("sp-meter-total");
+                  total?.focus({ preventScroll: true });
+                  total?.scrollIntoView({ block: "center" });
+                  return;
+                }
                 setMonth(value);
                 document.getElementById("sp-detail")?.scrollIntoView({ block: "start" });
               }}

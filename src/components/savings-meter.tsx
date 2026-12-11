@@ -206,7 +206,7 @@ export function SavingsMeter({
                 ))}
               </tbody>
               <tfoot>
-                <tr>
+                <tr id="sp-meter-total" tabIndex={-1}>
                   <td colSpan={4}>Alle Standorte</td>
                   <td>
                     <b>{euro(report.total)}</b>
