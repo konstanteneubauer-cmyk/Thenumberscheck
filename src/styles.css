@@ -1416,7 +1416,7 @@
   background: linear-gradient(140deg, var(--card), var(--background));
   color: var(--foreground);
   font-family: inherit;
-  font-size: 1rem;
+  font-size: .8rem;
   line-height: 1.45;
   overflow-wrap: anywhere;
   box-shadow: var(--soft-shadow);
@@ -1432,7 +1432,7 @@
   overflow: auto;
   padding: 1rem 1.25rem 0;
 }
-.comparison-calculation h3 { font: bold 2rem/1.1 var(--font-heading); }
+.comparison-calculation h3 { font: bold 1.6rem/1.1 var(--font-heading); }
 .comparison-calculation footer {
   border-top: 1px solid var(--gold);
   margin: 0 -1.25rem;
@@ -1440,7 +1440,7 @@
   border-radius: 0 0 .85rem .85rem;
   background: linear-gradient(120deg, var(--accent), var(--gold-light));
 }
-.comparison-calculation footer strong { display: block; font-size: 1.25rem; }
+.comparison-calculation footer strong { display: block; font-size: 1rem; }
 
 .monthly-excess {
   display: grid;

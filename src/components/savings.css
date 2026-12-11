@@ -383,7 +383,6 @@
 }
 
 .tnc-tooltip:has(.sp-calculation) {
-  font-size: .8rem;
   max-width: min(28.8rem, calc(100vw - 24px));
   border-radius: .72rem;
 }
@@ -391,13 +390,11 @@
   gap: .6rem;
   padding: .8rem 1rem 0;
 }
-.tnc-tooltip .sp-calculation h3 { font-size: 1.6rem; }
 .tnc-tooltip .sp-calculation footer {
   margin-inline: -1rem;
   padding: .56rem 1rem;
   border-radius: 0 0 .68rem .68rem;
 }
-.tnc-tooltip .sp-calculation footer strong { font-size: 1rem; }
 .sp-material-summary > div,
 .comparison-calculation:has(.sp-material-summary) footer {
   display: flex;
