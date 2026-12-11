@@ -1448,6 +1448,8 @@
   column-gap: 1rem;
   padding: .8rem clamp(1rem, 1.5vw, 1.75rem);
   text-align: left;
+  font-variant-numeric: lining-nums proportional-nums;
+  word-spacing: -0.035em;
   background: var(--month-cream);
   color: var(--foreground);
   font-family: var(--font-heading);
