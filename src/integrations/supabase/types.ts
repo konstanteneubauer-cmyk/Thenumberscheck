@@ -713,6 +713,20 @@ export type Database = {
           user_id: string
         }[]
       }
+      tnc_manage_reading: {
+        Args: {
+          p_branch: string
+          p_delete: boolean
+          p_id: string
+          p_note: string
+          p_old_note: string
+          p_old_recorded_at: string
+          p_old_value: number
+          p_recorded_at: string
+          p_value: number
+        }
+        Returns: boolean
+      }
       tnc_owner_list_deputies: {
         Args: Record<PropertyKey, never>
         Returns: {
