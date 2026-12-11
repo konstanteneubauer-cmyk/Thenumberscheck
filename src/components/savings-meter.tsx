@@ -152,7 +152,7 @@ export function SavingsMeter({
         <div className="sp-body">
           <h3>{water ? "Wasserverbrauch" : "Stromverbrauch"} im Vergleich</h3>
           <div className="sp-scroll">
-            <table>
+            <table className="sp-meter-comparison">
               <thead>
                 <tr>
                   <th>Standort</th>
