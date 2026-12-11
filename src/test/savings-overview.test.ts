@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import {
   overview,
+  peakSavingsDetail,
   savingsReports,
   type SavingsReading,
   type Settings,
@@ -123,4 +124,14 @@ it("projects the displayed total across all four selected partial months without
   expect(overview(reports).annual).toBeNull();
   const result = overview(reports.map((report, i) => ({ ...report, values: values[i]! })));
   expect(result).toMatchObject({ total: 1024.54, annual: 3073.62 });
+});
+
+it("opens the largest category amount even when another month's combined total is higher", () => {
+  const [oct, nov] = savingsReports(settings, [], ["2026-10", "2026-11"], "2026-12-01");
+  const reports = [
+    { ...oct!, values: [0, 100, null], total: 100 },
+    { ...nov!, values: [80, 60, null], total: 140 },
+  ];
+  expect(peakSavingsDetail(reports)).toEqual({ month: "2026-10", metricId: "wasser" });
+  expect(peakSavingsDetail([nov!])).toBeUndefined();
 });

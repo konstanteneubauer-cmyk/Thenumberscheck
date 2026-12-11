@@ -18,7 +18,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { SavingsTotal } from "@/components/savings-total";
 import { SavingsMeter } from "@/components/savings-meter";
 import { readingDetails } from "@/lib/site-history";
-import { savingsReports, type SavingsReading } from "@/lib/savings-overview";
+import { peakSavingsDetail, savingsReports, type SavingsReading } from "@/lib/savings-overview";
 import "@/components/savings.css";
 
 export const Route = createFileRoute("/sparpotential")({
@@ -67,7 +67,7 @@ function SavingsPage() {
   const [range, setRange] = useState<string[]>([]);
   const [month, setMonth] = useState("");
   const [selected, setSelected] = useState("");
-  const [id, setId] = useState("strom");
+  const [id, setId] = useState("");
   const settings = useQuery({
     queryKey: ["comparison-settings", userId, companyId],
     queryFn: () => loadComparisonSettings(companyId, companyName),
@@ -107,11 +107,12 @@ function SavingsPage() {
         : [],
     [data, query.data, from, to, today],
   );
+  const peak = useMemo(() => peakSavingsDetail(reports), [reports]);
   const report =
-    reports.find((r) => r.month === month) ??
+    reports.find((r) => r.month === (month || peak?.month)) ??
     reports.filter((r) => r.month < current && r.total !== null).at(-1) ??
     reports.at(-1);
-  const metric = data?.metrics.find((m) => m.id === id) ?? data?.metrics[0];
+  const metric = data?.metrics.find((m) => m.id === (id || peak?.metricId || "strom")) ?? data?.metrics[0];
   const site = data?.sites.find((s) => s.id === selected) ?? data?.sites[0];
   const details = useMemo(
     () =>
@@ -156,6 +157,7 @@ function SavingsPage() {
               options={options}
               onRange={(a, b) => {
                 setRange([a, b]);
+                setId("");
                 setMonth("");
               }}
               onMonth={(value) => {

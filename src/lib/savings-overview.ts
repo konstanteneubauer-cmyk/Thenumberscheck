@@ -213,6 +213,23 @@ export function savingsReports(
     return { month, strom, wasser, materials, values, total: sumKnown(values), complete };
   });
 }
+export function peakSavingsDetail(reports: MonthlyReport[]) {
+  let highest = 0;
+  let peak: { month: string; metricId: string } | undefined;
+  for (const report of reports) {
+    for (const [index, amount] of report.values.entries()) {
+      if (amount === null || amount <= highest) continue;
+      const metric = index === 0 ? report.strom.metric : index === 1 ? report.wasser.metric
+        : report.materials.reduce<MaterialReport | undefined>((best, article) =>
+            (article.total ?? 0) > (best?.total ?? 0) ? article : best, undefined)?.metric;
+      if (metric) {
+        highest = amount;
+        peak = { month: report.month, metricId: metric.id };
+      }
+    }
+  }
+  return peak;
+}
 export function overview(reports: MonthlyReport[]) {
   const totals = [0, 1, 2].map((index) => sumKnown(reports.map((r) => r.values[index] ?? null)));
   const total = sumKnown(totals);
