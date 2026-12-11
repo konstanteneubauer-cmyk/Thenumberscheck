@@ -110,11 +110,13 @@ function SavingsPage() {
     [data, query.data, from, to, today],
   );
   const peak = useMemo(() => peakSavingsDetail(reports), [reports]);
-  const allMonths = month.endsWith("-all");
-  const yearReports = reports.filter(r => r.month.slice(0, 4) === month.slice(0, 4));
+  const [pickedYear, pickedMonth] = (month || peak?.month || "").split("-");
+  const matchingReports = reports.filter(r =>
+    (pickedYear === "all" || r.month.slice(0, 4) === pickedYear) &&
+    (pickedMonth === "all" || r.month.slice(5) === pickedMonth)
+  );
   const report =
-    (allMonths ? yearReports.at(-1) : undefined) ??
-    reports.find((r) => r.month === (month || peak?.month)) ??
+    matchingReports.at(-1) ??
     reports.filter((r) => r.month < current && r.total !== null).at(-1) ??
     reports.at(-1);
   const metric = data?.metrics.find((m) => m.id === (id || peak?.metricId || "strom")) ?? data?.metrics[0];
@@ -211,8 +213,8 @@ function SavingsPage() {
                   </select>
                 )}
               </div>
-              <PeriodDropdowns periods={reports.map(r => r.month)} allowAllMonths month={allMonths ? "all" : report.month.slice(5)}
-                year={report.month.slice(0, 4)} onChange={(m, y) => setMonth(y + "-" + m)} />
+              <PeriodDropdowns periods={reports.map(r => r.month)} allowAll month={pickedMonth || report.month.slice(5)}
+                year={pickedYear || report.month.slice(0, 4)} onChange={(m, y) => setMonth(y + "-" + m)} />
               <select
                 aria-label="Standort"
                 value={site.id}
@@ -225,7 +227,7 @@ function SavingsPage() {
                 ))}
               </select>
             </div>
-            {(allMonths ? yearReports : [report]).map(period => {
+            {(matchingReports.length ? matchingReports : [report]).map(period => {
               const item = period.materials.find(m => m.metric.id === metric.id);
               return item ? (
                 <MaterialSavings key={period.month} report={item} siteId={site.id} month={period.month} />
