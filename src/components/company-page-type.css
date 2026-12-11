@@ -1,0 +1,40 @@
+/* Type sizes for the company navigation pages, matched by role to Sparpotential. */
+.main-content[data-company-type] {
+  font-size: 14.5px;
+}
+.main-content[data-company-type] .page-heading h1 {
+  font-size: 1.636rem;
+}
+.main-content[data-company-type] .company-signature strong {
+  font-size: clamp(1.105rem, 1.734vw, 1.445rem);
+}
+.main-content[data-company-type] .company-signature > span {
+  font-size: .96rem;
+}
+.main-content[data-company-type] h2 {
+  font-size: 17.425px;
+}
+.main-content[data-company-type] :is(h3, .site-history-name > strong) {
+  font-size: 15.3px;
+}
+.main-content[data-company-type] .site-history-month-title {
+  font-size: 18.7px;
+}
+.main-content[data-company-type] :is(.stat-card h2, .monthly-excess > div > span) {
+  font-size: 12.325px;
+}
+.main-content[data-company-type] :is(.stat-card strong, .monthly-excess strong) {
+  font-size: clamp(16.15px, 1.624vw, 22.525px);
+}
+.main-content[data-company-type] :is(th, small, .status-label, .team-list-head) {
+  font-size: 13.6px;
+}
+.main-content[data-company-type] :is(td, .branch-select-trigger, .site-history-tabs button) {
+  font-size: 14.5px;
+}
+@media (max-width: 760px) {
+  .main-content[data-company-type] :is(h2, .site-history-month-title) { font-size: 17px; }
+  .main-content[data-company-type] :is(.stat-card strong, .monthly-excess strong) { font-size: 17.85px; }
+  .main-content[data-company-type] :is(.stat-card h2, .monthly-excess > div > span) { font-size: 12.75px; }
+  .main-content[data-company-type] :is(th, td, small) { font-size: 14px; }
+}

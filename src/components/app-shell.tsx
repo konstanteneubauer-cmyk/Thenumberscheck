@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { ADMIN_NAV_ACCESS_QUERY_KEY, ADMIN_PENDING_COUNT_QUERY_KEY, checkAdminAccess, fetchAdminPendingRequestCount } from "@/lib/admin-auth";
 import { checkAccountAccess } from "@/lib/account-auth";
 import { BrandLogo, BrandMonogramLight } from "./brand-logo";
+import "./company-page-type.css";
 import type { ReactNode } from "react";
 
 const navigation = [
@@ -118,7 +119,12 @@ export function AppShell({
           <path d="M0 35C100-35 112 110 240 45" className="wave-line" />
         </svg>
       </aside>
-      <main className={setup ? "main-content setup-content" : "main-content"}>{children}</main>
+      <main
+        className={setup ? "main-content setup-content" : "main-content"}
+        data-company-type={companyNavigation.some(item => item.to === location.pathname && item.to !== "/sparpotential") || undefined}
+      >
+        {children}
+      </main>
     </div>
   );
 }
