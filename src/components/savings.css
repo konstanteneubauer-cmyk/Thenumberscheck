@@ -1,7 +1,11 @@
+.sp-header .page-heading h1 { font-size: 1.925rem; }
+.sp-header .company-signature strong { font-size: clamp(1.3rem, 2.04vw, 1.7rem); }
+.sp-header .company-signature > span { font-size: .96rem; }
+.sp-filter h2 { margin-inline-end: .5rem; }
 .sp-page {
-  margin-top: 30px;
+  margin-top: 20px;
   color: var(--foreground);
-  font: 500 17px/1.38 var(--font-sans);
+  font: 500 14.5px/1.38 var(--font-sans);
   min-width: 0;
   container-type: inline-size;
 }
@@ -10,7 +14,7 @@
   background: #fffcf7;
   border: 1px solid var(--border);
   border-radius: 18px;
-  margin: 0 0 24px;
+  margin: 0 0 16px;
   min-width: 0;
 }
 .sp-page h2,
@@ -18,10 +22,10 @@
 .sp-advice b,
 .sp-stats b,
 .sp-stats strong {
-  font: 700 24px/1.27 var(--font-heading);
+  font: 700 20.5px/1.27 var(--font-heading);
 }
 .sp-page h3 {
-  font-size: 21px;
+  font-size: 18px;
 }
 .sp-bar,
 .sp-filter,
@@ -37,14 +41,14 @@
 .sp-bar {
   background: linear-gradient(100deg, #324574, #222e55);
   color: white;
-  padding: 13px 24px;
+  padding: 9px 18px;
   border-radius: 17px 17px 0 0;
   border-bottom: 2px solid #d6a13d;
   flex-wrap: wrap;
 }
 .sp-bar h2 {
   color: white;
-  font-size: 26px;
+  font-size: 22px;
   overflow-wrap: anywhere;
   min-width: 0;
 }
@@ -94,11 +98,11 @@
 }
 .sp-page select {
   max-width: 100%;
-  padding: 11px 16px;
+  padding: 8px 13px;
   border: 1px solid #dfb475;
   background: #fff1d2;
   color: inherit;
-  font: 600 17px var(--font-heading);
+  font: 600 14.5px var(--font-heading);
   border-radius: 12px;
   box-shadow: 0 2px 4px #6548161c;
 }
@@ -117,7 +121,7 @@
   grid-template-columns: 1.04fr 1fr 1.24fr 1.42fr 1.43fr;
 }
 .sp-stats > div {
-  padding: 18px 20px;
+  padding: 12px 16px;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -128,7 +132,7 @@
   background: linear-gradient(120deg, #f9e9c8, #ffdfa0);
 }
 .sp-stats b {
-  font-size: 17px;
+  font-size: 14.5px;
   gap: 7px;
 }
 .sp-stats b svg {
@@ -139,12 +143,12 @@
 }
 .sp-stats strong {
   display: block;
-  margin: 7px 0 4px;
-  font-size: clamp(22px, 2.25cqw, 31px);
+  margin: 4px 0 3px;
+  font-size: clamp(19px, 1.91cqw, 26.5px);
   font-variant-numeric: lining-nums;
 }
 .sp-total > div:nth-child(n + 4) strong {
-  font-size: clamp(25px, 2.6cqw, 35px);
+  font-size: clamp(21px, 2.21cqw, 30px);
 }
 .sp-value {
   cursor: help;
@@ -156,12 +160,12 @@
   border-color: #b78938;
 }
 .sp-page small {
-  font: 500 16px/1.35 var(--font-sans);
+  font: 500 13.6px/1.35 var(--font-sans);
   display: block;
 }
 .sp-body,
 .sp-list {
-  padding: 21px 25px;
+  padding: 12px 18px;
 }
 .sp-body p,
 .sp-list p {
@@ -177,7 +181,7 @@
   font-variant-numeric: tabular-nums;
 }
 .sp-page :is(th, td) {
-  padding: 9px 12px;
+  padding: 6px 10px;
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
 }
@@ -186,7 +190,7 @@
 }
 .sp-page th,
 .sp-muted {
-  font-size: 16px;
+  font-size: 13.6px;
 }
 .sp-page td button:not(.sp-value):hover {
   text-decoration: underline dotted var(--gold);
@@ -204,7 +208,7 @@
   color: #53617d;
 }
 .sp-filter {
-  margin: 15px 0 20px;
+  margin: 0 0 12px;
   flex-wrap: wrap;
 }
 .sp-tabs {
@@ -219,11 +223,11 @@
 .sp-tabs button,
 .sp-tabs select {
   background: transparent;
-  font: 700 17px var(--font-sans);
+  font: 700 14.5px var(--font-sans);
   box-shadow: none;
   border: 0;
   border-radius: 9px;
-  padding: 10px 16px;
+  padding: 7px 13px;
   min-width: 0;
 }
 .sp-tabs button[aria-pressed="true"],
@@ -245,11 +249,11 @@
   border-top: 1px solid var(--border);
 }
 .sp-advice summary {
-  padding: 15px 0;
+  padding: 12px 0;
   gap: 15px;
 }
 .sp-advice b {
-  font-size: 18px;
+  font-size: 15.5px;
 }
 .sp-advice small {
   margin-top: 4px;
@@ -269,7 +273,7 @@
 .sp-advice summary > span:nth-child(3) {
   margin-left: auto;
   text-align: right;
-  font: 700 20px var(--font-heading);
+  font: 700 17px var(--font-heading);
   min-width: 145px;
 }
 .sp-advice[open] summary > svg:last-child {
@@ -302,6 +306,7 @@
   }
 }
 @container (max-width:760px) {
+  .sp-filter h2 { flex-basis: 100%; }
   .sp-meter-annual > div:nth-child(3) { grid-column: 1 / -1; }
   .sp-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));

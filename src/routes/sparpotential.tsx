@@ -131,7 +131,7 @@ function SavingsPage() {
   const material = report?.materials.find((m) => m.metric.id === metric?.id);
   return (
     <AppShell>
-      <header className="dashboard-header">
+      <header className="dashboard-header sp-header">
         <div className="page-heading">
           <h1>Sparpotential</h1>
           <CompanySignature name={companyName} />
@@ -165,8 +165,8 @@ function SavingsPage() {
                 document.getElementById("sp-detail")?.scrollIntoView({ block: "start" });
               }}
             />
-            <h2 id="sp-detail">Details nach Bereich und Standort</h2>
             <div className="sp-filter">
+              <h2 id="sp-detail">Details nach Bereich und Standort</h2>
               <div className="sp-tabs">
                 {["strom", "wasser"].map((t) => (
                   <button
