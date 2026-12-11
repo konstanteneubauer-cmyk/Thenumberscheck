@@ -93,8 +93,11 @@ describe("Ablesungen der Unternehmensleitung", () => {
       { ...row, id: "new", recorded_at: "2026-12-01T10:00:00Z" }, row], next: null });
     readingPhoto.mockResolvedValue("https://example.test/test.jpg");
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "2025" }));
-    fireEvent.click(screen.getByRole("button", { name: "November" }));
+    fireEvent.keyDown(await screen.findByRole("combobox", { name: "Monat" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("option", { name: "November" }));
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Jahr" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("option", { name: "2025" }));
+    expect(screen.getByRole("combobox", { name: "Monat" })).toHaveTextContent("November");
     fireEvent.click(screen.getByRole("button", { name: "Foto ansehen" }));
     expect(await screen.findByRole("img", { name: "Foto der Ablesung" })).toHaveAttribute("src", "https://example.test/test.jpg");
     fireEvent.click(screen.getByRole("button", { name: "Schließen" }));

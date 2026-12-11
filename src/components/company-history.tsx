@@ -1,4 +1,5 @@
 import "./savings.css";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "./ui/button";
@@ -69,21 +70,49 @@ export function CompanyHistory({
   return (
     <section className="report-panel">
       <h2>Ableseverlauf · {site.name}</h2>
-      <div className="sp-tabs w-fit my-3" role="group" aria-label="Bereich">
-        {(Object.keys(categories) as ReadingType[]).map((key) => (
-          <button type="button" className="cursor-pointer"
-            key={key}
-            aria-pressed={type === key}
-            onClick={() => {
-              setType(key);
-              setYear("");
-              setMonth("");
+      <div className="my-3 flex flex-wrap items-center gap-3">
+        <div className="sp-tabs w-fit" role="group" aria-label="Bereich">
+          {(Object.keys(categories) as ReadingType[]).map((key) => (
+            <button type="button" className="cursor-pointer"
+              key={key}
+              aria-pressed={type === key}
+              onClick={() => {
+                setType(key);
+                setYear("");
+                setMonth("");
+                setLimit(30);
+              }}
+            >
+              {categories[key]}
+            </button>
+          ))}
+        </div>
+        {history.isSuccess && (
+          <>
+            <Select value={month || "all"} onValueChange={(value) => {
+              setMonth(value === "all" ? "" : value);
               setLimit(30);
-            }}
-          >
-            {categories[key]}
-          </button>
-        ))}
+            }}>
+              <SelectTrigger aria-label="Monat" className="branch-select-trigger"><SelectValue /></SelectTrigger>
+              <SelectContent align="start" className="branch-select-menu">
+                <SelectItem value="all">Alle Monate</SelectItem>
+                {months.map((m) => <SelectItem key={m} value={m}>{monthLabel(m)}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Select value={year || "all"} onValueChange={(value) => {
+              const nextYear = value === "all" ? "" : value;
+              setYear(nextYear);
+              if (nextYear && month && !rows.some((r) => r.period === nextYear + "-" + month)) setMonth("");
+              setLimit(30);
+            }}>
+              <SelectTrigger aria-label="Jahr" className="branch-select-trigger"><SelectValue /></SelectTrigger>
+              <SelectContent align="start" className="branch-select-menu">
+                <SelectItem value="all">Alle Jahre</SelectItem>
+                {years.map((y) => <SelectItem key={y} value={y}>{y}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </>
+        )}
       </div>
       {history.isError ? (
         <p role="alert">
@@ -94,37 +123,6 @@ export function CompanyHistory({
         <p role="status">Ablesungen werden geladen …</p>
       ) : (
         <>
-          <div className="header-actions flex-wrap my-3" role="group" aria-label="Jahr">
-            {["", ...years].map((y) => (
-              <Button
-                key={y}
-                variant={y === year ? "gold" : "outline"}
-                aria-pressed={y === year}
-                onClick={() => {
-                  setYear(y);
-                  setMonth("");
-                  setLimit(30);
-                }}
-              >
-                {y || "Alle Jahre"}
-              </Button>
-            ))}
-          </div>
-          <div className="header-actions flex-wrap my-3" role="group" aria-label="Monat">
-            {["", ...months].map((m) => (
-              <Button
-                key={m}
-                variant={m === month ? "gold" : "outline"}
-                aria-pressed={m === month}
-                onClick={() => {
-                  setMonth(m);
-                  setLimit(30);
-                }}
-              >
-                {m ? monthLabel(m) : "Alle Monate"}
-              </Button>
-            ))}
-          </div>
           {!filtered.length && <p>Für diese Auswahl sind keine Ablesungen vorhanden.</p>}
           {filtered.slice(0, limit).map(({ reading, period, older }, index) => {
             const delta =
