@@ -87,7 +87,7 @@ export function SavingsTotal({
   const amountTable = (
     title: string,
     heading: string,
-    rows: { label: string; amount: number | null; target?: string }[],
+    rows: { label: string; amount: number | null }[],
   ) => (
     <table className="sp-monthly-amounts" aria-label={title}>
       <thead>
@@ -100,15 +100,7 @@ export function SavingsTotal({
         {rows.map((row) => (
           <tr key={row.label}>
             <td>{row.label}</td>
-            <td>
-              {row.target && row.amount !== null ? (
-                <a className="sp-hint-link" href={"#" + row.target}>
-                  {euro(row.amount)}
-                </a>
-              ) : (
-                euro(row.amount)
-              )}
-            </td>
+            <td>{euro(row.amount)}</td>
           </tr>
         ))}
       </tbody>
@@ -162,7 +154,6 @@ export function SavingsTotal({
               reports.map((r) => ({
                 label: monthName(r.month),
                 amount: r.values[i]!,
-                target: "sparbetrag-" + r.month + "-" + i,
               })),
             )}
           />
