@@ -1374,7 +1374,8 @@
 }
 .site-history-table { width:100%; table-layout:fixed; border-collapse:collapse; text-align:center; font-variant-numeric:tabular-nums; min-width:560px; }
 .site-history-table:has(th:nth-child(4):last-child) { min-width:340px; }
-.site-history-table caption {
+.reading-month-banner { border-radius: 1rem 1rem 0 0; }
+.site-history-table caption, .reading-month-banner {
   padding: .65rem clamp(1rem, 1.5vw, 1.75rem);
   background: var(--sidebar-gradient);
   color: var(--sidebar-foreground);

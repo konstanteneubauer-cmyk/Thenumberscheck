@@ -1,4 +1,5 @@
 import "./savings.css";
+import { Calendar } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -132,7 +133,8 @@ export function CompanyHistory({
             return (
               <div key={reading.id}>
                 {filtered[index - 1]?.period !== period && (
-                  <h3 className="my-3">
+                  <h3 className="reading-month-banner site-history-month-title my-3">
+                    <Calendar aria-hidden="true" />
                     {monthLabel(period.slice(5))} {period.slice(0, 4)}
                   </h3>
                 )}
