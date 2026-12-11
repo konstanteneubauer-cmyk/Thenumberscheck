@@ -13,13 +13,14 @@ import {
 } from "@/lib/reader-workspace";
 
 type ReadingFormProps = {
+  segmentedCategories?: boolean;
   branchId: string;
   materials: ReaderWorkspace["materials"];
   onStart: () => void;
   onSaved: () => void;
 };
 
-export function ReadingForm({ branchId, materials, onStart, onSaved }: ReadingFormProps) {
+export function ReadingForm({ branchId, materials, onStart, onSaved, segmentedCategories = false }: ReadingFormProps) {
   const [readingType, setReadingType] = useState<ReadingType>("strom");
   const [materialId, setMaterialId] = useState("");
   const [value, setValue] = useState("");
@@ -97,32 +98,27 @@ export function ReadingForm({ branchId, materials, onStart, onSaved }: ReadingFo
         </p>
       )}
       <form onSubmit={submitReading} noValidate>
-        <div className="reader-reading-types" role="group" aria-label="Art der Ablesung">
-          <button
-            type="button"
-            className={readingType === "strom" ? "is-active" : ""}
-            onClick={() => { if (readingType !== "strom") resetDraft(); setReadingType("strom"); }}
-          >
-            <Zap size={18} />
-            Strom
-          </button>
-          <button
-            type="button"
-            className={readingType === "wasser" ? "is-active" : ""}
-            onClick={() => { if (readingType !== "wasser") resetDraft(); setReadingType("wasser"); }}
-          >
-            <Droplets size={18} />
-            Wasser
-          </button>
-          <button
-            type="button"
-            className={readingType === "betriebsmittel" ? "is-active" : ""}
-            onClick={() => { if (!isMaterial) resetDraft(); setReadingType("betriebsmittel"); }}
-            disabled={!materials.length}
-          >
-            <Package size={18} />
-            Betriebsmittel
-          </button>
+        <div className={segmentedCategories ? "sp-tabs w-fit mb-5" : "reader-reading-types"} role="group" aria-label="Art der Ablesung">
+          {([
+            ["strom", "Strom", Zap],
+            ["wasser", "Wasser", Droplets],
+            ["betriebsmittel", "Betriebsmittel", Package],
+          ] as const).map(([type, label, Icon]) => (
+            <button
+              key={type}
+              type="button"
+              aria-pressed={readingType === type}
+              className={segmentedCategories ? "cursor-pointer disabled:cursor-not-allowed disabled:opacity-50" : readingType === type ? "is-active" : ""}
+              disabled={type === "betriebsmittel" && !materials.length}
+              onClick={() => {
+                if (readingType !== type) resetDraft();
+                setReadingType(type);
+              }}
+            >
+              {!segmentedCategories && <Icon size={18} />}
+              {label}
+            </button>
+          ))}
         </div>
         <div className="setup-grid">
           {readingType === "betriebsmittel" && (

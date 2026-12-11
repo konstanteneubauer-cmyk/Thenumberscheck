@@ -145,6 +145,7 @@ function SiteReadings({
       )}
       {!historyVisible && (
         <ReadingForm
+          segmentedCategories
           branchId={site.id}
           materials={materials}
           onStart={() => setSaved(false)}
