@@ -13,6 +13,7 @@ import {
 } from "@/lib/reader-workspace";
 
 type ReadingFormProps = {
+  title?: string;
   segmentedCategories?: boolean;
   branchId: string;
   materials: ReaderWorkspace["materials"];
@@ -20,7 +21,7 @@ type ReadingFormProps = {
   onSaved: () => void;
 };
 
-export function ReadingForm({ branchId, materials, onStart, onSaved, segmentedCategories = false }: ReadingFormProps) {
+export function ReadingForm({ branchId, materials, onStart, onSaved, title = "Neue Ablesung", segmentedCategories = false }: ReadingFormProps) {
   const [readingType, setReadingType] = useState<ReadingType>("strom");
   const [materialId, setMaterialId] = useState("");
   const [value, setValue] = useState("");
@@ -90,7 +91,7 @@ export function ReadingForm({ branchId, materials, onStart, onSaved, segmentedCa
     <section className="report-panel reader-capture">
       <h2>
         <Save size={21} />
-        Neue Ablesung
+        {title}
       </h2>
       {error && (
         <p className="field-error" role="alert">

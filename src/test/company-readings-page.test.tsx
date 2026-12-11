@@ -63,7 +63,10 @@ describe("Ablesungen der Unternehmensleitung", () => {
     HTMLElement.prototype.scrollIntoView ??= () => {};
     fireEvent.keyDown(select, { key: "Enter" });
     fireEvent.click(await screen.findByRole("option", { name: "West" }));
-    fireEvent.click(screen.getByRole("button", { name: "Neue Ablesung" }));
+    fireEvent.click(screen.getByRole("button", { name: "Betriebsmittel" }));
+    expect(screen.getByRole("heading", { name: /Erfassungsverlauf/ })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Neue Erfassung" }));
+    expect(screen.getByRole("heading", { name: "Neue Erfassung" })).toBeVisible();
     fireEvent.change(screen.getByLabelText(/Zählerstand/), { target: { value: "700" } });
     await waitFor(() => expect(screen.getByRole("button", { name: "Ablesung speichern" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Ablesung speichern" }));

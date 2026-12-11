@@ -101,7 +101,7 @@ function CompanyReadingsPage() {
                   aria-pressed={view === "capture"}
                   onClick={() => setView("capture")}
                 >
-                  <ClipboardList /> Neue Ablesung
+                  <ClipboardList /> Neue Erfassung
                 </Button>
               </div>
               <SiteReadings
@@ -145,6 +145,7 @@ function SiteReadings({
       )}
       {!historyVisible && (
         <ReadingForm
+          title="Neue Erfassung"
           segmentedCategories
           branchId={site.id}
           materials={materials}

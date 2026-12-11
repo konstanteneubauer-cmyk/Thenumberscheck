@@ -68,7 +68,7 @@ export function CompanyHistory({
   const filtered = inYear.filter((r) => !month || r.period.slice(5) === month);
   return (
     <section className="report-panel">
-      <h2>Ableseverlauf · {site.name}</h2>
+      <h2>{type === "betriebsmittel" ? "Erfassungsverlauf" : "Ableseverlauf"} · {site.name}</h2>
       <div className="my-3 flex flex-wrap items-center gap-3">
         <div className="sp-tabs w-fit" role="group" aria-label="Bereich">
           {(Object.keys(categories) as ReadingType[]).map((key) => (
