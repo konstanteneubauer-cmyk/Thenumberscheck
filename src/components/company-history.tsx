@@ -1,3 +1,4 @@
+import "./savings.css";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "./ui/button";
@@ -68,11 +69,10 @@ export function CompanyHistory({
   return (
     <section className="report-panel">
       <h2>Ableseverlauf · {site.name}</h2>
-      <div className="header-actions flex-wrap my-3" role="group" aria-label="Bereich">
+      <div className="sp-tabs w-fit my-3" role="group" aria-label="Bereich">
         {(Object.keys(categories) as ReadingType[]).map((key) => (
-          <Button
+          <button type="button" className="cursor-pointer"
             key={key}
-            variant={type === key ? "gold" : "outline"}
             aria-pressed={type === key}
             onClick={() => {
               setType(key);
@@ -82,7 +82,7 @@ export function CompanyHistory({
             }}
           >
             {categories[key]}
-          </Button>
+          </button>
         ))}
       </div>
       {history.isError ? (
