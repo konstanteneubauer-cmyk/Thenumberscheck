@@ -1,4 +1,4 @@
-import { CalendarDays, ChartNoAxesColumn, Droplets, Tags, TrendingUp, Zap } from "lucide-react";
+import { CalendarDays, ChartNoAxesColumn, Droplets, Tags, Zap } from "lucide-react";
 import { countedBasis, monthName, monthDay } from "@/lib/site-comparison";
 import type { ReadingDetail } from "@/lib/site-history";
 import type { MeterReport } from "@/lib/savings-overview";
@@ -217,33 +217,6 @@ export function SavingsMeter({
       </section>
       <section className="sp-list">
         <h2>Wo lohnt sich ein Blick?</h2>
-        {alerts.map((a) => {
-          const days = a.highUsageDays!,
-            ratio = a.highUsageDifference!,
-            normal = a.amount! / (1 + ratio);
-          const from = new Date(Date.parse(a.day) - days * 86400000).toISOString().slice(0, 10);
-          return (
-            <Advice
-              key={a.entry.id}
-              icon={TrendingUp}
-              title={"Auffälliger Verbrauch · " + dateLabel(from) + " bis " + dateLabel(a.day)}
-              info={
-                quantity(a.amount) +
-                " in " +
-                days +
-                (days === 1 ? " Tag" : " Tagen") +
-                " gegenüber bisher höchstens " +
-                quantity(normal) +
-                " für dieselbe Dauer."
-              }
-              result={"+" + num(ratio * 100, 1) + " %"}
-              caption={quantity(a.amount! - normal) + " zusätzlich"}
-            >
-              Höchster Tagesverbrauch der letzten unauffälligen Intervalle × {days} ={" "}
-              {quantity(normal)}. ({quantity(a.amount)} ÷ {quantity(normal)} − 1) × 100 %. {advice}
-            </Advice>
-          );
-        })}
         {row.comparable && best && (
           <Advice
             icon={ChartNoAxesColumn}
