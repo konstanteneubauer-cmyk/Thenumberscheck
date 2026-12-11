@@ -128,8 +128,13 @@
 .sp-stats > div + div {
   border-left: 1px solid #dfbf85;
 }
-.sp-total > div:nth-child(4) {
+.sp-total > div:nth-child(4),
+:is(.sp-total, .sp-meter-annual) > div:last-child {
   background: linear-gradient(120deg, #f9e9c8, #ffdfa0);
+}
+:is(.sp-total, .sp-meter-annual) > div:last-child {
+  border: 1px solid rgb(34 46 85 / 55%);
+  border-radius: 10px;
 }
 .sp-stats b {
   font-size: 12.325px;
