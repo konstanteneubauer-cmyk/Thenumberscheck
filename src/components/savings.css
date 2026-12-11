@@ -417,7 +417,6 @@
   background: linear-gradient(90deg, #f8e6bf, #fcf0d7);
 }
 .sp-peak-month td:first-child {
-  box-shadow: inset 4px 0 #c89128;
   font-weight: 700;
 }
 .sp-peak-label {
