@@ -438,3 +438,6 @@
 @media (max-width: 480px) {
   .sp-meter-breakdown :is(th, td) { font-size: .875rem; padding-inline: .2rem; }
 }
+.sp-hint-link { text-decoration: underline; text-decoration-color: var(--gold); text-underline-offset: .2em; }
+.sp-period-sum { display: flex; justify-content: space-between; padding-block: .35rem .7rem; }
+.sp-scroll td[id]:target { outline: 2px solid var(--gold); outline-offset: -2px; background: var(--gold-light); }

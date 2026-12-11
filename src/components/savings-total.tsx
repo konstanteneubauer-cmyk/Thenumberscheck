@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { CalendarDays, ChevronDown, Droplets, Package, Zap } from "lucide-react";
 import { monthName } from "@/lib/site-comparison";
 import { overview, sumKnown, type MonthlyReport } from "@/lib/savings-overview";
@@ -61,7 +62,24 @@ function breakdown(report: MonthlyReport, index: number) {
                 ? `${num(r.excess, 3)} ${unit} × ${num(r.rate, 5)} €/${unit}`
                 : "–"}
             </td>
-            <td>{r.saving === null ? "Daten fehlen" : euro(r.saving)}</td>
+            <td>
+              {r.saving === null ? (
+                "Daten fehlen"
+              ) : (
+                <Link
+                  className="sp-hint-link"
+                  to="/uebersichten"
+                  search={{
+                    monat: report.month,
+                    bereich: index === 0 ? "strom" : "wasser",
+                    standort: r.site.id,
+                  }}
+                  aria-label={euro(r.saving) + " im Standortvergleich öffnen · " + r.site.name}
+                >
+                  {euro(r.saving)}
+                </Link>
+              )}
+            </td>
           </tr>
         ))}
       </tbody>
@@ -106,7 +124,7 @@ export function SavingsTotal({
   const amountTable = (
     title: string,
     heading: string,
-    rows: { label: string; amount: number | null }[],
+    rows: { label: string; amount: number | null; target?: string }[],
   ) => (
     <table className="sp-monthly-amounts" aria-label={title}>
       <thead>
@@ -119,7 +137,15 @@ export function SavingsTotal({
         {rows.map((row) => (
           <tr key={row.label}>
             <td>{row.label}</td>
-            <td>{euro(row.amount)}</td>
+            <td>
+              {row.target && row.amount !== null ? (
+                <a className="sp-hint-link" href={"#" + row.target}>
+                  {euro(row.amount)}
+                </a>
+              ) : (
+                euro(row.amount)
+              )}
+            </td>
           </tr>
         ))}
       </tbody>
@@ -162,6 +188,7 @@ export function SavingsTotal({
         {titles.map((title, i) => (
           <Stat
             key={title}
+            linked
             icon={icons[i]!}
             title={title}
             value={euro(totals[i]!)}
@@ -169,7 +196,11 @@ export function SavingsTotal({
             formula={amountTable(
               title,
               "Monat",
-              reports.map((r) => ({ label: monthName(r.month), amount: r.values[i]! })),
+              reports.map((r) => ({
+                label: monthName(r.month),
+                amount: r.values[i]!,
+                target: "sparbetrag-" + r.month + "-" + i,
+              })),
             )}
           />
         ))}
@@ -197,14 +228,19 @@ export function SavingsTotal({
             ) : (
               <>
                 <b>{period} · Alle Standorte</b>
-                <p>
-                  {add(totals)} = {euro(total)}
-                </p>
+                {amountTable(
+                  "Summe für die Hochrechnung",
+                  "Bereich",
+                  titles.map((label, i) => ({ label, amount: totals[i]! })),
+                )}
+                <div className="sp-period-sum">
+                  <b>Summe</b>
+                  <b>{euro(total)}</b>
+                </div>
                 <b>Hochrechnung auf 12 Monate</b>
                 <p>
                   {euro(total)} ÷ {reports.length} × 12
                 </p>
-                {partial && <p>Teilmonate zählen als ganze Monate.</p>}
               </>
             )
           }
@@ -232,8 +268,9 @@ export function SavingsTotal({
                     {r === best && <span className="sp-peak-label">Größtes Sparpotential</span>}
                   </td>
                   {r.values.map((v, i) => (
-                    <td key={i}>
+                    <td key={i} id={"sparbetrag-" + r.month + "-" + i} tabIndex={-1}>
                       <Calculation
+                        linked={i < 2}
                         title={titles[i] + " · " + monthName(r.month)}
                         {...(i === 2
                           ? { caption: "Gesamt im " + monthName(r.month).split(" ")[0] }

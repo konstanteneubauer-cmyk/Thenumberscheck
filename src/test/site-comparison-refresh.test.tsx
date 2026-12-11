@@ -15,6 +15,7 @@ vi.mock("@/components/sign-out-button", () => ({ SignOutButton: () => null }));
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: { component: ComponentType }) => ({
     options,
+    useSearch: () => ({}),
     useRouteContext: () => ({ access: { userId: "u", companyId: "c", companyName: "Test" } }),
   }),
   Link: ({ children }: { children: ReactNode }) => children,

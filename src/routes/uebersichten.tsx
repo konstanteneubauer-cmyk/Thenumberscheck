@@ -35,6 +35,11 @@ import { loadComparisonSettings, loadComparisonReadings } from "@/lib/site-compa
 
 export const Route = createFileRoute("/uebersichten")({
   ssr: false,
+  validateSearch: (q: Record<string, unknown>): { monat?: string | undefined; bereich?: "strom" | "wasser" | undefined; standort?: string | undefined } => ({
+    monat: typeof q["monat"] === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(q["monat"]) ? q["monat"] : undefined,
+    bereich: q["bereich"] === "strom" || q["bereich"] === "wasser" ? q["bereich"] : undefined,
+    standort: typeof q["standort"] === "string" ? q["standort"] : undefined,
+  }),
   head: () => ({
     meta: [
       { title: "Standortvergleich · TheNumbersCheck" },
@@ -165,8 +170,9 @@ function Standortvergleich() {
   );
   const current = savingsDay(new Date()).slice(0, 7);
   const previous = monthDay(current, -1, 1).slice(0, 7);
-  const [pickedMonth, setMonth] = useState("all");
-  const [category, setCategory] = useState<"strom" | "wasser" | "material">("strom");
+  const target = Route.useSearch();
+  const [pickedMonth, setMonth] = useState(target.monat ?? "all");
+  const [category, setCategory] = useState<"strom" | "wasser" | "material">(target.bereich ?? "strom");
   const [pickedMaterial, setMaterial] = useState("");
   const scope = [access.userId, access.companyId];
   const settings = useQuery({
@@ -275,6 +281,7 @@ function Standortvergleich() {
           ) : (
             <HistoryGrid
               key={access.companyId + ":" + metric.id}
+              targetSite={pickedMonth === target.monat && category === target.bereich ? target.standort : undefined}
               prices={settings.data.prices}
               sites={sites}
               metric={metric}
@@ -294,6 +301,7 @@ const monthFormatter = new Intl.DateTimeFormat("de-DE", { month: "long", timeZon
 const fullMonth = (month: string) => monthFormatter.format(new Date(month + "-15T12:00:00Z"));
 
 function HistoryGrid({
+  targetSite,
   prices,
   sites,
   metric,
@@ -302,6 +310,7 @@ function HistoryGrid({
   periods,
   samples,
 }: {
+  targetSite?: string | undefined;
   prices: UtilityPrices | undefined;
   sites: ComparisonSite[];
   metric: ComparisonMetric;
@@ -310,6 +319,14 @@ function HistoryGrid({
   periods: string[];
   samples: Sample[][];
 }) {
+  useEffect(() => {
+    if (!targetSite) return;
+    const card = document.getElementById("vergleich-" + targetSite);
+    if (card instanceof HTMLDetailsElement) {
+      card.open = true;
+      (card.querySelector(".monthly-excess") ?? card).scrollIntoView?.({ block: "center" });
+    }
+  }, [targetSite]);
   const compareMonth = (month: string, points: Sample[]) => {
     const unit = isStock ? stockUnitForMonth(points, month, metric) : metric.unit;
     return meterMonth(sites, points, month, { ...metric, unit });
@@ -388,7 +405,7 @@ function HistoryGrid({
             ? [...periods, closingDay.slice(0, 7)]
             : periods;
         return (
-          <details className="site-history-card" key={site.id} aria-label={site.name}>
+          <details id={"vergleich-" + site.id} className="site-history-card" key={site.id} aria-label={site.name}>
             <summary>
               <span className="site-history-name">
                 <strong>{site.name}</strong>
