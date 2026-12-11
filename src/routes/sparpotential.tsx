@@ -110,7 +110,10 @@ function SavingsPage() {
     [data, query.data, from, to, today],
   );
   const peak = useMemo(() => peakSavingsDetail(reports), [reports]);
+  const allMonths = month.endsWith("-all");
+  const yearReports = reports.filter(r => r.month.slice(0, 4) === month.slice(0, 4));
   const report =
+    (allMonths ? yearReports.at(-1) : undefined) ??
     reports.find((r) => r.month === (month || peak?.month)) ??
     reports.filter((r) => r.month < current && r.total !== null).at(-1) ??
     reports.at(-1);
@@ -168,7 +171,7 @@ function SavingsPage() {
                     setMonth(value);
                     setId(meter);
                   });
-                  const total = document.getElementById("sp-meter-total");
+                  const total = document.getElementById("sp-meter-total-" + value);
                   total?.focus({ preventScroll: true });
                   total?.scrollIntoView({ block: "center" });
                   return;
@@ -208,7 +211,7 @@ function SavingsPage() {
                   </select>
                 )}
               </div>
-              <PeriodDropdowns periods={reports.map(r => r.month)} month={report.month.slice(5)}
+              <PeriodDropdowns periods={reports.map(r => r.month)} allowAllMonths month={allMonths ? "all" : report.month.slice(5)}
                 year={report.month.slice(0, 4)} onChange={(m, y) => setMonth(y + "-" + m)} />
               <select
                 aria-label="Standort"
@@ -222,16 +225,20 @@ function SavingsPage() {
                 ))}
               </select>
             </div>
-            {material ? (
-              <MaterialSavings report={material} siteId={site.id} month={report.month} />
-            ) : (
-              <SavingsMeter
-                report={metric.id === "wasser" ? report.wasser : report.strom}
-                siteId={site.id}
-                month={report.month}
-                details={details?.get(site.id) ?? []}
-              />
-            )}
+            {(allMonths ? yearReports : [report]).map(period => {
+              const item = period.materials.find(m => m.metric.id === metric.id);
+              return item ? (
+                <MaterialSavings key={period.month} report={item} siteId={site.id} month={period.month} />
+              ) : (
+                <SavingsMeter
+                  key={period.month}
+                  report={metric.id === "wasser" ? period.wasser : period.strom}
+                  siteId={site.id}
+                  month={period.month}
+                  details={details?.get(site.id) ?? []}
+                />
+              );
+            })}
           </>
         )}
         {data && (
