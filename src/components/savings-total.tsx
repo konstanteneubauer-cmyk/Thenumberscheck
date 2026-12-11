@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { CalendarDays, ChevronDown, Droplets, Package, Zap } from "lucide-react";
 import { monthName } from "@/lib/site-comparison";
 import { overview, sumKnown, type MonthlyReport } from "@/lib/savings-overview";
-import { Calculation, Stat, euro, num } from "./savings-ui";
+import { Calculation, Stat, euro } from "./savings-ui";
 
 const titles = ["Strom", "Wasser", "Betriebsmittel"];
 const icons = [Zap, Droplets, Package] as const;
@@ -40,7 +40,6 @@ function breakdown(report: MonthlyReport, index: number) {
     );
   }
   const meter = index === 0 ? report.strom : report.wasser;
-  const unit = index === 0 ? "kWh" : "m³";
   if (!meter.rows.length) return "Keine Standorte vorhanden.";
   return (
     <table className="sp-meter-breakdown">
@@ -48,7 +47,6 @@ function breakdown(report: MonthlyReport, index: number) {
         <tr>
           <th scope="col">Standort</th>
           <th scope="col">Vergleich mit</th>
-          <th scope="col">Rechenweg</th>
           <th scope="col">Betrag</th>
         </tr>
       </thead>
@@ -57,11 +55,6 @@ function breakdown(report: MonthlyReport, index: number) {
           <tr key={r.site.id}>
             <th scope="row">{r.site.name}</th>
             <td>{r.comparable ? meter.leader?.site.name : "–"}</td>
-            <td>
-              {r.excess && r.saving !== null
-                ? `${num(r.excess, 3)} ${unit} × ${num(r.rate, 5)} €/${unit}`
-                : "–"}
-            </td>
             <td>
               {r.saving === null ? (
                 "Daten fehlen"
