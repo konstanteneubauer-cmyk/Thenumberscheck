@@ -96,7 +96,7 @@ export function Calculation({
   linked?: boolean;
 }) {
   const content = (
-    <div className="comparison-calculation">
+    <div className="comparison-calculation sp-calculation">
       <h3>{title}</h3>
       <section>{formula}</section>
       <footer>

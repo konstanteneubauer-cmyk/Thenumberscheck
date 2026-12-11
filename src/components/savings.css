@@ -1,5 +1,5 @@
-.sp-header .page-heading h1 { font-size: 1.925rem; }
-.sp-header .company-signature strong { font-size: clamp(1.3rem, 2.04vw, 1.7rem); }
+.sp-header .page-heading h1 { font-size: 1.636rem; }
+.sp-header .company-signature strong { font-size: clamp(1.105rem, 1.734vw, 1.445rem); }
 .sp-header .company-signature > span { font-size: .96rem; }
 .sp-filter h2 { margin-inline-end: .5rem; }
 .sp-page {
@@ -22,10 +22,10 @@
 .sp-advice b,
 .sp-stats b,
 .sp-stats strong {
-  font: 700 20.5px/1.27 var(--font-heading);
+  font: 700 17.425px/1.27 var(--font-heading);
 }
 .sp-page h3 {
-  font-size: 18px;
+  font-size: 15.3px;
 }
 .sp-bar,
 .sp-filter,
@@ -48,7 +48,7 @@
 }
 .sp-bar h2 {
   color: white;
-  font-size: 22px;
+  font-size: 18.7px;
   overflow-wrap: anywhere;
   min-width: 0;
 }
@@ -132,7 +132,7 @@
   background: linear-gradient(120deg, #f9e9c8, #ffdfa0);
 }
 .sp-stats b {
-  font-size: 14.5px;
+  font-size: 12.325px;
   gap: 7px;
 }
 .sp-stats b svg {
@@ -144,11 +144,11 @@
 .sp-stats strong {
   display: block;
   margin: 4px 0 3px;
-  font-size: clamp(19px, 1.91cqw, 26.5px);
+  font-size: clamp(16.15px, 1.624cqw, 22.525px);
   font-variant-numeric: lining-nums;
 }
 .sp-total > div:nth-child(n + 4) strong {
-  font-size: clamp(21px, 2.21cqw, 30px);
+  font-size: clamp(17.85px, 1.879cqw, 25.5px);
 }
 .sp-value {
   cursor: help;
@@ -253,7 +253,7 @@
   gap: 15px;
 }
 .sp-advice b {
-  font-size: 15.5px;
+  font-size: 13.175px;
 }
 .sp-advice small {
   margin-top: 4px;
@@ -273,7 +273,7 @@
 .sp-advice summary > span:nth-child(3) {
   margin-left: auto;
   text-align: right;
-  font: 700 17px var(--font-heading);
+  font: 700 14.45px var(--font-heading);
   min-width: 145px;
 }
 .sp-advice[open] summary > svg:last-child {
@@ -302,7 +302,7 @@
     padding: 14px;
   }
   .sp-bar h2 {
-    font-size: 22px;
+    font-size: 18.7px;
   }
 }
 @container (max-width:760px) {
@@ -320,11 +320,11 @@
     grid-column: 1/-1;
   }
   .sp-stats b {
-    font-size: 15px;
+    font-size: 12.75px;
   }
   .sp-stats strong,
   .sp-total > div:nth-child(n + 4) strong {
-    font-size: 21px;
+    font-size: 17.85px;
   }
   .sp-body,
   .sp-list,
@@ -367,22 +367,38 @@
     max-width: calc(100% - 40px);
   }
   .sp-page h2 {
-    font-size: 20px;
+    font-size: 17px;
   }
   .sp-value {
     white-space: normal;
   }
 }
 
+.tnc-tooltip:has(.sp-calculation) {
+  font-size: .8rem;
+  max-width: min(28.8rem, calc(100vw - 24px));
+  border-radius: .72rem;
+}
+.comparison-calculation.sp-calculation {
+  gap: .6rem;
+  padding: .8rem 1rem 0;
+}
+.tnc-tooltip .sp-calculation h3 { font-size: 1.6rem; }
+.tnc-tooltip .sp-calculation footer {
+  margin-inline: -1rem;
+  padding: .56rem 1rem;
+  border-radius: 0 0 .68rem .68rem;
+}
+.tnc-tooltip .sp-calculation footer strong { font-size: 1rem; }
 .sp-material-summary > div,
 .comparison-calculation:has(.sp-material-summary) footer {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  gap: 1.5rem;
+  gap: 1.2rem;
 }
 .sp-material-summary > div {
-  padding: .25rem 0;
+  padding: .2rem 0;
   border-bottom: 1px solid var(--border);
 }
 .sp-material-summary strong {
@@ -412,19 +428,19 @@
   font-variant-numeric: tabular-nums;
 }
 .sp-monthly-amounts :is(th, td) {
-  padding-block: .2rem;
+  padding-block: .16rem;
   border-bottom: 1px solid var(--border);
 }
 .sp-monthly-amounts :is(th, td):last-child {
   text-align: right;
-  padding-inline-start: 2rem;
+  padding-inline-start: 1.6rem;
   white-space: nowrap;
 }
 .comparison-calculation:has(.sp-monthly-amounts) footer {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 2rem;
+  gap: 1.6rem;
 }
 
 .sp-meter-breakdown {
@@ -434,7 +450,7 @@
   font-variant-numeric: tabular-nums;
 }
 .sp-meter-breakdown :is(th, td) {
-  padding: .4rem .45rem;
+  padding: .32rem .36rem;
   border-bottom: 1px solid var(--border);
   vertical-align: top;
 }
@@ -446,9 +462,9 @@
   align-items: baseline;
 }
 @media (max-width: 480px) {
-  .sp-meter-breakdown :is(th, td) { font-size: .875rem; padding-inline: .2rem; }
+  .sp-meter-breakdown :is(th, td) { font-size: .7rem; padding-inline: .2rem; }
 }
 .sp-hint-link { text-decoration: underline; text-decoration-color: var(--gold); text-underline-offset: .2em; }
 .sp-hint-link:focus-visible, .sp-value:focus-visible { outline: 2px solid var(--gold-dark); outline-offset: 2px; }
-.sp-period-sum { display: flex; justify-content: space-between; padding-block: .35rem .7rem; }
+.sp-period-sum { display: flex; justify-content: space-between; padding-block: .28rem .56rem; }
 .sp-scroll td[id]:target { outline: 2px solid var(--gold); outline-offset: -2px; background: var(--gold-light); }
