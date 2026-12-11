@@ -421,12 +421,7 @@
   font-weight: 700;
 }
 .sp-peak-label {
-  display: block;
-  width: fit-content;
-  margin-top: 3px;
-  padding: 2px 10px;
-  border-radius: 12px;
-  background: #f0cd89;
+  margin-inline-start: .75rem;
   font-size: 14px;
 }
 .sp-monthly-amounts {
