@@ -1,3 +1,4 @@
+import { PeriodDropdowns } from "@/components/period-dropdowns";
 import { MaterialSavings } from "@/components/material-savings";
 import { SavingsMeasurePanel } from "@/components/savings-measure-panel";
 import { StockAdvicePanel } from "@/components/stock-advice-panel";
@@ -12,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { checkAccountAccess } from "@/lib/account-auth";
 import { savingsDay, savingsMonthWindow } from "@/lib/savings";
 import { listenForReadingChanges } from "@/lib/reading-changes";
-import { monthDay, monthOptions, monthName } from "@/lib/site-comparison";
+import { monthDay, monthOptions } from "@/lib/site-comparison";
 import { loadComparisonSettings } from "@/lib/site-comparison-data";
 
 import { supabase } from "@/integrations/supabase/client";
@@ -207,17 +208,8 @@ function SavingsPage() {
                   </select>
                 )}
               </div>
-              <select
-                aria-label="Verbrauchsmonat"
-                value={report.month}
-                onChange={(e) => setMonth(e.target.value)}
-              >
-                {reports.map((r) => (
-                  <option key={r.month} value={r.month}>
-                    {monthName(r.month)}
-                  </option>
-                ))}
-              </select>
+              <PeriodDropdowns periods={reports.map(r => r.month)} month={report.month.slice(5)}
+                year={report.month.slice(0, 4)} onChange={(m, y) => setMonth(y + "-" + m)} />
               <select
                 aria-label="Standort"
                 value={site.id}

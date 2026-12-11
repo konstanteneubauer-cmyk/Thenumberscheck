@@ -1,3 +1,4 @@
+import { PeriodDropdowns } from "@/components/period-dropdowns";
 import { countedUnit } from "@/lib/material-unit";
 import { branchPrice, sitePrice, type UtilityPrices } from "@/lib/utility-prices";
 import { MonthlyExcess } from "@/components/monthly-excess";
@@ -172,7 +173,8 @@ function Standortvergleich() {
   const current = savingsDay(new Date()).slice(0, 7);
   const previous = monthDay(current, -1, 1).slice(0, 7);
   const target = Route.useSearch();
-  const [pickedMonth, setMonth] = useState(target.monat ?? "all");
+  const [pickedMonth, setMonth] = useState(target.monat?.slice(5) ?? "all");
+  const [year, setYear] = useState(target.monat?.slice(0, 4) ?? "all");
   const [category, setCategory] = useState<"strom" | "wasser" | "material">(target.artikel ? "material" : target.bereich ?? "strom");
   const [pickedMaterial, setMaterial] = useState(target.artikel ?? "");
   const scope = [access.userId, access.companyId];
@@ -182,7 +184,6 @@ function Standortvergleich() {
     refetchInterval: 60_000,
   });
   const allMonths = pickedMonth === "all";
-  const month = allMonths ? current : pickedMonth;
   const earliest = settings.data?.earliest;
   const firstOption = earliest && earliest < previous ? earliest : previous;
   const months = monthOptions(current, firstOption);
@@ -192,10 +193,15 @@ function Standortvergleich() {
   const metric = isStock
     ? (materials.find((m) => m.id === pickedMaterial) ?? materials[0])
     : metrics.find((m) => m.id === category);
-  const visibleMonths = allMonths ? months.map(({ id }) => id).reverse() : [month];
-  // Earlier readings supply a baseline for the first visible month.
-  const baselineMonths = allMonths ? [] : [...historyMonths(month).slice(0, -1), ...historyMonths(monthDay(month, -3, 1).slice(0, 7))];
-  const queryMonths = [...visibleMonths, ...baselineMonths];
+  const periods = months.map(({ id }) => id);
+  const visibleMonths = periods.filter(p =>
+    (year === "all" || p.startsWith(year + "-")) && (allMonths || p.slice(5) === pickedMonth)
+  ).reverse();
+  // Include earlier readings for the interval comparisons in filtered months.
+  const baselineMonths = year === "all" && allMonths ? [] : visibleMonths.flatMap(p =>
+    [...historyMonths(p).slice(0, -1), ...historyMonths(monthDay(p, -3, 1).slice(0, 7))]
+  );
+  const queryMonths = [...new Set([...visibleMonths, ...baselineMonths])];
   const sites = settings.data?.sites ?? [];
   const readings = useQueries({
     queries: queryMonths.map((period) => ({
@@ -265,16 +271,13 @@ function Standortvergleich() {
                 </button>
               )}
             </div>
-            <Choice
-              label="Vergleichsmonat"
-              value={pickedMonth}
-              displayValue={allMonths ? "Alle Monate" : undefined}
-              options={[{ id: "all", label: "Filter entfernen" }, ...months]}
-              onChange={setMonth}
-            />
+            <PeriodDropdowns periods={periods} month={pickedMonth} year={year} allowAll
+              onChange={(m, y) => { setMonth(m); setYear(y); }} />
           </div>
           {!metric ? (
             <p>Keine Betriebsmittel hinterlegt.</p>
+          ) : !visibleMonths.length ? (
+            <p>Für diese Auswahl sind keine Monate vorhanden.</p>
           ) : active.some((query) => query.isError) ? (
             <LoadError retry={() => active.forEach((query) => void query.refetch())} />
           ) : active.some((query) => query.isPending) ? (
@@ -282,12 +285,12 @@ function Standortvergleich() {
           ) : (
             <HistoryGrid
               key={access.companyId + ":" + metric.id}
-              targetSite={pickedMonth === target.monat && category === target.bereich ? target.standort : undefined}
+              targetSite={year + "-" + pickedMonth === target.monat && category === target.bereich ? target.standort : undefined}
               prices={settings.data.prices}
               sites={sites}
               metric={metric}
               isStock={isStock}
-              allMonths={allMonths}
+              allMonths={allMonths && year === "all"}
               periods={visibleMonths}
               samples={readings.map((query) => query.data ?? [])}
             />
@@ -444,7 +447,7 @@ function HistoryGrid({
                   const flagged = value != null && value >= materialDifference - 1e-12;
                   return (
                     <span key={month}>
-                      <span>{fullMonth(month)}</span>
+                      <span>{periods[0]?.slice(0, 4) === lastPeriod.slice(0, 4) ? fullMonth(month) : monthName(month)}</span>
                       <MouseHint content={calculation}><strong
                         className={flagged || warning ? "is-high" : ""}
                         aria-label={value == null ? "Nicht vergleichbar" : undefined}

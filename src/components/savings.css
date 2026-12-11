@@ -467,3 +467,8 @@
 .sp-hint-link:focus-visible, .sp-value:focus-visible { outline: 2px solid var(--gold-dark); outline-offset: 2px; }
 .sp-period-sum { display: flex; justify-content: space-between; padding-block: .28rem .56rem; }
 .sp-scroll td[id]:target { outline: 2px solid var(--gold); outline-offset: -2px; background: var(--gold-light); }
+
+.sp-filter > .branch-select-trigger { font-size: 14.5px; }
+@media (max-width: 760px) {
+  .sp-filter > .branch-select-trigger { font-size: 14px; }
+}

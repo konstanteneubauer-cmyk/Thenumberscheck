@@ -1265,8 +1265,8 @@
 .handover-channels { display:flex; flex-wrap:wrap; gap:8px; }
 .handover-channels > * { flex:1 1 155px; }
 
-.comparison-filters { display:flex; flex-wrap:wrap; gap:12px; margin:22px 0 24px; }
-.comparison-filters .branch-select-trigger { min-height:44px; padding-inline:16px; }
+.comparison-filters { display:flex; align-items:center; flex-wrap:wrap; gap:12px; margin:22px 0 24px; }
+.comparison-filters :where(.site-history-tabs) .branch-select-trigger { min-height:44px; padding-inline:16px; }
 .comparison-page { display:grid; gap:20px; min-width:0; }
 .comparison-notice { display:flex; align-items:center; gap:20px; min-width:0; padding:clamp(18px,2.4vw,36px);
   background:var(--surface-gradient); color:var(--foreground); border:1px solid var(--border);

@@ -1,6 +1,6 @@
 import "./savings.css";
 import { Calendar } from "lucide-react";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
+import { PeriodDropdowns } from "./period-dropdowns";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "./ui/button";
@@ -64,9 +64,7 @@ export function CompanyHistory({
     reading,
     period: localDateTimeValue(new Date(reading.recorded_at)).slice(0, 7),
   }));
-  const years = [...new Set(rows.map((r) => r.period.slice(0, 4)))];
   const inYear = rows.filter((r) => !year || r.period.startsWith(year));
-  const months = [...new Set(inYear.map((r) => r.period.slice(5)))].sort().reverse();
   const filtered = inYear.filter((r) => !month || r.period.slice(5) === month);
   return (
     <section className="report-panel">
@@ -89,30 +87,12 @@ export function CompanyHistory({
           ))}
         </div>
         {history.isSuccess && (
-          <>
-            <Select value={month || "all"} onValueChange={(value) => {
-              setMonth(value === "all" ? "" : value);
+          <PeriodDropdowns periods={rows.map(r => r.period)} month={month || "all"} year={year || "all"} allowAll
+            onChange={(m, y) => {
+              setMonth(m === "all" ? "" : m);
+              setYear(y === "all" ? "" : y);
               setLimit(30);
-            }}>
-              <SelectTrigger aria-label="Monat" className="branch-select-trigger"><SelectValue /></SelectTrigger>
-              <SelectContent align="start" className="branch-select-menu">
-                <SelectItem value="all">Alle Monate</SelectItem>
-                {months.map((m) => <SelectItem key={m} value={m}>{monthLabel(m)}</SelectItem>)}
-              </SelectContent>
-            </Select>
-            <Select value={year || "all"} onValueChange={(value) => {
-              const nextYear = value === "all" ? "" : value;
-              setYear(nextYear);
-              if (nextYear && month && !rows.some((r) => r.period === nextYear + "-" + month)) setMonth("");
-              setLimit(30);
-            }}>
-              <SelectTrigger aria-label="Jahr" className="branch-select-trigger"><SelectValue /></SelectTrigger>
-              <SelectContent align="start" className="branch-select-menu">
-                <SelectItem value="all">Alle Jahre</SelectItem>
-                {years.map((y) => <SelectItem key={y} value={y}>{y}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </>
+            }} />
         )}
       </div>
       {history.isError ? (

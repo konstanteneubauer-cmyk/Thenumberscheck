@@ -145,12 +145,12 @@ it("updates the open comparison and its open details after a remote correction w
   expect(loadComparisonReadings.mock.calls.length).toBeGreaterThan(1);
   HTMLElement.prototype.scrollIntoView ??= () => {};
   const page = within(document.body);
-  const picker = page.getByRole("combobox", { name: "Vergleichsmonat" });
+  const picker = page.getByRole("combobox", { name: "Monat" });
   expect(picker).toHaveTextContent("Alle Monate");
   expect(page.getByText("November 2026 bis Dezember 2026")).toBeTruthy();
   fireEvent.keyDown(picker, { key: "Enter" });
-  fireEvent.click(page.getByRole("option", { name: "November 2026" }));
-  expect(picker).toHaveTextContent("November 2026");
+  fireEvent.click(page.getByRole("option", { name: "November" }));
+  expect(picker).toHaveTextContent("November");
   for (const card of document.querySelectorAll(".site-history-card")) {
     expect(card.querySelectorAll("caption")).toHaveLength(1);
     expect(card.querySelector("caption")).toHaveTextContent("November 2026");
@@ -158,7 +158,7 @@ it("updates the open comparison and its open details after a remote correction w
   }
   expect(b.querySelector("caption")).toHaveTextContent("November 2026");
   fireEvent.keyDown(picker, { key: "Enter" });
-  fireEvent.click(page.getByRole("option", { name: "Filter entfernen" }));
+  fireEvent.click(page.getByRole("option", { name: "Alle Monate" }));
   expect(picker).toHaveTextContent("Alle Monate");
   client.clear();
 });
