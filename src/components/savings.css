@@ -110,6 +110,9 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
   background: linear-gradient(105deg, #f8eedb, #fdf7eb, #f8eedb);
 }
+.sp-meter-annual {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
 .sp-total {
   grid-template-columns: 1.04fr 1fr 1.24fr 1.42fr 1.43fr;
 }
@@ -299,6 +302,7 @@
   }
 }
 @container (max-width:760px) {
+  .sp-meter-annual > div:nth-child(3) { grid-column: 1 / -1; }
   .sp-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

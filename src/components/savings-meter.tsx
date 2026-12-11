@@ -75,6 +75,7 @@ export function SavingsMeter({
       )}
     </>
   );
+  const annual = full && saving !== null && saving > 0 ? saving * 12 : null;
   const advice = water
     ? "Auslastung, Spültechnik und Sanitäranlagen prüfen."
     : "Gerätelaufzeiten und Betriebsabläufe prüfen.";
@@ -88,7 +89,7 @@ export function SavingsMeter({
           </h2>
           <span>{monthName(month)}</span>
         </div>
-        <div className="sp-stats">
+        <div className={annual === null ? "sp-stats" : "sp-stats sp-meter-annual"}>
           <Stat
             title="Verbrauch"
             value={quantity(amount)}
@@ -132,6 +133,21 @@ export function SavingsMeter({
             note={rate === null ? "Preis fehlt" : "bei " + num(rate, 5) + " €/" + unit}
             formula={formula}
           />
+          {annual !== null && (
+            <Stat
+              icon={CalendarDays}
+              title="Hochrechnung des Mehrverbrauchs"
+              value={euro(annual)}
+              note="pro Jahr"
+              formula={
+                <>
+                  <p>{euro(saving)} × 12 Monate</p>
+                  <p>Bei gleichbleibendem Mehrverbrauch gegenüber {best?.site.name}.</p>
+                  <p>Die Gesamtübersicht verwendet den Mittelwert aller gewählten Monate.</p>
+                </>
+              }
+            />
+          )}
         </div>
         <div className="sp-body">
           <h3>{water ? "Wasserverbrauch" : "Stromverbrauch"} im Vergleich</h3>
@@ -282,18 +298,6 @@ export function SavingsMeter({
           >
             {quantity(amount)} × ({num(rate, 5)} − {num(row.best.rate, 5)}) €/kWh. Vertragslaufzeit
             und Grundpreis prüfen. Diese Alternative wird nicht zur Gesamtsumme addiert.
-          </Advice>
-        )}
-        {full && saving !== null && saving > 0 && (
-          <Advice
-            icon={CalendarDays}
-            title="Hochrechnung des Mehrverbrauchs"
-            info={"Bei gleichbleibendem Mehrverbrauch gegenüber " + best?.site.name + "."}
-            result={euro(saving * 12)}
-            caption="pro Jahr"
-          >
-            {euro(saving)} × 12 Monate. Die Gesamtübersicht verwendet den Mittelwert aller gewählten
-            Monate.
           </Advice>
         )}
         {saving === null && (
