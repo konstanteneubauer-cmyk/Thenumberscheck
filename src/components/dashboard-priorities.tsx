@@ -198,7 +198,7 @@ export function DashboardPriorities({
   const energyMonth = previousMonth;
   const measured = energy?.row.measured;
   const full =
-    measured?.from === month + "-01" && (measured.whole || measured.to === monthDay(month, 1, 0));
+    measured?.from === previousMonth + "-01" && (measured.whole || measured.to === monthDay(previousMonth, 1, 0));
   const missing = materials.find(
     (m) => Number(snapshot?.stocks.get(site.id)?.get(m.id)?.value) === 0,
   );
