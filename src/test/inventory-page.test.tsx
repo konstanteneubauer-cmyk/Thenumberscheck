@@ -75,7 +75,13 @@ it("bewertet die letzte Zählung je Standort und zeigt den Bedarf des gewählten
   expect(low).toHaveTextContent("Seife · 4 Flaschen");
   expect(low).toHaveTextContent("Müllbeutel · 9 Pakete");
   expect(low).not.toHaveTextContent("Papier");
-  expect(await screen.findByText("Ost · 2 Flaschen")).toBeTruthy();
+  const ost = (await screen.findByRole("heading", { name: "Ost" })).parentElement!;
+  expect(ost).toHaveTextContent("Seife · 2 Flaschen");
+  expect(ost).toHaveTextContent("Müllbeutel · 9 Pakete");
+  expect(screen.getAllByRole("heading", { level: 4 }).map((h) => h.textContent)).toEqual([
+    "Ost",
+    "West",
+  ]);
   fireEvent.keyDown(screen.getByLabelText("Standort"), { key: "Enter" });
   fireEvent.click(await screen.findByRole("option", { name: "West" }));
   expect(await screen.findByText("0 Flaschen")).toBeTruthy();
@@ -83,6 +89,8 @@ it("bewertet die letzte Zählung je Standort und zeigt den Bedarf des gewählten
   expect(screen.getByText("Was wird als Nächstes knapp?").parentElement).not.toHaveTextContent(
     "Seife",
   );
-  expect(await screen.findByText("Nord · 4 Flaschen")).toBeTruthy();
+  expect((await screen.findByRole("heading", { name: "Nord" })).parentElement).toHaveTextContent(
+    "Seife · 4 Flaschen",
+  );
   expect(screen.queryByRole("link")).toBeNull();
 });
