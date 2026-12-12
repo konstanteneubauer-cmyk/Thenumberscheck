@@ -1,0 +1,305 @@
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { ArrowRightLeft, ClipboardList, MapPin } from "lucide-react";
+import { Button } from "./ui/button";
+import { euro, dateLabel } from "./savings-ui";
+import { loadComparisonSettings, loadComparisonReadings } from "@/lib/site-comparison-data";
+import { loadSiteReadings, type HistoryCursor, type SiteReading } from "@/lib/company-readings";
+import { countedUnit } from "@/lib/material-unit";
+import { savingsDay } from "@/lib/savings";
+import { savingsReports } from "@/lib/savings-overview";
+import { monthName, monthDay } from "@/lib/site-comparison";
+import { branchPrice, priceNumber } from "@/lib/utility-prices";
+import "./savings.css";
+
+async function latestStock(site: string, ids: string[], today: string, signal: AbortSignal) {
+  const remaining = new Set(ids);
+  const items = new Map<string, SiteReading>();
+  let cursor: HistoryCursor | null = null;
+  while (remaining.size) {
+    signal.throwIfAborted();
+    const page = await loadSiteReadings(site, cursor, "betriebsmittel");
+    for (const r of page.readings) {
+      if (
+        r.material_id &&
+        savingsDay(new Date(r.recorded_at)) <= today &&
+        remaining.delete(r.material_id)
+      )
+        items.set(r.material_id, r);
+    }
+    cursor = page.next;
+    if (!cursor) break;
+  }
+  return items;
+}
+
+export function DashboardPriorities({
+  companyId,
+  companyName,
+  userId,
+}: {
+  companyId: string;
+  companyName: string;
+  userId: string;
+}) {
+  const [picked, setPicked] = useState("");
+  const today = savingsDay(new Date());
+  const month = monthDay(today.slice(0, 7), -1, 1).slice(0, 7);
+  const settings = useQuery({
+    queryKey: ["comparison-settings", userId, companyId],
+    queryFn: () => loadComparisonSettings(companyId, companyName),
+    refetchInterval: 60000,
+  });
+  const data = settings.data;
+  const sites = data?.sites ?? [];
+  const site = sites.find((s) => s.id === picked) ?? sites[0];
+  const materials = (data?.metrics ?? []).filter((m) => m.id !== "strom" && m.id !== "wasser");
+  const readings = useQuery({
+    queryKey: [
+      "dashboard-priorities",
+      userId,
+      companyId,
+      today,
+      sites.map((s) => s.id),
+      materials.map((m) => m.id),
+    ],
+    enabled: !!site,
+    refetchInterval: 60000,
+    queryFn: async ({ signal }) => {
+      const [stocks, meters] = await Promise.all([
+        Promise.all(
+          sites.map((s) =>
+            latestStock(
+              s.id,
+              materials.map((m) => m.id),
+              today,
+              signal,
+            ),
+          ),
+        ),
+        Promise.all(
+          (["strom", "wasser"] as const).map(async (type) =>
+            (await loadComparisonReadings(companyId, month, type, signal)).map((r) => ({
+              ...r,
+              reading_type: type,
+              material_id: null,
+            })),
+          ),
+        ),
+      ]);
+      return { stocks: new Map(sites.map((s, i) => [s.id, stocks[i]!])), meters: meters.flat() };
+    },
+  });
+  if (settings.isError || readings.isError)
+    return (
+      <p role="alert">
+        Standortübersicht konnte nicht geladen werden.{" "}
+        <Button
+          onClick={() => {
+            void settings.refetch();
+            if (site) void readings.refetch();
+          }}
+        >
+          Erneut versuchen
+        </Button>
+      </p>
+    );
+  if (!data) return <p role="status">Standorte werden geladen …</p>;
+  if (!site) return null;
+  const snapshot = readings.data;
+  const report = snapshot && savingsReports(data, snapshot.meters, [month], today)[0];
+  const energy =
+    report &&
+    [report.strom, report.wasser]
+      .flatMap((m) => {
+        const row = m.rows.find((r) => r.site.id === site.id);
+        return row?.saving && row.saving > 0 ? [{ metric: m.metric, row, saving: row.saving }] : [];
+      })
+      .sort((a, b) => b.saving - a.saving)[0];
+  const measured = energy?.row.measured;
+  const full =
+    measured?.from === month + "-01" && (measured.whole || measured.to === monthDay(month, 1, 0));
+  const missing = materials.find(
+    (m) => Number(snapshot?.stocks.get(site.id)?.get(m.id)?.value) === 0,
+  );
+  const last = missing && snapshot?.stocks.get(site.id)?.get(missing.id);
+  const donor =
+    missing &&
+    sites
+      .filter((s) => s.id !== site.id)
+      .flatMap((s) => {
+        const r = snapshot?.stocks.get(s.id)?.get(missing.id);
+        return r &&
+          last &&
+          countedUnit(1, r.unit) === countedUnit(1, last.unit) &&
+          Number(r.value) > 0
+          ? [{ site: s, reading: r }]
+          : [];
+      })
+      .sort((a, b) => Number(b.reading.value) - Number(a.reading.value))[0];
+  const purchase = materials
+    .flatMap((m) => {
+      const own = priceNumber(branchPrice(m.tariff, site.id));
+      if (own === null) return [];
+      return sites
+        .filter((s) => s.id !== site.id)
+        .flatMap((other) => {
+          const price = priceNumber(branchPrice(m.tariff, other.id));
+          return price !== null && price < own
+            ? [{ metric: m, own, price, other, delta: own - price }]
+            : [];
+        });
+    })
+    .sort((a, b) => b.delta - a.delta)[0];
+  const tasks = [];
+  if (missing && last)
+    tasks.push({
+      title: missing.label + " fehlt",
+      detail:
+        "Zuletzt gezählt am " +
+        dateLabel(savingsDay(new Date(last.recorded_at))) +
+        " · Bestand prüfen.",
+      value: "0 " + countedUnit(0, last.unit),
+    });
+  if (energy)
+    tasks.push({
+      title: energy.metric.label + "verbrauch prüfen",
+      detail:
+        monthName(month) +
+        " · " +
+        (energy.metric.id === "strom"
+          ? "Gerätelaufzeiten prüfen."
+          : "Wasserverbrauch und mögliche Leckagen prüfen."),
+      value: euro(energy.saving) + " geschätztes Sparpotential",
+      annual: full
+        ? euro(energy.saving) + " × 12 = " + euro(energy.saving * 12) + " pro Jahr"
+        : undefined,
+    });
+  if (purchase)
+    tasks.push({
+      title: purchase.metric.label + " günstiger einkaufen",
+      detail: "Einkaufskondition von " + purchase.other.name + " prüfen.",
+      value: euro(purchase.delta) + " je " + countedUnit(1, purchase.metric.unit) + " möglich",
+    });
+  return (
+    <section className="sp-page mb-6">
+      <h2>Standorte im Überblick</h2>
+      <div className="my-4 flex flex-wrap gap-3" aria-label="Standortauswahl">
+        {sites.map((s) => (
+          <Button
+            key={s.id}
+            aria-pressed={s.id === site.id}
+            variant={site.id === s.id ? "gold" : "outline"}
+            onClick={() => setPicked(s.id)}
+          >
+            <MapPin />
+            {s.name}
+          </Button>
+        ))}
+      </div>
+      {!snapshot ? (
+        <p role="status">Bestände und Sparpotential werden geladen …</p>
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
+          <section className="sp-panel">
+            <div className="sp-bar">
+              <ClipboardList />
+              <h2>{site.name} · Prüfreihenfolge</h2>
+            </div>
+            <ol className="px-4">
+              {tasks.map((task, i) => (
+                <li
+                  className="flex items-start gap-3 border-b border-border py-3 last:border-0"
+                  key={task.title}
+                >
+                  <b className="rounded-full border border-gold px-2">{i + 1}</b>
+                  <div>
+                    <h3>{task.title}</h3>
+                    <p>{task.detail}</p>
+                    <strong>{task.value}</strong>
+                    {task.annual && <p>Jahreshochrechnung · {task.annual}</p>}
+                  </div>
+                </li>
+              ))}
+            </ol>
+            {!tasks.length && (
+              <p className="p-4">
+                Aus den vorhandenen Zählungen und Preisen ergibt sich aktuell kein konkreter
+                Prüfpunkt.
+              </p>
+            )}
+          </section>
+          <section className="sp-panel">
+            <div className="sp-bar">
+              <ArrowRightLeft />
+              <h2>
+                {donor && purchase && donor.site.id === purchase.other.id
+                  ? "Vergleich mit " + donor.site.name
+                  : "Standorte im Vergleich"}
+              </h2>
+            </div>
+            <div className="sp-body space-y-3">
+              {missing && last && (
+                <div>
+                  <h3>Bestand {missing.label}</h3>
+                  <p>
+                    {site.name} · 0 {countedUnit(0, last.unit)}
+                  </p>
+                  {donor ? (
+                    <p>
+                      {donor.site.name} · {Number(donor.reading.value).toLocaleString("de-DE")}{" "}
+                      {countedUnit(Number(donor.reading.value), donor.reading.unit)} Gesamtbestand ·
+                      Eigenbedarf prüfen.
+                    </p>
+                  ) : (
+                    <p>Kein positiver Vergleichsbestand erfasst.</p>
+                  )}
+                </div>
+              )}
+              {purchase && (
+                <div>
+                  <h3>Preis {purchase.metric.label}</h3>
+                  <p>
+                    {site.name} · {euro(purchase.own)} netto je{" "}
+                    {countedUnit(1, purchase.metric.unit)}
+                  </p>
+                  <p>
+                    {purchase.other.name} · {euro(purchase.price)} netto je{" "}
+                    {countedUnit(1, purchase.metric.unit)}
+                  </p>
+                </div>
+              )}
+              {energy && !missing && !purchase && (
+                <p>
+                  {energy.metric.label} · Vergleich mit{" "}
+                  {report?.[energy.metric.id === "strom" ? "strom" : "wasser"].leader?.site.name} im{" "}
+                  {monthName(month)}.
+                </p>
+              )}
+              <Button variant="outline" asChild>
+                <Link
+                  to="/uebersichten"
+                  search={{
+                    standort: site.id,
+                    ...(energy
+                      ? {
+                          monat: month,
+                          bereich:
+                            energy.metric.id === "strom" ? ("strom" as const) : ("wasser" as const),
+                        }
+                      : purchase
+                        ? { artikel: purchase.metric.id }
+                        : {}),
+                  }}
+                >
+                  Standortvergleich öffnen
+                </Link>
+              </Button>
+            </div>
+          </section>
+        </div>
+      )}
+    </section>
+  );
+}
