@@ -96,6 +96,20 @@
 .inventory-question a {
   margin: 0.55rem 0.4rem 0 0;
 }
+@media (width > 860px) {
+  .inventory-layout {
+    row-gap: 1rem;
+  }
+  .inventory-stock {
+    grid-row: 1 / span 2;
+    grid-template-rows: subgrid;
+    align-self: stretch;
+    align-items: start;
+  }
+  .inventory-needs {
+    grid-area: 2 / 2;
+  }
+}
 @media (max-width: 860px) {
   .inventory-layout {
     grid-template-columns: minmax(0, 1fr);
