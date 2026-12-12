@@ -44,28 +44,6 @@ function quantity(r: SiteReading) {
   return n.toLocaleString("de-DE", { maximumFractionDigits: 6 }) + " " + countedUnit(n, r.unit);
 }
 
-// Estimate from the latest uninterrupted counting period, stopping at a restock or unit change.
-function estimatedDays(readings: SiteReading[]) {
-  const newest = readings[0];
-  if (!newest) return null;
-  let previous = newest;
-  let declines = 0;
-  for (const older of readings.slice(1, 7)) {
-    if (
-      older.unit !== newest.unit ||
-      Number(older.value) < Number(previous.value) ||
-      Date.parse(older.recorded_at) >= Date.parse(previous.recorded_at)
-    )
-      break;
-    if (Number(older.value) > Number(previous.value)) declines++;
-    previous = older;
-  }
-  if (declines < 2) return null;
-  const elapsedDays =
-    (Date.parse(newest.recorded_at) - Date.parse(previous.recorded_at)) / 86400000;
-  return (Number(newest.value) * elapsedDays) / (Number(previous.value) - Number(newest.value));
-}
-
 function InventoryPage() {
   const { access } = Route.useRouteContext();
   const [picked, setPicked] = useState("");
@@ -171,13 +149,9 @@ function Inventory({
     );
   if (!history.data) return <p role="status">Bestände werden geladen …</p>;
   const latest = new Map<string, SiteReading>();
-  const counts = new Map<string, SiteReading[]>();
   for (const reading of history.data) {
     if (!reading.material_id) continue;
     if (!latest.has(reading.material_id)) latest.set(reading.material_id, reading);
-    const list = counts.get(reading.material_id) ?? [];
-    list.push(reading);
-    counts.set(reading.material_id, list);
   }
   const rows = materials.map((item) => {
     const reading = latest.get(item.id);
@@ -201,9 +175,7 @@ function Inventory({
     .flatMap(({ item, reading }) => {
       if (!reading) return [];
       const amount = Number(reading.value);
-      return amount > 0 && amount < 10
-        ? [{ item, reading, amount, days: estimatedDays(counts.get(item.id) ?? []) }]
-        : [];
+      return amount > 0 && amount < 10 ? [{ item, reading, amount }] : [];
     })
     .sort((a, b) => a.amount - b.amount || a.item.name.localeCompare(b.item.name, "de"));
   return (
@@ -281,21 +253,11 @@ function Inventory({
           <div>
             <h3>Was wird als Nächstes knapp?</h3>
             {low.length ? (
-              low.map(({ item, reading, days }) => (
+              low.map(({ item, reading }) => (
                 <div key={item.id}>
                   <strong>
                     {item.name} · {quantity(reading)}
                   </strong>
-                  {days !== null && (
-                    <p>
-                      Geschätzte Reichweite ab der Zählung am{" "}
-                      {dateTime.format(new Date(reading.recorded_at))}:{" "}
-                      {days < 1
-                        ? "unter einem Tag"
-                        : "ca. " + Math.round(days) + (Math.round(days) === 1 ? " Tag" : " Tage")}
-                      .
-                    </p>
-                  )}
                 </div>
               ))
             ) : (
