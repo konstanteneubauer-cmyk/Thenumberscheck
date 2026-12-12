@@ -197,16 +197,15 @@ function Inventory({
   const valued = rows.filter((row) => row.cents !== null);
   const total = valued.reduce((sum, row) => sum + (row.cents ?? 0), 0);
   const missing = rows.filter((row) => row.reading && Number(row.reading.value) === 0);
-  const positive = rows.filter((row) => row.reading && Number(row.reading.value) > 0);
-  const forecasts = positive
-    .flatMap((row) => {
-      const days = estimatedDays(counts.get(row.item.id) ?? []);
-      return days === null ? [] : [{ ...row, days }];
+  const low = rows
+    .flatMap(({ item, reading }) => {
+      if (!reading) return [];
+      const amount = Number(reading.value);
+      return amount > 0 && amount < 10
+        ? [{ item, reading, amount, days: estimatedDays(counts.get(item.id) ?? []) }]
+        : [];
     })
-    .sort((a, b) => a.days - b.days);
-  const next = forecasts[0];
-  const uncertain = positive.find((row) => Number(row.reading?.value) === 1) ?? positive[0];
-  const low = next ?? uncertain;
+    .sort((a, b) => a.amount - b.amount || a.item.name.localeCompare(b.item.name, "de"));
   return (
     <div className="inventory-layout">
       <section className="inventory-stock">
@@ -281,31 +280,30 @@ function Inventory({
           <ChartNoAxesColumnIncreasing aria-hidden="true" />
           <div>
             <h3>Was wird als Nächstes knapp?</h3>
-            {next ? (
-              <>
-                <strong>
-                  {next.item.name} · {quantity(next.reading!)}
-                </strong>
-                <p>
-                  Kürzeste schätzbare Reichweite ab der letzten Zählung am{" "}
-                  {dateTime.format(new Date(next.reading!.recorded_at))}:{" "}
-                  {next.days < 1
-                    ? "unter einem Tag"
-                    : "ca. " +
-                      Math.round(next.days) +
-                      (Math.round(next.days) === 1 ? " Tag" : " Tage")}
-                  .
-                </p>
-              </>
-            ) : (
-              <>
-                {uncertain && (
+            {low.length ? (
+              low.map(({ item, reading, days }) => (
+                <div key={item.id}>
                   <strong>
-                    {uncertain.item.name} · {quantity(uncertain.reading!)}
+                    {item.name} · {quantity(reading)}
                   </strong>
-                )}
-                <p>Für eine Reichweite in Tagen fehlen Verbrauchsdaten.</p>
-              </>
+                  {days !== null && (
+                    <p>
+                      Geschätzte Reichweite ab der Zählung am{" "}
+                      {dateTime.format(new Date(reading.recorded_at))}:{" "}
+                      {days < 1
+                        ? "unter einem Tag"
+                        : "ca. " + Math.round(days) + (Math.round(days) === 1 ? " Tag" : " Tage")}
+                      .
+                    </p>
+                  )}
+                </div>
+              ))
+            ) : (
+              <p>
+                {latest.size
+                  ? "Kein gezählter Restbestand unter 10 Einheiten."
+                  : "Noch keine Zählung vorhanden."}
+              </p>
             )}
           </div>
         </div>
@@ -315,7 +313,7 @@ function Inventory({
             <h3>Kann ich umlagern?</h3>
             <TransferStocks
               sites={otherSites}
-              needs={[...missing, ...(low ? [low] : [])].map(({ item, reading }) => ({
+              needs={[...missing, ...low].map(({ item, reading }) => ({
                 id: item.id,
                 name: item.name,
                 unit: reading!.unit,
