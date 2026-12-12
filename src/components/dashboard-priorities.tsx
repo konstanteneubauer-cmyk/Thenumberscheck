@@ -188,7 +188,7 @@ export function DashboardPriorities({
   const [current, previous] = snapshot
     ? savingsReports(data, snapshot.points, [month, previousMonth], today)
     : [];
-  const tasks: Priority[] = [];
+  const candidates: Priority[] = [];
 
   // Use the amount for the same site, metric and period as the comparison.
   if (current) {
@@ -196,7 +196,7 @@ export function DashboardPriorities({
       const meter = current[id];
       for (const row of meter.rows) {
         if (row.flaggedDifference === null) continue;
-        tasks.push({
+        candidates.push({
           key: "anomaly:" + id + ":" + row.site.id,
           title: meter.metric.label + "verbrauch prüfen",
           detail: row.site.name + " · " + periodLabel(month, row.measured) +
@@ -212,7 +212,7 @@ export function DashboardPriorities({
     for (const article of current.materials) {
       for (const row of article.rows) {
         if (row.flaggedDifference === null) continue;
-        tasks.push({
+        candidates.push({
           key: "anomaly:" + article.metric.id + ":" + row.site.id,
           title: article.metric.label + " · Verbrauch prüfen",
           detail: row.site.name + " · " + periodLabel(month, row.measured) +
@@ -234,7 +234,7 @@ export function DashboardPriorities({
       const meter = previous[id];
       const row = meter.rows.find((entry) => entry.site.id === site.id);
       if (!row?.measured || row.saving === null || row.saving <= 0) continue;
-      tasks.push({
+      candidates.push({
         key: "saving:" + id + ":" + site.id,
         title: meter.metric.label + "verbrauch prüfen",
         detail: site.name + " · " + periodLabel(previousMonth, row.measured) + " · " +
@@ -279,7 +279,7 @@ export function DashboardPriorities({
       .sort((a, b) => Number(b.reading.value) - Number(a.reading.value))[0];
   for (const { branch, metric, reading } of missingItems) {
     const day = savingsDay(new Date(reading.recorded_at));
-    tasks.push({
+    candidates.push({
       key: "missing:" + branch.id + ":" + metric.id,
       title: metric.label + " fehlt",
       detail: branch.name + " · Bestand prüfen.",
@@ -304,7 +304,7 @@ export function DashboardPriorities({
   const purchase = purchases[0];
   for (const offer of purchases) {
     const perUnit = euro(offer.delta) + " je " + countedUnit(1, offer.unit);
-    tasks.push({
+    candidates.push({
       key: "purchase:" + offer.metric.id + ":" + site.id,
       title: offer.metric.label + " günstiger einkaufen",
       detail: site.name + " · " + periodLabel(month, offer.period) +
@@ -317,8 +317,9 @@ export function DashboardPriorities({
     });
   }
 
-  tasks.sort(byAmount);
-  const primary = tasks.find((task) => task.target.standort === site.id);
+  // Keep all sites in the comparisons, but rank only the selected site's actions.
+  const tasks = candidates.filter((task) => task.target.standort === site.id).sort(byAmount);
+  const primary = tasks[0];
   return (
     <section className="sp-page mb-6">
       <h2>Standorte im Überblick</h2>
@@ -345,7 +346,7 @@ export function DashboardPriorities({
               <h2>Prüfreihenfolge · {tasks.length} {tasks.length === 1 ? "Prüfpunkt" : "Prüfpunkte"}</h2>
               {tasks.length > 1 && tasks[0]?.amount != null && <span>Höchster Betrag zuerst</span>}
             </div>
-            <ol className="px-4">
+            <ol className="px-4" aria-label={"Prüfreihenfolge für " + site.name}>
               {tasks.map((task, i) => (
                 <li
                   className="grid grid-cols-[auto_minmax(0,1fr)] sm:grid-cols-[auto_minmax(0,1.3fr)_minmax(0,1fr)] items-start gap-2 sm:gap-4 border-b border-border py-4 last:border-0 [overflow-wrap:anywhere]"
@@ -373,8 +374,7 @@ export function DashboardPriorities({
             </ol>
             {!tasks.length && (
               <p className="p-4">
-                Aus den vorhandenen Zählungen und Preisen ergibt sich aktuell kein konkreter
-                Prüfpunkt.
+                Für {site.name} ergibt sich aus den vorliegenden Daten aktuell kein konkreter Prüfpunkt.
               </p>
             )}
           </section>
