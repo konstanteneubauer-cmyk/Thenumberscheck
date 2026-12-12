@@ -28,17 +28,32 @@ vi.mock("@/lib/company-readings", () => ({
       { id: "west", name: "West" },
       { id: "ost", name: "Ost" },
     ],
-    materials: [{ id: "soap", name: "Seife", unit: "Flasche" }],
+    materials: [
+      { id: "soap", name: "Seife", unit: "Flasche" },
+      { id: "bags", name: "Müllbeutel", unit: "Paket" },
+      { id: "paper", name: "Papier", unit: "Packung" },
+    ],
   }),
   loadSiteReadings: async (site: string) => ({
-    readings: ["2026-12-05", "2026-11-05"].map((day, i) => ({
-      id: day,
-      recorded_at: day + "T10:00:00Z",
-      material_id: "soap",
-      material_name: "Seife",
-      value: i ? 7 : site === "nord" ? 4 : site === "ost" ? 2 : 0,
-      unit: "Flasche",
-    })),
+    readings: [
+      ...[
+        ["bags", 9, "Paket"],
+        ["paper", 10, "Packung"],
+      ].map(([material_id, value, unit]) => ({
+        material_id,
+        value,
+        unit,
+        recorded_at: "2026-12-05T12:00:00Z",
+      })),
+      ...["2026-12-05", "2026-11-05"].map((day, i) => ({
+        id: day,
+        recorded_at: day + "T10:00:00Z",
+        material_id: "soap",
+        material_name: "Seife",
+        value: i ? 7 : site === "nord" ? 4 : site === "ost" ? 2 : 0,
+        unit: "Flasche",
+      })),
+    ],
     next: null,
   }),
 }));
@@ -56,12 +71,18 @@ it("bewertet die letzte Zählung je Standort und zeigt den Bedarf des gewählten
   expect(table).toHaveTextContent("12,00 €");
   HTMLElement.prototype.scrollIntoView ??= () => {};
   expect(screen.getByText("Was braucht dieser Standort?")).toBeTruthy();
-  expect(screen.getByText("Für eine Reichweite in Tagen fehlen Verbrauchsdaten.")).toBeTruthy();
+  const low = screen.getByText("Was wird als Nächstes knapp?").parentElement!;
+  expect(low).toHaveTextContent("Seife · 4 Flaschen");
+  expect(low).toHaveTextContent("Müllbeutel · 9 Pakete");
+  expect(low).not.toHaveTextContent("Papier");
   expect(await screen.findByText("Ost · 2 Flaschen")).toBeTruthy();
   fireEvent.keyDown(screen.getByLabelText("Standort"), { key: "Enter" });
   fireEvent.click(await screen.findByRole("option", { name: "West" }));
   expect(await screen.findByText("0 Flaschen")).toBeTruthy();
   expect(screen.getByRole("table")).toHaveTextContent("0,00 €");
+  expect(screen.getByText("Was wird als Nächstes knapp?").parentElement).not.toHaveTextContent(
+    "Seife",
+  );
   expect(await screen.findByText("Nord · 4 Flaschen")).toBeTruthy();
   expect(screen.queryByRole("link")).toBeNull();
 });
