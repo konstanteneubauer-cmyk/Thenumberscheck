@@ -373,31 +373,52 @@ function TransferStocks({
       </p>
     );
   if (!stocks.data) return <p role="status">Bestände werden verglichen …</p>;
-  return needs.map((item) => {
+  const groups = new Map<string, { id: string; name: string; detail: string }[]>();
+  const unavailable: { id: string; name: string; detail: string }[] = [];
+  for (const item of [...needs].sort((a, b) => a.name.localeCompare(b.name, "de"))) {
     const matches = stocks.data.flatMap(({ id, readings }) => {
-      const r = readings[item.id];
-      return r && countedUnit(1, r.unit) === countedUnit(1, item.unit) ? [{ id, reading: r }] : [];
+      const reading = readings[item.id];
+      return reading && countedUnit(1, reading.unit) === countedUnit(1, item.unit)
+        ? [{ id, reading }]
+        : [];
     });
     const highest = Math.max(...matches.map((match) => Number(match.reading.value)));
-    return (
-      <div key={item.id}>
-        <strong>{item.name}</strong>
-        {highest > 0 ? (
-          matches
-            .filter((match) => Number(match.reading.value) === highest)
-            .map(({ id, reading }) => (
-              <p key={id}>
-                {sites.find((site) => site.id === id)?.name} · {quantity(reading)}
-              </p>
-            ))
-        ) : (
-          <p>
-            {matches.length
-              ? "Kein positiver Bestand an den verglichenen Standorten."
-              : "Kein vergleichbarer Bestand erfasst."}
-          </p>
-        )}
-      </div>
-    );
-  });
+    if (!(highest > 0)) {
+      unavailable.push({
+        ...item,
+        detail: matches.length ? "Kein positiver Bestand" : "Kein vergleichbarer Bestand erfasst",
+      });
+      continue;
+    }
+    for (const { id, reading } of matches) {
+      if (Number(reading.value) !== highest) continue;
+      const articles = groups.get(id) ?? [];
+      articles.push({ ...item, detail: quantity(reading) });
+      groups.set(id, articles);
+    }
+  }
+  const sections = [...sites]
+    .sort((a, b) => a.name.localeCompare(b.name, "de"))
+    .flatMap((site) => {
+      const articles = groups.get(site.id);
+      return articles ? [{ ...site, articles }] : [];
+    });
+  if (unavailable.length)
+    sections.push({
+      id: "unavailable",
+      name: "Ohne Umlagerungsmöglichkeit",
+      articles: unavailable,
+    });
+  return sections.map(({ id, name, articles }) => (
+    <section key={id} className="mt-3">
+      <h4 className="font-bold">{name}</h4>
+      <ul>
+        {articles.map((article) => (
+          <li key={article.id}>
+            {article.name} · {article.detail}
+          </li>
+        ))}
+      </ul>
+    </section>
+  ));
 }
