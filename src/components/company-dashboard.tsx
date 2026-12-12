@@ -87,9 +87,10 @@ export function getCompanyDashboardSummary(state: CompanySetupState) {
   return { total, complete: 0, missing: total, flagged: 0 };
 }
 
-export function CompanyDashboard({ state: companySetup, onEdit, focusOnActions = false }: {
+export function CompanyDashboard({ state: companySetup, onEdit, priorities, focusOnActions = false }: {
   state: CompanySetupState;
   onEdit?: (step: 2 | 3) => void;
+  priorities?: React.ReactNode;
   focusOnActions?: boolean;
 }) {
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -111,7 +112,8 @@ export function CompanyDashboard({ state: companySetup, onEdit, focusOnActions =
   });
 
   return <>
-      {focusOnActions ? (
+      {priorities}
+      {focusOnActions ? ((!priorities || sitesWithoutArea.length > 0) &&
         <section className="report-panel" aria-labelledby="company-today-heading">
           <h2 id="company-today-heading"><Megaphone aria-hidden="true" size={23} />Heute wichtig</h2>
           {sitesWithoutArea.length > 0 && onEdit ? (
