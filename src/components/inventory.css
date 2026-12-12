@@ -10,7 +10,7 @@
 }
 .inventory-value,
 .inventory-table,
-.inventory-history {
+.inventory-needs {
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 1rem;
@@ -24,8 +24,7 @@
   background: linear-gradient(110deg, #f9ecd4, #ffe2a8);
   padding: 1.25rem;
 }
-.inventory-value div,
-.inventory-filters {
+.inventory-value div {
   display: flex;
   flex-wrap: wrap;
   gap: 0.8rem;
@@ -38,7 +37,7 @@
   overflow: auto;
 }
 .inventory-table h2,
-.inventory-history h3 {
+.inventory-needs h2 {
   display: flex;
   align-items: center;
   gap: 0.7rem;
@@ -64,30 +63,38 @@
 .inventory-table th:first-child {
   text-align: left;
 }
-.inventory-table small,
-.inventory-event small {
+.inventory-table small {
   display: block;
   color: var(--muted-foreground);
   font-weight: normal;
 }
-.inventory-history {
-  padding: 1.2rem;
+.inventory-needs {
+  overflow: hidden;
 }
-.inventory-filters {
-  margin: 0.9rem 0;
-}
-.inventory-history h3 {
-  border-radius: 0.65rem 0.65rem 0 0;
-}
-.inventory-event {
+.inventory-question {
   display: grid;
-  margin: 0.5rem 0.3rem 0.6rem;
-  padding: 0.35rem 0.8rem;
-  border-left: 2px solid var(--gold);
-  overflow-wrap: anywhere;
+  grid-template-columns: 1.65rem minmax(0, 1fr);
+  gap: 1rem;
+  padding: 1.35rem 0;
+  margin: 0 1.2rem;
 }
-.inventory-layout p {
-  padding: 0.75rem;
+.inventory-question + .inventory-question {
+  border-top: 1px solid var(--border);
+}
+.inventory-question > svg {
+  color: var(--gold);
+  margin-top: 0.15rem;
+}
+.inventory-question h3 {
+  font-family: var(--font-heading);
+  font-weight: 700;
+  margin-bottom: 0.35rem;
+}
+.inventory-question p {
+  margin: 0.25rem 0;
+}
+.inventory-question a {
+  margin: 0.55rem 0.4rem 0 0;
 }
 @media (max-width: 860px) {
   .inventory-layout {

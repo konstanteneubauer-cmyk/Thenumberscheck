@@ -1,11 +1,10 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Calendar, Package } from "lucide-react";
+import { ArrowRightLeft, ChartNoAxesColumnIncreasing, Package } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { BranchSelect } from "@/components/branch-select";
 import { CompanySignature } from "@/components/company-signature";
-import { PeriodDropdowns } from "@/components/period-dropdowns";
 import { SignOutButton } from "@/components/sign-out-button";
 import { Button } from "@/components/ui/button";
 import { checkAccountAccess } from "@/lib/account-auth";
@@ -19,7 +18,6 @@ import { loadComparisonSettings } from "@/lib/site-comparison-data";
 import type { ComparisonMetric } from "@/lib/site-comparison";
 import { branchPrice, priceNumber } from "@/lib/utility-prices";
 import { countedUnit } from "@/lib/material-unit";
-import { localDateTimeValue } from "@/lib/reader-workspace";
 import "@/components/inventory.css";
 
 export const Route = createFileRoute("/betriebsmittel")({
@@ -40,11 +38,32 @@ export const Route = createFileRoute("/betriebsmittel")({
 
 type Material = Awaited<ReturnType<typeof loadReadingSites>>["materials"][number];
 const money = new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" });
-const monthName = new Intl.DateTimeFormat("de-DE", { month: "long", year: "numeric" });
 const dateTime = new Intl.DateTimeFormat("de-DE", { dateStyle: "short", timeStyle: "short" });
 function quantity(r: SiteReading) {
   const n = Number(r.value);
   return n.toLocaleString("de-DE", { maximumFractionDigits: 6 }) + " " + countedUnit(n, r.unit);
+}
+
+// Estimate from the latest uninterrupted counting period, stopping at a restock or unit change.
+function estimatedDays(readings: SiteReading[]) {
+  const newest = readings[0];
+  if (!newest) return null;
+  let previous = newest;
+  let declines = 0;
+  for (const older of readings.slice(1, 7)) {
+    if (
+      older.unit !== newest.unit ||
+      Number(older.value) < Number(previous.value) ||
+      Date.parse(older.recorded_at) >= Date.parse(previous.recorded_at)
+    )
+      break;
+    if (Number(older.value) > Number(previous.value)) declines++;
+    previous = older;
+  }
+  if (declines < 2) return null;
+  const elapsedDays =
+    (Date.parse(newest.recorded_at) - Date.parse(previous.recorded_at)) / 86400000;
+  return (Number(newest.value) * elapsedDays) / (Number(previous.value) - Number(newest.value));
 }
 
 function InventoryPage() {
@@ -103,6 +122,7 @@ function InventoryPage() {
             site={site}
             materials={sites.data.materials}
             metrics={settings.data.metrics}
+            hasOtherSites={branches.length > 1}
             userId={access.userId}
             companyId={access.companyId}
           />
@@ -113,21 +133,20 @@ function InventoryPage() {
 }
 
 function Inventory({
+  hasOtherSites,
   site,
   materials,
   metrics,
   userId,
   companyId,
 }: {
+  hasOtherSites: boolean;
   site: { id: string; name: string };
   materials: Material[];
   metrics: ComparisonMetric[];
   userId: string;
   companyId: string;
 }) {
-  const [month, setMonth] = useState("all");
-  const [year, setYear] = useState("all");
-  const [limit, setLimit] = useState(20);
   const history = useQuery({
     queryKey: ["site-readings", userId, companyId, site.id, "betriebsmittel"],
     queryFn: async ({ signal }) => {
@@ -152,10 +171,14 @@ function Inventory({
     );
   if (!history.data) return <p role="status">Bestände werden geladen …</p>;
   const latest = new Map<string, SiteReading>();
-  const entries = history.data.map((r) => {
-    if (r.material_id && !latest.has(r.material_id)) latest.set(r.material_id, r);
-    return { r, period: localDateTimeValue(new Date(r.recorded_at)).slice(0, 7) };
-  });
+  const counts = new Map<string, SiteReading[]>();
+  for (const reading of history.data) {
+    if (!reading.material_id) continue;
+    if (!latest.has(reading.material_id)) latest.set(reading.material_id, reading);
+    const list = counts.get(reading.material_id) ?? [];
+    list.push(reading);
+    counts.set(reading.material_id, list);
+  }
   const rows = materials.map((item) => {
     const reading = latest.get(item.id);
     const metric = metrics.find((m) => m.id === item.id);
@@ -173,11 +196,16 @@ function Inventory({
   });
   const valued = rows.filter((row) => row.cents !== null);
   const total = valued.reduce((sum, row) => sum + (row.cents ?? 0), 0);
-  const current = entries.filter(
-    ({ period }) =>
-      (month === "all" || month === period.slice(5)) &&
-      (year === "all" || year === period.slice(0, 4)),
-  );
+  const missing = rows.filter((row) => row.reading && Number(row.reading.value) === 0);
+  const positive = rows.filter((row) => row.reading && Number(row.reading.value) > 0);
+  const forecasts = positive
+    .flatMap((row) => {
+      const days = estimatedDays(counts.get(row.item.id) ?? []);
+      return days === null ? [] : [{ ...row, days }];
+    })
+    .sort((a, b) => a.days - b.days);
+  const next = forecasts[0];
+  const uncertain = positive.find((row) => Number(row.reading?.value) === 1) ?? positive[0];
   return (
     <div className="inventory-layout">
       <section className="inventory-stock">
@@ -188,8 +216,8 @@ function Inventory({
             </strong>
             <b>{valued.length ? money.format(total / 100) : "–"}</b>
           </div>
-          {entries[0] && (
-            <small>Letzte Zählung · {dateTime.format(new Date(entries[0].r.recorded_at))}</small>
+          {history.data[0] && (
+            <small>Letzte Zählung · {dateTime.format(new Date(history.data[0].recorded_at))}</small>
           )}
         </div>
         <div className="inventory-table">
@@ -224,44 +252,89 @@ function Inventory({
           {!rows.length && <p>Keine Betriebsmittel eingerichtet.</p>}
         </div>
       </section>
-      <section className="inventory-history">
-        <h2>Erfassungsverlauf</h2>
-        <div className="inventory-filters">
-          <PeriodDropdowns
-            periods={entries.map((e) => e.period)}
-            month={month}
-            year={year}
-            allowAll
-            onChange={(m, y) => {
-              setMonth(m);
-              setYear(y);
-              setLimit(20);
-            }}
-          />
-        </div>
-        {current.slice(0, limit).map(({ r, period }, i) => (
-          <div key={r.id}>
-            {current[i - 1]?.period !== period && (
-              <h3>
-                <Calendar aria-hidden="true" />
-                {monthName.format(new Date(r.recorded_at))}
-              </h3>
+      <section className="inventory-needs">
+        <h2>Was braucht dieser Standort?</h2>
+        <div className="inventory-question">
+          <Package aria-hidden="true" />
+          <div>
+            <h3>Was fehlt?</h3>
+            {missing.length ? (
+              missing.map(({ item, reading }) => (
+                <div key={item.id}>
+                  <strong>
+                    {item.name} · {quantity(reading!)}
+                  </strong>
+                  <p>Zuletzt gezählt am {dateTime.format(new Date(reading!.recorded_at))}.</p>
+                </div>
+              ))
+            ) : (
+              <p>
+                {latest.size
+                  ? "Kein Nullbestand bei den zuletzt gezählten Artikeln."
+                  : "Noch keine Zählung vorhanden."}
+              </p>
             )}
-            <div className="inventory-event">
-              <small>{dateTime.format(new Date(r.recorded_at))}</small>
-              <strong>
-                {r.material_name ?? "Betriebsmittel"} · {quantity(r)}
-              </strong>
-              {r.note && <span>{r.note}</span>}
-            </div>
           </div>
-        ))}
-        {!current.length && <p>Keine Erfassungen für diese Auswahl.</p>}
-        {current.length > limit && (
-          <Button variant="outline" onClick={() => setLimit(limit + 20)}>
-            Weitere anzeigen
-          </Button>
-        )}
+        </div>
+        <div className="inventory-question">
+          <ArrowRightLeft aria-hidden="true" />
+          <div>
+            <h3>Kann ich umlagern?</h3>
+            {missing.length && hasOtherSites ? (
+              <>
+                <strong>
+                  {missing.map((row) => row.item.name).join(", ")} für {site.name}
+                </strong>
+                <p>Verfügbaren Bestand und Eigenbedarf anderer Standorte prüfen.</p>
+                {missing.map(({ item }) => (
+                  <Button key={item.id} variant="outline" asChild>
+                    <Link to="/uebersichten" search={{ artikel: item.id }}>
+                      {missing.length === 1 ? "Standorte vergleichen" : item.name + " vergleichen"}
+                    </Link>
+                  </Button>
+                ))}
+              </>
+            ) : (
+              <p>
+                {!hasOtherSites
+                  ? "Kein weiterer Standort vorhanden."
+                  : "Kein erfasster Fehlbestand für eine Umlagerung."}
+              </p>
+            )}
+          </div>
+        </div>
+        <div className="inventory-question">
+          <ChartNoAxesColumnIncreasing aria-hidden="true" />
+          <div>
+            <h3>Was wird als Nächstes knapp?</h3>
+            {next ? (
+              <>
+                <strong>
+                  {next.item.name} · {quantity(next.reading!)}
+                </strong>
+                <p>
+                  Kürzeste schätzbare Reichweite ab der letzten Zählung am{" "}
+                  {dateTime.format(new Date(next.reading!.recorded_at))}:{" "}
+                  {next.days < 1
+                    ? "unter einem Tag"
+                    : "ca. " +
+                      Math.round(next.days) +
+                      (Math.round(next.days) === 1 ? " Tag" : " Tage")}
+                  .
+                </p>
+              </>
+            ) : (
+              <>
+                {uncertain && (
+                  <strong>
+                    {uncertain.item.name} · {quantity(uncertain.reading!)}
+                  </strong>
+                )}
+                <p>Für eine Reichweite in Tagen fehlen Verbrauchsdaten.</p>
+              </>
+            )}
+          </div>
+        </div>
       </section>
     </div>
   );

@@ -4,6 +4,9 @@ import type { ComponentType, ReactNode } from "react";
 import { expect, it, vi } from "vitest";
 
 vi.mock("@tanstack/react-router", () => ({
+  Link: ({ children, search }: { children: ReactNode; search: { artikel: string } }) => (
+    <a href={"/uebersichten?artikel=" + search.artikel}>{children}</a>
+  ),
   createFileRoute: () => (options: { component: ComponentType }) => ({
     options,
     useRouteContext: () => ({ access: { userId: "u", companyId: "c", companyName: "Demo" } }),
@@ -40,7 +43,7 @@ vi.mock("@/lib/company-readings", () => ({
 }));
 import { Route } from "@/routes/betriebsmittel";
 
-it("bewertet die letzte Zählung je Standort unabhängig vom Verlaufsfilter", async () => {
+it("bewertet die letzte Zählung je Standort und zeigt den Bedarf des gewählten Standorts", async () => {
   const Page = Route.options.component!;
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -51,12 +54,14 @@ it("bewertet die letzte Zählung je Standort unabhängig vom Verlaufsfilter", as
   expect(within(table).getByText("4 Flaschen")).toBeTruthy();
   expect(table).toHaveTextContent("12,00 €");
   HTMLElement.prototype.scrollIntoView ??= () => {};
-  fireEvent.keyDown(screen.getByLabelText("Monat"), { key: "Enter" });
-  fireEvent.click(await screen.findByRole("option", { name: "November" }));
-  expect(screen.getByText("Seife · 7 Flaschen")).toBeTruthy();
-  expect(table).toHaveTextContent("12,00 €");
+  expect(screen.getByText("Was braucht dieser Standort?")).toBeTruthy();
+  expect(screen.getByText("Für eine Reichweite in Tagen fehlen Verbrauchsdaten.")).toBeTruthy();
   fireEvent.keyDown(screen.getByLabelText("Standort"), { key: "Enter" });
   fireEvent.click(await screen.findByRole("option", { name: "West" }));
   expect(await screen.findByText("0 Flaschen")).toBeTruthy();
   expect(screen.getByRole("table")).toHaveTextContent("0,00 €");
+  expect(screen.getByRole("link", { name: "Standorte vergleichen" })).toHaveAttribute(
+    "href",
+    "/uebersichten?artikel=soap",
+  );
 });
