@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { AppShell, DemoNote } from "@/components/app-shell";
 import { AccessStatusCard } from "@/components/cloud-workspace";
+import { DashboardPriorities } from "@/components/dashboard-priorities";
 import { CompanyDashboard } from "@/components/company-dashboard";
 import { CompanySetupWizard } from "@/components/company-setup-wizard";
 import { Button } from "@/components/ui/button";
@@ -167,7 +168,7 @@ function Dashboard() {
             <SignOutButton />
           </div>
         </header>
-        <CompanyDashboard state={companySetup} onEdit={setEditingStep} focusOnActions />
+        <CompanyDashboard state={companySetup} onEdit={setEditingStep} priorities={<DashboardPriorities companyId={access.companyId} companyName={access.companyName} userId={access.userId} />} focusOnActions />
       </AppShell>
     );
   }
