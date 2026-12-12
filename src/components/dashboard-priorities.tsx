@@ -156,11 +156,9 @@ export function DashboardPriorities({
   if (missing && last)
     tasks.push({
       title: missing.label + " fehlt",
-      detail:
-        "Zuletzt gezählt am " +
-        dateLabel(savingsDay(new Date(last.recorded_at))) +
-        " · Bestand prüfen.",
+      detail: "Bestand prüfen.",
       value: "0 " + countedUnit(0, last.unit),
+      note: "Zuletzt gezählt am " + dateLabel(savingsDay(new Date(last.recorded_at))),
     });
   if (energy)
     tasks.push({
@@ -171,7 +169,8 @@ export function DashboardPriorities({
         (energy.metric.id === "strom"
           ? "Gerätelaufzeiten prüfen."
           : "Wasserverbrauch und mögliche Leckagen prüfen."),
-      value: euro(energy.saving) + " geschätztes Sparpotential",
+      value: euro(energy.saving),
+      note: "Geschätztes Sparpotential",
       annual: full
         ? euro(energy.saving) + " × 12 = " + euro(energy.saving * 12) + " pro Jahr"
         : undefined,
@@ -180,7 +179,8 @@ export function DashboardPriorities({
     tasks.push({
       title: purchase.metric.label + " günstiger einkaufen",
       detail: "Einkaufskondition von " + purchase.other.name + " prüfen.",
-      value: euro(purchase.delta) + " je " + countedUnit(1, purchase.metric.unit) + " möglich",
+      value: euro(purchase.own) + " netto",
+      note: "Aktueller Preis je " + countedUnit(1, purchase.metric.unit) + " (" + site.name + ")",
     });
   return (
     <section className="sp-page mb-6">
@@ -201,7 +201,7 @@ export function DashboardPriorities({
       {!snapshot ? (
         <p role="status">Bestände und Sparpotential werden geladen …</p>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
+        <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr]">
           <section className="sp-panel">
             <div className="sp-bar">
               <ClipboardList />
@@ -210,14 +210,17 @@ export function DashboardPriorities({
             <ol className="px-4">
               {tasks.map((task, i) => (
                 <li
-                  className="flex items-start gap-3 border-b border-border py-3 last:border-0"
+                  className="grid grid-cols-[auto_minmax(0,1.3fr)_minmax(0,1fr)] items-start gap-2 sm:gap-4 border-b border-border py-4 last:border-0"
                   key={task.title}
                 >
                   <b className="rounded-full border border-gold px-2">{i + 1}</b>
                   <div>
                     <h3>{task.title}</h3>
                     <p>{task.detail}</p>
+                  </div>
+                  <div className="border-l border-gold pl-2 sm:pl-4">
                     <strong>{task.value}</strong>
+                    <p>{task.note}</p>
                     {task.annual && <p>Jahreshochrechnung · {task.annual}</p>}
                   </div>
                 </li>
@@ -241,34 +244,35 @@ export function DashboardPriorities({
             </div>
             <div className="sp-body space-y-3">
               {missing && last && (
-                <div>
-                  <h3>Bestand {missing.label}</h3>
-                  <p>
-                    {site.name} · 0 {countedUnit(0, last.unit)}
-                  </p>
-                  {donor ? (
-                    <p>
-                      {donor.site.name} · {Number(donor.reading.value).toLocaleString("de-DE")}{" "}
-                      {countedUnit(Number(donor.reading.value), donor.reading.unit)} Gesamtbestand ·
-                      Eigenbedarf prüfen.
-                    </p>
-                  ) : (
-                    <p>Kein positiver Vergleichsbestand erfasst.</p>
-                  )}
-                </div>
+                <ComparisonRow
+                  title={"Bestand " + missing.label}
+                  site={site.name}
+                  value={"0 " + countedUnit(0, last.unit)}
+                  peer={donor?.site.name ?? "Weitere Standorte"}
+                  peerValue={
+                    donor
+                      ? Number(donor.reading.value).toLocaleString("de-DE") +
+                        " " +
+                        countedUnit(Number(donor.reading.value), donor.reading.unit)
+                      : "Kein positiver Bestand"
+                  }
+                  note={donor ? "Gesamtbestand · Eigenbedarf prüfen." : undefined}
+                />
               )}
               {purchase && (
-                <div>
-                  <h3>Preis {purchase.metric.label}</h3>
-                  <p>
-                    {site.name} · {euro(purchase.own)} netto je{" "}
-                    {countedUnit(1, purchase.metric.unit)}
-                  </p>
-                  <p>
-                    {purchase.other.name} · {euro(purchase.price)} netto je{" "}
-                    {countedUnit(1, purchase.metric.unit)}
-                  </p>
-                </div>
+                <ComparisonRow
+                  title={"Preis " + purchase.metric.label}
+                  site={site.name}
+                  value={euro(purchase.own) + " netto"}
+                  peer={purchase.other.name}
+                  peerValue={euro(purchase.price) + " netto"}
+                  note={
+                    euro(purchase.delta) +
+                    " je " +
+                    countedUnit(1, purchase.metric.unit) +
+                    " möglich"
+                  }
+                />
               )}
               {energy && !missing && !purchase && (
                 <p>
@@ -301,5 +305,36 @@ export function DashboardPriorities({
         </div>
       )}
     </section>
+  );
+}
+
+function ComparisonRow({
+  title,
+  site,
+  value,
+  peer,
+  peerValue,
+  note,
+}: {
+  title: string;
+  site: string;
+  value: string;
+  peer: string;
+  peerValue: string;
+  note: string | undefined;
+}) {
+  return (
+    <div className="grid grid-cols-[1.15fr_1fr_1fr] items-center gap-2 border-b border-border py-3 [overflow-wrap:anywhere]">
+      <h3>{title}</h3>
+      <div className="border-l border-gold pl-2 sm:pl-3">
+        <span>{site}</span>
+        <strong className="block">{value}</strong>
+      </div>
+      <div className="border-l border-gold pl-2 sm:pl-3">
+        <span>{peer}</span>
+        <strong className="block">{peerValue}</strong>
+        {note && <small>{note}</small>}
+      </div>
+    </div>
   );
 }
