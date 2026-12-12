@@ -84,7 +84,7 @@ export function DashboardPriorities({
     refetchOnReconnect: "always",
     queryFn: async ({ signal }) => {
       const periods = [previousMonth, month];
-      const [stocks, meters] = await Promise.all([
+      const [stocks, meters, articles] = await Promise.all([
         Promise.all(
           sites.map((s) =>
             latestStock(
@@ -106,8 +106,20 @@ export function DashboardPriorities({
             ),
           ),
         ),
+        Promise.all(
+          materials.map(async (metric) =>
+            (await loadComparisonReadings(companyId, month, metric.id, signal)).map((r) => ({
+              ...r,
+              reading_type: "betriebsmittel",
+              material_id: metric.id,
+            })),
+          ),
+        ),
       ]);
-      return { stocks: new Map(sites.map((s, i) => [s.id, stocks[i]!])), meters: meters.flat() };
+      return {
+        stocks: new Map(sites.map((s, i) => [s.id, stocks[i]!])),
+        meters: [...meters.flat(), ...articles.flat()],
+      };
     },
   });
   if (settings.isError || readings.isError)
@@ -143,12 +155,14 @@ export function DashboardPriorities({
     signDisplay: "exceptZero",
   });
   const monthlyAlerts = snapshot
-    ? (["strom", "wasser"] as const).flatMap((metricId) => {
-        const metric = data.metrics.find((item) => item.id === metricId);
-        if (!metric) return [];
+    ? data.metrics.flatMap((metric) => {
+        const metricId = metric.id;
+        const isMeter = metricId === "strom" || metricId === "wasser";
         const rows = meterMonth(
           sites,
-          snapshot.meters.filter((reading) => reading.reading_type === metricId),
+          snapshot.meters.filter((reading) =>
+            isMeter ? reading.reading_type === metricId : reading.material_id === metricId,
+          ),
           month,
           metric,
         );
@@ -161,24 +175,28 @@ export function DashboardPriorities({
             return [];
           const branch = sites.find((item) => item.id === siteId);
           if (!branch) return [];
-          const saving = currentReport?.[metricId].rows.find((item) => item.site.id === siteId)?.saving;
+          const saving =
+            isMeter && currentReport?.[metricId as "strom" | "wasser"].rows.find((item) => item.site.id === siteId)?.saving;
           const unitScale = metricId === "wasser" ? 1000 : 1;
           const excess =
             row.reference === null
               ? null
               : Math.max(0, row.measured.amount - row.reference * row.size) / unitScale;
-          const unit = metricId === "wasser" ? "m³" : "kWh";
+          const unit = metricId === "wasser" ? "m³" : metric.unit;
+          const referenceLabel = isMeter ? "Filialschnitt" : "Standortdurchschnitt";
           return [
             {
               key: "anomaly:" + metricId + ":" + siteId,
-              title: metric.label + "verbrauch prüfen",
+              title: isMeter ? metric.label + "verbrauch prüfen" : metric.label + " prüfen",
               detail:
                 branch.name +
                 " · " +
                 monthName(month) +
                 " · " +
                 percent.format(row.difference) +
-                " über dem Filialschnitt.",
+                " über dem " +
+                referenceLabel +
+                ".",
               value: percent.format(row.difference),
               note:
                 saving && saving > 0
@@ -189,7 +207,7 @@ export function DashboardPriorities({
               priority: row.difference,
               siteId,
               month,
-              metricId,
+              ...(isMeter ? { metricId: metricId as "strom" | "wasser" } : { articleId: metricId }),
             },
           ];
         });
@@ -199,6 +217,16 @@ export function DashboardPriorities({
   const measured = energy?.row.measured;
   const full =
     measured?.from === previousMonth + "-01" && (measured.whole || measured.to === monthDay(previousMonth, 1, 0));
+  const missingItems = snapshot
+    ? sites.flatMap((branch) =>
+        materials.flatMap((metric) => {
+          const reading = snapshot.stocks.get(branch.id)?.get(metric.id);
+          return reading && Number(reading.value) === 0
+            ? [{ branch, metric, reading }]
+            : [];
+        }),
+      )
+    : [];
   const missing = materials.find(
     (m) => Number(snapshot?.stocks.get(site.id)?.get(m.id)?.value) === 0,
   );
@@ -242,14 +270,15 @@ export function DashboardPriorities({
     siteId?: string;
     month?: string;
     metricId?: "strom" | "wasser";
+    articleId?: string;
   }[] = monthlyAlerts.map((alert) => ({ ...alert }));
-  if (missing && last)
+  for (const item of missingItems)
     tasks.push({
-      key: "missing:" + site.id + ":" + missing.id,
-      title: missing.label + " fehlt",
-      detail: "Bestand prüfen.",
-      value: "0 " + countedUnit(0, last.unit),
-      note: "Zuletzt gezählt am " + dateLabel(savingsDay(new Date(last.recorded_at))),
+      key: "missing:" + item.branch.id + ":" + item.metric.id,
+      title: item.metric.label + " fehlt",
+      detail: item.branch.name + " · Bestand prüfen.",
+      value: "0 " + countedUnit(0, item.reading.unit),
+      note: "Zuletzt gezählt am " + dateLabel(savingsDay(new Date(item.reading.recorded_at))),
       priority: 0,
     });
   if (energy)
@@ -313,21 +342,20 @@ export function DashboardPriorities({
                   <b className="rounded-full border border-gold px-2">{i + 1}</b>
                   <div>
                     {task.metricId && task.month && task.siteId ? (
-                    <h3>
-                      <Link
-                        to="/uebersichten"
-                        search={{
-                          standort: task.siteId,
-                          monat: task.month,
-                          bereich: task.metricId,
-                        }}
-                      >
-                        {task.title}
-                      </Link>
-                    </h3>
-                  ) : (
-                    <h3>{task.title}</h3>
-                  )}
+                      <h3>
+                        <Link to="/uebersichten" search={{ standort: task.siteId, monat: task.month, bereich: task.metricId }}>
+                          {task.title}
+                        </Link>
+                      </h3>
+                    ) : task.articleId && task.month && task.siteId ? (
+                      <h3>
+                        <Link to="/uebersichten" search={{ standort: task.siteId, monat: task.month, artikel: task.articleId }}>
+                          {task.title}
+                        </Link>
+                      </h3>
+                    ) : (
+                      <h3>{task.title}</h3>
+                    )}
                     <p>{task.detail}</p>
                   </div>
                   <div className="border-l border-gold pl-2 sm:pl-4">
