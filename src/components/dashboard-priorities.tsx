@@ -7,13 +7,56 @@ import { euro, dateLabel } from "./savings-ui";
 import { loadComparisonSettings, loadComparisonReadings } from "@/lib/site-comparison-data";
 import { loadSiteReadings, type HistoryCursor, type SiteReading } from "@/lib/company-readings";
 import { countedUnit } from "@/lib/material-unit";
-import { savingsDay } from "@/lib/savings";
+import { meterUnit, savingsDay } from "@/lib/savings";
 import { savingsReports } from "@/lib/savings-overview";
-import { materialDifference, monthName, monthDay } from "@/lib/site-comparison";
-import { meterMonth } from "@/lib/site-history";
+import { monthName, monthDay, type Measured } from "@/lib/site-comparison";
 import { listenForReadingChanges } from "@/lib/reading-changes";
-import { branchPrice, priceNumber } from "@/lib/utility-prices";
 import "./savings.css";
+
+type ComparisonTarget = {
+  standort: string;
+  monat: string;
+  bereich?: "strom" | "wasser";
+  artikel?: string;
+};
+
+type Priority = {
+  key: string;
+  title: string;
+  detail: string;
+  amount: number | null;
+  fallback?: string;
+  note: string;
+  annual?: string | undefined;
+  target: ComparisonTarget;
+};
+
+const percent = new Intl.NumberFormat("de-DE", {
+  style: "percent",
+  maximumFractionDigits: 1,
+  signDisplay: "exceptZero",
+});
+
+function fullMonth(month: string, period: Measured) {
+  return period.from === month + "-01" && (period.whole || period.to === monthDay(month, 1, 0));
+}
+
+function periodLabel(month: string, period: Measured | null) {
+  if (!period || fullMonth(month, period)) return monthName(month);
+  return dateLabel(period.from) + " – " + dateLabel(period.to);
+}
+
+function extraUsage(excess: number | null, unit: string) {
+  if (excess === null) return "";
+  return " · " + excess.toLocaleString("de-DE", { maximumFractionDigits: 2 }) +
+    " " + countedUnit(excess, unit) + " Mehrverbrauch";
+}
+
+// Use period totals only. Missing prices and counts are not zero-cost estimates.
+function byAmount(a: { amount: number | null }, b: { amount: number | null }) {
+  if (a.amount === null) return b.amount === null ? 0 : 1;
+  return b.amount === null ? -1 : b.amount - a.amount;
+}
 
 async function latestStock(site: string, ids: string[], today: string, signal: AbortSignal) {
   const remaining = new Set(ids);
@@ -118,7 +161,10 @@ export function DashboardPriorities({
       ]);
       return {
         stocks: new Map(sites.map((s, i) => [s.id, stocks[i]!])),
-        meters: [...meters.flat(), ...articles.flat()],
+        // Adjacent month queries overlap at the boundary. Count each reading once.
+        points: Array.from(
+          new Map([...meters.flat(), ...articles.flat()].map((point) => [point.id, point])).values(),
+        ),
       };
     },
   });
@@ -139,84 +185,70 @@ export function DashboardPriorities({
   if (!data) return <p role="status">Standorte werden geladen …</p>;
   if (!site) return null;
   const snapshot = readings.data;
-  const report = snapshot && savingsReports(data, snapshot.meters, [previousMonth], today)[0];
-  const currentReport = snapshot && savingsReports(data, snapshot.meters, [month], today)[0];
-  const energy =
-    report &&
-    [report.strom, report.wasser]
-      .flatMap((m) => {
-        const row = m.rows.find((r) => r.site.id === site.id);
-        return row?.saving && row.saving > 0 ? [{ metric: m.metric, row, saving: row.saving }] : [];
-      })
-      .sort((a, b) => b.saving - a.saving)[0];
-  const percent = new Intl.NumberFormat("de-DE", {
-    style: "percent",
-    maximumFractionDigits: 1,
-    signDisplay: "exceptZero",
-  });
-  const monthlyAlerts = snapshot
-    ? data.metrics.flatMap((metric) => {
-        const metricId = metric.id;
-        const isMeter = metricId === "strom" || metricId === "wasser";
-        const rows = meterMonth(
-          sites,
-          snapshot.meters.filter((reading) =>
-            isMeter ? reading.reading_type === metricId : reading.material_id === metricId,
-          ),
-          month,
-          metric,
-        );
-        return [...rows].flatMap(([siteId, row]) => {
-          if (
-            row.difference === null ||
-            row.difference < materialDifference - 1e-12 ||
-            !row.measured
-          )
-            return [];
-          const branch = sites.find((item) => item.id === siteId);
-          if (!branch) return [];
-          const saving =
-            isMeter && currentReport?.[metricId as "strom" | "wasser"].rows.find((item) => item.site.id === siteId)?.saving;
-          const unitScale = metricId === "wasser" ? 1000 : 1;
-          const excess =
-            row.reference === null
-              ? null
-              : Math.max(0, row.measured.amount - row.reference * row.size) / unitScale;
-          const unit = metricId === "wasser" ? "m³" : metric.unit;
-          const referenceLabel = isMeter ? "Filialschnitt" : "Standortdurchschnitt";
-          return [
-            {
-              key: "anomaly:" + metricId + ":" + siteId,
-              title: isMeter ? metric.label + "verbrauch prüfen" : metric.label + " prüfen",
-              detail:
-                branch.name +
-                " · " +
-                monthName(month) +
-                " · " +
-                percent.format(row.difference) +
-                " über dem " +
-                referenceLabel +
-                ".",
-              value: percent.format(row.difference),
-              note:
-                saving && saving > 0
-                  ? "Geschätztes Sparpotential: " + euro(saving)
-                  : excess && excess > 0
-                    ? "Mehrverbrauch: " + excess.toLocaleString("de-DE", { maximumFractionDigits: 2 }) + " " + unit
-                    : "Vergleich im Standortvergleich prüfen.",
-              priority: row.difference,
-              siteId,
-              month,
-              ...(isMeter ? { metricId: metricId as "strom" | "wasser" } : { articleId: metricId }),
-            },
-          ];
-        });
-      })
+  const [current, previous] = snapshot
+    ? savingsReports(data, snapshot.points, [month, previousMonth], today)
     : [];
-  const energyMonth = previousMonth;
-  const measured = energy?.row.measured;
-  const full =
-    measured?.from === previousMonth + "-01" && (measured.whole || measured.to === monthDay(previousMonth, 1, 0));
+  const tasks: Priority[] = [];
+
+  // Use the amount for the same site, metric and period as the comparison.
+  if (current) {
+    for (const id of ["strom", "wasser"] as const) {
+      const meter = current[id];
+      for (const row of meter.rows) {
+        if (row.flaggedDifference === null) continue;
+        tasks.push({
+          key: "anomaly:" + id + ":" + row.site.id,
+          title: meter.metric.label + "verbrauch prüfen",
+          detail: row.site.name + " · " + periodLabel(month, row.measured) +
+            " · " + percent.format(row.flaggedDifference) + " zum Filialschnitt",
+          amount: row.saving,
+          note: row.saving === null
+            ? "Tarif fehlt" + extraUsage(row.excess, meterUnit[id])
+            : "Mehrkosten gegenüber " + meter.leader?.site.name,
+          target: { standort: row.site.id, monat: month, bereich: id },
+        });
+      }
+    }
+    for (const article of current.materials) {
+      for (const row of article.rows) {
+        if (row.flaggedDifference === null) continue;
+        tasks.push({
+          key: "anomaly:" + article.metric.id + ":" + row.site.id,
+          title: article.metric.label + " · Verbrauch prüfen",
+          detail: row.site.name + " · " + periodLabel(month, row.measured) +
+            " · " + percent.format(row.flaggedDifference) + " zum Standortdurchschnitt",
+          amount: row.consumption,
+          note: row.consumption !== null
+            ? "Geschätzte Mehrkosten gegenüber " + article.leader?.site.name
+            : row.rate === null
+              ? "Einkaufspreis fehlt" + extraUsage(row.excess, article.unit)
+              : "Verbrauch noch nicht bezifferbar",
+          target: { standort: row.site.id, monat: month, artikel: article.metric.id },
+        });
+      }
+    }
+  }
+
+  if (previous) {
+    for (const id of ["strom", "wasser"] as const) {
+      const meter = previous[id];
+      const row = meter.rows.find((entry) => entry.site.id === site.id);
+      if (!row?.measured || row.saving === null || row.saving <= 0) continue;
+      tasks.push({
+        key: "saving:" + id + ":" + site.id,
+        title: meter.metric.label + "verbrauch prüfen",
+        detail: site.name + " · " + periodLabel(previousMonth, row.measured) + " · " +
+          (id === "strom" ? "Gerätelaufzeiten prüfen." : "Zählerstand und Leitungen prüfen."),
+        amount: row.saving,
+        note: "Geschätztes Sparpotential",
+        annual: fullMonth(previousMonth, row.measured)
+          ? euro(row.saving) + " × 12 = " + euro(row.saving * 12) + " pro Jahr"
+          : undefined,
+        target: { standort: site.id, monat: previousMonth, bereich: id },
+      });
+    }
+  }
+
   const missingItems = snapshot
     ? sites.flatMap((branch) =>
         materials.flatMap((metric) => {
@@ -245,69 +277,48 @@ export function DashboardPriorities({
           : [];
       })
       .sort((a, b) => Number(b.reading.value) - Number(a.reading.value))[0];
-  const purchase = materials
-    .flatMap((m) => {
-      const own = priceNumber(branchPrice(m.tariff, site.id));
-      if (own === null) return [];
-      return sites
-        .filter((s) => s.id !== site.id)
-        .flatMap((other) => {
-          const price = priceNumber(branchPrice(m.tariff, other.id));
-          return price !== null && price < own
-            ? [{ metric: m, own, price, other, delta: own - price }]
-            : [];
-        });
+  for (const { branch, metric, reading } of missingItems) {
+    const day = savingsDay(new Date(reading.recorded_at));
+    tasks.push({
+      key: "missing:" + branch.id + ":" + metric.id,
+      title: metric.label + " fehlt",
+      detail: branch.name + " · Bestand prüfen.",
+      amount: null,
+      fallback: "0 " + countedUnit(0, reading.unit),
+      note: "Zuletzt gezählt am " + dateLabel(day),
+      target: { standort: branch.id, monat: day.slice(0, 7), artikel: metric.id },
+    });
+  }
+
+  // The purchase estimate is based on the units left after reducing consumption.
+  const purchases = (current?.materials ?? [])
+    .flatMap(({ metric, unit, rows }) => {
+      const row = rows.find((entry) => entry.site.id === site.id);
+      if (!row?.best || row.rate === null || row.delta === null || row.delta <= 0) return [];
+      return [{
+        metric, unit, own: row.rate, other: row.best.site, price: row.best.rate,
+        delta: row.delta, amount: row.purchase, period: row.measured,
+      }];
     })
-    .sort((a, b) => b.delta - a.delta)[0];
-  const tasks: {
-    key: string;
-    title: string;
-    detail: string;
-    value: string;
-    note: string;
-    annual?: string;
-    priority: number;
-    siteId?: string;
-    month?: string;
-    metricId?: "strom" | "wasser";
-    articleId?: string;
-  }[] = monthlyAlerts.map((alert) => ({ ...alert }));
-  for (const item of missingItems)
+    .sort(byAmount);
+  const purchase = purchases[0];
+  for (const offer of purchases) {
+    const perUnit = euro(offer.delta) + " je " + countedUnit(1, offer.unit);
     tasks.push({
-      key: "missing:" + item.branch.id + ":" + item.metric.id,
-      title: item.metric.label + " fehlt",
-      detail: item.branch.name + " · Bestand prüfen.",
-      value: "0 " + countedUnit(0, item.reading.unit),
-      note: "Zuletzt gezählt am " + dateLabel(savingsDay(new Date(item.reading.recorded_at))),
-      priority: 0,
+      key: "purchase:" + offer.metric.id + ":" + site.id,
+      title: offer.metric.label + " günstiger einkaufen",
+      detail: site.name + " · " + periodLabel(month, offer.period) +
+        " · Konditionen von " + offer.other.name + " prüfen.",
+      amount: offer.amount,
+      note: offer.amount === null
+        ? perUnit + " günstiger · Menge fehlt"
+        : "Einkaufsvorteil · " + perUnit,
+      target: { standort: site.id, monat: month, artikel: offer.metric.id },
     });
-  if (energy)
-    tasks.push({
-      key: "saving:" + energy.metric.id + ":" + site.id,
-      title: energy.metric.label + "verbrauch prüfen",
-      detail:
-        site.name + " · " + monthName(energyMonth) +
-        " · " +
-        (energy.metric.id === "strom"
-          ? "Gerätelaufzeiten prüfen."
-          : "Wasserverbrauch und mögliche Leckagen prüfen."),
-      value: euro(energy.saving),
-      note: "Geschätztes Sparpotential",
-      annual: full
-        ? euro(energy.saving) + " × 12 = " + euro(energy.saving * 12) + " pro Jahr"
-        : undefined,
-      priority: 0,
-    });
-  if (purchase)
-    tasks.push({
-      key: "purchase:" + purchase.metric.id + ":" + site.id,
-      title: purchase.metric.label + " günstiger einkaufen",
-      detail: "Einkaufskondition von " + purchase.other.name + " prüfen.",
-      value: euro(purchase.own) + " netto",
-      note: "Aktueller Preis je " + countedUnit(1, purchase.metric.unit) + " (" + site.name + ")",
-      priority: 0,
-    });
-  tasks.sort((a, b) => b.priority - a.priority);
+  }
+
+  tasks.sort(byAmount);
+  const primary = tasks.find((task) => task.target.standort === site.id);
   return (
     <section className="sp-page mb-6">
       <h2>Standorte im Überblick</h2>
@@ -331,35 +342,29 @@ export function DashboardPriorities({
           <section className="sp-panel">
             <div className="sp-bar">
               <ClipboardList />
-              <h2>Prüfreihenfolge · {tasks.length} Prüfpunkte</h2>
+              <h2>Prüfreihenfolge · {tasks.length} {tasks.length === 1 ? "Prüfpunkt" : "Prüfpunkte"}</h2>
+              {tasks.length > 1 && tasks[0]?.amount != null && <span>Höchster Betrag zuerst</span>}
             </div>
             <ol className="px-4">
               {tasks.map((task, i) => (
                 <li
-                  className="grid grid-cols-[auto_minmax(0,1.3fr)_minmax(0,1fr)] items-start gap-2 sm:gap-4 border-b border-border py-4 last:border-0"
+                  className="grid grid-cols-[auto_minmax(0,1fr)] sm:grid-cols-[auto_minmax(0,1.3fr)_minmax(0,1fr)] items-start gap-2 sm:gap-4 border-b border-border py-4 last:border-0 [overflow-wrap:anywhere]"
                   key={task.key}
                 >
-                  <b className="rounded-full border border-gold px-2">{i + 1}</b>
+                  <b className={"rounded-full border border-gold px-2" +
+                    (i === 0 && task.amount !== null ? " bg-gold/25" : "")}>{i + 1}</b>
                   <div>
-                    {task.metricId && task.month && task.siteId ? (
-                      <h3>
-                        <Link to="/uebersichten" search={{ standort: task.siteId, monat: task.month, bereich: task.metricId }}>
-                          {task.title}
-                        </Link>
-                      </h3>
-                    ) : task.articleId && task.month && task.siteId ? (
-                      <h3>
-                        <Link to="/uebersichten" search={{ standort: task.siteId, monat: task.month, artikel: task.articleId }}>
-                          {task.title}
-                        </Link>
-                      </h3>
-                    ) : (
-                      <h3>{task.title}</h3>
-                    )}
+                    <h3>
+                      <Link to="/uebersichten" search={task.target} className="hover:underline">
+                        {task.title}
+                      </Link>
+                    </h3>
                     <p>{task.detail}</p>
                   </div>
-                  <div className="border-l border-gold pl-2 sm:pl-4">
-                    <strong>{task.value}</strong>
+                  <div className="col-start-2 sm:col-start-3 border-l border-gold pl-2 sm:pl-4">
+                    <strong className="text-base tabular-nums">
+                      {task.amount !== null ? euro(task.amount) : task.fallback ?? "Betrag offen"}
+                    </strong>
                     <p>{task.note}</p>
                     {task.annual && <p>Jahreshochrechnung · {task.annual}</p>}
                   </div>
@@ -409,34 +414,16 @@ export function DashboardPriorities({
                   note={
                     euro(purchase.delta) +
                     " je " +
-                    countedUnit(1, purchase.metric.unit) +
+                    countedUnit(1, purchase.unit) +
                     " möglich"
                   }
                 />
               )}
-              {energy && !missing && !purchase && (
-                <p>
-                  {energy.metric.label} · Vergleich mit{" "}
-                  {report?.[energy.metric.id === "strom" ? "strom" : "wasser"].leader?.site.name} im{" "}
-                  {monthName(month)}.
-                </p>
+              {primary && !missing && !purchase && (
+                <p>{primary.title} · {primary.detail}</p>
               )}
               <Button variant="outline" asChild>
-                <Link
-                  to="/uebersichten"
-                  search={{
-                    standort: site.id,
-                    ...(energy
-                      ? {
-                          monat: month,
-                          bereich:
-                            energy.metric.id === "strom" ? ("strom" as const) : ("wasser" as const),
-                        }
-                      : purchase
-                        ? { artikel: purchase.metric.id }
-                        : {}),
-                  }}
-                >
+                <Link to="/uebersichten" search={primary?.target ?? { standort: site.id }}>
                   Standortvergleich öffnen
                 </Link>
               </Button>

@@ -1,5 +1,6 @@
 import {
   compareSites,
+  isAboveCompanyReference,
   monthDay,
   type ComparisonMetric,
   type ComparisonSite,
@@ -82,7 +83,9 @@ function meterReport(
             ? null
             : money(excess * price.rate);
     const difference = expected !== null && expected > 0 ? excess! / expected : null;
-    return { ...price, ...row, amount, expected, excess, saving, comparable, difference };
+    // The warning uses the company average. Savings use the lowest comparable intensity.
+    const flaggedDifference = isAboveCompanyReference(row) ? row.difference : null;
+    return { ...price, ...row, amount, expected, excess, saving, comparable, difference, flaggedDifference };
   });
   return {
     metric,
@@ -140,6 +143,8 @@ function materialReport(
     return {
       ...price,
       stock,
+      measured: period,
+      flaggedDifference: isAboveCompanyReference(row) ? row.difference : null,
       size: row.size,
       expected,
       remaining,

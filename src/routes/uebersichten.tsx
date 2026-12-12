@@ -285,7 +285,12 @@ function Standortvergleich() {
           ) : (
             <HistoryGrid
               key={access.companyId + ":" + metric.id}
-              targetSite={year + "-" + pickedMonth === target.monat && category === target.bereich ? target.standort : undefined}
+              targetSite={
+                year + "-" + pickedMonth === target.monat &&
+                (isStock ? metric.id === target.artikel : category === target.bereich)
+                  ? target.standort
+                  : undefined
+              }
               prices={settings.data.prices}
               sites={sites}
               metric={metric}
