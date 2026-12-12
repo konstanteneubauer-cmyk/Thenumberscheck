@@ -363,7 +363,9 @@ function TransferStocks({
     .sort((a, b) => a.name.localeCompare(b.name, "de"))
     .flatMap((site) => {
       const articles = groups.get(site.id);
-      return articles ? [{ ...site, articles }] : [];
+      return articles
+        ? [{ id: site.id, name: `Gesamtbestand Standort ${site.name}`, articles }]
+        : [];
     });
   if (unavailable.length)
     sections.push({
@@ -371,16 +373,23 @@ function TransferStocks({
       name: "Ohne Umlagerungsmöglichkeit",
       articles: unavailable,
     });
-  return sections.map(({ id, name, articles }) => (
-    <section key={id} className="mt-3">
-      <h4 className="font-bold">{name}</h4>
-      <ul>
-        {articles.map((article) => (
-          <li key={article.id}>
-            {article.name} · {article.detail}
-          </li>
-        ))}
-      </ul>
-    </section>
-  ));
+  return (
+    <>
+      {groups.size > 0 && (
+        <p>Bei einer Umlagerung den Eigenbedarf des abgebenden Standorts berücksichtigen.</p>
+      )}
+      {sections.map(({ id, name, articles }) => (
+        <section key={id} className="mt-3">
+          <h4 className="font-bold">{name}</h4>
+          <ul>
+            {articles.map((article) => (
+              <li key={article.id}>
+                {article.name} · {article.detail}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </>
+  );
 }
