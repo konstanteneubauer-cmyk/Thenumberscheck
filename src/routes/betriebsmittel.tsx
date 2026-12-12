@@ -1,4 +1,4 @@
-import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ArrowRightLeft, ChartNoAxesColumnIncreasing, Package } from "lucide-react";
@@ -122,7 +122,7 @@ function InventoryPage() {
             site={site}
             materials={sites.data.materials}
             metrics={settings.data.metrics}
-            hasOtherSites={branches.length > 1}
+            otherSites={branches.filter((branch) => branch.id !== site.id)}
             userId={access.userId}
             companyId={access.companyId}
           />
@@ -133,14 +133,14 @@ function InventoryPage() {
 }
 
 function Inventory({
-  hasOtherSites,
+  otherSites,
   site,
   materials,
   metrics,
   userId,
   companyId,
 }: {
-  hasOtherSites: boolean;
+  otherSites: { id: string; name: string }[];
   site: { id: string; name: string };
   materials: Material[];
   metrics: ComparisonMetric[];
@@ -206,6 +206,7 @@ function Inventory({
     .sort((a, b) => a.days - b.days);
   const next = forecasts[0];
   const uncertain = positive.find((row) => Number(row.reading?.value) === 1) ?? positive[0];
+  const low = next ?? uncertain;
   return (
     <div className="inventory-layout">
       <section className="inventory-stock">
@@ -277,33 +278,6 @@ function Inventory({
           </div>
         </div>
         <div className="inventory-question">
-          <ArrowRightLeft aria-hidden="true" />
-          <div>
-            <h3>Kann ich umlagern?</h3>
-            {missing.length && hasOtherSites ? (
-              <>
-                <strong>
-                  {missing.map((row) => row.item.name).join(", ")} für {site.name}
-                </strong>
-                <p>Verfügbaren Bestand und Eigenbedarf anderer Standorte prüfen.</p>
-                {missing.map(({ item }) => (
-                  <Button key={item.id} variant="outline" asChild>
-                    <Link to="/uebersichten" search={{ artikel: item.id }}>
-                      {missing.length === 1 ? "Standorte vergleichen" : item.name + " vergleichen"}
-                    </Link>
-                  </Button>
-                ))}
-              </>
-            ) : (
-              <p>
-                {!hasOtherSites
-                  ? "Kein weiterer Standort vorhanden."
-                  : "Kein erfasster Fehlbestand für eine Umlagerung."}
-              </p>
-            )}
-          </div>
-        </div>
-        <div className="inventory-question">
           <ChartNoAxesColumnIncreasing aria-hidden="true" />
           <div>
             <h3>Was wird als Nächstes knapp?</h3>
@@ -335,7 +309,97 @@ function Inventory({
             )}
           </div>
         </div>
+        <div className="inventory-question">
+          <ArrowRightLeft aria-hidden="true" />
+          <div>
+            <h3>Kann ich umlagern?</h3>
+            <TransferStocks
+              sites={otherSites}
+              needs={[...missing, ...(low ? [low] : [])].map(({ item, reading }) => ({
+                id: item.id,
+                name: item.name,
+                unit: reading!.unit,
+              }))}
+              userId={userId}
+              companyId={companyId}
+            />
+          </div>
+        </div>
       </section>
     </div>
   );
+}
+
+function TransferStocks({
+  sites,
+  needs,
+  userId,
+  companyId,
+}: {
+  sites: { id: string; name: string }[];
+  needs: { id: string; name: string; unit: string }[];
+  userId: string;
+  companyId: string;
+}) {
+  const ids = needs.map((item) => item.id).sort();
+  const stocks = useQuery({
+    queryKey: ["transfer-stocks", userId, companyId, sites.map((site) => site.id), ids],
+    enabled: sites.length > 0 && ids.length > 0,
+    refetchInterval: 15000,
+    queryFn: ({ signal }) =>
+      Promise.all(
+        sites.map(async (site) => {
+          const remaining = new Set(ids);
+          const readings: Record<string, SiteReading> = {};
+          let cursor: HistoryCursor | null = null;
+          do {
+            signal.throwIfAborted();
+            const page = await loadSiteReadings(site.id, cursor, "betriebsmittel");
+            for (const reading of page.readings) {
+              if (reading.material_id && remaining.delete(reading.material_id))
+                readings[reading.material_id] = reading;
+            }
+            cursor = page.next;
+          } while (cursor && remaining.size);
+          return { id: site.id, readings };
+        }),
+      ),
+  });
+  if (!sites.length) return <p>Kein weiterer Standort vorhanden.</p>;
+  if (!ids.length) return <p>Kein Umlagerungsbedarf ermittelt.</p>;
+  if (stocks.isError)
+    return (
+      <p role="alert">
+        Bestände anderer Standorte konnten nicht geladen werden.{" "}
+        <Button onClick={() => void stocks.refetch()}>Erneut versuchen</Button>
+      </p>
+    );
+  if (!stocks.data) return <p role="status">Bestände werden verglichen …</p>;
+  return needs.map((item) => {
+    const matches = stocks.data.flatMap(({ id, readings }) => {
+      const r = readings[item.id];
+      return r && countedUnit(1, r.unit) === countedUnit(1, item.unit) ? [{ id, reading: r }] : [];
+    });
+    const highest = Math.max(...matches.map((match) => Number(match.reading.value)));
+    return (
+      <div key={item.id}>
+        <strong>{item.name}</strong>
+        {highest > 0 ? (
+          matches
+            .filter((match) => Number(match.reading.value) === highest)
+            .map(({ id, reading }) => (
+              <p key={id}>
+                {sites.find((site) => site.id === id)?.name} · {quantity(reading)}
+              </p>
+            ))
+        ) : (
+          <p>
+            {matches.length
+              ? "Kein positiver Bestand an den verglichenen Standorten."
+              : "Kein vergleichbarer Bestand erfasst."}
+          </p>
+        )}
+      </div>
+    );
+  });
 }
