@@ -14,6 +14,7 @@ import { Route as AblesungRouteImport } from './routes/ablesung'
 import { Route as AblesungenRouteImport } from './routes/ablesungen'
 import { Route as AdministratorRouteImport } from './routes/administrator'
 import { Route as AnmeldenRouteImport } from './routes/anmelden'
+import { Route as BetriebsmittelRouteImport } from './routes/betriebsmittel'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as EinladungenRouteImport } from './routes/einladungen'
 import { Route as EinrichtungRouteImport } from './routes/einrichtung'
@@ -59,6 +60,11 @@ const AdministratorRoute = AdministratorRouteImport.update({
 const AnmeldenRoute = AnmeldenRouteImport.update({
   id: '/anmelden',
   path: '/anmelden',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BetriebsmittelRoute = BetriebsmittelRouteImport.update({
+  id: '/betriebsmittel',
+  path: '/betriebsmittel',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DashboardRoute = DashboardRouteImport.update({
@@ -178,6 +184,7 @@ export interface FileRoutesByFullPath {
   '/ablesungen': typeof AblesungenRoute
   '/administrator': typeof AdministratorRouteWithChildren
   '/anmelden': typeof AnmeldenRoute
+  '/betriebsmittel': typeof BetriebsmittelRoute
   '/dashboard': typeof DashboardRoute
   '/einladungen': typeof EinladungenRoute
   '/einrichtung': typeof EinrichtungRoute
@@ -205,6 +212,7 @@ export interface FileRoutesByTo {
   '/ablesung': typeof AblesungRoute
   '/ablesungen': typeof AblesungenRoute
   '/anmelden': typeof AnmeldenRoute
+  '/betriebsmittel': typeof BetriebsmittelRoute
   '/dashboard': typeof DashboardRoute
   '/einladungen': typeof EinladungenRoute
   '/einrichtung': typeof EinrichtungRoute
@@ -233,6 +241,7 @@ export interface FileRoutesById {
   '/ablesungen': typeof AblesungenRoute
   '/administrator': typeof AdministratorRouteWithChildren
   '/anmelden': typeof AnmeldenRoute
+  '/betriebsmittel': typeof BetriebsmittelRoute
   '/dashboard': typeof DashboardRoute
   '/einladungen': typeof EinladungenRoute
   '/einrichtung': typeof EinrichtungRoute
@@ -263,6 +272,7 @@ export interface FileRouteTypes {
     | '/ablesungen'
     | '/administrator'
     | '/anmelden'
+    | '/betriebsmittel'
     | '/dashboard'
     | '/einladungen'
     | '/einrichtung'
@@ -290,6 +300,7 @@ export interface FileRouteTypes {
     | '/ablesung'
     | '/ablesungen'
     | '/anmelden'
+    | '/betriebsmittel'
     | '/dashboard'
     | '/einladungen'
     | '/einrichtung'
@@ -317,6 +328,7 @@ export interface FileRouteTypes {
     | '/ablesungen'
     | '/administrator'
     | '/anmelden'
+    | '/betriebsmittel'
     | '/dashboard'
     | '/einladungen'
     | '/einrichtung'
@@ -346,6 +358,7 @@ export interface RootRouteChildren {
   AblesungenRoute: typeof AblesungenRoute
   AdministratorRoute: typeof AdministratorRouteWithChildren
   AnmeldenRoute: typeof AnmeldenRoute
+  BetriebsmittelRoute: typeof BetriebsmittelRoute
   DashboardRoute: typeof DashboardRoute
   EinladungenRoute: typeof EinladungenRoute
   EinrichtungRoute: typeof EinrichtungRoute
@@ -398,6 +411,13 @@ declare module '@tanstack/react-router' {
       path: '/anmelden'
       fullPath: '/anmelden'
       preLoaderRoute: typeof AnmeldenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/betriebsmittel': {
+      id: '/betriebsmittel'
+      path: '/betriebsmittel'
+      fullPath: '/betriebsmittel'
+      preLoaderRoute: typeof BetriebsmittelRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/dashboard': {
@@ -592,6 +612,7 @@ const rootRouteChildren: RootRouteChildren = {
   AblesungenRoute: AblesungenRoute,
   AdministratorRoute: AdministratorRouteWithChildren,
   AnmeldenRoute: AnmeldenRoute,
+  BetriebsmittelRoute: BetriebsmittelRoute,
   DashboardRoute: DashboardRoute,
   EinladungenRoute: EinladungenRoute,
   EinrichtungRoute: EinrichtungRoute,

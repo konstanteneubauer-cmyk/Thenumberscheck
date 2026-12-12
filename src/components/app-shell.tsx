@@ -1,6 +1,6 @@
 import { Link, useLocation } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Check, Coins, House, MapPin, ChartNoAxesColumnIncreasing, Users, UsersRound, Settings, ArrowLeft, Info, ClipboardList, Building2 } from "lucide-react";
+import { Check, Coins, Package, House, MapPin, ChartNoAxesColumnIncreasing, Users, UsersRound, Settings, ArrowLeft, Info, ClipboardList, Building2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ADMIN_NAV_ACCESS_QUERY_KEY, ADMIN_PENDING_COUNT_QUERY_KEY, checkAdminAccess, fetchAdminPendingRequestCount } from "@/lib/admin-auth";
 import { checkAccountAccess } from "@/lib/account-auth";
@@ -13,6 +13,7 @@ const navigation = [
   { name: "Standorte", to: "/filialen", icon: MapPin },
   { name: "Standortvergleich", to: "/uebersichten", icon: ChartNoAxesColumnIncreasing },
   { name: "Sparpotential", to: "/sparpotential", icon: Coins },
+  { name: "Betriebsmittel", to: "/betriebsmittel", icon: Package },
   { name: "Meldungen", to: "/monatsmeldung", icon: ClipboardList },
   { name: "Team", to: "/team", icon: UsersRound },
   { name: "Einstellungen", to: "/einstellungen", icon: Settings },
@@ -67,7 +68,7 @@ export function AppShell({
       ? readerNavigation
       : accountAccess?.kind === "company_member" && accountAccess.role === "leitung"
         ? companyNavigation
-        : navigation.filter((item) => item.to !== "/team" && item.to !== "/einstellungen" && item.to !== "/sparpotential" && item.to !== "/uebersichten");
+        : navigation.filter((item) => item.to !== "/betriebsmittel" && item.to !== "/team" && item.to !== "/einstellungen" && item.to !== "/sparpotential" && item.to !== "/uebersichten");
 
   return (
     <div className="app-shell">
