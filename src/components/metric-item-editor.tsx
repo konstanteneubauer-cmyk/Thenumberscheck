@@ -26,9 +26,10 @@ export function useItemDrafts() {
     };
   }
 
-  function pendingItems() {
+  function pendingItems(only?: Group) {
     const items: MetricItem[] = [];
     for (const group of ["betriebsmittel", "zusatz"] as const) {
+      if (only && group !== only) continue;
       const draft = drafts[group];
       if (!draft.itemName.trim() && !draft.ownUnit.trim()) continue;
       if (!validDraft(draft)) return null;
@@ -40,7 +41,9 @@ export function useItemDrafts() {
   return {
     editor,
     pendingItems,
-    reset: () => setDrafts({ betriebsmittel: emptyDraft, zusatz: emptyDraft }),
+    reset: (only?: Group) => setDrafts(prev => only
+      ? { ...prev, [only]: emptyDraft }
+      : { betriebsmittel: emptyDraft, zusatz: emptyDraft }),
   };
 }
 

@@ -11,7 +11,6 @@ import {
   validateBranches,
   validateMetrics,
   type BranchDraft,
-  type MetricConfig,
   type MetricGroup,
   type MetricItem,
 } from "./setup";
@@ -574,16 +573,62 @@ export async function saveCompanyStep2Complete(
   };
 }
 
+export type MetricSection = MetricGroup | "readingWeekday";
+
+// Copy exactly one section, both for the database write and for refreshing its editor.
+export function withMetricSection(
+  base: CompanySetupMetricConfig,
+  source: CompanySetupMetricConfig,
+  section: MetricSection,
+): CompanySetupMetricConfig {
+  if (section === "readingWeekday") {
+    return { ...base, readingWeekday: source.readingWeekday ?? 1 };
+  }
+  const groups = { ...base.groups, [section]: source.groups[section] };
+  if (section === "strom" || section === "wasser") {
+    return { ...base, groups, prices: { ...base.prices, [section]: source.prices?.[section] } };
+  }
+  const items = [
+    ...base.items.filter(item => item.group !== section),
+    ...source.items.filter(item => item.group === section),
+  ];
+  return { ...base, groups, items };
+}
+
 export async function saveCompanyStep3Complete(
   state: CompanySetupState,
   config: CompanySetupMetricConfig,
+  section?: MetricSection,
 ): Promise<CompanySetupState> {
-  const metricError = validateMetrics(config as MetricConfig);
+  const selected = section
+    ? withMetricSection({ industry: config.industry, groups: config.groups, items: [] }, config, section)
+    : config;
+  const metricError = validateMetrics(selected);
   if (metricError) throw new Error(metricError);
+
+  let revision: string | undefined;
+  if (section) {
+    // All sections share one JSON column. Keep changes from other editors and
+    // guard the read-modify-write against a concurrent update.
+    const { data, error } = await supabase.from("company_setup")
+      .select("metric_config,updated_at")
+      .eq("company_id", state.companyId).maybeSingle();
+    if (error || (!data && state.hasSavedSetupRow)) {
+      throw new Error("Die gespeicherten Kennzahlen konnten nicht geladen werden.");
+    }
+    revision = data?.updated_at;
+    const saved = parseStoredMetricConfig(data?.metric_config) ?? state.metrics ??
+      defaultMetrics(state.industry || industries[0]!);
+    config = withMetricSection(saved, selected, section);
+  }
 
   const updatedItems: CompanySetupMetricItem[] = [];
 
   for (const item of config.items) {
+    if (section && item.group !== section) {
+      updatedItems.push(item);
+      continue;
+    }
     const isEffectiveActive = Boolean(config.groups[item.group] && item.active);
     if (item.materialId) {
       const { error } = await supabase
@@ -619,6 +664,9 @@ export async function saveCompanyStep3Complete(
 
   const savedUnits = new Map(state.metrics?.items.map(item => [item.materialId, item.unit]));
   const storedItems = updatedItems.map(item => {
+    if (section && item.group !== section) {
+      return item.materialId ? { ...item, expectedUnit: item.unit } : item;
+    }
     const expectedUnit = item.materialId && savedUnits.get(item.materialId);
     if (!expectedUnit) return item;
     if (expectedUnit !== item.unit && !Object.hasOwn(item.pastPrices ?? {}, expectedUnit)) {
@@ -626,6 +674,19 @@ export async function saveCompanyStep3Complete(
     }
     return { ...item, expectedUnit };
   });
+  const metricConfig = { ...nextConfig, items: storedItems } as unknown as Json;
+  if (section && revision) {
+    const { data, error } = await supabase.from("company_setup")
+      .update({ metric_config: metricConfig })
+      .eq("company_id", state.companyId)
+      .eq("updated_at", revision)
+      .select("company_id").maybeSingle();
+    if (error?.code === "40001" || (!error && !data)) {
+      throw new Error("Die Kennzahlen wurden zwischenzeitlich geändert. Bitte laden Sie die Seite neu.");
+    }
+    if (error) throw new Error("Die Änderungen konnten nicht gespeichert werden.");
+    return { ...state, metrics: nextConfig };
+  }
   const { error: setupError } = await supabase.from("company_setup").upsert(
     {
       company_id: state.companyId,
@@ -635,7 +696,7 @@ export async function saveCompanyStep3Complete(
       use_branch_managers: state.useBranchManagers,
       other_capacity_label: state.otherCapacityLabel,
       branch_drafts: serializeDraftBranches(state.branches),
-      metric_config: { ...nextConfig, items: storedItems } as unknown as Json,
+      metric_config: metricConfig,
       current_step: 3,
       setup_completed: true,
       completed_at: new Date().toISOString(),
