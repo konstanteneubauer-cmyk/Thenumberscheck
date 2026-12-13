@@ -72,10 +72,10 @@ it("saves pending and confirmed materials with their chosen units and loads them
   change(units[0]!, "Kartons");
   change(names[1]!, "Nachfüllseife");
   change(units[1]!, "__custom");
-  fireEvent.click(page.getByText("Änderungen speichern"));
+  fireEvent.click(page.getByRole("button", { name: "Alle Änderungen speichern" }));
   expect(materials).toHaveLength(0);
   change(page.getByLabelText("Eigene Einheit"), "Spender");
-  fireEvent.click(page.getByText("Änderungen speichern"));
+  fireEvent.click(page.getByRole("button", { name: "Alle Änderungen speichern" }));
   await waitFor(() => expect(complete).toHaveBeenCalledOnce());
   expect(setup["metric_config"]).toMatchObject({
     items: materials.map((m) => ({ materialId: m["id"] })),
