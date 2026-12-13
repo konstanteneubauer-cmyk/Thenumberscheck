@@ -23,8 +23,20 @@ export async function loadComparisonSettings(companyId: string, companyName: str
     if (item.materialId && !metrics.some((m) => m.id === item.materialId))
       metrics.push({ id: item.materialId, label: item.name, unit: item.unit, basis: materialBasis(item.name, capacity), ...(item.tariff && { tariff: item.tariff }), ...(item.pastPrices && { pastPrices: item.pastPrices }) });
   }
+  // Historical comparisons keep retired articles. Only active ones are due each week.
+  const activeIds = new Set(
+    setup.metrics?.items
+      .filter((item) => item.active && setup.metrics?.groups[item.group] && item.materialId)
+      .map((item) => item.materialId),
+  );
   const first = earliest.data[0]?.recorded_at;
   return {
+    readingPlan: {
+      weekday: setup.metrics?.readingWeekday ?? 1,
+      strom: setup.metrics?.groups.strom ?? true,
+      wasser: setup.metrics?.groups.wasser ?? true,
+      materials: metrics.filter((metric) => activeIds.has(metric.id)),
+    },
     prices: setup.metrics?.prices,
     sites: setup.branches.filter((site) => site.persisted),
     metrics,

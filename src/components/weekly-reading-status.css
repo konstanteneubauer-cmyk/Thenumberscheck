@@ -1,0 +1,154 @@
+.sp-page .weekly-panel { margin-bottom: 22px; }
+.weekly-period {
+  display: flex;
+  gap: 4px 10px;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+.weekly-period > span + span::before { content: "·"; margin-right: 10px; }
+.weekly-scroll {
+  max-height: min(390px, 55vh);
+  overflow: auto;
+  padding: 0 7px 7px;
+  border-radius: 0 0 17px 17px;
+}
+.sp-page .weekly-panel table {
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.sp-page .weekly-panel :is(th, td) {
+  padding: 10px 6px;
+  border: none;
+  text-align: center;
+  font-size: clamp(15px, 1.45cqi, 18px);
+  font-weight: 650;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  vertical-align: middle;
+}
+.sp-page .weekly-panel thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #fffcf7;
+  font-size: clamp(14px, 1.36cqi, 16px);
+  font-weight: 700;
+  padding-block: 12px;
+}
+.sp-page .weekly-panel th:first-child {
+  text-align: left;
+  width: 22%;
+  padding-left: clamp(14px, 3cqi, 32px);
+}
+.weekly-panel thead th:nth-child(4) { width: 21%; }
+.sp-page .weekly-panel thead th:last-child { width: 29%; text-align: left; }
+.weekly-row { position: relative; }
+.weekly-row + .weekly-row:not([data-selected="true"]) > * {
+  box-shadow: inset 0 1px color-mix(in srgb, var(--gold) 40%, transparent);
+}
+.weekly-row:hover { background-color: #fcf4e3; }
+.weekly-row[data-selected="true"] {
+  background: linear-gradient(100deg, #f8eaca, #fff5de 64%, #f9ebce);
+}
+.weekly-row[data-selected="true"] > th {
+  box-shadow: inset 6px 0 #cf9528;
+  border-radius: 6px 0 0 6px;
+}
+.weekly-row button {
+  text-align: left;
+  color: inherit;
+  font-weight: 750;
+  overflow-wrap: anywhere;
+}
+/* Stretch the native location button across its row, keeping keyboard focus visible. */
+.weekly-row button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 6px;
+  z-index: 1;
+}
+.weekly-row button:focus-visible::after {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.weekly-dot, .weekly-clock {
+  width: 1.65em;
+  height: 1.65em;
+  vertical-align: middle;
+  flex: none;
+}
+.weekly-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  font-weight: 800;
+  border-radius: 50%;
+}
+.weekly-dot svg { width: 68%; height: 68%; stroke-width: 3.5; }
+.weekly-done { background: linear-gradient(#58a312, #39800b); }
+.weekly-partial { background: linear-gradient(#ff941b, #dd6205); }
+.weekly-late { background: linear-gradient(#f03737, #c91e24); }
+.weekly-clock, .weekly-dash { color: #656a75; }
+.weekly-dash { display: inline-block; vertical-align: middle; stroke-width: 3; }
+.weekly-status > span {
+  display: flex;
+  align-items: center;
+  gap: clamp(7px, 1.7cqi, 18px);
+  font-weight: 700;
+  text-align: left;
+}
+.weekly-chevron { flex: none; margin-left: auto; width: 1.2em; }
+.sp-page .weekly-panel .weekly-missing td {
+  padding: 10px 16px;
+  font-weight: 500;
+  font-size: 14.5px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+.weekly-caption { display: none; }
+
+@container (max-width: 760px) {
+  .weekly-panel .sp-bar { gap: 7px; }
+  .weekly-panel .sp-bar h2 { flex: 1; }
+  .weekly-panel .weekly-period { width: 100%; font-size: 13px; }
+  .weekly-period > span + span::before { display: none; }
+  .weekly-period { justify-content: space-between; }
+  .weekly-scroll { padding-top: 6px; max-height: 55vh; }
+  .weekly-panel :is(table, tbody, .weekly-missing, .weekly-missing td) { display: block; }
+  .weekly-panel thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .weekly-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(106px, 1.3fr);
+    row-gap: 6px;
+    padding: 10px 8px 10px 14px;
+    border-radius: 6px;
+  }
+  .weekly-row + .weekly-row { border-top: 1px solid var(--border); }
+  .weekly-row[data-selected="true"] { border-left: 5px solid #cf9528; padding-left: 9px; }
+  .sp-page .weekly-panel .weekly-row > :is(th, td):nth-child(n) {
+    padding: 0;
+    width: auto;
+    font-size: 15px;
+    box-shadow: none;
+  }
+  .weekly-row th { grid-column: 1 / -1; padding-right: 24px; }
+  .weekly-row button { display: block; max-width: calc(100% - 24px); }
+  .weekly-status { grid-column: 1 / -1; grid-row: 2; }
+  .weekly-chevron { position: absolute; top: 9px; right: 6px; }
+  .weekly-caption {
+    display: block;
+    font-size: 13px;
+    color: var(--muted-foreground);
+    margin-bottom: 4px;
+  }
+  .weekly-dot, .weekly-clock { width: 21px; height: 21px; }
+}

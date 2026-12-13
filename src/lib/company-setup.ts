@@ -26,6 +26,8 @@ export type CompanySetupMetricItem = MetricItem & {
 };
 
 export type CompanySetupMetricConfig = {
+  /** ISO weekday, Monday = 1. Older company configurations default to Monday. */
+  readingWeekday?: number;
   prices?: UtilityPrices;
   industry: string;
   groups: Record<MetricGroup, boolean>;
@@ -216,7 +218,14 @@ function parseStoredMetricConfig(raw: unknown): CompanySetupMetricConfig | null 
     items.push(next);
   }
   const prices = utilityPricesSchema.safeParse(rec["prices"]);
-  return { industry, groups, items, ...(prices.success && { prices: prices.data }) };
+  const weekday = rec["readingWeekday"];
+  return {
+    industry, groups, items,
+    ...(prices.success && { prices: prices.data }),
+    ...(typeof weekday === "number" && Number.isInteger(weekday) && weekday >= 1 && weekday <= 7
+      ? { readingWeekday: weekday }
+      : {}),
+  };
 }
 
 export function mergeMaterialsIntoMetrics(

@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowRightLeft, ClipboardList, MapPin } from "lucide-react";
+import { ArrowRightLeft, ClipboardList } from "lucide-react";
+import { WeeklyReadingStatus } from "./weekly-reading-status";
+import { weeklyReadings } from "@/lib/weekly-readings";
 import { Button } from "./ui/button";
 import { euro, dateLabel } from "./savings-ui";
 import { loadComparisonSettings, loadComparisonReadings } from "@/lib/site-comparison-data";
@@ -89,7 +91,17 @@ export function DashboardPriorities({
   userId: string;
 }) {
   const [picked, setPicked] = useState("");
-  const today = savingsDay(new Date());
+  const [today, setToday] = useState(() => savingsDay(new Date()));
+  useEffect(() => {
+    // Roll the query window forward even when an open dashboard has no new data.
+    const updateDay = () => setToday(savingsDay(new Date()));
+    const timer = window.setInterval(updateDay, 15000);
+    document.addEventListener("visibilitychange", updateDay);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", updateDay);
+    };
+  }, []);
   const month = today.slice(0, 7);
   const previousMonth = monthDay(month, -1, 1).slice(0, 7);
   const queryClient = useQueryClient();
@@ -322,31 +334,25 @@ export function DashboardPriorities({
   const primary = tasks[0];
   return (
     <section className="sp-page mb-6">
-      <h2>Standorte im Überblick</h2>
-      <div className="my-4 flex flex-wrap gap-3" aria-label="Standortauswahl">
-        {sites.map((s) => (
-          <Button
-            key={s.id}
-            aria-pressed={s.id === site.id}
-            variant={site.id === s.id ? "gold" : "outline"}
-            onClick={() => setPicked(s.id)}
-          >
-            <MapPin />
-            {s.name}
-          </Button>
-        ))}
-      </div>
+      {snapshot && (
+        <WeeklyReadingStatus
+          summary={weeklyReadings(sites, data.readingPlan, snapshot, today)}
+          today={today}
+          selected={site.id}
+          onSelect={setPicked}
+        />
+      )}
       {!snapshot ? (
-        <p role="status">Bestände und Sparpotential werden geladen …</p>
+        <p role="status">Ablesungen, Bestände und Sparpotential werden geladen …</p>
       ) : (
         <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr]">
           <section className="sp-panel">
             <div className="sp-bar">
               <ClipboardList />
-              <h2>Prüfreihenfolge · {tasks.length} {tasks.length === 1 ? "Prüfpunkt" : "Prüfpunkte"}</h2>
+              <h2>{site.name} · Prüfreihenfolge</h2>
               {tasks.length > 1 && tasks[0]?.amount != null && <span>Höchster Betrag zuerst</span>}
             </div>
-            <ol className="px-4" aria-label={"Prüfreihenfolge für " + site.name}>
+            <ol className="px-4" aria-label={"Prüfreihenfolge für " + site.name + " · " + tasks.length + (tasks.length === 1 ? " Prüfpunkt" : " Prüfpunkte")}>
               {tasks.map((task, i) => (
                 <li
                   className="grid grid-cols-[auto_minmax(0,1fr)] sm:grid-cols-[auto_minmax(0,1.3fr)_minmax(0,1fr)] items-start gap-2 sm:gap-4 border-b border-border py-4 last:border-0 [overflow-wrap:anywhere]"
