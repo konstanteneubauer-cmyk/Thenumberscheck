@@ -4,7 +4,7 @@ import { MaterialPriceFields, UtilityPriceFields } from "@/components/utility-pr
 import { changeMaterialUnit, enableMetricGroups } from "@/lib/setup";
 import { postalOptions, resolvedPostalCode } from "@/lib/postal-codes";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Link } from "@tanstack/react-router";
+import { SettingsHeader } from "@/components/settings-header";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   ArrowLeft,
@@ -337,44 +337,42 @@ export function CompanySetupWizard({
 
   return (
     <AppShell setup={!state.setupCompleted}>
-      <div className="setup-top">
-        <span className="prototype-label">
-          <span />
-          {state.companyName} · Unternehmensleitung
-        </span>
-        <div className="setup-top-actions">
-          {state.setupCompleted && (
-            <Button variant="outline" size="sm" asChild>
-              <Link to="/einstellungen">
-                <ArrowLeft size={15} aria-hidden="true" />
-                Zurück zu den Einstellungen
-              </Link>
-            </Button>
-          )}
-          <Button type="button" variant="outline" size="sm" disabled={signingOut} onClick={onSignOut}>
-            <LogOut size={15} aria-hidden="true" />
-            {signingOut ? "Wird abgemeldet …" : "Abmelden"}
-          </Button>
-        </div>
-      </div>
-
-      <SetupProgress
-        current={step}
-        onSelectStep={handleStepSelect}
-        allowAllSteps={state.setupCompleted}
-      />
+      {state.setupCompleted ? (
+        <SettingsHeader
+          companyName={state.companyName}
+          page={step === 1 ? "Unternehmen bearbeiten" : step === 2 ? "Standorte verwalten" : "Kennzahlen festlegen"}
+        />
+      ) : (
+        <>
+          <div className="setup-top">
+            <span className="prototype-label">
+              <span />
+              {state.companyName} · Unternehmensleitung
+            </span>
+            <div className="setup-top-actions">
+              <Button type="button" variant="outline" size="sm" disabled={signingOut} onClick={onSignOut}>
+                <LogOut size={15} aria-hidden="true" />
+                {signingOut ? "Wird abgemeldet …" : "Abmelden"}
+              </Button>
+            </div>
+          </div>
+          <SetupProgress current={step} onSelectStep={handleStepSelect} />
+        </>
+      )}
 
       {step === 1 && (
         <>
-          <header className="welcome-heading">
-            <BrandMonogram />
-            <h1>Willkommen bei TheNumbersCheck</h1>
-            <p>
-              <span />
-              Richten Sie Ihr Unternehmen in wenigen Schritten ein.
-              <span />
-            </p>
-          </header>
+          {!state.setupCompleted && (
+            <header className="welcome-heading">
+              <BrandMonogram />
+              <h1>Willkommen bei TheNumbersCheck</h1>
+              <p>
+                <span />
+                Richten Sie Ihr Unternehmen in wenigen Schritten ein.
+                <span />
+              </p>
+            </header>
+          )}
 
           <form className="setup-form" onSubmit={submitStep1} noValidate>
             <div className="form-fields">
@@ -537,34 +535,34 @@ export function CompanySetupWizard({
             </div>
           </form>
 
-          <div className="process-steps">
-            {processSteps.map((ps, index) => (
-              <div className="process-item" key={ps.title}>
-                <div className="process-card">
-                  <div className="step-icon">
-                    <ps.icon />
+          {!state.setupCompleted && (
+            <div className="process-steps">
+              {processSteps.map((ps, index) => (
+                <div className="process-item" key={ps.title}>
+                  <div className="process-card">
+                    <div className="step-icon">
+                      <ps.icon />
+                    </div>
+                    <h2>
+                      <span>{index + 1}</span>
+                      {ps.title}
+                    </h2>
+                    <p>{ps.text}</p>
                   </div>
-                  <h2>
-                    <span>{index + 1}</span>
-                    {ps.title}
-                  </h2>
-                  <p>{ps.text}</p>
+                  {index < 2 && <ChevronRight className="step-arrow" />}
                 </div>
-                {index < 2 && <ChevronRight className="step-arrow" />}
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </>
       )}
 
       {step === 2 && (
         <>
-          <header className="page-heading setup-heading">
-            <h1>Standorte erfassen</h1>
-            <p>
-              {state.companyName} · {state.industry}
-            </p>
-          </header>
+          <div className="page-heading setup-heading">
+            {!state.setupCompleted && <h1>Standorte erfassen</h1>}
+            <p>{state.setupCompleted ? "Branche" : state.companyName} · {state.industry}</p>
+          </div>
 
           <p className="setup-hint">
             <Info size={16} />
@@ -574,8 +572,8 @@ export function CompanySetupWizard({
           {branchCountMismatch && (
             <p className="setup-hint" role="alert">
               <Info size={16} />
-              Sie haben {branches.length} Standorte erfasst, in Schritt 1 waren {plannedCount} angegeben. Entfernen Sie
-              überzählige noch nicht gespeicherte Entwürfe gezielt oder passen Sie die Anzahl in Schritt 1 an.
+              Sie haben {branches.length} Standorte erfasst, für das Unternehmen sind {plannedCount} angegeben.
+              Entfernen Sie überzählige Entwürfe oder passen Sie die Standortanzahl in den Unternehmensdaten an.
             </p>
           )}
 
@@ -772,10 +770,10 @@ export function CompanySetupWizard({
 
       {step === 3 && (
         <>
-          <header className="page-heading setup-heading">
-            <h1>Kennzahlen festlegen</h1>
+          <div className="page-heading setup-heading">
+            {!state.setupCompleted && <h1>Kennzahlen festlegen</h1>}
             <p>Welche Artikel sollen Ihre Standorte erfassen – und in welcher Bestell- bzw. Verpackungseinheit?</p>
-          </header>
+          </div>
 
           {industryChanged && (
             <p className="setup-hint">
@@ -787,26 +785,25 @@ export function CompanySetupWizard({
             </p>
           )}
 
-          <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
-            <label htmlFor="reading-weekday" className="font-semibold">Wöchentlicher Ablesetag</label>
-            <Select
-              disabled={saving}
-              value={String(metrics.readingWeekday ?? 1)}
-              onValueChange={(value) => setMetrics((prev) => ({ ...prev, readingWeekday: Number(value) }))}
-            >
-              <SelectTrigger id="reading-weekday" className="branch-select-trigger">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent className="branch-select-menu" align="start">
-                {["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"].map((day, i) => (
-                  <SelectItem key={day} value={String(i + 1)}>{day}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <span className="text-sm">Gilt für Zähler und Bestände an allen Standorten.</span>
-          </div>
-
           <div className="metric-groups">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <label htmlFor="reading-weekday" className="font-semibold">Wöchentlicher Ablesetag</label>
+              <Select
+                disabled={saving}
+                value={String(metrics.readingWeekday ?? 1)}
+                onValueChange={(value) => setMetrics((prev) => ({ ...prev, readingWeekday: Number(value) }))}
+              >
+                <SelectTrigger id="reading-weekday" className="branch-select-trigger">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="branch-select-menu" align="start">
+                  {["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"].map((day, i) => (
+                    <SelectItem key={day} value={String(i + 1)}>{day}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <span className="text-sm">Gilt für Zähler und Bestände an allen Standorten.</span>
+            </div>
             {(Object.keys(groupLabels) as MetricGroup[]).map((g) => {
               const Icon = metricIcons[g];
               const on = metrics.groups[g];

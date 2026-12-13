@@ -122,7 +122,11 @@ export function AppShell({
       </aside>
       <main
         className={setup ? "main-content setup-content" : "main-content"}
-        data-company-type={companyNavigation.some(item => item.to === location.pathname && item.to !== "/sparpotential") || undefined}
+        data-company-type={
+          companyNavigation.some(item => item.to === location.pathname && item.to !== "/sparpotential") ||
+          (!setup && sectionPath === "/einstellungen") ||
+          undefined
+        }
       >
         {children}
       </main>
