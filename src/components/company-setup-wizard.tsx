@@ -38,11 +38,11 @@ import {
   groupLabels,
   units,
   validateBranches,
-  validateBranch,
   type MetricGroup,
 } from "@/lib/setup";
 import {
   saveCompanyBranch,
+  saveBranchSettings,
   saveCompanyStep1,
   saveCompanyStep2Complete,
   saveCompanyStep2Draft,
@@ -136,7 +136,7 @@ export function CompanySetupWizard({
     setUseBranchManagers(state.useBranchManagers);
     setBranches(state.branches);
     setOtherLabel(state.otherCapacityLabel);
-    setPlannedCount(state.plannedBranchCount ?? Math.max(1, state.branches.length));
+    setPlannedCount(state.setupCompleted ? state.branches.length : state.plannedBranchCount ?? Math.max(1, state.branches.length));
     if (state.metrics) {
       setMetrics(enableMetricGroups(state.metrics));
     } else if (state.industry) {
@@ -193,26 +193,44 @@ export function CompanySetupWizard({
 
   const saveBranchCard = async (branch: CompanySetupBranch) => {
     if (saving) return;
-    const issues = validateBranch(branch, state.industry);
-    setStep2Errors(previous => ({ ...previous, [branch.id]: issues }));
+    const issues = validateBranches(
+      { branches: [branch], otherLabel },
+      state.industry,
+    );
+    if (!state.setupCompleted) delete issues["_label"];
+    setStep2Errors(previous => {
+      const { [branch.id]: _branch, _label, ...rest } = previous;
+      return { ...rest, ...issues };
+    });
     if (Object.keys(issues).length) {
       setBranchFeedback({ id: branch.id, error: true, text: "Bitte die markierten Angaben prüfen." });
       return;
     }
     setSaving(true);
+    let feedbackId = branch.id;
     setBranchFeedback({ id: branch.id, text: "Wird gespeichert …" });
     try {
       const saved = await saveCompanyBranch(state, branch);
+      feedbackId = saved.id;
       const next = branches.map(item => item.id === branch.id ? saved : item);
+      // Keep the new database ID even if the separate settings update needs a retry.
       setBranches(next);
-      onStateChange({ ...state, branches: next, plannedBranchCount: plannedCount, otherCapacityLabel: otherLabel });
-      setStep2Errors(previous => {
-        const { [branch.id]: cleared, ...remaining } = previous;
-        return remaining;
+      // A second new card can still be an unsaved draft. Don't count it as a new location.
+      const savedCount = state.setupCompleted
+        ? Math.max(next.filter(item => item.persisted).length, Math.min(state.plannedBranchCount ?? 0, plannedCount))
+        : plannedCount;
+      if (state.setupCompleted) {
+        await saveBranchSettings(state, savedCount, otherLabel);
+      }
+      void queryClient.invalidateQueries({
+        queryKey: ["comparison-settings"],
+        predicate: query => query.queryKey[2] === state.companyId,
       });
+      void queryClient.invalidateQueries({ queryKey: ["reading-sites"] });
+      onStateChange({ ...state, branches: next, plannedBranchCount: savedCount, otherCapacityLabel: otherLabel.trim() });
       setBranchFeedback({ id: saved.id, saved: true, text: "Standort gespeichert." });
     } catch (error) {
-      setBranchFeedback({ id: branch.id, error: true, text: error instanceof Error ? error.message : "Speichern fehlgeschlagen." });
+      setBranchFeedback({ id: feedbackId, error: true, text: error instanceof Error ? error.message : "Speichern fehlgeschlagen." });
     } finally {
       setSaving(false);
     }
@@ -802,10 +820,18 @@ export function CompanySetupWizard({
             })}
           </div>
 
-          <Button type="button" variant="outline" className="add-button" disabled={saving} onClick={addBranchCard}>
-            <Plus />
-            Weiteren Standort hinzufügen
-          </Button>
+          <div className={state.setupCompleted ? "mt-6 flex justify-center" : undefined}>
+            <Button
+              type="button"
+              variant={state.setupCompleted ? "gold" : "outline"}
+              className={state.setupCompleted ? "max-w-full" : "add-button"}
+              disabled={saving}
+              onClick={addBranchCard}
+            >
+              <Plus aria-hidden="true" />
+              Weiteren Standort hinzufügen
+            </Button>
+          </div>
 
           {Object.keys(step2Errors).length > 0 && (
             <p className="field-error" role="alert">
@@ -818,25 +844,27 @@ export function CompanySetupWizard({
             </p>
           )}
 
-          <div className="setup-actions">
-            <Button type="button" variant="outline" disabled={saving} onClick={() => void saveStep2DraftOnly(true)}>
-              <ArrowLeft />
-              Zurück
-            </Button>
-            <Button type="button" variant="gold" disabled={saving} onClick={() => void saveStep2DraftOnly(false)}>
-              {saving ? "Wird gespeichert …" : "Entwurf speichern"}
-            </Button>
-            <Button
-              type="button"
-              variant="gold"
-              className="setup-submit"
-              disabled={saving || branchCountMismatch}
-              onClick={() => void submitStep2()}
-            >
-              {saving ? "Wird gespeichert …" : "Weiter: Kennzahlen festlegen"}
-              <ArrowRight />
-            </Button>
-          </div>
+          {!state.setupCompleted && (
+            <div className="setup-actions">
+              <Button type="button" variant="outline" disabled={saving} onClick={() => void saveStep2DraftOnly(true)}>
+                <ArrowLeft />
+                Zurück
+              </Button>
+              <Button type="button" variant="gold" disabled={saving} onClick={() => void saveStep2DraftOnly(false)}>
+                {saving ? "Wird gespeichert …" : "Entwurf speichern"}
+              </Button>
+              <Button
+                type="button"
+                variant="gold"
+                className="setup-submit"
+                disabled={saving || branchCountMismatch}
+                onClick={() => void submitStep2()}
+              >
+                {saving ? "Wird gespeichert …" : "Weiter: Kennzahlen festlegen"}
+                <ArrowRight />
+              </Button>
+            </div>
+          )}
 
           {statusMessage && <p role="status">{statusMessage}</p>}
           <p className="form-footnote">Ihre Standortangaben werden zentral für Ihr Unternehmen gespeichert.</p>
