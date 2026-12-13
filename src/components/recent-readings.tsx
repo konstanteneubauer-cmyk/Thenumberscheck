@@ -1,8 +1,21 @@
+import { useEffect, useRef } from "react";
 import { countedUnit } from "@/lib/material-unit";
+import { notifyReadingChange } from "@/lib/reading-changes";
 import { useRecentReadings } from "./use-latest-reading";
 
 export function RecentReadings({ branches }: { branches: { id: string; name: string }[] }) {
   const snapshot = useRecentReadings(branches.map(branch => branch.id));
+  const last = useRef<{ key: string; signature: string } | null>(null);
+  useEffect(() => {
+    if (!snapshot?.row) return;
+    // Use the existing two-second poll as a change signal for other devices.
+    // The full dashboard query, not this limited list, determines completeness.
+    const signature = JSON.stringify(snapshot.row);
+    if (last.current?.key === snapshot.key && last.current.signature !== signature) {
+      notifyReadingChange();
+    }
+    last.current = { key: snapshot.key, signature };
+  }, [snapshot]);
   if (snapshot?.failed) return <p>Letzte Ablesungen momentan nicht abrufbar.</p>;
   if (!snapshot?.row?.length) return null;
   return <section className="my-4" aria-label="Zuletzt eingegangen">

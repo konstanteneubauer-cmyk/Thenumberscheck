@@ -787,6 +787,25 @@ export function CompanySetupWizard({
             </p>
           )}
 
+          <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
+            <label htmlFor="reading-weekday" className="font-semibold">Wöchentlicher Ablesetag</label>
+            <Select
+              disabled={saving}
+              value={String(metrics.readingWeekday ?? 1)}
+              onValueChange={(value) => setMetrics((prev) => ({ ...prev, readingWeekday: Number(value) }))}
+            >
+              <SelectTrigger id="reading-weekday" className="branch-select-trigger">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="branch-select-menu" align="start">
+                {["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"].map((day, i) => (
+                  <SelectItem key={day} value={String(i + 1)}>{day}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <span className="text-sm">Gilt für Zähler und Bestände an allen Standorten.</span>
+          </div>
+
           <div className="metric-groups">
             {(Object.keys(groupLabels) as MetricGroup[]).map((g) => {
               const Icon = metricIcons[g];
