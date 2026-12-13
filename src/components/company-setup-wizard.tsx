@@ -613,15 +613,22 @@ export function CompanySetupWizard({
 
       {step === 2 && (
         <>
-          <div className="page-heading setup-heading">
-            {!state.setupCompleted && <h1>Standorte erfassen</h1>}
-            <p>{state.setupCompleted ? "Branche" : state.companyName} · {state.industry}</p>
-          </div>
-
-          <p className="setup-hint">
-            <Info size={16} />
-            Bitte nur Gesamtzahlen eintragen – keine Angaben zu einzelnen Personen.
-          </p>
+          {state.setupCompleted ? (
+            <h2 className="setup-heading border-l-2 border-gold pl-3 font-heading font-bold text-foreground [overflow-wrap:anywhere]">
+              Branche <span className="mx-1 text-gold">·</span> {state.industry}
+            </h2>
+          ) : (
+            <>
+              <div className="page-heading setup-heading">
+                <h1>Standorte erfassen</h1>
+                <p>{state.companyName} · {state.industry}</p>
+              </div>
+              <p className="setup-hint">
+                <Info size={16} />
+                Bitte nur Gesamtzahlen eintragen – keine Angaben zu einzelnen Personen.
+              </p>
+            </>
+          )}
 
           {branchCountMismatch && (
             <p className="setup-hint" role="alert">
@@ -631,7 +638,7 @@ export function CompanySetupWizard({
             </p>
           )}
 
-          {(state.useRegionalManagers || state.useBranchManagers) && (
+          {!state.setupCompleted && (state.useRegionalManagers || state.useBranchManagers) && (
             <p className="setup-hint">
               <Info size={16} />
               {state.useRegionalManagers && state.useBranchManagers
@@ -691,11 +698,25 @@ export function CompanySetupWizard({
                         Entfernen
                       </Button>
                     )}
-                  <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
-                    {branchFeedback?.id === branch.id && <span role={branchFeedback.error ? "alert" : "status"} className={branchFeedback.error ? "field-error" : "text-sm text-muted-foreground"}>{branchFeedback.text}</span>}
-                    <Button type="button" size="sm" variant="outline" className="border-[#91a9cc] bg-linear-to-b from-[#eef5ff] to-[#b4cbea] font-semibold text-[#213759] shadow-[inset_0_1px_0_#fff,0_2px_0_#879dbb,0_3px_6px_#263b601c] hover:to-[#a6c1e4] active:translate-y-px"
-                      disabled={saving} onClick={() => void saveBranchCard(branch)}>Standort speichern</Button>
-                  </div>
+                    <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
+                      {branchFeedback?.id === branch.id && (
+                        <span
+                          role={branchFeedback.error ? "alert" : "status"}
+                          className={branchFeedback.error ? "field-error" : "text-sm text-muted-foreground"}
+                        >
+                          {branchFeedback.text}
+                        </span>
+                      )}
+                      <Button
+                        type="button"
+                        variant="gold"
+                        className="max-sm:w-full"
+                        disabled={saving}
+                        onClick={() => void saveBranchCard(branch)}
+                      >
+                        Standort speichern
+                      </Button>
+                    </div>
                   </div>
 
                   {removeId === branch.id && !branch.persisted && (
@@ -802,7 +823,7 @@ export function CompanySetupWizard({
               <ArrowLeft />
               Zurück
             </Button>
-            <Button type="button" variant="outline" disabled={saving} onClick={() => void saveStep2DraftOnly(false)}>
+            <Button type="button" variant="gold" disabled={saving} onClick={() => void saveStep2DraftOnly(false)}>
               {saving ? "Wird gespeichert …" : "Entwurf speichern"}
             </Button>
             <Button
