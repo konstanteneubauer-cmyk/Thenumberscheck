@@ -1,5 +1,4 @@
-import { CompanySignature } from "@/components/company-signature";
-import { SignOutButton } from "@/components/sign-out-button";
+import { SettingsHeader } from "@/components/settings-header";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { ChartNoAxesColumnIncreasing, MapPin, Pencil, UserRound } from "lucide-react";
 import { useState } from "react";
@@ -26,15 +25,7 @@ function SettingsPage() {
   const [aliasOpen, setAliasOpen] = useState(false);
   return (
     <AppShell>
-      <header className="dashboard-header">
-        <div className="page-heading">
-          <h1>Einstellungen</h1>
-          <CompanySignature name={access.companyName} />
-        </div>
-        <div className="header-actions flex-wrap">
-          <SignOutButton />
-        </div>
-      </header>
+      <SettingsHeader companyName={access.companyName} />
       <section className="setup-card w-full" style={{ maxWidth: 608, marginLeft: 0 }} aria-labelledby="company-settings-title">
         <h2 id="company-settings-title" className="font-heading text-xl font-bold">Unternehmensverwaltung</h2>
         <div className="mt-4 grid gap-2">
