@@ -39,7 +39,6 @@ import {
   units,
   validateBranches,
   validateBranch,
-  validateMetrics,
   type MetricGroup,
 } from "@/lib/setup";
 import {
@@ -48,6 +47,8 @@ import {
   saveCompanyStep2Complete,
   saveCompanyStep2Draft,
   saveCompanyStep3Complete,
+  withMetricSection,
+  type MetricSection,
   validateCompanyStep1,
   type CompanySetupBranch,
   type CompanySetupMetricConfig,
@@ -106,6 +107,17 @@ export function CompanySetupWizard({
   );
   const drafts = useItemDrafts();
   const submittingMetrics = useRef(false);
+  const lastSectionSave = useRef<CompanySetupState | null>(null);
+  const [sectionFeedback, setSectionFeedback] = useState<{
+    section: MetricSection;
+    status: "saving" | "saved" | "error";
+    message?: string;
+  } | null>(null);
+  useEffect(() => {
+    if (sectionFeedback?.status !== "saved") return;
+    const timer = window.setTimeout(() => setSectionFeedback(null), 3000);
+    return () => window.clearTimeout(timer);
+  }, [sectionFeedback]);
   const queryClient = useQueryClient();
   const [step3Error, setStep3Error] = useState<string | null>(null);
 
@@ -115,6 +127,8 @@ export function CompanySetupWizard({
   const [statusMessage, setStatusMessage] = useState("");
 
   useEffect(() => {
+    // A section save refreshes only that editor. Keep other unsaved form values.
+    if (state === lastSectionSave.current) return;
     setName(state.companyName);
     setIndustry(state.industry);
     setBranchCountInput(state.plannedBranchCount ? String(state.plannedBranchCount) : "");
@@ -291,38 +305,78 @@ export function CompanySetupWizard({
     });
   };
 
-  const submitStep3 = async () => {
+  const submitStep3 = async (section?: MetricSection) => {
     if (saving || submittingMetrics.current) return;
-    const pending = drafts.pendingItems();
+    const itemGroup = section === "betriebsmittel" || section === "zusatz" ? section : undefined;
+    const pending = section && !itemGroup ? [] : drafts.pendingItems(itemGroup);
+    const showError = (message: string) => {
+      if (section) setSectionFeedback({ section, status: "error", message });
+      else setStep3Error(message);
+    };
+    setStep3Error(null);
+    setSaveError("");
+    setSectionFeedback(null);
     if (!pending) {
-      setStep3Error("Bitte Artikel und Einheit vollständig angeben.");
+      showError("Bitte Artikel und Einheit vollständig angeben.");
       return;
     }
     const config = { ...metrics, items: [...metrics.items, ...pending] };
-    const validationErr = validateMetrics(config);
-    setStep3Error(validationErr);
-    setSaveError("");
-    if (validationErr) return;
 
     submittingMetrics.current = true;
     setSaving(true);
+    if (section) setSectionFeedback({ section, status: "saving" });
     try {
-      setMetrics(config);
-      drafts.reset();
-      const next = await saveCompanyStep3Complete(state, config);
+      const next = await saveCompanyStep3Complete(state, config, section);
       void queryClient.invalidateQueries({
         queryKey: ["comparison-settings"],
         predicate: query => query.queryKey[2] === state.companyId,
       });
       void queryClient.invalidateQueries({ queryKey: ["reading-sites"] });
-      onStateChange(next);
-      onCompleted(next);
+      if (section) {
+        lastSectionSave.current = next;
+        const saved = next.metrics;
+        if (saved) setMetrics(prev => withMetricSection(prev, saved, section));
+        if (itemGroup) drafts.reset(itemGroup);
+        setSectionFeedback({ section, status: "saved" });
+        onStateChange(next);
+      } else {
+        drafts.reset();
+        onStateChange(next);
+        onCompleted(next);
+      }
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : "Die Kennzahlen konnten nicht gespeichert werden.");
+      showError(err instanceof Error ? err.message : "Die Kennzahlen konnten nicht gespeichert werden.");
     } finally {
       submittingMetrics.current = false;
       setSaving(false);
     }
+  };
+
+  const sectionSaveButton = (section: MetricSection) => {
+    if (!state.setupCompleted) return null;
+    const feedback = sectionFeedback?.section === section ? sectionFeedback : null;
+    const title = section === "readingWeekday" ? "Wöchentlicher Ablesetag" : groupLabels[section].title;
+    const label = feedback?.status === "saving" ? "Wird gespeichert …"
+      : feedback?.status === "saved" ? "Gespeichert" : "Änderungen speichern";
+    return (
+      <>
+        <Button
+          type="button"
+          variant="gold"
+          className="ml-auto max-sm:w-full"
+          disabled={saving}
+          aria-label={label + " · " + title}
+          onClick={() => void submitStep3(section)}
+        >
+          {feedback?.status === "saved" && <Check aria-hidden="true" />}
+          {label}
+        </Button>
+        {feedback?.status === "error" && (
+          <span className="field-error basis-full text-right" role="alert">{feedback.message}</span>
+        )}
+        {feedback?.status === "saved" && <span className="sr-only" role="status">{title} gespeichert</span>}
+      </>
+    );
   };
 
   const processSteps = [
@@ -779,7 +833,7 @@ export function CompanySetupWizard({
             <p className="setup-hint">
               <Info size={16} />
               Ihre Branche wurde geändert.{" "}
-              <Button type="button" variant="link" className="inline-link" onClick={applyIndustryDefaults}>
+              <Button type="button" variant="link" className="inline-link" disabled={saving} onClick={applyIndustryDefaults}>
                 Vorschläge für {state.industry} übernehmen
               </Button>
             </p>
@@ -791,7 +845,10 @@ export function CompanySetupWizard({
               <Select
                 disabled={saving}
                 value={String(metrics.readingWeekday ?? 1)}
-                onValueChange={(value) => setMetrics((prev) => ({ ...prev, readingWeekday: Number(value) }))}
+                onValueChange={(value) => {
+                  setSectionFeedback(null);
+                  setMetrics((prev) => ({ ...prev, readingWeekday: Number(value) }));
+                }}
               >
                 <SelectTrigger id="reading-weekday" className="branch-select-trigger">
                   <SelectValue />
@@ -803,22 +860,29 @@ export function CompanySetupWizard({
                 </SelectContent>
               </Select>
               <span className="text-sm">Gilt für Zähler und Bestände an allen Standorten.</span>
+              {sectionSaveButton("readingWeekday")}
             </div>
             {(Object.keys(groupLabels) as MetricGroup[]).map((g) => {
               const Icon = metricIcons[g];
               const on = metrics.groups[g];
               const list = metrics.items.filter((i) => i.group === g);
               return (
-                <section key={g} className={`setup-card metric-group ${on ? "on" : ""}`}>
-                  <div className="setup-card-head">
+                <section
+                  key={g}
+                  className={`setup-card metric-group ${on ? "on" : ""}`}
+                  onChangeCapture={() => {
+                    if (sectionFeedback?.section === g) setSectionFeedback(null);
+                  }}
+                >
+                  <div className="setup-card-head flex-wrap">
                     <span className="branch-pin">
                       <Icon />
                     </span>
-                    <div>
+                    <div className="min-w-[min(12rem,calc(100%-56px))] [overflow-wrap:anywhere]">
                       <h2>{groupLabels[g].title}</h2>
                       <p>{groupLabels[g].text}</p>
                     </div>
-
+                    {sectionSaveButton(g)}
                   </div>
 
                   {(g === "strom" || g === "wasser") && (
@@ -942,10 +1006,10 @@ export function CompanySetupWizard({
               disabled={saving}
               onClick={() => void submitStep3()}
             >
-              {saving
+              {saving && sectionFeedback?.status !== "saving"
                 ? "Wird gespeichert …"
                 : state.setupCompleted
-                  ? "Änderungen speichern"
+                  ? "Alle Änderungen speichern"
                   : "Einrichtung abschließen"}
               <Check />
             </Button>
