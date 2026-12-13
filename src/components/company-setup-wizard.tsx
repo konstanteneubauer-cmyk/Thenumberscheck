@@ -591,14 +591,18 @@ export function CompanySetupWizard({
               </p>
             )}
 
-            <Button variant="gold" className="setup-submit" type="submit" disabled={saving}>
-              {saving
-                ? "Wird gespeichert …"
-                : state.setupCompleted || state.hasSavedSetupRow
-                  ? "Speichern und weiter"
-                  : "Einrichtung starten"}
-              <ArrowRight />
-            </Button>
+            {state.setupCompleted ? (
+              <div className="mt-8 flex justify-center">
+                <Button variant="gold" type="submit" disabled={saving} aria-busy={saving}>
+                  Speichern
+                </Button>
+              </div>
+            ) : (
+              <Button variant="gold" className="setup-submit" type="submit" disabled={saving}>
+                {saving ? "Wird gespeichert …" : state.hasSavedSetupRow ? "Speichern und weiter" : "Einrichtung starten"}
+                <ArrowRight />
+              </Button>
+            )}
 
             <div className="form-footnote">
               {state.setupCompleted
