@@ -530,6 +530,24 @@ export async function saveCompanyBranch(state: CompanySetupState, branch: Compan
   };
 }
 
+// The settings page saves one card at a time. Leave all other card drafts untouched.
+export async function saveBranchSettings(state: CompanySetupState, count: number, label: string) {
+  const changes = {
+    ...(count !== state.plannedBranchCount && { planned_branch_count: count }),
+    ...(state.industry === "Sonstige Branche" && label.trim() !== state.otherCapacityLabel
+      && { other_capacity_label: label.trim() }),
+  };
+  if (!Object.keys(changes).length) return;
+  const { data, error } = await supabase.from("company_setup")
+    .update(changes)
+    .eq("company_id", state.companyId)
+    .select("company_id")
+    .maybeSingle();
+  if (error || !data) {
+    throw new Error("Der Standort wurde gespeichert. Bitte erneut speichern, um die Unternehmensangaben zu aktualisieren.");
+  }
+}
+
 export async function saveCompanyStep2Complete(
   state: CompanySetupState,
   branches: CompanySetupBranch[],
