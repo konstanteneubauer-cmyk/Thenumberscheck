@@ -140,6 +140,10 @@
 .button-nav { justify-content: start; padding: 12px; width: 100%; height: 46px; color: var(--sidebar-foreground); font-size: 16px; font-weight: 400; border: 1px solid transparent; }
 .button-nav svg { width: 20px; height: 20px; margin-right: 5px; }
 .button-nav:hover, .button-nav.active { background: color-mix(in oklch,var(--sidebar-foreground) 21%,transparent); border-color: color-mix(in oklch,var(--sidebar-foreground) 12%,transparent); }
+.button-nav.nav-savings {
+  border-color: color-mix(in oklch, var(--gold-light) 74%, transparent);
+  border-radius: 10px;
+}
 .button-nav.nav-admin-item { padding: 10px 8px; gap: 6px; font-size: 13.5px; }
 .button-nav.nav-admin-item svg { width: 17px; height: 17px; margin-right: 0; flex-shrink: 0; }
 .button-nav.active-admin { background: var(--pending-bg); color: var(--foreground); border-color: color-mix(in oklch,var(--gold) 45%,transparent); font-weight: 700; box-shadow: 0 3px 10px color-mix(in oklch,var(--sidebar) 35%,transparent); }
