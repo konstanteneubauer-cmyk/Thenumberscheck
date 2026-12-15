@@ -36,7 +36,10 @@ describe("team access", () => {
     rpc.mockResolvedValueOnce({ error: { message: "alias unavailable" } });
     const name = await suggestReaderAlias(branchId, "Lena.Mueller.Athos.Berlin");
     expect(name).toMatch(/^Lena\.Mueller\.Athos\.Berlin\.[0-9]{6}$/);
-    expect(rpc).toHaveBeenLastCalledWith("tnc_team_prepare_create", { p_branch_id: branchId, p_alias: name });
+    expect(rpc).toHaveBeenLastCalledWith("tnc_team_prepare_create", {
+      p_branch_id: branchId,
+      p_alias: name,
+    });
   });
 
   it("distinguishes active, password-required and revoked readers", () => {
@@ -56,6 +59,19 @@ describe("team access", () => {
         readers: [],
       }).success,
     ).toBe(true);
+  });
+
+  it("normalizes missing postal codes and preserves leading zeros in existing ones", () => {
+    const branch = { id: branchId, name: "Nord", city: "Thale" };
+    const result = teamWorkspaceSchema.parse({
+      company: { id: "33333333-3333-4333-8333-333333333333", name: "Athos" },
+      branches: [
+        branch,
+        { ...branch, id: "44444444-4444-4444-8444-444444444444", postal_code: "06502" },
+      ],
+      readers: [],
+    });
+    expect(result.branches.map((value) => value.postal_code)).toEqual([null, "06502"]);
   });
 
   it("creates with the leader bearer and never sends a password in the request", async () => {

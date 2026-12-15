@@ -6,7 +6,14 @@ const uuid = z.string().uuid();
 
 export const teamWorkspaceSchema = z.object({
   company: z.object({ id: uuid, name: z.string() }),
-  branches: z.array(z.object({ id: uuid, name: z.string(), city: z.string().nullable(), postal_code: z.string().nullable().optional() })),
+  branches: z.array(
+    z.object({
+      id: uuid,
+      name: z.string(),
+      city: z.string().nullable(),
+      postal_code: z.string().nullable().default(null),
+    }),
+  ),
   readers: z.array(
     z.object({
       user_id: uuid,
@@ -31,7 +38,8 @@ export function validateNewReader(
   const errors: { branch?: string; alias?: string } = {};
   if (!uuid.safeParse(branchId).success)
     errors.branch = "Bitte wählen Sie einen eigenen Standort aus.";
-  if (!readerAliasPattern.test(alias.trim())) errors.alias = "Bitte einen gültigen Benutzernamen verwenden.";
+  if (!readerAliasPattern.test(alias.trim()))
+    errors.alias = "Bitte einen gültigen Benutzernamen verwenden.";
   return errors;
 }
 
@@ -49,10 +57,16 @@ export async function loadTeamWorkspace(): Promise<TeamWorkspace> {
   const workspace = parsed.data;
   for (let offset = 0; offset < workspace.branches.length; offset += 100) {
     const group = workspace.branches.slice(offset, offset + 100);
-    const { data: rows, error: addressError } = await supabase.from("branches")
-      .select("id,postal_code").eq("company_id",workspace.company.id).in("id",group.map(b => b.id));
+    const { data: rows, error: addressError } = await supabase
+      .from("branches")
+      .select("id,postal_code")
+      .eq("company_id", workspace.company.id)
+      .in(
+        "id",
+        group.map((b) => b.id),
+      );
     if (addressError) throw new Error("Standorte konnten nicht geladen werden.");
-    const addresses = new Map(rows.map(row => [row.id, row.postal_code]));
+    const addresses = new Map(rows.map((row) => [row.id, row.postal_code]));
     for (const branch of group) branch.postal_code = addresses.get(branch.id) ?? null;
   }
   return workspace;
@@ -137,10 +151,16 @@ export async function deleteReaderAccess(reader: TeamReader): Promise<void> {
 export async function suggestReaderAlias(branchId: string, base: string): Promise<string> {
   let candidate = base;
   for (let attempt = 0; attempt < 12; attempt++) {
-    const { error } = await supabase.rpc("tnc_team_prepare_create", { p_branch_id: branchId, p_alias: candidate });
+    const { error } = await supabase.rpc("tnc_team_prepare_create", {
+      p_branch_id: branchId,
+      p_alias: candidate,
+    });
     if (!error) return candidate;
-    if (!error.message.includes("alias unavailable")) throw new Error("Die Verfügbarkeit konnte nicht geprüft werden.");
-    candidate = base + "." + (100000 + crypto.getRandomValues(new Uint32Array(1))[0] % 900000);
+    if (!error.message.includes("alias unavailable"))
+      throw new Error("Die Verfügbarkeit konnte nicht geprüft werden.");
+    const [random] = crypto.getRandomValues(new Uint32Array(1));
+    if (random === undefined) break;
+    candidate = base + "." + (100000 + (random % 900000));
   }
   throw new Error("Es konnte kein freier Benutzername gefunden werden.");
 }
