@@ -767,6 +767,16 @@ export type Database = {
         Args: { p_alias: string; p_password: string }
         Returns: string
       }
+      tnc_save_metrics: {
+        Args: {
+          p_company_id: string
+          p_complete: boolean
+          p_config: Json
+          p_expected_updated_at: string
+          p_materials: Json
+        }
+        Returns: string
+      }
       tnc_set_own_login_alias: { Args: { p_alias: string }; Returns: undefined }
       tnc_submit_registration_request: {
         Args: { p_company_name: string }
