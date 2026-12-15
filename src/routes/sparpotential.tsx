@@ -12,6 +12,7 @@ import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { checkAccountAccess } from "@/lib/account-auth";
 import { savingsDay } from "@/lib/savings";
+import { firstHistoryMonth } from "@/lib/history-window";
 import { listenForReadingChanges } from "@/lib/reading-changes";
 import { monthDay, monthOptions } from "@/lib/site-comparison";
 import { loadComparisonSettings, loadReadingRange } from "@/lib/site-comparison-data";
@@ -51,7 +52,7 @@ function SavingsPage() {
     };
   }, []);
   const current = today.slice(0, 7);
-  const [range, setRange] = useState<string[]>([]);
+  const [range, setRange] = useState<[string, string] | null>(null);
   const [month, setMonth] = useState("");
   const [selected, setSelected] = useState("");
   const [id, setId] = useState("");
@@ -61,15 +62,22 @@ function SavingsPage() {
     refetchInterval: 60000,
   });
   const data = settings.data;
-  const earliest = data?.earliest && data.earliest < current ? data.earliest : current;
+  const floor = firstHistoryMonth(current);
+  const first = data?.earliest && data.earliest < current ? data.earliest : current;
+  const earliest = first < floor ? floor : first;
   const options = monthOptions(current, earliest);
-  const from =
-    range[0] && range[0] >= earliest ? range[0] : options[Math.min(3, options.length - 1)]!.id;
-  const to = range[1] && range[1] >= from ? range[1] : current;
+  const selectedRange = range && range[1] >= earliest && range[1] <= current ? range : null;
+  const [requestedFrom, to] = selectedRange ?? [
+    options[Math.min(3, options.length - 1)]!.id,
+    current,
+  ];
+  const from = requestedFrom < earliest ? earliest : requestedFrom;
+  const openingMonth = monthDay(floor, -1, 1).slice(0, 7);
+  const baseline = monthDay(from, -5, 1).slice(0, 7);
+  const start = baseline < openingMonth ? openingMonth : baseline;
   const query = useQuery({
-    queryKey: ["savings-range", userId, companyId, from, to],
-    queryFn: ({ signal }) =>
-      loadReadingRange(companyId, monthDay(from, -5, 1).slice(0, 7), to, signal),
+    queryKey: ["savings-range", userId, companyId, from, to, start],
+    queryFn: ({ signal }) => loadReadingRange(companyId, start, to, signal),
     enabled: !!data?.sites.length,
     refetchInterval: 60000,
   });
@@ -96,7 +104,13 @@ function SavingsPage() {
     [data, query.data, from, to, today],
   );
   const peak = useMemo(() => peakSavingsDetail(reports), [reports]);
-  const [pickedYear, pickedMonth] = (month || peak?.month || "").split("-");
+  const [requestedYear, requestedMonth] = month.split("-");
+  const available = reports.some(
+    ({ month: id }) =>
+      (requestedYear === "all" || id.startsWith(requestedYear + "-")) &&
+      (requestedMonth === "all" || id.slice(5) === requestedMonth),
+  );
+  const [pickedYear, pickedMonth] = (available ? month : peak?.month || "").split("-");
   const matchingReports = reports.filter(r =>
     (pickedYear === "all" || r.month.slice(0, 4) === pickedYear) &&
     (pickedMonth === "all" || r.month.slice(5) === pickedMonth)

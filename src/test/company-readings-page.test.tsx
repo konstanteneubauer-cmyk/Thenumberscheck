@@ -48,12 +48,65 @@ function renderPage() {
 }
 
 beforeEach(() => {
+  vi.setSystemTime(new Date("2026-12-15T12:00:00Z"));
   vi.clearAllMocks();
   loadSiteReadings.mockResolvedValue({ readings: [], next: null });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe("Ablesungen der Unternehmensleitung", () => {
+  it("verwendet den älteren Anfangsstand ausschließlich für die erste Differenz", async () => {
+    loadReadingSites.mockResolvedValue({ branches, materials: [] });
+    const meter = { reading_type: "strom", unit: "kWh", material_id: null, photo_path: null };
+    loadSiteReadings.mockResolvedValue({
+      readings: [
+        { ...meter, id: "in", value: 132, recorded_at: "2025-10-31T23:00:00Z", note: null },
+        { ...meter, id: "out", value: 101, recorded_at: "2025-10-31T22:59:59Z", note: "Alt" },
+      ],
+      next: null,
+    });
+    renderPage();
+    expect(await screen.findByText("31 kWh seit der vorherigen Ablesung")).toBeVisible();
+    expect(screen.getByText("November 2025")).toBeVisible();
+    expect(screen.queryByText("Alt")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Bearbeiten" }));
+    fireEvent.change(screen.getByLabelText("Abgelesen am"), {
+      target: { value: "2025-10-29T12:00" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("14 Kalendermonate");
+    expect(manageReading).not.toHaveBeenCalled();
+  });
+
+  it("verwirft eine abgelaufene Monatsauswahl beim Jahreswechsel", async () => {
+    loadReadingSites.mockResolvedValue({ branches, materials: [] });
+    const meter = { reading_type: "strom", unit: "kWh", material_id: null, photo_path: null };
+    loadSiteReadings.mockResolvedValue({
+      readings: [
+        { ...meter, id: "in", value: 132, recorded_at: "2026-12-01T10:00:00Z", note: null },
+        { ...meter, id: "out", value: 101, recorded_at: "2025-11-01T10:00:00Z", note: null },
+      ],
+      next: null,
+    });
+    renderPage();
+    HTMLElement.prototype.scrollIntoView ??= () => {};
+    fireEvent.keyDown(await screen.findByRole("combobox", { name: "Jahr" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("option", { name: "2025" }));
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Monat" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("option", { name: "November" }));
+    expect(screen.getByText("November 2025")).toBeVisible();
+    expect(screen.queryByText("Dezember 2026")).toBeNull();
+    vi.setSystemTime(new Date("2026-12-31T23:00:00Z"));
+    fireEvent(document, new Event("visibilitychange"));
+    expect(await screen.findByText("Dezember 2026")).toBeVisible();
+    expect(screen.queryByText("November 2025")).toBeNull();
+    expect(screen.getByRole("combobox", { name: "Jahr" })).toHaveTextContent("Alle Jahre");
+    expect(screen.getByRole("combobox", { name: "Monat" })).toHaveTextContent("Alle Monate");
+  });
+
   it("öffnet den Verlauf des ersten Standorts und erfasst am ausgewählten Standort", async () => {
     loadReadingSites.mockResolvedValue({ branches, materials: [] });
     renderPage();

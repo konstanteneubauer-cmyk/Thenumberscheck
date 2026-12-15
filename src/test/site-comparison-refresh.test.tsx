@@ -215,3 +215,52 @@ it("adds an optional region picker and keeps the original site comparison as the
   expect(document.querySelectorAll(".site-history-card")).toHaveLength(2);
   client.clear();
 });
+
+it("retains the first month's opening reading without offering a fifteenth calendar month", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-31T22:59:58Z"));
+  const site = { id: "a", name: "West", area: "100", counts: {} };
+  loadComparisonSettings.mockResolvedValue({
+    sites: [site],
+    earliest: "2025-10",
+    metrics: [{ id: "strom", label: "Strom", unit: "kWh", basis: { key: "area", label: "m²" } }],
+  });
+  loadComparisonReadings.mockImplementation(async (_company, month: string) => [
+    {
+      id: month,
+      branch_id: site.id,
+      value: month === "2025-10" ? 100 : month === "2025-11" ? 160 : 300,
+      unit: "kWh",
+      recorded_at: month + "-12T08:00:00Z",
+    },
+  ]);
+  const Page = Route.options.component!;
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <Page />
+    </QueryClientProvider>,
+  );
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(100);
+  });
+  const card = document.querySelector<HTMLDetailsElement>("#vergleich-a")!;
+  fireEvent.click(card.querySelector("summary")!);
+  expect(card.querySelectorAll("caption")).toHaveLength(14);
+  expect(card).not.toHaveTextContent("Oktober 2025");
+  expect(within(card).getByRole("table", { name: "November 2025" })).toHaveTextContent("60 kWh");
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(15_100);
+  });
+  // The new month's query can briefly replace the grid with a loading state.
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(100);
+  });
+  const updated = document.querySelector<HTMLDetailsElement>("#vergleich-a")!;
+  if (!updated.open) fireEvent.click(updated.querySelector("summary")!);
+  expect(updated.querySelectorAll("caption")).toHaveLength(14);
+  expect(updated).not.toHaveTextContent("November 2025");
+  expect(updated).toHaveTextContent("Januar 2027");
+  expect(within(updated).getByRole("table", { name: "Dezember 2025" })).toHaveTextContent("140 kWh");
+  client.clear();
+});

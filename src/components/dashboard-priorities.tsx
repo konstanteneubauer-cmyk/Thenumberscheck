@@ -8,6 +8,7 @@ import { Button } from "./ui/button";
 import { euro, dateLabel } from "./savings-ui";
 import { loadComparisonSettings, loadReadingRange } from "@/lib/site-comparison-data";
 import { loadSiteReadings, type HistoryCursor, type SiteReading } from "@/lib/company-readings";
+import { firstHistoryMonth } from "@/lib/history-window";
 import { countedUnit } from "@/lib/material-unit";
 import { meterUnit, savingsDay, savingsMonthWindow } from "@/lib/savings";
 import { savingsReports, type SavingsReading } from "@/lib/savings-overview";
@@ -102,6 +103,7 @@ function byAmount(a: { amount: number | null }, b: { amount: number | null }) {
 }
 
 async function latestStock(site: string, ids: string[], today: string, signal: AbortSignal) {
+  const earliest = firstHistoryMonth(today.slice(0, 7)) + "-01";
   const remaining = new Set(ids);
   const items = new Map<string, SiteReading>();
   let cursor: HistoryCursor | null = null;
@@ -109,11 +111,10 @@ async function latestStock(site: string, ids: string[], today: string, signal: A
     signal.throwIfAborted();
     const page = await loadSiteReadings(site, cursor, "betriebsmittel");
     for (const r of page.readings) {
-      if (
-        r.material_id &&
-        savingsDay(new Date(r.recorded_at)) <= today &&
-        remaining.delete(r.material_id)
-      )
+      const day = savingsDay(new Date(r.recorded_at));
+      // Pages are newest first. An opening balance is no evidence of a current shortage.
+      if (day < earliest) return items;
+      if (r.material_id && day <= today && remaining.delete(r.material_id))
         items.set(r.material_id, r);
     }
     cursor = page.next;

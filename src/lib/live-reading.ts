@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { currentHistoryMonth, historyStartIso } from "./history-window";
 import type { ReadingType } from "./reader-workspace";
 
 export async function latestReceived(
@@ -28,6 +29,7 @@ export async function recentReceived(branches: string[]) {
     .from("readings")
     .select("id,branch_id,reading_type,value,unit,recorded_at,materials(name)")
     .in("branch_id", branches)
+    .gte("recorded_at", historyStartIso(currentHistoryMonth()))
     .order("created_at", { ascending: false, nullsFirst: false })
     .order("id", { ascending: false })
     .limit(5);

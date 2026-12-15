@@ -5,7 +5,10 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Droplets, History, Package, Save, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatDateDe } from "@/lib/account-auth";
+import { useHistoryMonth } from "@/hooks/use-history-month";
+import { historyMonthsKept, inHistoryWindow } from "@/lib/history-window";
 import {
+  earliestReadingTime,
   localDateTimeValue,
   readingValueHint,
   saveReaderReading,
@@ -35,9 +38,14 @@ export function ReadingForm({ branchId, materials, onStart, onSaved, title = "Ne
   const material = materials.find((item) => item.id === materialId);
 
   const isMaterial = readingType === "betriebsmittel";
+  const current = useHistoryMonth();
+  const earliest = earliestReadingTime(current);
   const snapshot = useLatestReading([branchId], readingType, isMaterial ? materialId : null);
   const [baseline, setBaseline] = useState<string | null | undefined>();
+  // An opening reading still participates in duplicate submission protection.
   const currentId = snapshot?.row?.id ?? null;
+  const visibleLatest =
+    snapshot?.row && inHistoryWindow(snapshot.row.recorded_at, current) ? snapshot.row : null;
   const changed = Boolean(value) && baseline !== undefined && baseline !== currentId;
   const resetDraft = () => { setValue(""); setBaseline(undefined); setError(""); };
   const unit =
@@ -174,9 +182,15 @@ export function ReadingForm({ branchId, materials, onStart, onSaved, title = "Ne
               id="reading-date"
               type="datetime-local"
               value={recordedAt}
+              min={earliest}
               max={localDateTimeValue()}
               onChange={(event) => setRecordedAt(event.target.value)}
             />
+            {recordedAt && recordedAt < earliest && (
+              <small role="alert">
+                Bitte ein Datum innerhalb der letzten {historyMonthsKept} Kalendermonate wählen.
+              </small>
+            )}
           </div>
         </div>
         <label className="report-field report-notes">
@@ -189,8 +203,20 @@ export function ReadingForm({ branchId, materials, onStart, onSaved, title = "Ne
             placeholder="Besonderheiten zur Ablesung"
           />
         </label>
-        {snapshot?.failed ? <p role="alert">Der Standortstand ist gerade nicht erreichbar.</p> :
-          snapshot?.row && <p>Zuletzt eingegangen: <strong>{Number(snapshot.row.value).toLocaleString("de-DE")} {countedUnit(Number(snapshot.row.value), snapshot.row.unit)}</strong> · abgelesen am {formatDateDe(snapshot.row.recorded_at)}</p>}
+        {snapshot?.failed ? (
+          <p role="alert">Der Standortstand ist gerade nicht erreichbar.</p>
+        ) : (
+          visibleLatest && (
+            <p>
+              Zuletzt eingegangen:{" "}
+              <strong>
+                {Number(visibleLatest.value).toLocaleString("de-DE")}{" "}
+                {countedUnit(Number(visibleLatest.value), visibleLatest.unit)}
+              </strong>{" "}
+              · abgelesen am {formatDateDe(visibleLatest.recorded_at)}
+            </p>
+          )
+        )}
         {changed && !snapshot?.failed && <div role="alert">Neue Ablesung vorhanden. Bitte Ihre Eingabe prüfen.
           <Button type="button" variant="outline" onClick={() => { setBaseline(currentId); setError(""); }}>Stand geprüft</Button>
         </div>}
@@ -210,20 +236,22 @@ export function ReadingHistory({
   branchName: string;
   readings: ReaderWorkspace["readings"];
 }) {
+  const current = useHistoryMonth();
+  const visible = readings.filter((row) => inHistoryWindow(row.recorded_at, current));
   return (
     <section className="report-panel">
       <h2>
         <History size={21} />
         Verlauf · {branchName}
       </h2>
-      {!readings.length ? (
+      {!visible.length ? (
         <div className="report-empty">
           <History size={32} />
           <p>Für diesen Standort sind noch keine Ablesungen gespeichert.</p>
         </div>
       ) : (
         <div className="reader-history">
-          {readings.map((reading) => (
+          {visible.map((reading) => (
             <article key={reading.id}>
               <div>
                 <strong>

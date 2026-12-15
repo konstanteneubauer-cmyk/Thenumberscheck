@@ -1,7 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within, fireEvent } from "@testing-library/react";
 import type { ComponentType, ReactNode } from "react";
-import { expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+const stockTime = vi.hoisted(() => vi.fn<(site: string) => string>());
 
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, search }: { children: ReactNode; search: { artikel: string } }) => (
@@ -43,7 +45,7 @@ vi.mock("@/lib/company-readings", () => ({
         material_id,
         value,
         unit,
-        recorded_at: "2026-12-05T12:00:00Z",
+        recorded_at: stockTime(site),
       })),
       ...["2026-12-05", "2026-11-05"].map((day, i) => ({
         id: day,
@@ -59,6 +61,37 @@ vi.mock("@/lib/company-readings", () => ({
 }));
 import { Route } from "@/routes/betriebsmittel";
 
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-15T12:00:00Z"));
+  stockTime.mockReturnValue("2026-12-05T12:00:00Z");
+  HTMLElement.prototype.scrollIntoView ??= () => {};
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+it("nutzt Anfangsstände weder als aktuellen Bestand noch zum Umlagern", async () => {
+  stockTime.mockImplementation((site) =>
+    site === "nord" ? "2025-10-31T23:00:00Z" : "2025-10-31T22:59:59Z",
+  );
+  const Page = Route.options.component!;
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Page />
+    </QueryClientProvider>,
+  );
+  const table = await screen.findByRole("table");
+  expect(table).toHaveTextContent("9 Pakete");
+  expect(table).toHaveTextContent("01.11.25");
+  const none = await screen.findByRole("heading", { name: "Ohne Umlagerungsmöglichkeit" });
+  expect(none.parentElement).toHaveTextContent("Müllbeutel · Kein vergleichbarer Bestand erfasst");
+  fireEvent.keyDown(screen.getByLabelText("Standort"), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("option", { name: "West" }));
+  expect(await screen.findAllByText("Noch nicht gezählt")).toHaveLength(2);
+  expect(screen.getByRole("table")).not.toHaveTextContent("9 Pakete");
+});
+
 it("bewertet die letzte Zählung je Standort und zeigt den Bedarf des gewählten Standorts", async () => {
   const Page = Route.options.component!;
   render(
@@ -69,7 +102,6 @@ it("bewertet die letzte Zählung je Standort und zeigt den Bedarf des gewählten
   const table = await screen.findByRole("table");
   expect(within(table).getByText("4 Flaschen")).toBeTruthy();
   expect(table).toHaveTextContent("12,00 €");
-  HTMLElement.prototype.scrollIntoView ??= () => {};
   expect(screen.getByText("Was braucht dieser Standort?")).toBeTruthy();
   const low = screen.getByText("Was wird als Nächstes knapp?").parentElement!;
   expect(low).toHaveTextContent("Seife · 4 Flaschen");

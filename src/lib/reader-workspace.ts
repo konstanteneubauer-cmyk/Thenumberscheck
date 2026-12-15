@@ -1,4 +1,10 @@
 import { latestReceived, nextReadingId } from "./live-reading";
+import {
+  currentHistoryMonth,
+  historyMonthsKept,
+  historyStartIso,
+  inHistoryWindow,
+} from "./history-window";
 import { z } from "zod";
 import { notifyReadingChange } from "./reading-changes";
 import { supabase } from "@/integrations/supabase/client";
@@ -67,6 +73,9 @@ export function validateReading(
   }
   if (new Date(input.recordedAt).getTime() > Date.now() + 5 * 60_000) {
     return "Der Ablesezeitpunkt darf nicht in der Zukunft liegen.";
+  }
+  if (!inHistoryWindow(input.recordedAt, currentHistoryMonth())) {
+    return `Ablesungen sind nur für die letzten ${historyMonthsKept} Kalendermonate möglich.`;
   }
   if (input.readingType === "betriebsmittel" && !input.materialId) {
     return "Bitte ein Betriebsmittel auswählen.";
@@ -144,4 +153,9 @@ export async function saveReaderReading(input: ReadingInput): Promise<void> {
 export function localDateTimeValue(date = new Date()): string {
   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
   return local.toISOString().slice(0, 16);
+}
+
+export function earliestReadingTime(current: string): string {
+  // datetime-local uses the device's time zone, the cutoff is midnight in Berlin.
+  return localDateTimeValue(new Date(historyStartIso(current)));
 }
