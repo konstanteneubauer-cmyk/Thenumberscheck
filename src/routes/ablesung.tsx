@@ -2,16 +2,9 @@ import { clearSaveNotice, showSaved } from "@/lib/save-notice";
 import { RecentReadings } from "@/components/recent-readings";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import {
-  ClipboardList,
-  Eye,
-  EyeOff,
-  History,
-  KeyRound,
-  LogOut,
-  ShieldX,
-} from "lucide-react";
-import { ReadingForm, ReadingHistory, type ReadingDraft } from "@/components/reading-form";
+import { ClipboardList, Eye, EyeOff, History, KeyRound, LogOut, ShieldX } from "lucide-react";
+import { ReaderHistoryPages } from "@/components/reader-history-pages";
+import { ReadingForm, type ReadingDraft } from "@/components/reading-form";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -96,7 +89,9 @@ function ReaderPage() {
     const refresh = () => {
       if (pending || document.hidden) return;
       pending = true;
-      void load().finally(() => { pending = false; });
+      void load().finally(() => {
+        pending = false;
+      });
     };
     const interval = window.setInterval(refresh, tab === "history" ? 2000 : 15_000);
     window.addEventListener("focus", refresh);
@@ -326,9 +321,7 @@ function ReaderPage() {
             />
           </div>
           {tab === "capture" && <RecentReadings branches={[workspace.branch]} />}
-          {tab === "history" && (
-            <ReadingHistory branchName={workspace.branch.name} readings={workspace.readings} />
-          )}
+          {tab === "history" && <ReaderHistoryPages userId={access.userId} workspace={workspace} />}
         </>
       )}
     </AppShell>

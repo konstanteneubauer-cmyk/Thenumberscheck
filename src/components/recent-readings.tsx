@@ -5,7 +5,7 @@ import { notifyReadingChange } from "@/lib/reading-changes";
 import { useRecentReadings } from "./use-latest-reading";
 
 function useReadingUpdates(branches: { id: string }[]) {
-  const snapshot = useRecentReadings(branches.map(branch => branch.id));
+  const snapshot = useRecentReadings(branches.map((branch) => branch.id));
   const last = useRef<{ key: string; signature: string } | null>(null);
   useEffect(() => {
     if (!snapshot?.row) return;
@@ -50,6 +50,7 @@ export function RecentReadings({ branches }: { branches: { id: string; name: str
             </strong>
             {" · "}
             {new Date(row.recorded_at).toLocaleString("de-DE", {
+              timeZone: "Europe/Berlin",
               dateStyle: "short",
               timeStyle: "short",
             })}

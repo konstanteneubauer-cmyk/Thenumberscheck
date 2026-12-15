@@ -1,3 +1,4 @@
+import { decimalProduct, usageGap } from "@/lib/decimal-quantity";
 import { money } from "@/lib/savings-overview";
 import { operand } from "@/lib/calculation-format";
 import { countedUnit } from "@/lib/material-unit";
@@ -43,20 +44,28 @@ export function MonthlyExcess({
   const ranked = peers
     .map((peer) => ({
       ...peer,
-      usage: peer.amount / scale,
+      usage: decimalProduct(peer.amount, 1 / scale),
       intensity: peer.amount / peer.size / scale,
     }))
     .sort((a, b) => a.intensity - b.intensity);
   const best = ranked[0]!;
-  const leaders = ranked.filter((peer) => peer.intensity === best.intensity);
+  const leaders = ranked.filter(
+    (peer) => usageGap(peer.usage, peer.size, best.usage, best.size) === 0,
+  );
   const isLeader = leaders.some((peer) => peer.id === site.id);
   const selected = ranked.find((peer) => peer.id === site.id);
   const own = selected?.intensity ?? actual / size;
   const expected = isLeader ? actual : best.intensity * size;
-  const excess = Math.max(0, actual - expected);
-  const monthly = excess < 1e-9 ? 0 : rate === null ? null : money(excess * rate);
+  const excess = isLeader
+    ? 0
+    : Math.max(0, usageGap(selected?.usage ?? actual, size, best.usage, best.size));
+  const monthly = excess < 1e-9 ? 0 : rate === null ? null : money(decimalProduct(excess, rate));
   const difference =
-    expected > 0 ? percent.format(excess / expected) : operand(own) + " " + countedUnit(own, unit);
+    expected <= 0
+      ? operand(own) + " " + countedUnit(own, unit)
+      : excess > 0 && excess / expected < 0.001
+        ? "< 0,1 %"
+        : percent.format(excess / expected);
   const summary = isLeader
     ? "Niedrigster Verbrauch pro " + basis
     : site.name + " verbraucht " + difference + " mehr pro " + basis;
@@ -93,20 +102,20 @@ export function MonthlyExcess({
         <span>
           {consumptionLabel} {site.name}
         </span>
-        <MouseHint content={comparisonHint(false)}>
+        <MouseHint content={comparisonHint(false)} toggleOnPress>
           <strong>
             {intensityFormat.format(own)} {countedUnit(own, unit)} pro {basis}
           </strong>
         </MouseHint>
         <small>
-          Niedrigster Verbrauch pro {basis}:{" "}
-          {leaders.map((peer) => peer.name).join(", ")} mit {intensityFormat.format(best.intensity)}{" "}
-          {countedUnit(best.intensity, unit)} pro {basis}
+          Niedrigster Verbrauch pro {basis}: {leaders.map((peer) => peer.name).join(", ")} mit{" "}
+          {intensityFormat.format(best.intensity)} {countedUnit(best.intensity, unit)} pro {basis}
         </small>
       </div>
       <div>
         <span>Mehrkosten gegenüber {best.name}</span>
         <MouseHint
+          toggleOnPress
           content={
             <div className="comparison-calculation">
               <h3>Mehrkosten im {monthLabel}</h3>
@@ -162,7 +171,7 @@ export function MonthlyExcess({
       </div>
       <div>
         <span>Verbrauch gegenüber {best.name}</span>
-        <MouseHint content={comparisonHint(true)}>
+        <MouseHint content={comparisonHint(true)} toggleOnPress>
           <strong>
             {isLeader
               ? "Niedrigster Verbrauch"

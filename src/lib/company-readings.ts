@@ -1,5 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
-import { occupiedTime } from "./reading-write";
+import { occupiedTime, uncertainResponse } from "./reading-write";
 import { readingSchema, type ReadingType } from "@/lib/reader-workspace";
 
 export async function loadReadingSites(companyId: string) {
@@ -45,13 +45,11 @@ export async function loadSiteReadings(
   }
   const { data, error } = await query;
   if (error) throw new Error("Der Verlauf konnte nicht geladen werden.");
-  const readings = data
-    .slice(0, pageSize)
-    .map(({ materials, ...reading }) => ({
-      ...readingSchema.parse({ ...reading, material_name: materials?.name ?? null }),
-      material_id: reading.material_id,
-      photo_path: reading.photo_path,
-    }));
+  const readings = data.slice(0, pageSize).map(({ materials, ...reading }) => ({
+    ...readingSchema.parse({ ...reading, material_name: materials?.name ?? null }),
+    material_id: reading.material_id,
+    photo_path: reading.photo_path,
+  }));
   const last = readings.at(-1);
   const next =
     last && data.length > pageSize ? { recorded_at: last.recorded_at, id: last.id } : null;
@@ -60,15 +58,51 @@ export async function loadSiteReadings(
 
 export type SiteReading = Awaited<ReturnType<typeof loadSiteReadings>>["readings"][number];
 
-export async function manageReading(
-  branch: string,
-  original: SiteReading,
-  update: {
-    value: number;
-    recordedAt: string;
-    note: string | null;
-  } | null,
-) {
+type Change = { value: number; recordedAt: string; note: string | null } | null;
+
+export class UnconfirmedChange extends Error {
+  constructor(readonly verify: () => Promise<void>) {
+    super("Bestätigung fehlt. Bitte nach Wiederherstellung der Verbindung die Änderung prüfen.");
+  }
+}
+
+async function verifyChange(branch: string, original: SiteReading, update: Change) {
+  const unknown = () => new UnconfirmedChange(() => verifyChange(branch, original, update));
+  const read = async () =>
+    supabase
+      .from("readings")
+      .select("id,branch_id,reading_type,material_id,value,unit,recorded_at,note")
+      .eq("branch_id", branch)
+      .eq("id", original.id)
+      .maybeSingle();
+  const response = await read().catch(() => null);
+  if (!response || response.error) throw unknown();
+  const row = response.data;
+  if (!row && !update) {
+    // An empty result can also indicate lost access. Require the site to be
+    // readable before treating absence as confirmation of a deletion.
+    const site = async () => supabase.from("branches").select("id").eq("id", branch);
+    const result = await site().catch(() => null);
+    if (!result || result.error || !result.data?.some((s) => s.id === branch)) throw unknown();
+    return;
+  }
+  if (
+    row &&
+    update &&
+    row.id === original.id &&
+    row.branch_id === branch &&
+    row.reading_type === original.reading_type &&
+    row.unit === original.unit &&
+    row.material_id === original.material_id &&
+    Number(row.value) === update.value &&
+    Date.parse(row.recorded_at) === Date.parse(update.recordedAt) &&
+    row.note === update.note
+  )
+    return;
+  throw new Error("Die Änderung ist im Verlauf nicht bestätigt. Bitte den aktuellen Stand prüfen.");
+}
+
+export async function manageReading(branch: string, original: SiteReading, update: Change) {
   const args = {
     p_id: original.id,
     p_branch: branch,
@@ -80,7 +114,16 @@ export async function manageReading(
     p_recorded_at: update?.recordedAt ?? original.recorded_at,
     p_note: update?.note ?? "",
   };
-  const { data, error } = await supabase.rpc("tnc_manage_reading", args);
+  const write = async () => supabase.rpc("tnc_manage_reading", args);
+  const response = await write().catch(() => null);
+  if (
+    !response ||
+    (response.error ? uncertainResponse(response.status) : typeof response.data !== "boolean")
+  ) {
+    await verifyChange(branch, original, update);
+    return;
+  }
+  const { data, error } = response;
   if (error?.code === "23505") throw new Error(occupiedTime);
   if (error)
     throw new Error(

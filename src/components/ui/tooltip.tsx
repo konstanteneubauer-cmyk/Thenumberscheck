@@ -35,16 +35,54 @@ TooltipContent.displayName = TooltipPrimitive.Content.displayName;
 
 export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider };
 
-export function MouseHint({ children, content, side = "bottom" }: {
+export function MouseHint({
+  children,
+  content,
+  side = "bottom",
+  toggleOnPress = false,
+}: {
   children: React.ReactElement;
   content?: React.ReactNode;
   side?: "top" | "bottom";
+  toggleOnPress?: boolean;
 }) {
+  const [mode, setMode] = React.useState<"closed" | "preview" | "pinned">("closed");
+  const press = React.useRef({ mouse: false, pinned: false });
   if (!content) return children;
+  const open = mode !== "closed";
+  // Radix closes a tooltip on pointer-down, before click. Remember the state
+  // at press time so a second tap closes it without starting a new preview.
+  const toggle = (pinned: boolean) => setMode(pinned ? "closed" : "pinned");
   return (
     <TooltipProvider delayDuration={260}>
-      <Tooltip>
-        <TooltipTrigger asChild tabIndex={0}>{children}</TooltipTrigger>
+      <Tooltip open={open} onOpenChange={(next) => setMode(next ? "preview" : "closed")}>
+        <TooltipTrigger
+          asChild
+          tabIndex={0}
+          role={toggleOnPress && children.type !== "tr" ? "button" : undefined}
+          aria-expanded={toggleOnPress ? open : undefined}
+          onPointerDown={(event) => {
+            press.current = { mouse: event.pointerType === "mouse", pinned: mode === "pinned" };
+          }}
+          onClick={(event) => {
+            if (!toggleOnPress) return;
+            // Mouse users can hover for the hint and click the summary for history.
+            // Touch and keyboard users need a separate action on the value itself.
+            if (event.detail && press.current.mouse && event.currentTarget.closest("summary"))
+              return;
+            event.preventDefault();
+            event.stopPropagation();
+            toggle(event.detail ? press.current.pinned : mode === "pinned");
+          }}
+          onKeyDown={(event) => {
+            if (!toggleOnPress || (event.key !== "Enter" && event.key !== " ")) return;
+            event.preventDefault();
+            event.stopPropagation();
+            if (!event.repeat) toggle(mode === "pinned");
+          }}
+        >
+          {children}
+        </TooltipTrigger>
         <TooltipContent side={side}>{content}</TooltipContent>
       </Tooltip>
     </TooltipProvider>

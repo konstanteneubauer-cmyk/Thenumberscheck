@@ -2,7 +2,12 @@ import { useEffect, useState } from "react";
 import { CircleCheck, Minus, Plus } from "lucide-react";
 import { BranchMultiSelect } from "@/components/branch-select";
 import { canTrimBranch, trimBranchPlan, type CompanySetupState } from "@/lib/company-setup";
-import { assignBranch, normalizeRegions, regionNameError, regionSummary } from "@/lib/company-regions";
+import {
+  assignBranch,
+  normalizeRegions,
+  regionNameError,
+  regionSummary,
+} from "@/lib/company-regions";
 import { emptyBranch } from "@/lib/setup";
 
 function initialCount(state: CompanySetupState) {
@@ -26,15 +31,18 @@ export function useRegionPlan(state: CompanySetupState) {
 
   // Keep temporarily hidden drafts and regions until the form is saved, including
   // while the user clears a number to type its replacement.
-  const minimum = Math.max(1, pool.filter(branch => !canTrimBranch(branch)).length);
+  const minimum = Math.max(1, pool.filter((branch) => !canTrimBranch(branch)).length);
   // Bound allocation while typing e.g. exponential notation into a number input.
   const maximum = Math.max(10000, state.branches.length);
   const count = Number(branchInput);
   const regionCount = Number(regionInput);
   const validCount = Number.isSafeInteger(count) && count >= minimum && count <= pool.length;
   const branches = validCount ? trimBranchPlan(pool, count) : pool;
-  const validRegions = regionInput !== "" && Number.isInteger(regionCount) &&
-    regionCount >= 0 && regionCount <= branches.length;
+  const validRegions =
+    regionInput !== "" &&
+    Number.isInteger(regionCount) &&
+    regionCount >= 0 &&
+    regionCount <= branches.length;
   const regions = normalizeRegions(validRegions ? rows.slice(0, regionCount) : rows, branches);
   const sites = branches.map((branch, index) => ({
     id: branch.id,
@@ -43,20 +51,31 @@ export function useRegionPlan(state: CompanySetupState) {
   }));
   const { owners, unassigned } = regionSummary(regions, sites);
   let error = regionNameError(regions);
-  if (!validRegions) error = "Bitte geben Sie für die Regionalleitungen eine ganze Zahl zwischen 0 und " + branches.length + " ein.";
+  if (!validRegions)
+    error =
+      "Bitte geben Sie für die Regionalleitungen eine ganze Zahl zwischen 0 und " +
+      branches.length +
+      " ein.";
   if (!validCount) {
-    error = "Bitte geben Sie mindestens " + minimum + (minimum === 1 ? " Standort" : " Standorte") +
+    error =
+      "Bitte geben Sie mindestens " +
+      minimum +
+      (minimum === 1 ? " Standort" : " Standorte") +
       " als ganze Zahl an. Bereits erfasste Standorte bleiben erhalten.";
   }
-  if (count > maximum) error = "Bitte geben Sie höchstens " + maximum.toLocaleString("de-DE") + " Standorte ein.";
+  if (count > maximum)
+    error = "Bitte geben Sie höchstens " + maximum.toLocaleString("de-DE") + " Standorte ein.";
 
   function changeBranches(value: string) {
     setBranchInput(value);
     const target = Number(value);
-    if (!state.setupCompleted || !Number.isInteger(target) || target < minimum || target > maximum) return;
+    if (!Number.isInteger(target) || target < minimum || target > maximum) return;
     expandRegions(regionCount, target);
     if (target <= pool.length) return;
-    const extra = Array.from({ length: target - pool.length }, () => ({ ...emptyBranch(), persisted: false }));
+    const extra = Array.from({ length: target - pool.length }, () => ({
+      ...emptyBranch(),
+      persisted: false,
+    }));
     setPool([...pool, ...extra]);
   }
 
@@ -73,21 +92,41 @@ export function useRegionPlan(state: CompanySetupState) {
   }
 
   return {
-    branchInput, changeBranches, minimum, maximum, regionInput, changeRegions,
-    branches, regions, sites, owners, unassigned, error,
-    removed: validRegions ? state.regions?.slice(regionCount) ?? [] : [],
+    branchInput,
+    changeBranches,
+    minimum,
+    maximum,
+    regionInput,
+    changeRegions,
+    branches,
+    regions,
+    sites,
+    owners,
+    unassigned,
+    error,
+    removed: validRegions ? (state.regions?.slice(regionCount) ?? []) : [],
     rename: (index: number, name: string) => {
-      setRows(current => current.map((region, i) => i === index ? { ...region, name } : region));
+      setRows((current) =>
+        current.map((region, i) => (i === index ? { ...region, name } : region)),
+      );
     },
     assign: (index: number, id: string, checked: boolean) => {
-      setRows(current => assignBranch(current, index, id, checked));
+      setRows((current) => assignBranch(current, index, id, checked));
     },
   };
 }
 
 export type RegionPlan = ReturnType<typeof useRegionPlan>;
 
-export function CountControl({ id, label, value, min, max, disabled, onChange }: {
+export function CountControl({
+  id,
+  label,
+  value,
+  min,
+  max,
+  disabled,
+  onChange,
+}: {
   id: string;
   label: string;
   value: string;
@@ -98,22 +137,47 @@ export function CountControl({ id, label, value, min, max, disabled, onChange }:
 }) {
   const amount = Number(value);
   const invalid = !value || !Number.isInteger(amount) || amount < min || amount > max;
-  const step = (by: number) => onChange(String(Math.min(max, Math.max(min, Math.trunc(amount) + by))));
+  const step = (by: number) =>
+    onChange(String(Math.min(max, Math.max(min, Math.trunc(amount) + by))));
   return (
     <div className="org-counter">
-      <button type="button" aria-label={label + " verringern"} disabled={disabled || amount <= min} onClick={() => step(-1)}>
+      <button
+        type="button"
+        aria-label={label + " verringern"}
+        disabled={disabled || amount <= min}
+        onClick={() => step(-1)}
+      >
         <Minus aria-hidden="true" size={17} />
       </button>
-      <input id={id} type="number" inputMode="numeric" min={min} max={max} step="1" value={value}
-        disabled={disabled} onChange={event => onChange(event.target.value)} aria-invalid={invalid} />
-      <button type="button" aria-label={label + " erhöhen"} disabled={disabled || amount >= max} onClick={() => step(1)}>
+      <input
+        id={id}
+        type="number"
+        inputMode="numeric"
+        min={min}
+        max={max}
+        step="1"
+        value={value}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.value)}
+        aria-invalid={invalid}
+      />
+      <button
+        type="button"
+        aria-label={label + " erhöhen"}
+        disabled={disabled || amount >= max}
+        onClick={() => step(1)}
+      >
         <Plus aria-hidden="true" size={17} />
       </button>
     </div>
   );
 }
 
-export function CompanyRegionFields({ plan, disabled, onEdit }: {
+export function CompanyRegionFields({
+  plan,
+  disabled,
+  onEdit,
+}: {
   plan: RegionPlan;
   disabled: boolean;
   onEdit: () => void;
@@ -133,12 +197,18 @@ export function CompanyRegionFields({ plan, disabled, onEdit }: {
             </span>
           </div>
           <div className="region-fields region-titles" aria-hidden="true">
-            <span>Name der Region</span><span>Standorte auswählen</span>
+            <span>Name der Region</span>
+            <span>Standorte auswählen</span>
           </div>
           {regions.map((region, i) => (
             <div className="region-fields" key={i}>
-              <input aria-label={"Name der Region " + (i + 1)} value={region.name} placeholder={"Region " + (i + 1)}
-                disabled={disabled} onChange={event => plan.rename(i, event.target.value)} />
+              <input
+                aria-label={"Name der Region " + (i + 1)}
+                value={region.name}
+                placeholder={"Region " + (i + 1)}
+                disabled={disabled}
+                onChange={(event) => plan.rename(i, event.target.value)}
+              />
               <BranchMultiSelect
                 label={names[i]!}
                 index={i}
@@ -147,7 +217,10 @@ export function CompanyRegionFields({ plan, disabled, onEdit }: {
                 owners={owners}
                 branches={sites}
                 disabled={disabled}
-                onChange={(id, checked) => { onEdit(); plan.assign(i, id, checked); }}
+                onChange={(id, checked) => {
+                  onEdit();
+                  plan.assign(i, id, checked);
+                }}
               />
             </div>
           ))}
@@ -155,11 +228,15 @@ export function CompanyRegionFields({ plan, disabled, onEdit }: {
       )}
       {removed.length > 0 && (
         <p className="region-notice" role="status">
-          Beim Speichern werden die Zuordnungen für {removed.map(r => r.name).join(", ")} aufgehoben.
-          Die Standorte bleiben erhalten.
+          Beim Speichern werden die Zuordnungen für {removed.map((r) => r.name).join(", ")}{" "}
+          aufgehoben. Die Standorte bleiben erhalten.
         </p>
       )}
-      {plan.error && <p className="field-error" role="alert">{plan.error}</p>}
+      {plan.error && (
+        <p className="field-error" role="alert">
+          {plan.error}
+        </p>
+      )}
     </>
   );
 }

@@ -1332,7 +1332,7 @@
 }
 .site-history-tabs button[aria-pressed="true"],
 .site-history-tabs .branch-select-trigger:not([data-placeholder]) { color:var(--primary-foreground); background:var(--primary); }
-.site-history { display:grid; gap:12px; }
+.site-history { display:grid; gap:12px; container: site-history / inline-size; }
 .site-history-head { display:flex; justify-content:space-between; align-items:baseline; gap:10px; flex-wrap:wrap; }
 .site-history-head h2 { font-family:var(--font-heading); font-weight:700; font-size:clamp(18px,2vw,24px); }
 .site-history-head > span { color:var(--muted-foreground); font-size:.875rem; }
@@ -1355,7 +1355,7 @@
 .site-history-divider::after { height:1.65rem; }
 .site-history-name > strong { flex-shrink:0; max-width:55%; font-family:var(--font-heading); font-size:1.12rem; }
 .site-history-months { grid-column:2; grid-row-start:1; grid-template-rows:subgrid; align-self:stretch; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; text-align:center; }
-.site-history-months > span { display:grid; gap:3px; font-size:.82rem; }
+.site-history-months > span { display:grid; grid-template-rows:1fr auto; align-items:end; min-width:0; overflow-wrap:anywhere; gap:3px; font-size:.82rem; }
 .site-history-months strong { display:block; padding:5px 2px; background:var(--month-cream); border-radius:8px; font-size:.9rem; }
 .site-history-months strong.is-high { background:linear-gradient(110deg,#f6d4ca,#fbe2da); color:#813929; }
 .site-history-toggle { grid-column:3; grid-row:1; align-self:end; display:inline-flex; align-items:center; gap:6px; justify-self:end; padding:7px 10px; border:1px solid var(--gold); border-radius:9px; font-size:.82rem; font-weight:650; white-space:nowrap; }
@@ -1404,7 +1404,7 @@
 .site-history-high-usage > td { background:var(--danger-bg, #fceae7); }
 .site-history-high-amount { font-weight:700; }
 .site-history-gap { display:block; font-size:.75rem; }
-@media (max-width:840px) {
+@container site-history (max-width: 48rem) {
   .site-history-name { grid-column:1/-1; justify-content:flex-start; }
   .site-history-divider::before { height:1.5rem; }
   .site-history-divider::after { height:1rem; }
@@ -1412,6 +1412,19 @@
   .site-history-months { grid-column:1; grid-row-start:2; }
   .site-history-toggle { grid-column:2; grid-row:2; }
 }
+@container site-history (max-width: 31rem) {
+  .site-history-card > summary { grid-template-columns:minmax(0,1fr); gap:12px; }
+  .site-history-months strong { padding-block:9px; }
+  .site-history-toggle { grid-column:1; grid-row:auto; justify-self:center; min-height:42px; }
+}
+@container site-history (max-width: 18rem) {
+  .site-history-months {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: none;
+  }
+}
+.site-history [role="button"][aria-expanded] { cursor:help; }
+.site-history [role="button"][aria-expanded]:focus-visible { outline:2px solid var(--gold-dark); outline-offset:2px; }
 
 .tnc-tooltip {
   max-width: min(36rem, calc(100vw - 24px));
@@ -1479,9 +1492,12 @@
   color: inherit;
   font: inherit;
 }
-@media (max-width: 700px) {
-  .monthly-excess { grid-template-columns: 1fr; row-gap: .75rem; }
-  .monthly-excess > div + div { border-inline-start: 0; border-top: 1px solid var(--gold); padding: .75rem 0 0; }
+@container site-history (max-width: 38rem) {
+  /* The five reading columns can pan horizontally. Their monthly totals
+     must remain readable at the width of the card. */
+  .site-history-scroll { container-type:inline-size; }
+  .monthly-excess { position:sticky; left:0; width:100cqi; grid-template-columns:1fr; row-gap:.75rem; }
+  .monthly-excess > div + div { border-inline-start:0; border-top:1px solid var(--gold); padding:.75rem 0 0; }
 }
 
 .utility-prices { margin: 1.2rem 0 0 3.5rem; min-width: 0; }

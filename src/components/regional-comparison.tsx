@@ -14,6 +14,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { countedUnit } from "@/lib/material-unit";
+import { comparisonNote, unitPrice as priceLabel, usagePercent } from "@/lib/calculation-format";
 import { countedBasis, monthName, type ComparisonMetric, type Sample } from "@/lib/site-comparison";
 import { regionalMeter, regionalPrices, type ComparisonRegion } from "@/lib/regional-comparison";
 import type { UtilityPrices } from "@/lib/utility-prices";
@@ -23,8 +24,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import "./regional-comparison.css";
 
 const siteCount = (n: number) => n + (n === 1 ? " Standort" : " Standorte");
-const priceLabel = (n: number) =>
-  n.toLocaleString("de-DE", { style: "currency", currency: "EUR", maximumFractionDigits: 5 });
 
 export function RegionPicker({
   regions,
@@ -149,7 +148,7 @@ export function RegionalMeter({
   const partial = [selected, other].some((group) => group && group.count < group.sites.length);
   const affected = details.filter((row) => row.excess !== null && row.excess > 0);
   const first = affected[0];
-  const percent = difference !== null ? num(Math.abs(difference) * 100, 1) : null;
+  const percent = difference !== null ? usagePercent(difference) : null;
   const windowLabel = period
     ? dateLabel(period.from) + " – " + dateLabel(period.to)
     : monthName(month);
@@ -228,7 +227,7 @@ export function RegionalMeter({
           <Note>
             Je Region wird der Gesamtverbrauch durch die{" "}
             {metric.basis.key === "area" ? "Gesamtfläche" : "Gesamtkapazität"} geteilt. Nur gleiche
-            Ablesezeiträume zählen.
+            Ablesezeiträume zählen. {comparisonNote(period)}
           </Note>
         </section>
         <aside className="rg-potential">
@@ -478,7 +477,7 @@ export function RegionalPrices({ regions, focus, metric }: Props) {
                           )}
                         </td>
                         <td data-label="Sparpotential">
-                          <strong>{euro(saving)}</strong>
+                          <strong>{priceLabel(saving)}</strong>
                         </td>
                       </tr>
                     ))}
@@ -532,7 +531,9 @@ export function RegionalPrices({ regions, focus, metric }: Props) {
       <Note>
         Die Beispielmenge ist frei gewählt. Verglichen wird mit dem günstigsten zugeordneten
         Standort aller Regionen. Die Ersparnis setzt gleiche Qualität, Packungsgröße und
-        vergleichbare Lieferkosten voraus.
+        vergleichbare Lieferkosten voraus. Für den gemeinsamen Einkauf werden erst die Gesamtkosten
+        der gewählten Standorte auf Cent gerundet. Deshalb kann die Gesamtersparnis von der Summe
+        der einzeln gerundeten Regionen abweichen.
       </Note>
     </div>
   );

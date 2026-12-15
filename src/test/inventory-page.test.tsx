@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const conflictAt = vi.hoisted(() => vi.fn<(site: string) => boolean>());
 const stockTime = vi.hoisted(() => vi.fn<(site: string) => string>());
+const fractional = vi.hoisted(() => vi.fn<() => boolean>());
 
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, search }: { children: ReactNode; search: { artikel: string } }) => (
@@ -21,7 +22,9 @@ vi.mock("@/components/app-shell", () => ({
 vi.mock("@/components/sign-out-button", () => ({ SignOutButton: () => null }));
 vi.mock("@/lib/site-comparison-data", () => ({
   loadComparisonSettings: async () => ({
-    metrics: [{ id: "soap", unit: "Flasche", tariff: { standard: "2", branches: { nord: "3" } } }],
+    metrics: fractional()
+      ? [{ id: "soap", unit: "Liter", tariff: { standard: "2,01", branches: {} } }]
+      : [{ id: "soap", unit: "Flasche", tariff: { standard: "2", branches: { nord: "3" } } }],
   }),
 }));
 vi.mock("@/lib/company-readings", () => ({
@@ -65,8 +68,8 @@ vi.mock("@/lib/company-readings", () => ({
         recorded_at: day + "T10:00:00Z",
         material_id: "soap",
         material_name: "Seife",
-        value: i ? 7 : site === "nord" ? 4 : site === "ost" ? 2 : 0,
-        unit: "Flasche",
+        value: fractional() ? 0.5 : i ? 7 : site === "nord" ? 4 : site === "ost" ? 2 : 0,
+        unit: fractional() ? "Liter" : "Flasche",
       })),
     ],
     next: null,
@@ -78,6 +81,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-15T12:00:00Z"));
   conflictAt.mockReturnValue(false);
+  fractional.mockReturnValue(false);
   stockTime.mockReturnValue("2026-12-05T12:00:00Z");
   HTMLElement.prototype.scrollIntoView ??= () => {};
 });
@@ -104,6 +108,20 @@ it("nutzt Anfangsstände weder als aktuellen Bestand noch zum Umlagern", async (
   fireEvent.click(await screen.findByRole("option", { name: "West" }));
   expect(await screen.findAllByText("Noch nicht gezählt")).toHaveLength(2);
   expect(screen.getByRole("table")).not.toHaveTextContent("9 Pakete");
+});
+
+it("zeigt für einen halben Liter zu 2,01 € denselben Warenwert wie das Sparpotential", async () => {
+  fractional.mockReturnValue(true);
+  const Page = Route.options.component!;
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Page />
+    </QueryClientProvider>,
+  );
+  const table = await screen.findByRole("table");
+  expect(table).toHaveTextContent("0,5 Liter");
+  expect(table).toHaveTextContent("1,01 €");
+  expect(document.querySelector(".inventory-value")).toHaveTextContent("1,01 €");
 });
 
 it("bewertet die letzte Zählung je Standort und zeigt den Bedarf des gewählten Standorts", async () => {

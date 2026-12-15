@@ -6,7 +6,8 @@ import {
   type ComparisonSite,
   type Sample,
 } from "./site-comparison";
-import { stockMonthLevels, stockUnitForMonth } from "./site-history";
+import { stockComparisonGroups } from "./site-history";
+import { decimalProduct, decimalSum, usageGap } from "./decimal-quantity";
 import { priorMeterReadings } from "./meter-baseline";
 import { savingsDay } from "./savings";
 import { branchPrice, priceNumber, sitePrice, type UtilityPrices } from "./utility-prices";
@@ -64,22 +65,27 @@ function meterReport(
   const reference = leader ? leader.intensity! / scale : null;
   const rows = pricedSites(sites, (id) => sitePrice(prices, metric.id, id)).map((price) => {
     const row = result.rows.find((r) => r.site.id === price.site.id)!;
-    const amount = row.measured ? row.measured.amount / scale : null;
+    const amount = row.measured ? decimalProduct(row.measured.amount, 1 / scale) : null;
     const comparable = result.peers.includes(row) && reference !== null;
-    const expected = comparable
-      ? row.intensity === leader?.intensity
-        ? amount
-        : reference! * row.size
-      : null;
-    const excess = amount !== null && expected !== null ? Math.max(0, amount - expected) : null;
+    const excess =
+      comparable && amount !== null && leader?.measured
+        ? Math.max(
+            0,
+            usageGap(
+              amount,
+              row.size,
+              decimalProduct(leader.measured.amount, 1 / scale),
+              leader.size,
+            ),
+          )
+        : null;
+    const expected = comparable ? (excess === 0 ? amount : reference! * row.size) : null;
     const saving =
-      excess === null
+      excess === null || (excess > 0 && price.rate === null)
         ? null
-        : excess < 1e-9
+        : excess === 0
           ? 0
-          : price.rate === null
-            ? null
-            : money(excess * price.rate);
+          : money(decimalProduct(excess, price.rate!));
     const difference = expected !== null && expected > 0 ? excess! / expected : null;
     // The warning uses the company average. Savings use the lowest comparable intensity.
     const flaggedDifference = isAboveCompanyReference(row) ? row.difference : null;
@@ -109,6 +115,11 @@ function meterReport(
     total: missingPrice ? null : sumKnown(rows.map((r) => r.saving)),
   };
 }
+export function inventoryValue(amount: number, price: number | null) {
+  if (amount === 0) return 0;
+  return price === null ? null : money(decimalProduct(amount, price));
+}
+
 function materialReport(
   sites: ComparisonSite[],
   metric: ComparisonMetric,
@@ -116,13 +127,21 @@ function materialReport(
   month: string,
   closed: boolean,
 ) {
-  const unit = stockUnitForMonth(points, month, metric);
-  const tariff = unit === metric.unit ? metric.tariff : metric.pastPrices?.[unit];
-  const usage = compareSites(sites, points, month, { ...metric, unit });
-  const { leader } = usage;
-  const { stocks, conflicts } = stockMonthLevels(points, month, unit);
-  const rows = pricedSites(sites, (id) => branchPrice(tariff, id)).map((price) => {
-    const row = usage.rows.find((r) => r.site.id === price.site.id)!;
+  const { stocks, conflicts, groups } = stockComparisonGroups(sites, points, month, metric);
+  const comparisons = new Map(
+    groups.flatMap(({ unit, members, usage }) => {
+      const tariff = unit === metric.unit ? metric.tariff : metric.pastPrices?.[unit];
+      const priced = pricedSites(members, (id) => branchPrice(tariff, id));
+      const measured = new Map(usage.rows.map((row) => [row.site.id, row]));
+      return priced.map(
+        (price) =>
+          [price.site.id, { unit, usage, price, row: measured.get(price.site.id)! }] as const,
+      );
+    }),
+  );
+  const rows = sites.map((site) => {
+    const { unit, usage, price, row } = comparisons.get(site.id)!;
+    const { leader } = usage;
     const conflict = conflicts.has(price.site.id);
     const period = conflict ? null : row.measured;
     const elapsed = period
@@ -131,20 +150,26 @@ function materialReport(
     const stock = stocks.get(price.site.id);
     const amount = period && elapsed > 0 ? period.amount : null;
     // Only the units still needed at the benchmark can also benefit from a cheaper price.
-    const expected =
+    const excess =
       leader && usage.peers.includes(row) && amount !== null
-        ? Math.min(amount, leader.intensity! * row.size)
+        ? Math.max(0, usageGap(amount, row.size, leader.measured!.amount, leader.size))
         : null;
+    const expected = amount !== null && excess !== null ? decimalSum([amount, -excess]) : null;
     const remaining = expected ?? amount;
-    const excess = amount !== null && expected !== null ? amount - expected : null;
-    const consumption = excess !== null && price.rate !== null ? money(excess * price.rate) : null;
+    const consumption =
+      excess !== null && price.rate !== null ? money(decimalProduct(excess, price.rate)) : null;
     const purchase =
-      remaining !== null && price.delta !== null ? money(remaining * price.delta) : null;
+      remaining !== null && price.delta !== null
+        ? money(decimalProduct(remaining, price.delta))
+        : null;
     const saving = sumKnown([consumption, purchase]);
     const reach =
       stock?.value === 0 ? 0 : stock && amount ? (stock.value * elapsed) / amount : null;
     return {
       ...price,
+      unit,
+      leader,
+      reason: row.reason,
       stock,
       conflict,
       measured: period,
@@ -165,8 +190,8 @@ function materialReport(
   const missingPrice = rows.some((r) => r.amount !== null && r.rate === null);
   return {
     metric,
-    unit,
-    leader,
+    unit: groups.length === 1 ? groups[0]!.unit : null,
+    leader: groups.length === 1 ? groups[0]!.usage.leader : null,
     rows,
     missingPrice,
     total: missingPrice ? null : sumKnown(rows.map((r) => r.saving)),

@@ -118,6 +118,19 @@ function total(data: ReturnType<typeof reports>) {
   render(<SavingsTotal reports={data} options={[]} onRange={() => {}} onMonth={() => {}} />);
 }
 
+it("lets users toggle the total calculation without hovering", () => {
+  total(reports(series("strom", [0, 0], [200, 100])));
+  const amount = document.querySelector(".sp-total > div:nth-child(4) .sp-value")!;
+  fireEvent.click(amount);
+  expect(screen.getByRole("tooltip")).toHaveTextContent("Gesamt für 2 Monate");
+  fireEvent.click(amount);
+  expect(screen.queryByRole("tooltip")).toBeNull();
+  fireEvent.keyDown(amount, { key: "Enter" });
+  expect(screen.getByRole("tooltip")).toHaveTextContent("39,00 €");
+  fireEvent.keyDown(amount, { key: "Escape" });
+  expect(screen.queryByRole("tooltip")).toBeNull();
+});
+
 it("projects the four displayed amounts despite gaps in individual measurements", () => {
   const months = ["2026-09", "2026-10", "2026-11", "2026-12"];
   const amounts = [
@@ -359,4 +372,102 @@ it("keeps historical prices but removes purchase advice for a retired material",
   expect(view.container).toHaveTextContent("Dieser Artikel ist deaktiviert");
   expect(view.container).toHaveTextContent("0,075 €");
   expect(view.container).not.toHaveTextContent("Zuerst prüfen");
+});
+
+const liquid = {
+  ...soap,
+  unit: "Liter",
+  tariff: { standard: "2,01", branches: {} },
+  pastPrices: { Flaschen: { standard: "3,55", branches: {} } },
+};
+
+function liquidReport(points: SavingsReading[], locations = sites) {
+  return savingsReports(
+    { ...settings, sites: locations, metrics: [power, water, liquid] },
+    points,
+    [month],
+    "2026-12-15",
+  )[0]!.materials[0]!;
+}
+
+it("keeps historical stock and capital when another location already counts in litres", () => {
+  const points = series("soap", [20, 2], [10, 0.5]).map((p) =>
+    p.branch_id === "Nord" ? { ...p, unit: "Liter" } : p,
+  );
+  for (const data of [points, [...points].reverse()]) {
+    const report = liquidReport(data);
+    expect(report.rows[0]).toMatchObject({
+      unit: "Flaschen",
+      rate: 3.55,
+      amount: 10,
+      expected: null,
+      purchase: null,
+      best: undefined,
+    });
+    expect(report.rows[1]).toMatchObject({
+      unit: "Liter",
+      rate: 2.01,
+      amount: 1.5,
+      expected: null,
+      purchase: null,
+      best: undefined,
+    });
+    const view = render(<MaterialSavings report={report} siteId="Innenstadt" month={month} />);
+    expect(view.container).toHaveTextContent("35,50 €");
+    expect(view.container).not.toHaveTextContent("Kein Bestand erfasst");
+    expect(hint(0)).toContain("10 Flaschen × 3,55 €");
+    expect(view.container).not.toHaveTextContent("2,01 €");
+    view.rerender(<MaterialSavings report={report} siteId="Nord" month={month} />);
+    expect(hint(0)).toContain("0,5 Liter × 2,01 €");
+    expect(hint(0)).toContain("1,01 €");
+    expect(view.container).not.toHaveTextContent("3,55 €");
+    view.unmount();
+  }
+});
+
+it("benchmarks the historical unit only against other sites using that unit", () => {
+  const locations = [...sites, { ...sites[1]!, name: "West", id: "West" }];
+  const points = series("soap", [20, 2], [10, 0.5]).map((p) =>
+    p.branch_id === "Nord" ? { ...p, unit: "Liter" } : p,
+  );
+  const west = points.slice(0, 2).map((p, i) => ({
+    ...p,
+    id: "West" + i,
+    branch_id: "West",
+    value: i ? 5 : 10,
+  }));
+  const report = liquidReport([...points, ...west], locations);
+  expect(report.rows[0]).toMatchObject({
+    leader: { site: { name: "West" } },
+    unit: "Flaschen",
+    amount: 10,
+    expected: 5,
+    consumption: 17.75,
+    delta: 0,
+  });
+  expect(report.rows[1]!.leader).toBeNull();
+  expect(report.rows[1]!.best).toBeUndefined();
+});
+
+it("reports a delivery as indeterminate usage in the panel and in its calculations", () => {
+  const points = series("soap", [20, 10], [18, 8]).map((p) => ({ ...p, unit: "Liter" }));
+  points.push({
+    ...points[0]!,
+    id: "delivery",
+    value: 25,
+    recorded_at: "2026-11-15T06:00:00+01:00",
+  });
+  const report = liquidReport(points);
+  expect(report.rows[0]).toMatchObject({
+    stock: { value: 18 },
+    amount: null,
+    reach: null,
+    saving: null,
+    purchase: null,
+  });
+  const view = render(<MaterialSavings report={report} siteId="Innenstadt" month={month} />);
+  expect(view.container).not.toHaveTextContent("Zählungen fehlen");
+  expect(view.container).toHaveTextContent("Bestand gestiegen");
+  for (const index of [1, 3])
+    expect(hint(index)).toContain("Verbrauch ohne Zugangsmenge nicht bestimmbar");
 });

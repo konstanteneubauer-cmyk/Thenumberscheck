@@ -6,7 +6,7 @@ export const euro = (n: number | null) =>
   n === null ? "–" : n.toLocaleString("de-DE", { style: "currency", currency: "EUR" });
 export const num = (n: number | null, digits = 2) =>
   n === null ? "–" : n.toLocaleString("de-DE", { maximumFractionDigits: digits });
-export const dateLabel = (date: string) => date.split("-").reverse().join(".");
+export { dateLabel } from "@/lib/calculation-format";
 function LinkedHint({
   title,
   trigger,
@@ -107,7 +107,7 @@ export function Calculation({
   );
   if (linked) return <LinkedHint title={title} trigger={children} content={content} />;
   return (
-    <MouseHint content={content}>
+    <MouseHint content={content} toggleOnPress>
       <span className="sp-value">{children}</span>
     </MouseHint>
   );
@@ -134,7 +134,9 @@ export function Stat({
         {title}
       </b>
       <strong>
-        {formula === false ? value : (
+        {formula === false ? (
+          value
+        ) : (
           <Calculation title={title} formula={formula} linked={!!linked}>
             {value}
           </Calculation>

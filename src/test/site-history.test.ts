@@ -191,17 +191,18 @@ it("does not mark short history or blend the rates of different branches", () =>
   });
 });
 
-it.each([[134, false], [135, false], [136, true]])(
-  "marks the interval only above 35 percent (daily use %i)",
-  (amount, flagged) => {
-    const samples = [0, 100, 200, 300, 300 + amount].map((value, i) =>
-      point("i", "2026-10-0" + (i + 1), value),
-    );
-    const row = readingDetails(sites, samples, meter, false).get("i")!.at(-1)!;
-    expect(row.highUsageDays).toBe(flagged ? 1 : null);
-    if (flagged) expect(row.highUsageDifference).toBeCloseTo(0.36);
-  },
-);
+it.each([
+  [134, false],
+  [135, false],
+  [136, true],
+])("marks the interval only above 35 percent (daily use %i)", (amount, flagged) => {
+  const samples = [0, 100, 200, 300, 300 + amount].map((value, i) =>
+    point("i", "2026-10-0" + (i + 1), value),
+  );
+  const row = readingDetails(sites, samples, meter, false).get("i")!.at(-1)!;
+  expect(row.highUsageDays).toBe(flagged ? 1 : null);
+  if (flagged) expect(row.highUsageDifference).toBeCloseTo(0.36);
+});
 
 const soap: ComparisonMetric = { ...meter, id: "seife", label: "Handseife", unit: "Flaschen" };
 const soapPoint = (site: string, day: string, value: number) => point(site, day, value, "Flaschen");
@@ -220,11 +221,17 @@ it("shows a recent unusually fast stock drop, no warning for restock, and flags 
   ];
   const details = readingDetails(sites, samples, soap, true);
   expect(details.get("n")!.map((row) => row.stockWarning)).toEqual([
-    undefined, undefined, undefined, undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
     { kind: "rapid-drop", days: 7, quantity: 3, referenceDaily: 1 / 11 },
-    undefined, undefined,
+    undefined,
+    undefined,
   ]);
-  expect(details.get("n")!.every((row) => row.amount === null && row.highUsageDays === null)).toBe(true);
+  expect(details.get("n")!.every((row) => row.amount === null && row.highUsageDays === null)).toBe(
+    true,
+  );
   expect(details.get("w")![0]?.stockWarning).toEqual({ kind: "empty" });
   expect(details.get("i")![0]?.stockWarning).toBeUndefined();
   expect(stockMonth(samples, "2026-11", soap.unit).get("w")?.value).toBe(0);
@@ -269,20 +276,26 @@ it("compares visible declines per seat and excludes restocks and mismatched peri
   expect(rows.get("w")?.difference).toBeCloseTo(0);
   expect(rows.get("n")?.difference).toBeCloseTo(-1 / 3);
   const details = readingDetails(sites, samples, metric, true);
-  expect(details.get("i")?.map(row => row.stockChange)).toEqual([undefined, -2, 4, -2]);
+  expect(details.get("i")?.map((row) => row.stockChange)).toEqual([undefined, -2, 4, -2]);
   expect(meterMonth(sites, steady.slice(1), "2026-10", metric).get("i")?.difference).toBeNull();
 });
 
 it("keeps historical units and starts a fresh interval after changing the counting unit", () => {
-  const metric = { ...soap, unit: "Kartons", pastPrices: { Flaschen: { standard: "2", branches: {} } } };
+  const metric = {
+    ...soap,
+    unit: "Kartons",
+    pastPrices: { Flaschen: { standard: "2", branches: {} } },
+  };
   const samples = [
-    soapPoint("i", "2026-09-01", 10), soapPoint("i", "2026-09-08", 8),
-    point("i", "2026-10-01", 2, "Kartons"), point("i", "2026-10-08", 1, "Kartons"),
+    soapPoint("i", "2026-09-01", 10),
+    soapPoint("i", "2026-09-08", 8),
+    point("i", "2026-10-01", 2, "Kartons"),
+    point("i", "2026-10-08", 1, "Kartons"),
   ];
   expect(stockUnitForMonth(samples, "2026-09", metric)).toBe("Flaschen");
   expect(stockUnitForMonth(samples, "2026-10", metric)).toBe("Kartons");
   const rows = readingDetails(sites, samples, metric, true).get("i")!;
-  expect(rows.map(row => row.stockChange)).toEqual([undefined, -2, undefined, -1]);
+  expect(rows.map((row) => row.stockChange)).toEqual([undefined, -2, undefined, -1]);
 });
 
 it("distinguishes a conflicting latest count from zero, missing data and a later valid count", () => {
@@ -302,4 +315,31 @@ it("distinguishes a conflicting latest count from zero, missing data and a later
     expect(resolved.stocks.get("i")?.value).toBe(4);
   }
   expect(stockMonth([old, zero, { ...zero }], "2026-11", soap.unit).get("i")?.value).toBe(0);
+});
+
+it("reports balances per site and never mixes stock units in monthly comparisons", () => {
+  const metric = {
+    ...soap,
+    unit: "Liter",
+    pastPrices: { Flaschen: { standard: "3,55", branches: {} } },
+  };
+  const samples = [
+    soapPoint("i", "2026-11-02", 20),
+    soapPoint("i", "2026-11-16", 10),
+    soapPoint("w", "2026-11-02", 15),
+    soapPoint("w", "2026-11-16", 10),
+    point("n", "2026-11-02", 1.75, "Liter"),
+    point("n", "2026-11-16", 1.5, "Liter"),
+  ];
+  const balances = stockMonthLevels(samples, "2026-11");
+  expect(balances.stocks.get("i")).toMatchObject({ unit: "Flaschen", value: 10 });
+  expect(balances.stocks.get("n")).toMatchObject({ unit: "Liter", value: 1.5 });
+  const monthly = meterMonth(sites, samples, "2026-11", metric);
+  expect(monthly.get("i")?.costPeers?.map((row) => row.id)).toEqual(["i", "w"]);
+  expect(monthly.get("i")?.difference).toBeNull();
+  expect(monthly.get("n")?.costPeers).toBeNull();
+
+  const changed = [...samples, point("i", "2026-11-21", 2, "Liter")];
+  expect(stockMonthLevels(changed, "2026-11").stocks.get("i")?.value).toBe(2);
+  expect(meterMonth(sites, changed, "2026-11", metric).get("i")?.measured).toBeNull();
 });

@@ -1,3 +1,4 @@
+import { decimalProduct, decimalSum, usageGap } from "./decimal-quantity";
 import type { Tariff } from "./utility-prices";
 import { savingsDay, savingsMonthWindow, meterUnit } from "./savings";
 import { denominatorsFor, toNumber } from "./setup";
@@ -12,7 +13,14 @@ export type Sample = {
   unit: string;
 };
 export type Basis = { key: string; label: string };
-export type ComparisonMetric = { pastPrices?: Record<string, Tariff>; tariff?: Tariff; id: string; label: string; unit: string; basis: Basis };
+export type ComparisonMetric = {
+  pastPrices?: Record<string, Tariff>;
+  tariff?: Tariff;
+  id: string;
+  label: string;
+  unit: string;
+  basis: Basis;
+};
 export type Measured = {
   first: Sample;
   last: Sample;
@@ -20,6 +28,8 @@ export type Measured = {
   from: string;
   to: string;
   whole: boolean;
+  newerThrough?: string;
+  earlierFrom?: string;
 };
 export type SiteResult = {
   site: ComparisonSite;
@@ -60,7 +70,9 @@ export function capacityBasis(industry: string, custom: string): Basis {
 
 export function materialBasis(name: string, capacity: Basis): Basis {
   const product = name.toLocaleLowerCase("de-DE").replace(/[\s-]+/g, "");
-  return /bodenreiniger|bodenreinigungsmittel/.test(product) ? { key: "area", label: "m²" } : capacity;
+  return /bodenreiniger|bodenreinigungsmittel/.test(product)
+    ? { key: "area", label: "m²" }
+    : capacity;
 }
 
 export function monthDay(month: string, monthOffset: number, day: number) {
@@ -100,34 +112,59 @@ export type ComparisonInterval<T> = {
 // Keep measured quantities intact. On the same pair of Berlin dates allow
 // small timing differences (1% of the shorter duration, at most one hour).
 // Within a single day the actual time of day still identifies the interval.
-export function comparableIntervals<T>(intervals: ComparisonInterval<T>[]) {
-  const dates = new Map<string, { minutes: number; value: T }[]>();
+export function comparableIntervals<T>(
+  intervals: ComparisonInterval<T>[],
+  siteId?: (value: T) => string,
+) {
+  type Entry = { start: number; end: number; minutes: number; value: T };
+  const dates = new Map<string, Entry[]>();
   for (const { from, to, start, end, value } of intervals) {
     const first = Math.floor(start / 60000);
     const last = Math.floor(end / 60000);
     const key = from === to ? [from, first, last].join("/") : [from, to].join("/");
     const group = dates.get(key) ?? [];
-    group.push({ minutes: last - first, value });
+    group.push({ start: first, end: last, minutes: last - first, value });
     dates.set(key, group);
   }
   return [...dates.values()].map((group) => {
-    // Find the largest window whose extremes still match. This avoids
-    // rounding boundaries and chains of individually similar intervals.
-    group.sort((a, b) => a.minutes - b.minutes);
-    let left = 0;
-    let bestStart = 0;
-    let length = 0;
-    for (const [right, entry] of group.entries()) {
-      while (entry.minutes - group[left]!.minutes > Math.min(60, group[left]!.minutes / 100)) {
-        left++;
+    // Equal durations alone can describe almost disjoint shifts. Limit the
+    // spread of both endpoints as well as the duration across the entire
+    // cohort, without letting a chain of near matches expand the tolerance.
+    group.sort((a, b) => a.end - b.end || a.start - b.start);
+    let best: Entry[] = [];
+    let latestEnd = -Infinity;
+    for (const min of new Set(group.map((entry) => entry.minutes))) {
+      const tolerance = Math.min(60, min / 100);
+      const candidates = group.filter((e) => e.minutes >= min && e.minutes <= min + tolerance);
+      if (candidates.length < best.length) continue;
+      for (const start of new Set(candidates.map((entry) => entry.start))) {
+        const window = candidates.filter((e) => e.start >= start && e.start <= start + tolerance);
+        // A site may have several readings on one date. Use only its latest
+        // compatible reading, so the site never contributes multiple times.
+        const bySite = new Map<string | Entry, Entry>();
+        let left = 0;
+        for (const entry of window) {
+          while (entry.end - window[left]!.end > tolerance) {
+            const expired = window[left++]!;
+            const key = siteId?.(expired.value) ?? expired;
+            if (bySite.get(key) === expired) bySite.delete(key);
+          }
+          bySite.set(siteId?.(entry.value) ?? entry, entry);
+          if (bySite.size > best.length || (bySite.size === best.length && entry.end > latestEnd)) {
+            best = [...bySite.values()];
+            latestEnd = entry.end;
+          }
+        }
+        if (best.length === candidates.length) break;
       }
-      if (right - left + 1 > length) {
-        bestStart = left;
-        length = right - left + 1;
-      }
+      if (best.length === group.length) break;
     }
-    return group.slice(bestStart, bestStart + length).map(({ value }) => value);
+    return best.map((entry) => entry.value);
   });
+}
+
+function meterAmount(first: Sample, last: Sample, metric: ComparisonMetric) {
+  return decimalProduct(decimalSum([last.value, -first.value]), metric.id === "wasser" ? 1000 : 1);
 }
 
 type PeriodResult = { measured: Measured | null; reason: string };
@@ -135,15 +172,19 @@ type PeriodResult = { measured: Measured | null; reason: string };
 function stockPeriod(points: DatedSample[], unit: string, whole: boolean): PeriodResult {
   const first = points[0];
   const last = points.at(-1);
-  if (!first || !last || first.day === last.day) {
+  if (!first || !last || points.length < 2) {
     return { measured: null, reason: "Mindestens zwei Zählungen erforderlich" };
   }
   let previous = first;
   let replenished = false;
   for (const point of points) {
     const { value } = point.sample;
-    if (point.sample.unit !== unit || !Number.isFinite(value) || value < 0 ||
-        (point.time === previous.time && previous.sample.value !== value)) {
+    if (
+      point.sample.unit !== unit ||
+      !Number.isFinite(value) ||
+      value < 0 ||
+      (point.time === previous.time && previous.sample.value !== value)
+    ) {
       return { measured: null, reason: "Bestand oder Einheit prüfen" };
     }
     if (value > previous.sample.value) replenished = true;
@@ -151,8 +192,17 @@ function stockPeriod(points: DatedSample[], unit: string, whole: boolean): Perio
   }
   // With stock snapshots alone a delivery can hide consumption. Never use
   // a net increase, a mixed series or a flat stock as a zero-usage target.
-  const amount = first.sample.value - last.sample.value;
-  if (replenished || amount <= 0) {
+  const amount = decimalSum([first.sample.value, -last.sample.value]);
+  if (replenished) {
+    return {
+      measured: null,
+      reason: "Bestand gestiegen. Verbrauch ohne Zugangsmenge nicht bestimmbar.",
+    };
+  }
+  if (first.day === last.day) {
+    return { measured: null, reason: "Zählungen an zwei verschiedenen Tagen erforderlich" };
+  }
+  if (amount <= 0) {
     return { measured: null, reason: "Verbrauch aus Beständen nicht bestimmbar" };
   }
   return {
@@ -208,7 +258,7 @@ function meterPeriod(
       from: first.day,
       to: last.day,
       whole,
-      amount: (last.sample.value - first.sample.value) * (metric.id === "wasser" ? 1000 : 1),
+      amount: meterAmount(first.sample, last.sample, metric),
     },
     reason: "",
   };
@@ -299,31 +349,114 @@ export function compareSites(
   const intervals: ComparisonInterval<SiteResult>[] = [];
   for (const row of rows) {
     if (!row.measured || row.intensity === null) continue;
-    const { from, to, first, last } = row.measured;
-    intervals.push({
-      from,
-      to,
-      start: Date.parse(first.recorded_at),
-      end: Date.parse(last.recorded_at),
-      value: row,
-    });
+    const { first, last } = row.measured;
+    const start = Date.parse(first.recorded_at);
+    const end = Date.parse(last.recorded_at);
+    intervals.push({ from: row.measured.from, to: row.measured.to, start, end, value: row });
   }
-  const ordered = comparableIntervals(intervals).sort(
+  let cohorts = comparableIntervals(intervals, (row) => row.site.id);
+  if (
+    !stock &&
+    intervals.length > 1 &&
+    !cohorts.some((group) => group.length === intervals.length)
+  ) {
+    // A site may have started early or read again after its peers. Search
+    // real, validated checkpoints by opening date so a single extra reading
+    // at either end cannot disqualify an otherwise comparable site.
+    const starts = new Map<string, Map<SiteResult, DatedSample[]>>();
+    for (const { start, end, value: row } of intervals) {
+      for (const point of groups.get(row.site.id)!) {
+        if (point.time < start || point.time >= end || (point.day < from && point.time !== start))
+          continue;
+        const bySite = starts.get(point.day) ?? new Map<SiteResult, DatedSample[]>();
+        const readings = bySite.get(row) ?? [];
+        readings.push(point);
+        bySite.set(row, readings);
+        starts.set(point.day, bySite);
+      }
+    }
+    // Only expand one day at a time. Dates with too few participating
+    // sites cannot improve the current result. The earliest start wins ties.
+    let bestSize = Math.max(2, ...cohorts.map((group) => group.length));
+    for (const day of [...starts.keys()].sort()) {
+      const bySite = starts.get(day)!;
+      if (bySite.size < bestSize) continue;
+      const candidates: ComparisonInterval<SiteResult>[] = [];
+      for (const [row, openings] of bySite) {
+        const original = row.measured!;
+        const start = Date.parse(original.first.recorded_at);
+        const end = Date.parse(original.last.recorded_at);
+        const endings = groups
+          .get(row.site.id)!
+          .filter(
+            (point) => point.day >= from && point.time > openings[0]!.time && point.time <= end,
+          );
+        for (const opening of openings) {
+          for (const point of endings) {
+            if (point.time <= opening.time) continue;
+            const measured: Measured = {
+              first: opening.sample,
+              last: point.sample,
+              from: opening.day,
+              to: point.day,
+              whole: opening.day === from && (point.day === lastDay || point.day === to),
+              amount: meterAmount(opening.sample, point.sample, metric),
+            };
+            if (point.time < end) measured.newerThrough = original.to;
+            if (opening.time > start) measured.earlierFrom = original.from;
+            candidates.push({
+              from: measured.from,
+              to: measured.to,
+              start: opening.time,
+              end: point.time,
+              value: { ...row, measured, intensity: measured.amount / row.size },
+            });
+          }
+        }
+      }
+      for (const group of comparableIntervals(candidates, (row) => row.site.id)) {
+        if (group.length < bestSize) continue;
+        if (group.length > bestSize) cohorts = [];
+        bestSize = group.length;
+        cohorts.push(group);
+      }
+      if (bestSize === intervals.length && cohorts.some((group) => group.length === bestSize))
+        break;
+    }
+  }
+  const ordered = cohorts.sort(
     (a, b) =>
-      Number(b[0]!.measured!.whole && b.length >= 2) -
-        Number(a[0]!.measured!.whole && a.length >= 2) ||
+      Number(stock && b[0]!.measured!.whole && b.length >= 2) -
+        Number(stock && a[0]!.measured!.whole && a.length >= 2) ||
       b.length - a.length ||
       Number(b[0]!.measured!.whole) - Number(a[0]!.measured!.whole) ||
       b[0]!.measured!.to.localeCompare(a[0]!.measured!.to) ||
-      a[0]!.measured!.from.localeCompare(b[0]!.measured!.from),
+      a[0]!.measured!.from.localeCompare(b[0]!.measured!.from) ||
+      Date.parse(b[0]!.measured!.last.recorded_at) - Date.parse(a[0]!.measured!.last.recorded_at),
   );
   const peers = ordered[0] ?? [];
+  const newerThrough = peers
+    .map((r) => r.measured?.newerThrough ?? "")
+    .sort()
+    .at(-1);
+  const earlierFrom = peers.flatMap((r) => r.measured?.earlierFrom ?? []).sort()[0];
+  if (newerThrough || earlierFrom) {
+    // Every participating site must use the same end date in the benchmark,
+    // detail panel, regional rollup and savings calculation.
+    const chosen = new Map(peers.map((peer) => [peer.site.id, peer]));
+    for (const row of rows) {
+      const peer = chosen.get(row.site.id);
+      if (!peer?.measured) continue;
+      row.measured = peer.measured;
+      if (newerThrough) row.measured.newerThrough = newerThrough;
+      if (earlierFrom) row.measured.earlierFrom = earlierFrom;
+      row.intensity = peer.intensity;
+    }
+  }
   const period = peers[0]?.measured ?? null;
-  const totalSize = peers.reduce((sum, row) => sum + row.size, 0);
-  const reference =
-    peers.length >= 3
-      ? peers.reduce((sum, row) => sum + row.measured!.amount, 0) / totalSize
-      : null;
+  const totalSize = decimalSum(peers.map((row) => row.size));
+  const totalUsage = decimalSum(peers.map((row) => row.measured!.amount));
+  const reference = peers.length >= 3 ? totalUsage / totalSize : null;
   const ids = new Set(peers.map((row) => row.site.id));
   for (const row of rows) {
     if (row.intensity === null) continue;
@@ -332,8 +465,8 @@ export function compareSites(
       continue;
     }
     if (reference !== null && reference > 0) {
-      row.difference = row.intensity / reference - 1;
-      row.excess = row.measured!.amount - reference * row.size;
+      row.excess = usageGap(row.measured!.amount, row.size, totalUsage, totalSize);
+      row.difference = row.excess / (reference * row.size);
     }
   }
   rows.sort(

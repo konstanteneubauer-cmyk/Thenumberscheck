@@ -19,6 +19,7 @@ import {
 import { latestStock } from "@/lib/latest-stock";
 import { recordLevel, type StockLevel } from "@/lib/stock-levels";
 import { savingsDay } from "@/lib/savings";
+import { inventoryValue, sumKnown } from "@/lib/savings-overview";
 import { inHistoryWindow } from "@/lib/history-window";
 import { loadComparisonSettings } from "@/lib/site-comparison-data";
 import type { ComparisonMetric } from "@/lib/site-comparison";
@@ -177,18 +178,11 @@ function Inventory({
     const tariff =
       reading?.unit === metric?.unit ? metric?.tariff : metric?.pastPrices?.[reading?.unit ?? ""];
     const price = priceNumber(branchPrice(tariff, site.id));
-    const cents = !reading
-      ? null
-      : Number(reading.value) === 0
-        ? 0
-        : price === null
-          ? null
-          : Math.round(Number(reading.value) * price * 100);
-    return { item, reading, cents };
+    const value = reading ? inventoryValue(Number(reading.value), price) : null;
+    return { item, reading, value };
   });
   const needsReview = rows.some((row) => row.reading === null);
-  const valued = rows.filter((row) => row.cents !== null);
-  const total = valued.reduce((sum, row) => sum + (row.cents ?? 0), 0);
+  const total = sumKnown(rows.map((row) => row.value));
   const missing = rows.filter((row) => row.reading && Number(row.reading.value) === 0);
   const low = rows
     .flatMap(({ item, reading }) => {
@@ -203,9 +197,11 @@ function Inventory({
         <div className="inventory-value">
           <div>
             <strong>
-              {valued.length < rows.length ? "Bekannter Warenwert netto" : "Gesamtwert netto"}
+              {rows.some((row) => row.value === null)
+                ? "Bekannter Warenwert netto"
+                : "Gesamtwert netto"}
             </strong>
-            <b>{valued.length ? money.format(total / 100) : "–"}</b>
+            <b>{total !== null ? money.format(total) : "–"}</b>
           </div>
           {history.data[0] && (
             <small>Letzte Zählung · {dateTime.format(new Date(history.data[0].recorded_at))}</small>
@@ -224,7 +220,7 @@ function Inventory({
               </tr>
             </thead>
             <tbody>
-              {rows.map(({ item, reading, cents }) => (
+              {rows.map(({ item, reading, value }) => (
                 <tr key={item.id}>
                   <th scope="row">
                     {item.name}
@@ -239,9 +235,7 @@ function Inventory({
                         ? quantity(reading)
                         : "Noch nicht gezählt"}
                   </td>
-                  <td>
-                    {cents !== null ? money.format(cents / 100) : reading ? "Preis fehlt" : "–"}
-                  </td>
+                  <td>{value !== null ? money.format(value) : reading ? "Preis fehlt" : "–"}</td>
                 </tr>
               ))}
             </tbody>

@@ -2,7 +2,7 @@ import { formatReadingValue } from "@/lib/reading-value";
 import { PeriodDropdowns } from "@/components/period-dropdowns";
 import { RegionPicker, RegionalMeter, RegionalPrices } from "@/components/regional-comparison";
 import { countedUnit } from "@/lib/material-unit";
-import { operand } from "@/lib/calculation-format";
+import { comparisonNote, operand } from "@/lib/calculation-format";
 import { branchPrice, sitePrice, type UtilityPrices } from "@/lib/utility-prices";
 import { MonthlyExcess } from "@/components/monthly-excess";
 import { MouseHint } from "@/components/ui/tooltip";
@@ -42,15 +42,24 @@ import {
   meterMonth,
   readingDetails,
   stockMonthLevels,
-  stockUnitForMonth,
 } from "@/lib/site-history";
 import { loadComparisonSettings, loadComparisonReadings } from "@/lib/site-comparison-data";
 
 export const Route = createFileRoute("/uebersichten")({
   ssr: false,
-  validateSearch: (q: Record<string, unknown>): { artikel?: string | undefined; monat?: string | undefined; bereich?: "strom" | "wasser" | undefined; standort?: string | undefined } => ({
+  validateSearch: (
+    q: Record<string, unknown>,
+  ): {
+    artikel?: string | undefined;
+    monat?: string | undefined;
+    bereich?: "strom" | "wasser" | undefined;
+    standort?: string | undefined;
+  } => ({
     artikel: typeof q["artikel"] === "string" ? q["artikel"] : undefined,
-    monat: typeof q["monat"] === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(q["monat"]) ? q["monat"] : undefined,
+    monat:
+      typeof q["monat"] === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(q["monat"])
+        ? q["monat"]
+        : undefined,
     bereich: q["bereich"] === "strom" || q["bereich"] === "wasser" ? q["bereich"] : undefined,
     standort: typeof q["standort"] === "string" ? q["standort"] : undefined,
   }),
@@ -110,10 +119,12 @@ function stockHint(detail?: ReadingDetail) {
     return (
       <div className="comparison-calculation">
         <h3>Kein Bestand</h3>
-        <section><b>Zählung am {date}</b>
+        <section>
+          <b>Zählung am {date}</b>
           <div>{valueWithUnit(0, entry.unit)}</div>
         </section>
-        <footer>Bestand prüfen
+        <footer>
+          Bestand prüfen
           <strong>Kann ein anderer Standort aushelfen?</strong>
         </footer>
       </div>
@@ -141,8 +152,11 @@ function stockHint(detail?: ReadingDetail) {
           {unsignedPercent.format(quantity / reference - 1)}
         </div>
       </section>
-      <footer>Zählung und Lagerbewegungen prüfen
-        <strong>Der Bestand sank {unsignedPercent.format(quantity / reference - 1)} schneller als üblich.</strong>
+      <footer>
+        Zählung und Lagerbewegungen prüfen
+        <strong>
+          Der Bestand sank {unsignedPercent.format(quantity / reference - 1)} schneller als üblich.
+        </strong>
       </footer>
     </div>
   );
@@ -207,7 +221,9 @@ function Standortvergleich() {
   const target = Route.useSearch();
   const [requestedMonth, setMonth] = useState(target.monat?.slice(5) ?? "all");
   const [requestedYear, setYear] = useState(target.monat?.slice(0, 4) ?? "all");
-  const [category, setCategory] = useState<"strom" | "wasser" | "material">(target.artikel ? "material" : target.bereich ?? "strom");
+  const [category, setCategory] = useState<"strom" | "wasser" | "material">(
+    target.artikel ? "material" : (target.bereich ?? "strom"),
+  );
   const [pickedMaterial, setMaterial] = useState(target.artikel ?? "");
   const [region, setRegion] = useState<string | null>(null);
   const [regionMonth, setRegionMonth] = useState("");
@@ -237,9 +253,12 @@ function Standortvergleich() {
     ? (materials.find((m) => m.id === pickedMaterial) ?? materials[0])
     : metrics.find((m) => m.id === category);
   const periods = months.map(({ id }) => id);
-  const visibleMonths = periods.filter(p =>
-    (year === "all" || p.startsWith(year + "-")) && (allMonths || p.slice(5) === pickedMonth)
-  ).reverse();
+  const visibleMonths = periods
+    .filter(
+      (p) =>
+        (year === "all" || p.startsWith(year + "-")) && (allMonths || p.slice(5) === pickedMonth),
+    )
+    .reverse();
   // Older readings supply opening values only, never an extra table or filter option.
   // The same calendar month can be selected in two years. Include any
   // intervening readings so we never validate against an outdated balance.
@@ -257,10 +276,12 @@ function Standortvergleich() {
   const sites = settings.data?.sites ?? [];
   const regions = settings.data?.regions ?? [];
   const regional = regions.length > 0 && region !== null;
-  const focus = regions.find(r => r.name === region)?.name ?? "";
+  const focus = regions.find((r) => r.name === region)?.name ?? "";
   // Keep the original site filters independent. Compare one month at a time in regions.
-  const defaultMonth = allMonths && visibleMonths.includes(previous) && earliest !== current
-    ? previous : visibleMonths.at(-1) ?? current;
+  const defaultMonth =
+    allMonths && visibleMonths.includes(previous) && earliest !== current
+      ? previous
+      : (visibleMonths.at(-1) ?? current);
   const period = periods.includes(regionMonth) ? regionMonth : defaultMonth;
   const queryMonths = regional
     ? isStock
@@ -345,29 +366,52 @@ function Standortvergleich() {
                   }}
                 />
               ) : (
-                <button type="button" aria-pressed={isStock} onClick={() => setCategory("material")}>
+                <button
+                  type="button"
+                  aria-pressed={isStock}
+                  onClick={() => setCategory("material")}
+                >
                   Betriebsmittel
                 </button>
               )}
             </div>
-            {regional ? !isStock && (
-              <PeriodDropdowns periods={periods} month={period.slice(5)} year={period.slice(0, 4)}
-                onChange={(m, y) => setRegionMonth(y + "-" + m)} />
+            {regional ? (
+              !isStock && (
+                <PeriodDropdowns
+                  periods={periods}
+                  month={period.slice(5)}
+                  year={period.slice(0, 4)}
+                  onChange={(m, y) => setRegionMonth(y + "-" + m)}
+                />
+              )
             ) : (
-              <PeriodDropdowns periods={periods} month={pickedMonth} year={year} allowAll
-                onChange={(m, y) => { setMonth(m); setYear(y); }} />
+              <PeriodDropdowns
+                periods={periods}
+                month={pickedMonth}
+                year={year}
+                allowAll
+                onChange={(m, y) => {
+                  setMonth(m);
+                  setYear(y);
+                }}
+              />
             )}
             {regions.length > 0 && (
-              <RegionPicker regions={regions} value={regional ? focus : null}
-                onChange={name => {
+              <RegionPicker
+                regions={regions}
+                value={regional ? focus : null}
+                onChange={(name) => {
                   if (!regional) setRegionMonth(defaultMonth);
                   setDrill(null);
                   setRegion(name);
-                }} />
+                }}
+              />
             )}
           </div>
           {regional && sites.length > regions.reduce((n, r) => n + r.sites.length, 0) && (
-            <p className="regional-note">Standorte ohne Regionszuordnung sehen Sie nur unter „Alle Standorte“.</p>
+            <p className="regional-note">
+              Standorte ohne Regionszuordnung sehen Sie nur unter „Alle Standorte“.
+            </p>
           )}
           {!metric ? (
             <p>Keine Betriebsmittel hinterlegt.</p>
@@ -386,16 +430,21 @@ function Standortvergleich() {
           ) : active.some((query) => query.isPending) ? (
             <p role="status">Ablesungen werden verglichen …</p>
           ) : regional ? (
-            <RegionalMeter regions={regions} focus={focus} month={period} metric={metric}
+            <RegionalMeter
+              regions={regions}
+              focus={focus}
+              month={period}
+              metric={metric}
               samples={samplesFor(period)}
               prices={settings.data.prices}
               onFocus={setRegion}
-              onHistory={site => {
+              onHistory={(site) => {
                 setDrill({ site, month: period, metric: metric.id });
                 setMonth(period.slice(5));
                 setYear(period.slice(0, 4));
                 setRegion(null);
-              }} />
+              }}
+            />
           ) : (
             <HistoryGrid
               key={access.companyId + ":" + metric.id}
@@ -403,9 +452,9 @@ function Standortvergleich() {
                 drill?.month === year + "-" + pickedMonth && drill.metric === metric.id
                   ? drill.site
                   : year + "-" + pickedMonth === target.monat &&
-                (isStock ? metric.id === target.artikel : category === target.bereich)
-                  ? target.standort
-                  : undefined
+                      (isStock ? metric.id === target.artikel : category === target.bereich)
+                    ? target.standort
+                    : undefined
               }
               prices={settings.data.prices}
               sites={sites}
@@ -452,16 +501,8 @@ function HistoryGrid({
       (card.querySelector(".monthly-excess") ?? card).scrollIntoView?.({ block: "center" });
     }
   }, [targetSite]);
-  const compareMonth = (month: string, points: Sample[]) => {
-    const unit = isStock ? stockUnitForMonth(points, month, metric) : metric.unit;
-    return meterMonth(sites, points, month, { ...metric, unit });
-  };
-  const meter = periods.map((month, i) => compareMonth(month, samples[i]!));
-  const stock = isStock
-    ? periods.map((month, i) =>
-        stockMonthLevels(samples[i]!, month, stockUnitForMonth(samples[i]!, month, metric)),
-      )
-    : [];
+  const meter = periods.map((month, i) => meterMonth(sites, samples[i]!, month, metric));
+  const stock = isStock ? periods.map((month, i) => stockMonthLevels(samples[i]!, month)) : [];
   const details = readingDetails(sites, samples.flat(), metric, isStock);
   const lastPeriod = periods.at(-1)!;
   const closingDay = monthDay(lastPeriod, 1, 1);
@@ -470,10 +511,14 @@ function HistoryGrid({
   const scale = isWater ? 1000 : 1;
   const basis = metric.basis.label;
   type MonthRow = NonNullable<ReturnType<ReturnType<typeof meterMonth>["get"]>>;
-  const contributionTerms = (referenceTotals: NonNullable<MonthRow["referenceTotals"]>, site: ComparisonSite) =>
-    [...referenceTotals.contributors].sort(
-      (a, b) =>
-        Number(b.id === site.id) - Number(a.id === site.id) || a.name.localeCompare(b.name, "de"),
+  const contributionTerms = (
+    referenceTotals: NonNullable<MonthRow["referenceTotals"]>,
+    site: ComparisonSite,
+  ) =>
+    [...referenceTotals.contributors]
+      .sort(
+        (a, b) =>
+          Number(b.id === site.id) - Number(a.id === site.id) || a.name.localeCompare(b.name, "de"),
       )
       .map(({ amount }) => operand(amount / scale));
   const explainPercent = (month: string, site: ComparisonSite, row: MonthRow | undefined) => {
@@ -490,10 +535,7 @@ function HistoryGrid({
       " " +
       countedBasis(basis, size);
     const shownRate = (rate: number) =>
-      (rate === Number(rate.toPrecision(12)) ? "= " : "≈ ") +
-      operand(rate) +
-      " " +
-      referenceUnit;
+      (rate === Number(rate.toPrecision(12)) ? "= " : "≈ ") + operand(rate) + " " + referenceUnit;
 
     const total = referenceTotals.amount / scale;
     const areaOrCapacity = basis === "m²" ? "Gesamtfläche" : "Gesamtkapazität";
@@ -507,18 +549,29 @@ function HistoryGrid({
     return (
       <div className="comparison-calculation">
         <h3>{fullMonth(month)}</h3>
-        <section><b>{site.name} · {metric.label} pro {basis}</b>
-          <div>{ratioText(own, row.size)} {shownRate(own / row.size)}</div>
+        <section>
+          <b>
+            {site.name} · {metric.label} pro {basis}
+          </b>
+          <div>
+            {ratioText(own, row.size)} {shownRate(own / row.size)}
+          </div>
         </section>
-        <section><b>Durchschnitt der {compared} Standorte</b>
-          <div>{contributions} {unit} ÷ {size} {countedBasis(basis, referenceTotals.size)} {areaOrCapacity} {shownRate(total / referenceTotals.size)}</div>
+        <section>
+          <b>Durchschnitt der {compared} Standorte</b>
+          <div>
+            {contributions} {unit} ÷ {size} {countedBasis(basis, referenceTotals.size)}{" "}
+            {areaOrCapacity} {shownRate(total / referenceTotals.size)}
+          </div>
         </section>
-        <section><b>{site.name} im Vergleich</b>
+        <section>
+          <b>{site.name} im Vergleich</b>
           <div>
             {operand(own / row.size)} ÷ ({contributions} ÷ {size}) × 100 % ≈ {indexText}
           </div>
         </section>
-        <footer>Abweichung vom Durchschnitt
+        <footer>
+          Abweichung vom Durchschnitt
           <strong>
             {indexText} − 100 % {deviationSign} {percent.format(difference)}
           </strong>
@@ -534,7 +587,8 @@ function HistoryGrid({
       <div className="site-history-head">
         <h2>{columnTitle}</h2>
         <span>
-          {monthName(periods[0]!)}{periods.length > 1 && " bis " + monthName(lastPeriod)}
+          {monthName(periods[0]!)}
+          {periods.length > 1 && " bis " + monthName(lastPeriod)}
         </span>
       </div>
       {sites.map((site) => {
@@ -546,13 +600,19 @@ function HistoryGrid({
             ? [...periods, closingDay.slice(0, 7)]
             : periods;
         return (
-          <details id={"vergleich-" + site.id} className="site-history-card" key={site.id} aria-label={site.name}>
+          <details
+            id={"vergleich-" + site.id}
+            className="site-history-card"
+            key={site.id}
+            aria-label={site.name}
+          >
             <summary>
               <span className="site-history-name">
                 <strong>{site.name}</strong>
                 <span className="site-history-comparison-label">
                   <span className="site-history-divider" aria-hidden="true" />
-                  {metric.label} {isStock ? "im Bestandsvergleich" : `pro ${basis} im Standortvergleich`}
+                  {metric.label}{" "}
+                  {isStock ? "im Bestandsvergleich" : `pro ${basis} im Standortvergleich`}
                 </span>
               </span>
               <span
@@ -583,7 +643,7 @@ function HistoryGrid({
                       {formula ?? (
                         <div className="comparison-calculation pb-3">
                           <h3>{fullMonth(month)}</h3>
-                          <div>Kein Vergleich für diesen Zeitraum möglich.</div>
+                          <div>{row?.reason || "Kein Vergleich für diesen Zeitraum möglich."}</div>
                         </div>
                       )}
                       {stockHint(warning)}
@@ -599,7 +659,7 @@ function HistoryGrid({
                           ? fullMonth(month)
                           : monthName(month)}
                       </span>
-                      <MouseHint content={calculation}>
+                      <MouseHint content={calculation} toggleOnPress>
                         <strong
                           className={flagged || warning ? "is-high" : ""}
                           aria-label={
@@ -628,8 +688,9 @@ function HistoryGrid({
                 <div className="site-history-tables">
                   {readingPeriods.map((month, i) => {
                     const comparison = rows[i];
-                    const monthUnit = isStock ? comparison?.measured?.first.unit ?? unit : unit;
-                    const tariff = monthUnit === metric.unit ? metric.tariff : metric.pastPrices?.[monthUnit];
+                    const monthUnit = isStock ? (comparison?.measured?.first.unit ?? unit) : unit;
+                    const tariff =
+                      monthUnit === metric.unit ? metric.tariff : metric.pastPrices?.[monthUnit];
                     const entries = siteDetails.filter(
                       ({ day }) =>
                         day.slice(0, 7) === month && (month <= lastPeriod || day === closingDay),
@@ -648,22 +709,40 @@ function HistoryGrid({
                             <col />
                           </colgroup>
                           <thead>
+                            {(comparison?.measured?.newerThrough ||
+                              comparison?.measured?.earlierFrom) && (
+                              <tr>
+                                <td colSpan={5}>{comparisonNote(comparison.measured)}</td>
+                              </tr>
+                            )}
                             {comparison?.costPeers && comparison.measured && (
-                              <tr><td colSpan={5}>
-                                <MonthlyExcess
-                                  consumptionLabel={isStock ? "Verbrauch " + metric.label + " ·" : metric.id === "wasser" ? "Wasserverbrauch" : "Stromverbrauch"}
-                                  monthLabel={fullMonth(month)}
-                                  price={isStock ? branchPrice(tariff, site.id) : sitePrice(prices, metric.id, site.id)}
-                                  isMaterial={isStock}
-                                  unit={monthUnit}
-                                  actual={comparison.measured.amount / scale}
-                                  basis={basis}
-                                  site={site}
+                              <tr>
+                                <td colSpan={5}>
+                                  <MonthlyExcess
+                                    consumptionLabel={
+                                      isStock
+                                        ? "Verbrauch " + metric.label + " ·"
+                                        : metric.id === "wasser"
+                                          ? "Wasserverbrauch"
+                                          : "Stromverbrauch"
+                                    }
+                                    monthLabel={fullMonth(month)}
+                                    price={
+                                      isStock
+                                        ? branchPrice(tariff, site.id)
+                                        : sitePrice(prices, metric.id, site.id)
+                                    }
+                                    isMaterial={isStock}
+                                    unit={monthUnit}
+                                    actual={comparison.measured.amount / scale}
+                                    basis={basis}
+                                    site={site}
                                     peers={comparison.costPeers}
-                                  scale={scale}
-                                  size={comparison.size}
-                                />
-                              </td></tr>
+                                    scale={scale}
+                                    size={comparison.size}
+                                  />
+                                </td>
+                              </tr>
                             )}
                             <tr>
                               <th scope="col">
@@ -682,7 +761,9 @@ function HistoryGrid({
                               </th>
                               <th scope="col">
                                 <span className="site-history-cell">
-                                  {isStock ? "Verbrauch seit letzter Zählung" : "Verbrauch zur letzten Ablesung"}
+                                  {isStock
+                                    ? "Verbrauch seit letzter Zählung"
+                                    : "Verbrauch zur letzten Ablesung"}
                                 </span>
                               </th>
                             </tr>
@@ -707,6 +788,7 @@ function HistoryGrid({
                               return (
                                 <MouseHint
                                   key={entry.id}
+                                  toggleOnPress
                                   content={
                                     meterWarning ??
                                     stockHint(detail) ??

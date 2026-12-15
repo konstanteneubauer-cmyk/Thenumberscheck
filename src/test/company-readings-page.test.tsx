@@ -4,15 +4,21 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import type { ComponentType, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { loadReadingSites, loadSiteReadings, manageReading, readingPhoto, saveReaderReading } = vi.hoisted(() => ({
-  loadReadingSites: vi.fn(),
-  loadSiteReadings: vi.fn(),
-  manageReading: vi.fn(),
-  readingPhoto: vi.fn(),
-  saveReaderReading: vi.fn(),
-}));
+const { loadReadingSites, loadSiteReadings, manageReading, readingPhoto, saveReaderReading } =
+  vi.hoisted(() => ({
+    loadReadingSites: vi.fn(),
+    loadSiteReadings: vi.fn(),
+    manageReading: vi.fn(),
+    readingPhoto: vi.fn(),
+    saveReaderReading: vi.fn(),
+  }));
 vi.mock("@/lib/live-reading", () => ({ latestReceived: async () => null }));
-vi.mock("@/lib/company-readings", () => ({ loadReadingSites, loadSiteReadings, manageReading, readingPhoto }));
+vi.mock("@/lib/company-readings", () => ({
+  loadReadingSites,
+  loadSiteReadings,
+  manageReading,
+  readingPhoto,
+}));
 vi.mock("@/lib/reader-workspace", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/reader-workspace")>()),
   saveReaderReading,
@@ -190,10 +196,15 @@ describe("Ablesungen der Unternehmensleitung", () => {
     fireEvent.click(screen.getByRole("button", { name: "Neue Erfassung" }));
     expect(screen.getByRole("heading", { name: "Neue Erfassung" })).toBeVisible();
     fireEvent.change(screen.getByLabelText(/Zählerstand/), { target: { value: "700" } });
-    await waitFor(() => expect(screen.getByRole("button", { name: "Ablesung speichern" })).toBeEnabled());
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Ablesung speichern" })).toBeEnabled(),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Ablesung speichern" }));
     await waitFor(() => expect(screen.getByText("Gespeichert")).toBeVisible());
-    expect(screen.getByRole("button", { name: "Neue Erfassung" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Neue Erfassung" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     expect(select).toHaveTextContent("West");
     expect(saveReaderReading).toHaveBeenCalledWith(
       expect.objectContaining({ branchId: "west", value: "700" }),
@@ -265,10 +276,20 @@ describe("Ablesungen der Unternehmensleitung", () => {
 
   it("filtert nach Jahr und Monat und öffnet Foto, Korrektur und Löschbestätigung", async () => {
     loadReadingSites.mockResolvedValue({ branches, materials: [] });
-    const row = { id: "test", reading_type: "strom", unit: "kWh", value: 100,
-      recorded_at: "2025-11-11T12:00:00Z", note: null, photo_path: "test.jpg", material_id: null };
-    loadSiteReadings.mockResolvedValue({ readings: [
-      { ...row, id: "new", recorded_at: "2026-12-01T10:00:00Z" }, row], next: null });
+    const row = {
+      id: "test",
+      reading_type: "strom",
+      unit: "kWh",
+      value: 100,
+      recorded_at: "2025-11-11T12:00:00Z",
+      note: null,
+      photo_path: "test.jpg",
+      material_id: null,
+    };
+    loadSiteReadings.mockResolvedValue({
+      readings: [{ ...row, id: "new", recorded_at: "2026-12-01T10:00:00Z" }, row],
+      next: null,
+    });
     readingPhoto.mockResolvedValue("https://example.test/test.jpg");
     renderPage();
     fireEvent.keyDown(await screen.findByRole("combobox", { name: "Monat" }), { key: "Enter" });
@@ -277,12 +298,21 @@ describe("Ablesungen der Unternehmensleitung", () => {
     fireEvent.click(await screen.findByRole("option", { name: "2025" }));
     expect(screen.getByRole("combobox", { name: "Monat" })).toHaveTextContent("November");
     fireEvent.click(screen.getByRole("button", { name: "Foto ansehen" }));
-    expect(await screen.findByRole("img", { name: "Foto der Ablesung" })).toHaveAttribute("src", "https://example.test/test.jpg");
+    expect(await screen.findByRole("img", { name: "Foto der Ablesung" })).toHaveAttribute(
+      "src",
+      "https://example.test/test.jpg",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Schließen" }));
     fireEvent.click(screen.getByRole("button", { name: "Bearbeiten" }));
     fireEvent.change(screen.getByLabelText("Wert (kWh)"), { target: { value: "112" } });
     fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
-    await waitFor(() => expect(manageReading).toHaveBeenCalledWith("nord", row, expect.objectContaining({ value: 112 })));
+    await waitFor(() =>
+      expect(manageReading).toHaveBeenCalledWith(
+        "nord",
+        row,
+        expect.objectContaining({ value: 112 }),
+      ),
+    );
     await waitFor(() => expect(screen.getByText("Gespeichert")).toBeVisible());
     expect(screen.getByRole("combobox", { name: "Monat" })).toHaveTextContent("November");
     fireEvent.click(await screen.findByRole("button", { name: "Ablesung löschen" }));
@@ -290,7 +320,6 @@ describe("Ablesungen der Unternehmensleitung", () => {
     fireEvent.click(screen.getByRole("button", { name: "Endgültig löschen" }));
     await waitFor(() => expect(manageReading).toHaveBeenCalledWith("nord", row, null));
   });
-
 });
 
 it("kennzeichnet gleichzeitige widersprüchliche Zählungen nur beim betroffenen Artikel", async () => {
@@ -377,4 +406,75 @@ it("zeigt den vollständigen Stromstand beim Anzeigen und Bearbeiten", async () 
   expect(await screen.findByText("1.675,3337512 kWh")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Bearbeiten" }));
   expect(screen.getByLabelText("Wert (kWh)")).toHaveValue("1675,3337512");
+});
+
+it("restores unsaved corrections after a history or site refresh failed", async () => {
+  loadReadingSites.mockResolvedValue({ branches, materials: [] });
+  const row = {
+    id: "x",
+    reading_type: "strom",
+    unit: "kWh",
+    value: 20564,
+    recorded_at: "2026-11-30T23:00:00Z",
+    note: null,
+    material_id: null,
+    photo_path: null,
+  };
+  loadSiteReadings.mockResolvedValue({ readings: [row], next: null });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  renderPage(client);
+  fireEvent.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+  expect(screen.getByLabelText("Abgelesen am")).toHaveValue("2026-12-01T00:00");
+  fireEvent.change(screen.getByLabelText("Wert (kWh)"), { target: { value: "20565,88" } });
+  fireEvent.change(screen.getByLabelText("Notiz"), { target: { value: "Korrektur" } });
+  for (const [queryKey, mock] of [
+    ["site-readings", loadSiteReadings],
+    ["reading-sites", loadReadingSites],
+  ] as const) {
+    mock.mockRejectedValueOnce(new Error("offline"));
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: [queryKey] });
+    });
+    const retry = await screen.findByRole("button", { name: "Erneut versuchen" });
+    expect(screen.queryByLabelText("Wert (kWh)")).toBeNull();
+    fireEvent.click(retry);
+    expect(await screen.findByLabelText("Wert (kWh)")).toHaveValue("20565,88");
+    expect(screen.getByLabelText("Notiz")).toHaveValue("Korrektur");
+  }
+  expect(manageReading).not.toHaveBeenCalled();
+});
+
+it("sperrt die laufende Korrektur beim Ansichtswechsel und schließt sie nach Erfolg", async () => {
+  loadReadingSites.mockResolvedValue({ branches, materials: [] });
+  const row = {
+    id: "x",
+    reading_type: "strom",
+    unit: "kWh",
+    value: 20564,
+    recorded_at: "2026-11-30T23:00:00Z",
+    note: null,
+    material_id: null,
+    photo_path: null,
+  };
+  loadSiteReadings.mockResolvedValue({ readings: [row], next: null });
+  let release!: () => void;
+  manageReading.mockReturnValueOnce(
+    new Promise<void>((resolve) => {
+      release = resolve;
+    }),
+  );
+  renderPage();
+  fireEvent.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+  fireEvent.change(screen.getByLabelText("Wert (kWh)"), { target: { value: "20565,88" } });
+  fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+  fireEvent.click(screen.getByRole("button", { name: "Neue Erfassung" }));
+  fireEvent.click(screen.getByRole("button", { name: "Verlauf" }));
+  const save = await screen.findByRole("button", { name: "Speichern" });
+  expect(save).toBeDisabled();
+  fireEvent.click(save);
+  loadSiteReadings.mockResolvedValue({ readings: [{ ...row, value: 20565.88 }], next: null });
+  await act(async () => release());
+  expect(await screen.findByText("20.565,88 kWh")).toBeInTheDocument();
+  expect(screen.queryByLabelText("Wert (kWh)")).toBeNull();
+  expect(manageReading).toHaveBeenCalledTimes(1);
 });

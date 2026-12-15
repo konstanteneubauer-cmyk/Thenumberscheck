@@ -1,3 +1,4 @@
+import { isAuthSessionMissingError } from "@supabase/supabase-js";
 import { toNumber } from "./setup";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -35,7 +36,10 @@ export type AccountAuthClient = {
   rpc: (fn: "tnc_is_platform_admin") => QueryResult<boolean>;
   from: (table: string) => {
     select: (columns: string) => {
-      eq: (column: string, value: string) => {
+      eq: (
+        column: string,
+        value: string,
+      ) => {
         maybeSingle: () => QueryResult<Record<string, unknown>>;
         single: () => QueryResult<Record<string, unknown>>;
         limit?: (count: number) => QueryResult<Array<Record<string, unknown>>>;
@@ -50,9 +54,11 @@ export type AccountAuthClient = {
  */
 export async function checkAccountAccess(
   client: AccountAuthClient = supabase as unknown as AccountAuthClient,
+  options?: { strict: boolean },
 ): Promise<AccountAccess> {
   const { data: userData, error: userError } = await client.auth.getUser();
   const user = userData?.user;
+  if (options?.strict && userError && !isAuthSessionMissingError(userError)) throw userError;
   if (userError || !user) return { kind: "anonymous" };
 
   const { data: isAdmin, error: adminError } = await client.rpc("tnc_is_platform_admin");
@@ -64,6 +70,7 @@ export async function checkAccountAccess(
     .eq("user_id", user.id)
     .maybeSingle();
 
+  if (options?.strict && memberRes.error) throw memberRes.error;
   const membership = memberRes.data;
   if (
     !memberRes.error &&
@@ -76,6 +83,7 @@ export async function checkAccountAccess(
       .select("id, name")
       .eq("id", membership["company_id"])
       .single();
+    if (options?.strict && companyRes.error) throw companyRes.error;
     const companyName =
       !companyRes.error && typeof companyRes.data?.["name"] === "string"
         ? companyRes.data["name"]
@@ -95,6 +103,7 @@ export async function checkAccountAccess(
     .eq("user_id", user.id)
     .maybeSingle();
 
+  if (options?.strict && reqRes.error) throw reqRes.error;
   const req = reqRes.data;
   if (!reqRes.error && req && typeof req["company_name"] === "string") {
     if (req["status"] === "pending") {
@@ -125,9 +134,12 @@ export function validateRegistration(
 ): { company?: string; email?: string; password?: string } {
   const errors: { company?: string; email?: string; password?: string } = {};
   const trimmed = companyName.trim();
-  if (trimmed.length < 2) errors.company = "Bitte einen Unternehmensnamen (mindestens 2 Zeichen) eingeben.";
-  else if (trimmed.length > 120) errors.company = "Der Unternehmensname darf höchstens 120 Zeichen lang sein.";
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) errors.email = "Bitte eine gültige E-Mail-Adresse eingeben.";
+  if (trimmed.length < 2)
+    errors.company = "Bitte einen Unternehmensnamen (mindestens 2 Zeichen) eingeben.";
+  else if (trimmed.length > 120)
+    errors.company = "Der Unternehmensname darf höchstens 120 Zeichen lang sein.";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))
+    errors.email = "Bitte eine gültige E-Mail-Adresse eingeben.";
   if (password.length < 8) errors.password = "Bitte ein Passwort mit mindestens 8 Zeichen wählen.";
   return errors;
 }
@@ -140,10 +152,14 @@ export function validateBranchInput(
   const trimmedName = name.trim();
   const trimmedCity = city.trim();
   const trimmedArea = areaRaw.trim();
-  const result: { name?: string; city?: string; area?: string; areaValue: number | null } = { areaValue: null };
+  const result: { name?: string; city?: string; area?: string; areaValue: number | null } = {
+    areaValue: null,
+  };
 
-  if (trimmedName.length < 2) result.name = "Bitte einen Standortnamen (mindestens 2 Zeichen) eingeben.";
-  else if (trimmedName.length > 80) result.name = "Der Standortname darf höchstens 80 Zeichen lang sein.";
+  if (trimmedName.length < 2)
+    result.name = "Bitte einen Standortnamen (mindestens 2 Zeichen) eingeben.";
+  else if (trimmedName.length > 80)
+    result.name = "Der Standortname darf höchstens 80 Zeichen lang sein.";
 
   if (trimmedCity.length > 80) result.city = "Der Ort darf höchstens 80 Zeichen lang sein.";
 
@@ -163,6 +179,7 @@ export function formatDateDe(iso: string | null | undefined): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
   return date.toLocaleString("de-DE", {
+    timeZone: "Europe/Berlin",
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
