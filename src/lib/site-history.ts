@@ -2,8 +2,9 @@ import { meterUnit, savingsDay } from "./savings";
 import { toNumber } from "./setup";
 import {
   compareSites,
-  intervalKey,
+  comparableIntervals,
   monthDay,
+  type ComparisonInterval,
   type ComparisonMetric,
   type ComparisonSite,
   type Sample,
@@ -49,6 +50,7 @@ export function meterMonth(
       row.site.id,
       {
         measured: row.measured,
+        reason: row.reason,
         costPeers: result.leader && result.peers.includes(row) ? contributors : null,
         difference: row.difference,
         reference: row.difference !== null ? result.reference : null,
@@ -103,6 +105,7 @@ export type ReadingDetail = {
   referenceTotals: ReferenceTotals | null;
   highUsageDays: number | null;
   highUsageDifference: number | null;
+  meterWarning?: string;
   stockWarning?: StockWarning;
   stockChange?: number;
 };
@@ -121,7 +124,8 @@ export function readingDetails(
     entries.push(entry);
     bySite.set(entry.branch_id, entries);
   }
-  const comparisons = new Map<string, { row: ReadingDetail; size: number; siteId: string }[]>();
+  const comparisons: ComparisonInterval<{ row: ReadingDetail; size: number; siteId: string }>[] =
+    [];
   const result = new Map<string, ReadingDetail[]>();
   const expected = isStock ? metric.unit : meterUnit[metric.id as "strom" | "wasser"];
   const valid = (sample: Sample) =>
@@ -160,6 +164,7 @@ export function readingDetails(
             referenceTotals: null,
             highUsageDays: null,
             highUsageDifference: null,
+            ...(!isStock && { meterWarning: "Widersprüchliche Zählerstände zur selben Uhrzeit" }),
           });
         previous = undefined;
         stockRates = [];
@@ -182,6 +187,9 @@ export function readingDetails(
         highUsageDays: null,
         highUsageDifference: null,
       };
+      if (!isStock && previous && valid(entry) && entry.value < previous.entry.value) {
+        row.meterWarning = "Zählerstand gesunken. Eingabe oder Zählerwechsel prüfen.";
+      }
       if (amount !== null && previous && day !== previous.day) {
         const days = (Date.parse(day) - Date.parse(previous.day)) / 86_400_000;
         const elapsed = (time - Date.parse(previous.entry.recorded_at)) / 86_400_000;
@@ -235,15 +243,18 @@ export function readingDetails(
         Number.isFinite(size) &&
         size > 0
       ) {
-        const key = intervalKey(previous.day, day, Date.parse(previous.entry.recorded_at), time);
-        const group = comparisons.get(key) ?? [];
-        group.push({ row, size, siteId: site.id });
-        comparisons.set(key, group);
+        comparisons.push({
+          from: previous.day,
+          to: day,
+          start: Date.parse(previous.entry.recorded_at),
+          end: time,
+          value: { row, size, siteId: site.id },
+        });
       }
       previous = valid(entry) ? row : undefined;
     }
   }
-  for (const group of comparisons.values()) {
+  for (const group of comparableIntervals(comparisons)) {
     // Match the exact pair of local reading dates, not a calendar-month average.
     if (group.length < 3 || new Set(group.map((member) => member.siteId)).size !== group.length) {
       continue;

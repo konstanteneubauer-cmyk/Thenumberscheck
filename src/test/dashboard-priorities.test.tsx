@@ -45,7 +45,7 @@ function series(
   }));
 }
 const december = ["12-01", "12-02", "12-03", "12-04", "12-05"];
-async function show(points: SavingsReading[], count = 3, tariff = "0,39") {
+async function show(points: SavingsReading[], count = 3, tariff = "0,39", materials = [soap]) {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-12-15T12:00:00Z"));
   loadReadingRange.mockResolvedValue(points);
@@ -57,7 +57,7 @@ async function show(points: SavingsReading[], count = 3, tariff = "0,39") {
       { id: "wasser", label: "Wasser", unit: "Liter", basis },
       soap,
     ],
-    readingPlan: { weekday: 1, strom: true, wasser: true, materials: [soap] },
+    readingPlan: { weekday: 1, strom: true, wasser: true, materials },
   });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -74,6 +74,70 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   vi.useRealTimers();
+});
+
+it("flags a meter drop across months and clears it after a correction", async () => {
+  const points = (value: number) => [
+    ...series("Innenstadt", ["12-14", "11-30"], [value, 1000]),
+    ...series("Innenstadt", ["12-14"], [34], "wasser"),
+    ...series("Nord", ["12-14"], [4]),
+    ...series("Nord", ["12-14"], [2], "wasser"),
+  ];
+  const list = await show(points(2), 2, "0,39", []);
+  const row = screen.getByRole("row", { name: /Innenstadt/ });
+  expect(row).toHaveTextContent("Strom prüfen");
+  expect(row).not.toHaveTextContent("Vollständig");
+  expect(screen.getByRole("row", { name: /Nord/ })).toHaveTextContent("Vollständig");
+  expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+  expect(list).toHaveTextContent("Zählerstand gesunken");
+  expect(list).toHaveTextContent("1.000 → 2 kWh");
+  expect(within(list).getByRole("link", { name: "Stromzähler prüfen" })).toHaveAttribute(
+    "href",
+    "/uebersichten?standort=Innenstadt&monat=2026-12&bereich=strom",
+  );
+  loadReadingRange.mockResolvedValue(points(1050));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(15100);
+  });
+  expect(row).toHaveTextContent("Vollständig");
+  expect(list).toBeEmptyDOMElement();
+});
+
+it("flags only differing values at the same instant even without an earlier reading", async () => {
+  const [first, second] = series("Innenstadt", ["12-14", "12-14"], [1100, 1120], "wasser");
+  const list = await show(
+    [
+      ...series("Innenstadt", ["12-14", "12-14"], [100, 100]),
+      first!,
+      { ...second!, id: "other", recorded_at: "2026-12-14T05:00:00Z" },
+    ],
+    1,
+    "0,39",
+    [],
+  );
+  const row = screen.getByRole("row", { name: /Innenstadt/ });
+  expect(row).toHaveTextContent("Wasser prüfen");
+  expect(row).not.toHaveTextContent(/Strom prüfen|Vollständig/);
+  expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+  expect(list).toHaveTextContent("14.12.2026, 06:00 Uhr");
+  expect(list).toHaveTextContent("1.100 und 1.120 m³");
+  expect(list).toHaveTextContent("Widersprüchliche Zählerstände");
+  expect(list).not.toHaveTextContent("€");
+});
+
+it("keeps older issues visible without invalidating the current week", async () => {
+  const list = await show(
+    [
+      ...series("Innenstadt", ["11-29", "11-30", "12-14", "12-16"], [150, 100, 200, 1]),
+      ...series("Innenstadt", ["12-14"], [9], "wasser"),
+    ],
+    1,
+    "0,39",
+    [],
+  );
+  expect(screen.getByRole("row", { name: /Innenstadt/ })).toHaveTextContent("Vollständig");
+  expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+  expect(list).toHaveTextContent("30.11.2026");
 });
 
 it("shows a local spike even when all sites rise equally, and refreshes after correction", async () => {

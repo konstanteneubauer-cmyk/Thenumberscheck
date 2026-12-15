@@ -1,7 +1,7 @@
 import { Toaster } from "@/components/ui/sonner";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { CompanySetupWizard } from "@/components/company-setup-wizard";
 import { resolveInitialCompanySetup } from "@/lib/company-setup";
@@ -30,22 +30,23 @@ it("saves pending and confirmed materials with their chosen units and loads them
   };
   const materials: Record<string, unknown>[] = [];
   let setup: Record<string, unknown> = {};
+  let revision = 0;
   from.mockImplementation((table: string) => {
     const query = {
       select: () => query,
       eq: () => query,
       order: () => query,
-      update: () => query,
-      insert(item: Record<string, unknown>) {
-        materials.push({ ...item, id: "m" + materials.length });
+      update(row: Record<string, unknown>) {
+        if (table === "company_setup") setup = { ...setup, ...row, updated_at: String(++revision) };
         return query;
       },
-      upsert(row: Record<string, unknown>) {
-        setup = row;
-        return {};
+      insert(item: Record<string, unknown>) {
+        if (table === "company_setup") setup = { ...item, updated_at: String(++revision) };
+        else materials.push({ ...item, id: "m" + materials.length });
+        return query;
       },
       single: () => ({ data: table === "companies" ? company : materials.at(-1) }),
-      maybeSingle: () => ({ data: setup }),
+      maybeSingle: () => ({ data: revision ? setup : null }),
       limit: () => ({ data: [] }),
       data: table === "materials" ? materials : [],
     };
@@ -53,16 +54,25 @@ it("saves pending and confirmed materials with their chosen units and loads them
   });
   const complete = vi.fn();
   const changed = vi.fn();
+  function Editor() {
+    const [current, setCurrent] = useState(state);
+    return (
+      <CompanySetupWizard
+        state={current}
+        initialStep={3}
+        onCompleted={complete}
+        onStateChange={(next) => {
+          changed(next);
+          setCurrent(next);
+        }}
+        onSignOut={vi.fn()}
+      />
+    );
+  }
   const page = render(
     <QueryClientProvider client={new QueryClient()}>
       <Toaster />
-      <CompanySetupWizard
-        state={state}
-        initialStep={3}
-        onCompleted={complete}
-        onStateChange={changed}
-        onSignOut={vi.fn()}
-      />
+      <Editor />
     </QueryClientProvider>,
   );
   const names = page.getAllByLabelText("Neuer Artikel");

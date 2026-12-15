@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { formatDateDe } from "@/lib/account-auth";
 import {
   localDateTimeValue,
+  readingValueHint,
   saveReaderReading,
   validateReading,
   type ReaderWorkspace,
@@ -41,6 +42,7 @@ export function ReadingForm({ branchId, materials, onStart, onSaved, title = "Ne
   const resetDraft = () => { setValue(""); setBaseline(undefined); setError(""); };
   const unit =
     readingType === "strom" ? "kWh" : readingType === "wasser" ? "m³" : (material?.unit ?? "");
+  const valueHint = unit && readingValueHint(value, unit);
   const previousUnit = useRef(unit);
   useEffect(() => {
     if (isMaterial && previousUnit.current !== unit && value) {
@@ -155,11 +157,12 @@ export function ReadingForm({ branchId, materials, onStart, onSaved, title = "Ne
               value={value}
               onChange={(event) => { if (!value) setBaseline(currentId); setValue(event.target.value); }}
               placeholder={isMaterial ? "Menge eingeben" : "Aktueller Stand"}
-              aria-describedby={readingType === "betriebsmittel" ? "reading-unit-hint" : undefined}
+              aria-describedby={isMaterial || valueHint ? "reading-unit-hint" : undefined}
             />
-            {readingType === "betriebsmittel" && (
-              <small id="reading-unit-hint">
-                Bitte erfassen Sie den aktuell gezählten Lagerbestand in der angegebenen Einheit.
+            {(isMaterial || valueHint) && (
+              <small id="reading-unit-hint" role="status">
+                {valueHint ||
+                  "Bitte erfassen Sie den aktuell gezählten Lagerbestand in der angegebenen Einheit."}
               </small>
             )}
           </div>

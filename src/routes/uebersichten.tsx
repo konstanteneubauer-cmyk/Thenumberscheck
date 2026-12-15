@@ -531,7 +531,9 @@ function HistoryGrid({
                       )}
                       {stockHint(warning)}
                     </div>
-                  ) : formula;
+                  ) : (
+                    (formula ?? row?.reason)
+                  );
                   const flagged = value != null && value >= materialDifference - 1e-12;
                   return (
                     <span key={month}>
@@ -622,14 +624,31 @@ function HistoryGrid({
                                 <td colSpan={5}>Keine Ablesungen</td>
                               </tr>
                             )}
-                            {entries.map(
-                              (detail) => {
-                                const { entry, amount, highUsageDays, highUsageDifference, stockWarning, stockChange } = detail;
-                                const date = new Date(entry.recorded_at);
-                                return (
-                                  <MouseHint key={entry.id} content={stockHint(detail) ?? (highUsageDays !== null ? highUsageHint : undefined)}><tr
+                            {entries.map((detail) => {
+                              const {
+                                entry,
+                                amount,
+                                highUsageDays,
+                                highUsageDifference,
+                                meterWarning,
+                                stockWarning,
+                                stockChange,
+                              } = detail;
+                              const date = new Date(entry.recorded_at);
+                              return (
+                                <MouseHint
+                                  key={entry.id}
+                                  content={
+                                    meterWarning ??
+                                    stockHint(detail) ??
+                                    (highUsageDays !== null ? highUsageHint : undefined)
+                                  }
+                                >
+                                  <tr
                                     className={
-                                      highUsageDays !== null || stockWarning ? "site-history-high-usage" : undefined
+                                      meterWarning || highUsageDays !== null || stockWarning
+                                        ? "site-history-high-usage"
+                                        : undefined
                                     }
                                   >
                                     <td>
@@ -656,16 +675,31 @@ function HistoryGrid({
                                       </span>
                                     </td>
                                     <td>
-                                      <span className="site-history-cell">{countedUnit(Number(entry.value), entry.unit)}</span>
+                                      <span className="site-history-cell">
+                                        {countedUnit(Number(entry.value), entry.unit)}
+                                      </span>
                                     </td>
                                     {isStock ? (
-                                      <td className={stockWarning ? "site-history-high-amount" : undefined}>
+                                      <td
+                                        className={
+                                          stockWarning ? "site-history-high-amount" : undefined
+                                        }
+                                      >
                                         <span className="site-history-cell">
-                                          {stockChange == null ? "–" : stockChange > 0
-                                            ? "Zugang +" + valueWithUnit(stockChange, entry.unit)
-                                            : valueWithUnit(Math.abs(stockChange), entry.unit)}
+                                          {stockChange == null
+                                            ? "–"
+                                            : stockChange > 0
+                                              ? "Zugang +" + valueWithUnit(stockChange, entry.unit)
+                                              : valueWithUnit(Math.abs(stockChange), entry.unit)}
                                           {stockWarning?.kind === "rapid-drop" && (
-                                            <small className="block">{percent.format(stockWarning.quantity / (stockWarning.days * stockWarning.referenceDaily) - 1)}</small>
+                                            <small className="block">
+                                              {percent.format(
+                                                stockWarning.quantity /
+                                                  (stockWarning.days *
+                                                    stockWarning.referenceDaily) -
+                                                  1,
+                                              )}
+                                            </small>
                                           )}
                                         </span>
                                       </td>
@@ -676,20 +710,27 @@ function HistoryGrid({
                                             highUsageDays !== null
                                               ? "site-history-high-amount"
                                               : undefined
-                                          }>
+                                          }
+                                        >
                                           <span className="site-history-cell">
-                                            {amount === null ? "–" : valueWithUnit(amount, unit)}
+                                            {meterWarning
+                                              ? "Prüfen"
+                                              : amount === null
+                                                ? "–"
+                                                : valueWithUnit(amount, unit)}
                                             {highUsageDifference !== null && (
-                                              <small className="block">{percent.format(highUsageDifference)}</small>
+                                              <small className="block">
+                                                {percent.format(highUsageDifference)}
+                                              </small>
                                             )}
                                           </span>
                                         </td>
                                       </>
                                     )}
-                                  </tr></MouseHint>
-                                );
-                              },
-                            )}
+                                  </tr>
+                                </MouseHint>
+                              );
+                            })}
                           </tbody>
                         </table>
                       </div>

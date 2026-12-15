@@ -89,6 +89,58 @@ describe("reader workspace rules", () => {
     });
   });
 
+  it.each([
+    ["1.623", 1623],
+    [" 1.623,22 ", 1623.22],
+    ["1.234.567,890", 1234567.89],
+    ["1.000.000.000", 1_000_000_000],
+    ["1,623", 1.623],
+    ["1623.22", 1623.22],
+    ["0.125", 0.125],
+    ["1234.567", 1234.567],
+    ["0", 0],
+  ] as const)(
+    "sends %s with the same interpretation for meters and stock",
+    async (value, expected) => {
+      for (const [readingType, unit] of [
+        ["strom", "kWh"],
+        ["wasser", "m³"],
+        ["betriebsmittel", "kg"],
+      ] as const) {
+        await saveReaderReading({
+          branchId,
+          readingType,
+          materialId: readingType === "betriebsmittel" ? materialId : null,
+          value,
+          unit,
+          recordedAt: past,
+          note: "",
+        });
+        expect(insert).toHaveBeenLastCalledWith(
+          expect.objectContaining({ value: expected, reading_type: readingType, unit }),
+        );
+      }
+    },
+  );
+
+  it.each(["", "  ", "-1", "1.23,45", "1.234.56", "1,23.4", "1e3", "0xff", "1.000.000.001"])(
+    "rejects malformed or out-of-range readings like %s before writing",
+    async (value) => {
+      await expect(
+        saveReaderReading({
+          branchId,
+          readingType: "strom",
+          materialId: null,
+          value,
+          unit: "kWh",
+          recordedAt: past,
+          note: "",
+        }),
+      ).rejects.toThrow("gültigen");
+      expect(insert).not.toHaveBeenCalled();
+    },
+  );
+
   it("uses the selected company material for material readings", async () => {
     await saveReaderReading({
       branchId,

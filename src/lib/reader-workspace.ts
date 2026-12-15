@@ -37,11 +37,29 @@ export type ReadingInput = {
   note: string;
 };
 
+// Prefer the grouping shown in the German history. A lone dot is still a
+// decimal separator when grouping is impossible, e.g. 0.125 or 1234.567.
+const groupedReading = /^[1-9]\d{0,2}(?:\.\d{3})+(?:,\d+)?$/;
+export function parseReadingValue(input: string): number {
+  const raw = input.trim();
+  if (groupedReading.test(raw)) return Number(raw.replaceAll(".", "").replace(",", "."));
+  if (!/^(?:\d+|\d*[,.]\d+)$/.test(raw)) return Number.NaN;
+  return Number(raw.replace(",", "."));
+}
+
+export function readingValueHint(input: string, unit: string): string {
+  const raw = input.trim();
+  if (!groupedReading.test(raw) || raw.includes(",") || raw.indexOf(".") !== raw.lastIndexOf(".")) {
+    return "";
+  }
+  return `Der Punkt trennt Tausender. Gespeichert werden ${parseReadingValue(raw)} ${unit}. Für Nachkommastellen bitte ein Komma verwenden.`;
+}
+
 export function validateReading(
   input: Pick<ReadingInput, "value" | "recordedAt" | "readingType" | "materialId" | "note">,
 ): string | null {
-  const value = Number(input.value.trim().replace(",", "."));
-  if (!input.value.trim() || !Number.isFinite(value) || value < 0 || value > 1_000_000_000) {
+  const value = parseReadingValue(input.value);
+  if (!Number.isFinite(value) || value < 0 || value > 1_000_000_000) {
     return "Bitte einen gültigen Zählerstand zwischen 0 und 1.000.000.000 eingeben.";
   }
   if (!input.recordedAt || !Number.isFinite(new Date(input.recordedAt).getTime())) {
@@ -98,7 +116,7 @@ export async function completeReaderPasswordChange(): Promise<void> {
 export async function saveReaderReading(input: ReadingInput): Promise<void> {
   const validation = validateReading(input);
   if (validation) throw new Error(validation);
-  const value = Number(input.value.trim().replace(",", "."));
+  const value = parseReadingValue(input.value);
   let id: string | undefined;
   if (input.previousId !== undefined) {
     const latest = await latestReceived([input.branchId], input.readingType, input.materialId);

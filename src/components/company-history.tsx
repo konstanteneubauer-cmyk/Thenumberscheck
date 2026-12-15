@@ -8,7 +8,13 @@ import { Button } from "./ui/button";
 import { formatDateDe } from "@/lib/account-auth";
 import { countedUnit } from "@/lib/material-unit";
 import { listenForReadingChanges, notifyReadingChange } from "@/lib/reading-changes";
-import { localDateTimeValue, validateReading, type ReadingType } from "@/lib/reader-workspace";
+import {
+  localDateTimeValue,
+  parseReadingValue,
+  readingValueHint,
+  validateReading,
+  type ReadingType,
+} from "@/lib/reader-workspace";
 import {
   loadSiteReadings,
   manageReading,
@@ -159,9 +165,16 @@ function HistoryEntry({
   const [photo, setPhoto] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const valueHint = readingValueHint(value, reading.unit);
   function start(next: "edit" | "delete") {
     setOriginal(reading);
-    setValue(String(reading.value));
+    // Keep decimals unambiguous when saving an existing value such as 1.623.
+    setValue(
+      Number(reading.value).toLocaleString("de-DE", {
+        useGrouping: false,
+        maximumSignificantDigits: 21,
+      }),
+    );
     setNote(reading.note ?? "");
     setWhen(localDateTimeValue(new Date(reading.recorded_at)));
     setError("");
@@ -194,7 +207,7 @@ function HistoryEntry({
         action === "delete"
           ? null
           : {
-              value: Number(value.replace(",", ".")),
+              value: parseReadingValue(value),
               recordedAt: new Date(timestamp).toISOString(),
               note: note.trim() || null,
             },
@@ -252,8 +265,18 @@ function HistoryEntry({
         <div className="setup-field mt-3">
           <label>
             Wert ({reading.unit})
-            <input inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} />
+            <input
+              inputMode="decimal"
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              aria-describedby={valueHint ? `reading-hint-${reading.id}` : undefined}
+            />
           </label>
+          {valueHint && (
+            <small id={`reading-hint-${reading.id}`} role="status">
+              {valueHint}
+            </small>
+          )}
           <label>
             Abgelesen am
             <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
