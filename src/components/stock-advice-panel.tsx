@@ -3,6 +3,8 @@ import { Advice, euro } from "./savings-ui";
 import type { ComparisonMetric } from "@/lib/site-comparison";
 import { priceNumber, branchPrice } from "@/lib/utility-prices";
 import { countedUnit } from "@/lib/material-unit";
+import { operand, unitPrice } from "@/lib/calculation-format";
+import { money } from "@/lib/savings-overview";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { savingsDay } from "@/lib/savings";
@@ -80,7 +82,7 @@ export function StockAdvicePanel({
         const rate = priceNumber(
           branchPrice(metrics.find((m) => m.id === last.material)?.tariff, last.site),
         );
-        const count = last.value.toLocaleString("de-DE") + " " + countedUnit(last.value, last.unit);
+        const count = operand(last.value) + " " + countedUnit(last.value, last.unit);
         const transfer = destinations.length
           ? " Nullbestand in " +
             destinations.map((id) => data.names.get(id)).join(", ") +
@@ -100,12 +102,12 @@ export function StockAdvicePanel({
               "." +
               transfer
             }
-            result={rate === null ? count : euro(rate * last.value)}
+            result={rate === null ? count : euro(money(rate * last.value))}
             caption={rate === null ? "Bestand" : "Lagerwert"}
           >
             {rate !== null && (
               <p>
-                {count} × {euro(rate)} je {countedUnit(1, last.unit)}
+                {count} × {unitPrice(rate)} je {countedUnit(1, last.unit)}
               </p>
             )}
             Mindestens vier Zähltage über 90 Tage mit unverändertem Bestand. Letzte Zählung

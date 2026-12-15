@@ -212,12 +212,11 @@ export function readingDetails(
             const daily = quantity / elapsed;
             const upper = Math.max(0, ...stockRates.map((rate) => rate.daily));
             if (stockRates.length >= 3 && upper > 0 && quantity >= 2 && daily > upper * 1.35 + 1e-10) {
-              const days = Number(elapsed.toFixed(2));
               row.stockWarning = {
                 kind: "rapid-drop",
-                days,
+                days: elapsed,
                 quantity,
-                referenceDaily: upper * (elapsed / days),
+                referenceDaily: upper,
               };
             } else {
               stockRates.push({ endDay: day, daily });

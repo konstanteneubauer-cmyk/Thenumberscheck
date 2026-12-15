@@ -2,7 +2,8 @@ import { Package } from "lucide-react";
 import { countedUnit } from "@/lib/material-unit";
 import { monthName, countedBasis } from "@/lib/site-comparison";
 import { savingsDay } from "@/lib/savings";
-import type { MaterialReport } from "@/lib/savings-overview";
+import { money, type MaterialReport } from "@/lib/savings-overview";
+import { operand, unitPrice } from "@/lib/calculation-format";
 import { Calculation, Stat, euro, num, dateLabel } from "./savings-ui";
 
 export function MaterialSavings({
@@ -33,24 +34,24 @@ export function MaterialSavings({
     purchase,
     size,
   } = rows.find((r) => r.site.id === siteId)!;
-  const qty = (n: number) => num(n, 3) + " " + countedUnit(n, unit);
+  const qty = (n: number) => operand(n) + " " + countedUnit(n, unit);
   const single = countedUnit(1, unit);
   const date = stock ? dateLabel(savingsDay(new Date(stock.recorded_at))) : "";
   const difference =
     rate !== null && best
       ? site.name +
         " " +
-        euro(rate) +
+        unitPrice(rate) +
         " − " +
         best.site.name +
         " " +
-        euro(best.rate) +
+        unitPrice(best.rate) +
         " je " +
         single
       : "Mindestens zwei vergleichbare Standortpreise erforderlich.";
   const period =
     amount !== null
-      ? qty(amount) + " in " + days + (days === 1 ? " Tag" : " Tagen")
+      ? qty(amount) + " in " + num(days) + (days === 1 ? " Tag" : " Tagen")
       : "Zählungen fehlen";
   return (
     <section className="sp-panel">
@@ -64,25 +65,27 @@ export function MaterialSavings({
       <div className="sp-stats">
         <Stat
           title="Gebundenes Kapital"
-          value={stock && rate !== null ? euro(stock.value * rate) : "–"}
+          value={stock && rate !== null ? euro(money(stock.value * rate)) : "–"}
           note={
             !stock
               ? "Kein Bestand erfasst"
               : rate === null
                 ? "Preis fehlt"
-                : qty(stock.value) + " zu je " + euro(rate)
+                : qty(stock.value) + " zu je " + unitPrice(rate)
           }
           formula={
-            stock
-              ? "Bestand am " +
-                date +
-                " · " +
-                qty(stock.value) +
-                " × " +
-                euro(rate) +
-                " je " +
-                single
-              : "Keine Zählung mit passender Einheit"
+            !stock
+              ? "Keine Zählung mit passender Einheit"
+              : rate === null
+                ? "Preis fehlt"
+                : "Bestand am " +
+                  date +
+                  " · " +
+                  qty(stock.value) +
+                  " × " +
+                  unitPrice(rate) +
+                  " je " +
+                  single
           }
         />
         <Stat
@@ -106,7 +109,7 @@ export function MaterialSavings({
                 " ÷ " +
                 qty(amount) +
                 " × " +
-                days +
+                operand(days) +
                 " Tage"
               : stock?.value === 0
                 ? "Bestand aufgebraucht"
@@ -115,7 +118,7 @@ export function MaterialSavings({
         />
         <Stat
           title="Preisunterschied"
-          value={euro(delta)}
+          value={unitPrice(delta)}
           note={
             best && rate !== null
               ? delta === 0
@@ -143,16 +146,19 @@ export function MaterialSavings({
             <>
               {leader && expected !== null && excess !== null && amount !== null && (
                 <>
-                  <b>Niedrigster Verbrauch pro {metric.basis.label} · {leader.site.name}</b>
+                  <b>
+                    Niedrigster Verbrauch pro {metric.basis.label} · {leader.site.name}
+                  </b>
                   <p>
-                    {qty(leader.measured!.amount)} ÷ {num(leader.size)}{" "}
-                    {countedBasis(metric.basis.label, leader.size)} × {num(size)}{" "}
+                    {qty(leader.measured!.amount)} ÷ {operand(leader.size)}{" "}
+                    {countedBasis(metric.basis.label, leader.size)} × {operand(size)}{" "}
                     {countedBasis(metric.basis.label, size)} ≈ {qty(expected)}
                   </p>
                   <b>Geschätzter Mehrverbrauch</b>
                   <p>
-                    ({qty(amount)} − {qty(expected)}) × {euro(rate)} je {single} ≈{" "}
-                    {euro(consumption)}
+                    {rate === null
+                      ? "Preis fehlt"
+                      : `(${qty(amount)} − ${qty(expected)}) × ${unitPrice(rate)} je ${single} ≈ ${euro(consumption)}`}
                   </p>
                 </>
               )}
@@ -160,7 +166,7 @@ export function MaterialSavings({
               <p>{difference}</p>
               {remaining !== null && purchase !== null && (
                 <p>
-                  {qty(remaining)} × {euro(delta)} ≈ {euro(purchase)}
+                  {qty(remaining)} × {unitPrice(delta)} ≈ {euro(purchase)}
                 </p>
               )}
               {consumption !== null && purchase !== null && (
@@ -193,17 +199,17 @@ export function MaterialSavings({
                   className={r.site.id === siteId ? (r.delta ? "sp-alert" : "sp-current") : ""}
                 >
                   <td>{r.site.name}</td>
-                  <td>{euro(r.rate)}</td>
+                  <td>{unitPrice(r.rate)}</td>
                   <td>
                     <Calculation
                       title={"Preisabstand · " + r.site.name}
                       formula={
                         r.delta === null
                           ? "Vergleichspreis fehlt"
-                          : euro(r.rate) + " − " + euro(r.best!.rate)
+                          : unitPrice(r.rate) + " − " + unitPrice(r.best!.rate)
                       }
                     >
-                      {euro(r.delta)}
+                      {unitPrice(r.delta)}
                     </Calculation>
                   </td>
                 </tr>

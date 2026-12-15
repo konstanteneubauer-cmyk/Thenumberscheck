@@ -18,11 +18,23 @@ export type Settings = {
   prices?: UtilityPrices | undefined;
 };
 export function money(value: number) {
-  return Math.round((value + Number.EPSILON) * 100) / 100;
+  // Remove binary multiplication noise at half cents (e.g. 3 × 0.075).
+  const cents = Number((Math.abs(value) * 100).toPrecision(15));
+  return (Math.sign(value) * Math.round(cents)) / 100;
 }
 export function sumKnown(values: (number | null)[]) {
   const known = values.filter((v) => v !== null);
   return known.length ? money(known.reduce((a, b) => a + b, 0)) : null;
+}
+// Subtract tariffs at their entered decimal scale. For example, a difference
+// of 9.99 and 9.98 must remain 0.01 even when multiplied by many units.
+function tariffDifference(rate: number, best: number) {
+  const decimals = (n: number) => {
+    const [digits, exponent] = n.toString().split("e");
+    return (digits!.split(".")[1]?.length ?? 0) - Number(exponent ?? 0);
+  };
+  const precision = Math.max(0, decimals(rate), decimals(best));
+  return precision > 100 ? rate - best : Number((rate - best).toFixed(precision));
 }
 export function pricedSites(sites: ComparisonSite[], price: (id: string) => string) {
   const rates = sites.map((site) => ({ site, rate: priceNumber(price(site.id)) }));
@@ -34,7 +46,7 @@ export function pricedSites(sites: ComparisonSite[], price: (id: string) => stri
     site,
     rate,
     best,
-    delta: rate !== null && best ? rate - best.rate : null,
+    delta: rate !== null && best ? tariffDifference(rate, best.rate) : null,
   }));
 }
 function meterReport(
@@ -114,7 +126,6 @@ function materialReport(
     const elapsed = period
       ? (Date.parse(period.last.recorded_at) - Date.parse(period.first.recorded_at)) / 86400000
       : 0;
-    const days = Number(elapsed.toFixed(2));
     const stock = stocks.get(price.site.id);
     const amount = period && elapsed > 0 ? period.amount : null;
     // Only the units still needed at the benchmark can also benefit from a cheaper price.
@@ -141,7 +152,7 @@ function materialReport(
       excess,
       consumption,
       purchase,
-      days,
+      days: elapsed,
       amount,
       saving,
       reach,
@@ -268,6 +279,7 @@ export function overview(reports: MonthlyReport[]) {
     total: reports.some((r) => r.missingPrice) ? null : sumKnown(totals),
     annualBase,
     annualTotals,
+    annualMonths: closed.map((r) => r.month),
     annualCount: closed.length,
     annual: annualBase === null ? null : money((annualBase * 12) / closed.length),
   };

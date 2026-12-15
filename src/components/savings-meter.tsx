@@ -1,5 +1,6 @@
 import { CalendarDays, Droplets, Zap } from "lucide-react";
 import { countedBasis, monthName } from "@/lib/site-comparison";
+import { operand } from "@/lib/calculation-format";
 import type { ReadingDetail } from "@/lib/site-history";
 import type { MeterReport } from "@/lib/savings-overview";
 import { Stat, Calculation, num, euro, dateLabel } from "./savings-ui";
@@ -22,8 +23,9 @@ export function SavingsMeter({
   const Icon = water ? Droplets : Zap;
   const unit = water ? "m³" : "kWh";
   const basis = metric.basis.label;
-  const sizeLabel = num(size) + " " + countedBasis(basis, size);
+  const sizeLabel = operand(size) + " " + countedBasis(basis, size);
   const quantity = (n: number | null) => (n === null ? "–" : num(n, 3) + " " + unit);
+  const term = (n: number | null) => (n === null ? "–" : operand(n) + " " + unit);
   const peers = rows.filter((r) => r.comparable).sort((a, b) => a.intensity! - b.intensity!);
   const best = rows.find((r) => r.site.id === report.leader?.site.id);
   const period = measured
@@ -35,18 +37,20 @@ export function SavingsMeter({
     .sort((a, b) => b.highUsageDifference! - a.highUsageDifference!);
   const extra = water && excess !== null ? num(excess * 1000) + " Liter" : quantity(excess);
   const compare =
-    expected === null || !best ? (
+    expected === null || reference === null || !best ? (
       "Mindestens zwei Standorte mit gleicher Ablesespanne und gültiger Bezugsgröße erforderlich."
     ) : (
       <>
-        <b>Niedrigster Verbrauch pro {basis} · {best.site.name}</b>
+        <b>
+          Niedrigster Verbrauch pro {basis} · {best.site.name}
+        </b>
         <p>
-          {quantity(best.amount)} ÷ {num(best.size)} {countedBasis(basis, best.size)} ≈{" "}
-          {num(reference, 4)} {unit} pro {basis}
+          {term(best.amount)} ÷ {operand(best.size)} {countedBasis(basis, best.size)} ≈{" "}
+          {operand(reference)} {unit} pro {basis}
         </p>
         <b>Vergleichswert für {site.name}</b>
         <p>
-          {num(reference, 4)} {unit} pro {basis} × {sizeLabel} ≈ {quantity(expected)}
+          {operand(reference)} {unit} pro {basis} × {sizeLabel} ≈ {term(expected)}
         </p>
       </>
     );
@@ -56,7 +60,12 @@ export function SavingsMeter({
       {excess !== null && (
         <p>
           {excess > 0
-            ? quantity(amount) + " − " + quantity(expected) + " ≈ " + extra
+            ? term(amount) +
+              " − " +
+              term(expected) +
+              " ≈ " +
+              term(excess) +
+              (water ? " ≈ " + operand(excess * scale) + " Liter" : "")
             : "Kein Mehrverbrauch gegenüber dem sparsamsten Standort."}
         </p>
       )}
@@ -69,7 +78,7 @@ export function SavingsMeter({
         <p>
           {rate === null
             ? "Preis unter Kennzahlen festlegen"
-            : quantity(excess) + " × " + num(rate, 5) + " €/" + unit}
+            : term(excess) + " × " + operand(rate) + " €/" + unit}
         </p>
       )}
     </>
@@ -98,7 +107,7 @@ export function SavingsMeter({
                 <>
                   {period}
                   <p>
-                    {quantity(measured.last.value)} − {quantity(measured.first.value)}
+                    {term(measured.last.value)} − {term(measured.first.value)}
                   </p>
                 </>
               ) : (
@@ -107,7 +116,11 @@ export function SavingsMeter({
             }
           />
           <Stat
-            title={best ? "Niedrigster Verbrauch pro " + basis + " · " + best.site.name : "Vergleichswert"}
+            title={
+              best
+                ? "Niedrigster Verbrauch pro " + basis + " · " + best.site.name
+                : "Vergleichswert"
+            }
             value={quantity(expected)}
             note={expected === null ? "Vergleich fehlt" : "auf " + sizeLabel + " umgerechnet"}
             formula={compare}
@@ -129,7 +142,7 @@ export function SavingsMeter({
           <Stat
             title={"Sparpotential · " + site.name}
             value={euro(saving)}
-            note={rate === null ? "Preis fehlt" : "bei " + num(rate, 5) + " €/" + unit}
+            note={rate === null ? "Preis fehlt" : "bei " + operand(rate) + " €/" + unit}
             formula={formula}
           />
           {annual !== null && (
@@ -142,7 +155,7 @@ export function SavingsMeter({
                 <>
                   <p>{euro(saving)} × 12 Monate</p>
                   <p>Bei gleichbleibendem Mehrverbrauch gegenüber {best?.site.name}.</p>
-                  <p>Die Gesamtübersicht verwendet den Mittelwert aller gewählten Monate.</p>
+                  <p>Gesamtübersicht = Ø der vollständigen, berechenbaren Monate × 12.</p>
                 </>
               }
             />
@@ -184,9 +197,9 @@ export function SavingsMeter({
                         formula={
                           p.intensity === null
                             ? p.reason
-                            : quantity(p.amount) +
+                            : term(p.amount) +
                               " ÷ " +
-                              num(p.size) +
+                              operand(p.size) +
                               " " +
                               countedBasis(basis, p.size)
                         }

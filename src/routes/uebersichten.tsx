@@ -1,6 +1,7 @@
 import { PeriodDropdowns } from "@/components/period-dropdowns";
 import { RegionPicker, RegionalMeter, RegionalPrices } from "@/components/regional-comparison";
 import { countedUnit } from "@/lib/material-unit";
+import { operand } from "@/lib/calculation-format";
 import { branchPrice, sitePrice, type UtilityPrices } from "@/lib/utility-prices";
 import { MonthlyExcess } from "@/components/monthly-excess";
 import { MouseHint } from "@/components/ui/tooltip";
@@ -60,7 +61,6 @@ export const Route = createFileRoute("/uebersichten")({
 });
 
 const number = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 2 });
-const operand = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 12 });
 const percent = new Intl.NumberFormat("de-DE", {
   style: "percent",
   maximumFractionDigits: 1,
@@ -70,7 +70,6 @@ const unsignedPercent = new Intl.NumberFormat("de-DE", {
   style: "percent",
   maximumFractionDigits: 1,
 });
-const rateNumber = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 3 });
 const readingDate = new Intl.DateTimeFormat("de-DE", {
   dateStyle: "medium",
   timeZone: "Europe/Berlin",
@@ -102,15 +101,25 @@ function stockHint(detail?: ReadingDetail) {
   }
   const { days, quantity, referenceDaily } = warning;
   const reference = referenceDaily * days;
+  const amount = (n: number) => operand(n) + " " + countedUnit(n, entry.unit);
   return (
     <div className="comparison-calculation">
       <h3>Schneller Bestandsrückgang</h3>
-      <section><b>Zählung am {date} · Rückgang in {days} Tagen</b>
-        <div>{valueWithUnit(entry.value + quantity, entry.unit)} − {valueWithUnit(entry.value, entry.unit)} = {valueWithUnit(quantity, entry.unit)}</div>
+      <section>
+        <b>
+          Zählung am {date} · Rückgang in {operand(days)} Tagen
+        </b>
+        <div>
+          {amount(entry.value + quantity)} − {amount(entry.value)} = {amount(quantity)}
+        </div>
       </section>
-      <section><b>Höchster üblicher Rückgang auf {days} Tage umgerechnet</b>
-        <div>≈ {valueWithUnit(reference, entry.unit)}</div>
-        <div>({number.format(quantity)} − {number.format(reference)}) ÷ {number.format(reference)} × 100 % ≈ {unsignedPercent.format(quantity / reference - 1)}</div>
+      <section>
+        <b>Höchster üblicher Rückgang auf {operand(days)} Tage umgerechnet</b>
+        <div>≈ {amount(reference)}</div>
+        <div>
+          ({operand(quantity)} − {operand(reference)}) ÷ {operand(reference)} × 100 % ≈{" "}
+          {unsignedPercent.format(quantity / reference - 1)}
+        </div>
       </section>
       <footer>Zählung und Lagerbewegungen prüfen
         <strong>Der Bestand sank {unsignedPercent.format(quantity / reference - 1)} schneller als üblich.</strong>
@@ -416,17 +425,24 @@ function HistoryGrid({
     [...referenceTotals.contributors].sort(
       (a, b) =>
         Number(b.id === site.id) - Number(a.id === site.id) || a.name.localeCompare(b.name, "de"),
-    ).map(({ amount }) => operand.format(amount / scale));
+      )
+      .map(({ amount }) => operand(amount / scale));
   const explainPercent = (month: string, site: ComparisonSite, row: MonthRow | undefined) => {
     if (!row?.measured || row.difference === null || !row.referenceTotals) return undefined;
     const { difference, measured, referenceTotals } = row;
     const unit = isWater ? "m³" : measured.first.unit;
     const referenceUnit = unit + " pro " + basis;
     const ratioText = (amount: number, size: number) =>
-      operand.format(amount) + " " + countedUnit(amount, unit) + " ÷ " + operand.format(size) + " " + countedBasis(basis, size);
+      operand(amount) +
+      " " +
+      countedUnit(amount, unit) +
+      " ÷ " +
+      operand(size) +
+      " " +
+      countedBasis(basis, size);
     const shownRate = (rate: number) =>
-      (Math.abs(rate - Number(rate.toFixed(3))) > 1e-12 ? "≈ " : "= ") +
-      rateNumber.format(rate) +
+      (rate === Number(rate.toPrecision(12)) ? "= " : "≈ ") +
+      operand(rate) +
       " " +
       referenceUnit;
 
@@ -435,7 +451,10 @@ function HistoryGrid({
     const own = measured.amount / scale;
     const compared = referenceTotals.contributors.length;
     const contributions = "(" + contributionTerms(referenceTotals, site).join(" + ") + ")";
-    const size = operand.format(referenceTotals.size);
+    const size = operand(referenceTotals.size);
+    const index = (1 + difference) * 100;
+    const indexText = operand(index) + " %";
+    const deviationSign = Math.abs(index - Number(index.toFixed(1))) < 1e-12 ? "=" : "≈";
     return (
       <div className="comparison-calculation">
         <h3>{fullMonth(month)}</h3>
@@ -446,10 +465,14 @@ function HistoryGrid({
           <div>{contributions} {unit} ÷ {size} {countedBasis(basis, referenceTotals.size)} {areaOrCapacity} {shownRate(total / referenceTotals.size)}</div>
         </section>
         <section><b>{site.name} im Vergleich</b>
-          <div>{operand.format(own / row.size)} ÷ ({contributions} ÷ {size}) × 100 % ≈ {unsignedPercent.format(1 + difference)}</div>
+          <div>
+            {operand(own / row.size)} ÷ ({contributions} ÷ {size}) × 100 % ≈ {indexText}
+          </div>
         </section>
         <footer>Abweichung vom Durchschnitt
-          <strong>{unsignedPercent.format(1 + difference)} − 100 % = {percent.format(difference)}</strong>
+          <strong>
+            {indexText} − 100 % {deviationSign} {percent.format(difference)}
+          </strong>
         </footer>
       </div>
     );
