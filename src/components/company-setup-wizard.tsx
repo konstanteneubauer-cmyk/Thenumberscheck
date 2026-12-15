@@ -5,6 +5,7 @@ import { changeMaterialUnit, enableMetricGroups } from "@/lib/setup";
 import { postalOptions, resolvedPostalCode } from "@/lib/postal-codes";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SettingsHeader } from "@/components/settings-header";
+import { CompanyOrganizationPreview } from "@/components/company-organization-preview";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   ArrowLeft,
@@ -433,7 +434,7 @@ export function CompanySetupWizard({
       )}
 
       {step === 1 && (
-        <>
+        <div className={state.setupCompleted ? "company-edit" : "contents"}>
           {!state.setupCompleted && (
             <header className="welcome-heading">
               <BrandMonogram />
@@ -604,14 +605,18 @@ export function CompanySetupWizard({
               </Button>
             )}
 
-            <div className="form-footnote">
-              {state.setupCompleted
-                ? "Ihre Einrichtung ist zentral gespeichert. Vorhandene Standorte und Kennzahlen bleiben beim Bearbeiten erhalten."
-                : "* Pflichtfelder · Ihre Angaben werden zentral für Ihr Unternehmen gespeichert."}
-            </div>
+            {!state.setupCompleted && (
+              <div className="form-footnote">* Pflichtfelder · Ihre Angaben werden zentral für Ihr Unternehmen gespeichert.</div>
+            )}
           </form>
 
-          {!state.setupCompleted && (
+          {state.setupCompleted ? (
+            <CompanyOrganizationPreview
+              branchCount={Number(branchCountInput)}
+              regional={useRegional}
+              branchManagers={useBranchManagers}
+            />
+          ) : (
             <div className="process-steps">
               {processSteps.map((ps, index) => (
                 <div className="process-item" key={ps.title}>
@@ -630,7 +635,7 @@ export function CompanySetupWizard({
               ))}
             </div>
           )}
-        </>
+        </div>
       )}
 
       {step === 2 && (
