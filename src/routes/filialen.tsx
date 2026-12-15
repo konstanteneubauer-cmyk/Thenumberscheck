@@ -7,8 +7,7 @@ import { AccessStatusCard } from "@/components/cloud-workspace";
 import { CompanySetupWizard } from "@/components/company-setup-wizard";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
-import { checkAccountAccess, type AccountAccess } from "@/lib/account-auth";
-import { loadCompanySetup, type CompanySetupState } from "@/lib/company-setup";
+import { SetupLoadFailure, useSetupAccess } from "@/components/setup-access";
 import type { Company } from "@/lib/demo";
 import { denominatorsFor, emptyBranch, loadBranches, loadCompany, prepareBranches, saveBranches, saveCompanyCount, validateBranches, type BranchDraft, type BranchStore } from "@/lib/setup";
 
@@ -17,33 +16,21 @@ export const Route = createFileRoute("/filialen")({ head: () => ({ meta: [{ titl
 function Filialen() {
   const navigate = useNavigate();
   const [loaded, setLoaded] = useState(false);
-  const [access, setAccess] = useState<AccountAccess | null>(null);
-  const [companySetup, setCompanySetup] = useState<CompanySetupState | null>(null);
-  const [companySetupError, setCompanySetupError] = useState("");
+  const { access, companySetup, setCompanySetup, failed, retry } = useSetupAccess();
   const [signingOut, setSigningOut] = useState(false);
   const [company, setCompany] = useState<Company | null>(null);
   const [store, setStore] = useState<BranchStore | null>(null);
   const [errors, setErrors] = useState<Record<string, Record<string, string>>>({});
   const [removeId, setRemoveId] = useState<string | null>(null);
   useEffect(() => {
+    if (access?.kind !== "anonymous") return;
     const c = loadCompany();
     setCompany(c);
     if (c) setStore(prepareBranches(loadBranches(), c.branches));
-    checkAccountAccess()
-      .then(setAccess)
-      .catch(() => setAccess({ kind: "anonymous" }))
-      .finally(() => setLoaded(true));
-  }, []);
+    setLoaded(true);
+  }, [access]);
   const [saveMessage, setSaveMessage] = useState("");
   useEffect(() => { if (store) saveBranches(store); setSaveMessage(""); }, [store]);
-
-  useEffect(() => {
-    if (access?.kind !== "company_member" || access.role !== "leitung") return;
-    setCompanySetupError("");
-    loadCompanySetup(access.companyId, access.companyName)
-      .then(setCompanySetup)
-      .catch((err) => setCompanySetupError(err instanceof Error ? err.message : "Die Einrichtung konnte nicht geladen werden."));
-  }, [access]);
 
   const handleSignOut = async () => {
     setSigningOut(true);
@@ -52,7 +39,11 @@ function Filialen() {
     navigate({ to: "/anmelden", replace: true });
   };
 
-  if (!loaded || !access) return <AppShell><p className="loading-note">Einrichtung wird geladen …</p></AppShell>;
+  if (failed) return <SetupLoadFailure retry={retry} />;
+  if (!access || (access.kind === "anonymous" && !loaded)) {
+    return <AppShell><p className="loading-note">Einrichtung wird geladen …</p></AppShell>;
+  }
+  if (access.kind === "admin") return <Navigate to="/administrator" replace />;
 
   if (access.kind === "pending" || access.kind === "rejected" || access.kind === "no_access") {
     return (
@@ -69,9 +60,6 @@ function Filialen() {
   }
 
   if (access.kind === "company_member" && access.role === "leitung") {
-    if (companySetupError) {
-      return <AppShell><p className="field-error" role="alert">{companySetupError}</p></AppShell>;
-    }
     if (!companySetup) {
       return <AppShell><p className="loading-note">Einrichtung wird geladen …</p></AppShell>;
     }

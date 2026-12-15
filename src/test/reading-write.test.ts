@@ -8,12 +8,13 @@ import {
 
 const db = vi.hoisted(() => ({
   insert: vi.fn(),
+  rpc: vi.fn(),
   eq: vi.fn().mockReturnThis(),
   maybeSingle: vi.fn(),
   notify: vi.fn(),
 }));
 vi.mock("@/integrations/supabase/client", () => ({
-  supabase: { from: () => ({ insert: db.insert, select: () => db }) },
+  supabase: { rpc: db.rpc, from: () => ({ insert: db.insert, select: () => db }) },
 }));
 vi.mock("@/lib/reading-changes", () => ({ notifyReadingChange: db.notify }));
 
@@ -97,4 +98,40 @@ it.each([
   expect(db.insert).toHaveBeenCalledTimes(1);
   expect(db.maybeSingle).not.toHaveBeenCalled();
   expect(db.notify).not.toHaveBeenCalled();
+});
+
+it("checks the exact meter reading in the same transaction, including null for a first reading", async () => {
+  db.rpc.mockResolvedValueOnce({ status: 200, data: sent.id, error: null });
+  await insertReading(sent, null);
+  expect(db.rpc).toHaveBeenCalledWith("tnc_insert_checked_reading", {
+    p_reading: sent,
+    p_previous: null,
+  });
+  expect(db.insert).not.toHaveBeenCalled();
+  expect(db.notify).toHaveBeenCalledTimes(1);
+});
+
+it("distinguishes a server-side correction of a prior reading from lost confirmation", async () => {
+  const prior = {
+    id: "baseline",
+    value: 1500.13,
+    unit: "kWh",
+    recorded_at: "2026-12-01T10:00:00Z",
+  };
+  db.rpc.mockResolvedValueOnce({ status: 500, data: null, error: { code: "40001" } });
+  await expect(insertReading(sent, prior)).rejects.toThrow("Stand hat sich geändert");
+  expect(db.rpc).toHaveBeenCalledWith("tnc_insert_checked_reading", {
+    p_reading: sent,
+    p_previous: prior,
+  });
+  expect(db.maybeSingle).not.toHaveBeenCalled();
+  expect(db.notify).not.toHaveBeenCalled();
+});
+
+it("confirms a lost RPC reply by re-reading the exact row", async () => {
+  db.rpc.mockRejectedValueOnce(new Error("network"));
+  await insertReading(sent, null);
+  expect(db.maybeSingle).toHaveBeenCalledTimes(1);
+  expect(db.rpc).toHaveBeenCalledTimes(1);
+  expect(db.notify).toHaveBeenCalledTimes(1);
 });

@@ -1,11 +1,8 @@
 import { parseReadingValue, validateReadingAmount } from "./reading-value";
 import { latestReceived, nextReadingId } from "./live-reading";
-import {
-  currentHistoryMonth,
-  historyMonthsKept,
-  historyStartIso,
-  inHistoryWindow,
-} from "./history-window";
+import { historyStartIso } from "./history-window";
+import { localDateTimeValue, readingTime, type Occurrence } from "./reading-time";
+export { localDateTimeValue } from "./reading-time";
 import { z } from "zod";
 import { insertReading, occupiedTime, uncertainResponse } from "./reading-write";
 import { supabase } from "@/integrations/supabase/client";
@@ -35,6 +32,8 @@ export type ReadingType = "strom" | "wasser" | "betriebsmittel";
 
 export type ReadingInput = {
   previousId?: string | null;
+  previousVersion?: string;
+  occurrence?: Occurrence;
   branchId: string;
   readingType: ReadingType;
   materialId: string | null;
@@ -49,19 +48,13 @@ export { parseReadingValue, readingValueHint } from "./reading-value";
 export function validateReading(
   input: Pick<ReadingInput, "value" | "recordedAt" | "readingType" | "materialId" | "note"> & {
     unit?: string;
+    occurrence?: Occurrence;
   },
 ): string | null {
   const amountError = validateReadingAmount(input);
   if (amountError) return amountError;
-  if (!input.recordedAt || !Number.isFinite(new Date(input.recordedAt).getTime())) {
-    return "Bitte Datum und Uhrzeit der Ablesung angeben.";
-  }
-  if (new Date(input.recordedAt).getTime() > Date.now() + 5 * 60_000) {
-    return "Der Ablesezeitpunkt darf nicht in der Zukunft liegen.";
-  }
-  if (!inHistoryWindow(input.recordedAt, currentHistoryMonth())) {
-    return `Ablesungen sind nur für die letzten ${historyMonthsKept} Kalendermonate möglich.`;
-  }
+  const time = readingTime(input.recordedAt, input.occurrence);
+  if (time.error) return time.error;
   if (input.readingType === "betriebsmittel" && !input.materialId) {
     return "Bitte ein Betriebsmittel auswählen.";
   }
@@ -116,48 +109,55 @@ export async function completeReaderPasswordChange(): Promise<void> {
   await invokeTeamAction({ action: "complete-password-change" });
 }
 
+export function readingVersion(
+  row: { id: string; value: string | number; unit: string; recorded_at: string } | null | undefined,
+) {
+  return row
+    ? JSON.stringify([row.id, Number(row.value), row.unit, Date.parse(row.recorded_at)])
+    : "";
+}
+
 export async function saveReaderReading(input: ReadingInput): Promise<void> {
   const validation = validateReading(input);
   if (validation) throw new Error(validation);
   const value = parseReadingValue(input.value);
   const materialId = input.readingType === "betriebsmittel" ? input.materialId : null;
-  const recordedAt = new Date(input.recordedAt).toISOString();
+  const recordedAt = readingTime(input.recordedAt, input.occurrence).iso;
   let id: string;
+  let latest: Awaited<ReturnType<typeof latestReceived>> | undefined;
   if (input.previousId !== undefined) {
     // Network failures before the insert are safe to retry immediately.
-    const latest = await latestReceived([input.branchId], input.readingType, materialId).catch(
-      () => {
-        throw new Error("Der letzte Stand konnte nicht geprüft werden. Bitte erneut versuchen.");
-      },
-    );
+    latest = await latestReceived([input.branchId], input.readingType, materialId).catch(() => {
+      throw new Error("Der letzte Stand konnte nicht geprüft werden. Bitte erneut versuchen.");
+    });
     if (latest && Date.parse(latest.recorded_at) === Date.parse(recordedAt)) {
       throw new Error(occupiedTime);
     }
-    if ((latest?.id ?? null) !== input.previousId) {
-      throw new Error("Neue Ablesung vorhanden. Bitte den aktuellen Stand prüfen.");
+    if (
+      (latest?.id ?? null) !== input.previousId ||
+      (input.previousVersion !== undefined && input.previousVersion !== readingVersion(latest))
+    ) {
+      throw new Error("Der letzte Stand hat sich geändert. Bitte den aktuellen Stand prüfen.");
     }
     id = await nextReadingId(input.branchId, input.readingType, materialId, input.previousId);
   } else {
     id = crypto.randomUUID();
   }
-  await insertReading({
-    id,
-    branch_id: input.branchId,
-    material_id: materialId,
-    reading_type: input.readingType,
-    value,
-    unit: input.unit,
-    recorded_at: recordedAt,
-    note: input.note.trim() || null,
-  });
-}
-
-export function localDateTimeValue(date = new Date()): string {
-  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
-  return local.toISOString().slice(0, 16);
+  await insertReading(
+    {
+      id,
+      branch_id: input.branchId,
+      material_id: materialId,
+      reading_type: input.readingType,
+      value,
+      unit: input.unit,
+      recorded_at: recordedAt,
+      note: input.note.trim() || null,
+    },
+    latest,
+  );
 }
 
 export function earliestReadingTime(current: string): string {
-  // datetime-local uses the device's time zone, the cutoff is midnight in Berlin.
   return localDateTimeValue(new Date(historyStartIso(current)));
 }

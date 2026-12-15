@@ -2,6 +2,8 @@ import { clearSaveNotice, showSaved } from "@/lib/save-notice";
 import { countedUnit } from "@/lib/material-unit";
 import { formatReadingValue, validateReadingAmount } from "@/lib/reading-value";
 import { occupiedTime, UnconfirmedReading, verifyReading } from "@/lib/reading-write";
+import { ReadingOccurrence } from "./reading-occurrence";
+import { captureMinute, readingTime } from "@/lib/reading-time";
 import { useLatestReading } from "./use-latest-reading";
 import {
   useEffect,
@@ -16,11 +18,12 @@ import { Droplets, History, Package, Save, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatDateDe } from "@/lib/account-auth";
 import { useHistoryMonth } from "@/hooks/use-history-month";
-import { historyMonthsKept, inHistoryWindow } from "@/lib/history-window";
+import { inHistoryWindow } from "@/lib/history-window";
 import {
   earliestReadingTime,
   localDateTimeValue,
   readingValueHint,
+  readingVersion,
   saveReaderReading,
   validateReading,
   type ReaderWorkspace,
@@ -29,12 +32,30 @@ import {
 
 // Keep only the current page's draft in memory during a failed background refresh.
 // The page can then hide all protected content until access has been verified again.
-export type ReadingDraft = ReadingInput & {
+type Entry = ReadingInput & {
   busy: boolean;
   error: string;
   manualTime?: boolean;
   unconfirmed?: UnconfirmedReading["submitted"] | undefined;
 };
+
+export type ReadingDraft = Entry & { parked?: Map<string, Entry> | undefined };
+
+function draftKey(entry: Entry) {
+  return JSON.stringify([entry.readingType, entry.materialId, entry.unit]);
+}
+
+// Only the active reading is submitted. Unsaved siblings stay in the page state,
+// so access revocation or leaving the page removes them in one operation.
+function switchDraft(current: ReadingDraft, next: Entry): ReadingDraft {
+  const { parked: others, ...active } = current;
+  const parked = new Map(others);
+  if (active.value || active.note) parked.set(draftKey(active), active);
+  const target = draftKey(next);
+  const restored = parked.get(target) ?? next;
+  parked.delete(target);
+  return { ...restored, parked };
+}
 
 export type DraftProps = {
   draft: ReadingDraft | null;
@@ -48,6 +69,8 @@ type ReadingFormProps = DraftProps & {
   materials: ReaderWorkspace["materials"];
   onSaved: () => void;
 };
+
+const currentMinute = () => Math.floor(Date.now() / 60000) * 60000;
 
 function subscribeToMinute(refresh: () => void) {
   let timer: number;
@@ -90,15 +113,19 @@ export function ReadingForm({
     busy: false,
   }));
   const entry = draft?.branchId === branchId ? draft : initial;
-  const { busy, error, previousId, manualTime = false, unconfirmed, ...reading } = entry;
+  const { busy, error, previousId, manualTime = false, unconfirmed, parked, ...reading } = entry;
   const locked = busy || !!unconfirmed;
   const { readingType, value, note, materialId } = reading;
-  const now = useSyncExternalStore(subscribeToMinute, localDateTimeValue);
+  const minute = useSyncExternalStore(subscribeToMinute, currentMinute);
+  const clock = captureMinute(new Date(minute));
+  const now = clock.recordedAt;
   const followClock = !manualTime && !value && !note && !busy;
   const recordedAt = followClock ? now : reading.recordedAt;
   // Timers can be throttled in background tabs. Take a fresh time at the
   // first keystroke, then keep it throughout edits and retries.
-  const captureTime = () => (followClock ? localDateTimeValue() : recordedAt);
+  const occurrence = (followClock ? clock.occurrence : reading.occurrence) ?? "";
+  const time = readingTime(recordedAt, occurrence);
+  const captureTime = () => (followClock ? captureMinute() : { recordedAt, occurrence });
   const inFlight = useRef(false);
   const mounted = useRef(false);
   useEffect(() => {
@@ -116,7 +143,11 @@ export function ReadingForm({
   const currentId = snapshot?.row?.id ?? null;
   const visibleLatest =
     snapshot?.row && inHistoryWindow(snapshot.row.recorded_at, current) ? snapshot.row : null;
-  const changed = Boolean(value) && previousId !== undefined && previousId !== currentId;
+  const currentVersion = readingVersion(snapshot?.row);
+  const changed =
+    Boolean(value) &&
+    previousId !== undefined &&
+    (previousId !== currentId || reading.previousVersion !== currentVersion);
   const unit =
     readingType === "strom" ? "kWh" : readingType === "wasser" ? "m³" : (material?.unit ?? "");
   const valueHint = unit && readingValueHint(value, unit);
@@ -125,6 +156,8 @@ export function ReadingForm({
     if (!locked && isMaterial && materialId && (!material || entry.unit !== unit)) {
       setDraft({
         ...initial,
+        parked,
+        occurrence,
         readingType,
         recordedAt,
         manualTime,
@@ -141,14 +174,19 @@ export function ReadingForm({
     material,
     materialId,
     manualTime,
+    occurrence,
+    parked,
     readingType,
     recordedAt,
     setDraft,
     unit,
   ]);
-  const validation = validateReading(reading);
+  const validation = validateReading({ ...reading, recordedAt, occurrence });
   const sameTime = Boolean(
-    value && visibleLatest && Date.parse(recordedAt) === Date.parse(visibleLatest.recorded_at),
+    value &&
+    visibleLatest &&
+    !time.error &&
+    Date.parse(time.iso) === Date.parse(visibleLatest.recorded_at),
   );
   const canSubmit =
     !busy &&
@@ -169,8 +207,22 @@ export function ReadingForm({
     setDraft(pending);
     try {
       if (unconfirmed) await verifyReading(unconfirmed);
-      else await saveReaderReading({ ...reading, previousId: currentId });
-      const blank = { ...initial, readingType, unit, materialId, recordedAt: localDateTimeValue() };
+      else
+        await saveReaderReading({
+          ...reading,
+          recordedAt,
+          occurrence,
+          previousId: currentId,
+          previousVersion: currentVersion,
+        });
+      const blank = {
+        ...initial,
+        parked,
+        readingType,
+        unit,
+        materialId,
+        recordedAt: localDateTimeValue(),
+      };
       // A late response may only change the exact draft it submitted.
       setDraft((current) => (current === pending ? blank : current));
       if (mounted.current) {
@@ -200,11 +252,6 @@ export function ReadingForm({
         <Save size={21} />
         {title}
       </h2>
-      {(error || (sameTime && !busy)) && (
-        <p className="field-error" role="alert">
-          {sameTime && !unconfirmed ? occupiedTime : error}
-        </p>
-      )}
       <form onSubmit={submitReading} noValidate>
         <div
           className={segmentedCategories ? "sp-tabs w-fit mb-5" : "reader-reading-types"}
@@ -233,13 +280,16 @@ export function ReadingForm({
               onClick={() => {
                 if (locked || readingType === type) return;
                 clearSaveNotice();
-                setDraft({
-                  ...initial,
-                  readingType: type,
-                  recordedAt,
-                  manualTime,
-                  unit: type === "strom" ? "kWh" : type === "wasser" ? "m³" : "",
-                });
+                setDraft(
+                  switchDraft(entry, {
+                    ...initial,
+                    occurrence,
+                    readingType: type,
+                    recordedAt,
+                    manualTime,
+                    unit: type === "strom" ? "kWh" : type === "wasser" ? "m³" : "",
+                  }),
+                );
               }}
             >
               {!segmentedCategories && <Icon size={18} />}
@@ -261,14 +311,17 @@ export function ReadingForm({
                   if (locked) return;
                   clearSaveNotice();
                   const item = materials.find((m) => m.id === event.target.value);
-                  setDraft({
-                    ...initial,
-                    readingType,
-                    recordedAt,
-                    manualTime,
-                    materialId: item?.id ?? null,
-                    unit: item?.unit ?? "",
-                  });
+                  setDraft(
+                    switchDraft(entry, {
+                      ...initial,
+                      occurrence,
+                      readingType,
+                      recordedAt,
+                      manualTime,
+                      materialId: item?.id ?? null,
+                      unit: item?.unit ?? "",
+                    }),
+                  );
                 }}
               >
                 <option value="">Bitte auswählen</option>
@@ -295,8 +348,12 @@ export function ReadingForm({
                 setDraft({
                   ...entry,
                   value: event.target.value,
-                  recordedAt: captureTime(),
+                  ...captureTime(),
                   previousId: value && previousId !== undefined ? previousId : currentId,
+                  previousVersion:
+                    value && reading.previousVersion !== undefined
+                      ? reading.previousVersion
+                      : currentVersion,
                   error: "",
                 });
               }}
@@ -324,6 +381,8 @@ export function ReadingForm({
             </label>
             <input
               id="reading-date"
+              aria-invalid={Boolean(time.error)}
+              aria-describedby={time.error ? "reading-time-error" : undefined}
               type="datetime-local"
               value={recordedAt}
               min={earliest}
@@ -331,12 +390,33 @@ export function ReadingForm({
               disabled={locked}
               onChange={(event) =>
                 !locked &&
-                setDraft({ ...entry, recordedAt: event.target.value, manualTime: true, error: "" })
+                setDraft({
+                  ...entry,
+                  recordedAt: event.target.value,
+                  occurrence: "",
+                  manualTime: true,
+                  error: "",
+                })
               }
             />
-            {recordedAt && recordedAt < earliest && (
-              <small role="alert">
-                Bitte ein Datum innerhalb der letzten {historyMonthsKept} Kalendermonate wählen.
+            {time.repeated && (
+              <ReadingOccurrence
+                value={occurrence}
+                disabled={locked}
+                onChange={(selected) =>
+                  setDraft({
+                    ...entry,
+                    recordedAt,
+                    occurrence: selected,
+                    manualTime: true,
+                    error: "",
+                  })
+                }
+              />
+            )}
+            {time.error && (
+              <small className="field-error" id="reading-time-error" role="alert">
+                {time.error}
               </small>
             )}
           </div>
@@ -350,7 +430,7 @@ export function ReadingForm({
             disabled={locked}
             onChange={(event) =>
               !locked &&
-              setDraft({ ...entry, note: event.target.value, recordedAt: captureTime(), error: "" })
+              setDraft({ ...entry, note: event.target.value, ...captureTime(), error: "" })
             }
             placeholder="Besonderheiten zur Ablesung"
           />
@@ -371,15 +451,30 @@ export function ReadingForm({
         )}
         {changed && !locked && !sameTime && snapshot && !snapshot.failed && (
           <div role="alert">
-            Neue Ablesung vorhanden. Bitte Ihre Eingabe prüfen.
+            {previousId === currentId
+              ? "Der letzte Stand wurde korrigiert."
+              : "Neue Ablesung vorhanden."}{" "}
+            Bitte Ihre Eingabe prüfen.
             <Button
               type="button"
               variant="outline"
-              onClick={() => setDraft({ ...entry, previousId: currentId, error: "" })}
+              onClick={() =>
+                setDraft({
+                  ...entry,
+                  previousId: currentId,
+                  previousVersion: currentVersion,
+                  error: "",
+                })
+              }
             >
               Stand geprüft
             </Button>
           </div>
+        )}
+        {(error || (sameTime && !busy)) && (
+          <p className="field-error" role="alert">
+            {sameTime && !unconfirmed ? occupiedTime : error}
+          </p>
         )}
         <Button type="submit" variant="gold" disabled={!canSubmit}>
           <Save size={17} />

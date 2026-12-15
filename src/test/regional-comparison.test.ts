@@ -138,3 +138,43 @@ it("ignores unpriced sites in both baskets and requires at least two known price
       .saving,
   ).toBeNull();
 });
+
+it("rounds the whole joint order only after pricing all comparable units", () => {
+  const all = Array.from({ length: 10 }, (_, i) => ({ ...sites[0]!, id: "s" + i }));
+  const order = [
+    { name: "A", sites: all.slice(0, 5) },
+    { name: "B", sites: all.slice(5) },
+  ];
+  const item = { ...soap, tariff: { standard: "0,06", branches: { s0: "0,055" } } };
+  expect(regionalPrices(order, "", item, 1)).toMatchObject({
+    current: 0.6,
+    target: 0.55,
+    saving: 0.05,
+    known: 10,
+  });
+  expect(regionalPrices(order, "B", item, 1)).toMatchObject({
+    current: 0.3,
+    target: 0.28,
+    saving: 0.02,
+  });
+  expect(
+    regionalPrices(
+      regions,
+      "",
+      {
+        ...soap,
+        tariff: {
+          standard: "0,06",
+          branches: { a: "0,055" },
+        },
+      },
+      5,
+    ),
+  ).toMatchObject({ current: 0.88, target: 0.83, saving: 0.05 });
+  const equal = { ...soap, tariff: { standard: "0,055", branches: {} } };
+  expect(regionalPrices(order, "", equal, 1)).toMatchObject({
+    current: 0.55,
+    target: 0.55,
+    saving: 0,
+  });
+});

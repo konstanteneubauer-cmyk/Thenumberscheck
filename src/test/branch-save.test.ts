@@ -5,6 +5,7 @@ import {
   saveCompanyBranch,
   saveCompanyStep1,
   saveCompanyStep2Complete,
+  saveCompanyStep2Draft,
   serializeCapacityCounts,
   type DbBranchRow,
 } from "@/lib/company-setup";
@@ -57,9 +58,15 @@ beforeEach(() => {
       failOnce = null;
       return Response.json({ message: "Failed write" }, { status: 400 });
     }
+    if (pathname.endsWith("/rpc/tnc_save_company_settings")) return Response.json(setup.updated_at);
     if (pathname.endsWith("/company_setup"))
       return Response.json([{ updated_at: setup.updated_at }]);
-    if (!pathname.endsWith("/branches")) throw new Error("Unexpected request");
+    if (pathname.endsWith("/rpc/tnc_register_branch")) {
+      const body = JSON.parse(String(init?.body));
+      row = { ...row, ...body.p_branch };
+      return Response.json(row);
+    }
+    if (!pathname.endsWith("/branches") || init?.method === "POST") throw new Error("Unexpected request");
     if (init?.method === "PATCH") {
       // Only enforce filters actually sent by the client, as PostgREST would.
       for (const [field, filter] of searchParams) {
@@ -137,6 +144,19 @@ describe("branch edits", () => {
       counts: { seats: "50" },
     });
     expect(added.persisted).toBe(true);
+    const [url, options] = request.mock.calls[1]!;
+    expect(String(url)).toContain("/rpc/tnc_register_branch");
+    expect(JSON.parse(String(options?.body))).toMatchObject({
+      p_company_id: company.id,
+      p_expected_updated_at: setup.updated_at,
+      p_branch: {
+        id: state.branches[0]!.id,
+        name: "Ost",
+        city: "Thale",
+        area_sqm: 80.5,
+        capacity_counts: { seats: 50 },
+      },
+    });
     await saveCompanyBranch(state, { ...added, area: "2.500" });
     expect(row.area_sqm).toBe(2500);
   });
@@ -151,7 +171,7 @@ describe("branch edits", () => {
       persisted: false,
     };
     let cards = [first, second];
-    failOnce = "POST branches";
+    failOnce = "POST tnc_register_branch";
     await expect(
       saveCompanyStep2Complete(state, cards, "", (next) => {
         cards = next;
@@ -215,4 +235,38 @@ describe("branch numbers", () => {
       seats: 1500,
     });
   });
+});
+
+it("does not discard a previously saved location when saving remaining drafts", async () => {
+  const state = { ...open(), setupCompleted: false, plannedBranchCount: 2 };
+  const edited = { ...state.branches[0]!, area: "777" };
+  const draft = { ...edited, persisted: false, id: "draft", name: "", area: "" };
+  const result = await saveCompanyStep2Draft(state, [edited, draft], "", 2);
+  expect(row.area_sqm).toBe(777);
+  expect(result.branches[0]?.original?.area_sqm).toBe(777);
+  expect(result.branches[1]).toEqual(draft);
+  expect(open().branches[0]?.area).toBe("777");
+  await expect(saveCompanyStep2Draft(state, [edited], "", 1)).rejects.toThrow(/zwischenzeitlich/);
+});
+
+it("keeps a restaurant's capacity while editing a fitness studio and clearing staff", async () => {
+  const state = { ...open(), industry: "Fitnessstudio" };
+  const saved = await saveCompanyBranch(state, {
+    ...state.branches[0]!,
+    counts: { members: "410", staff: "" },
+  });
+  expect(saved.counts).toEqual({ seats: "20", members: "410" });
+  expect(open().branches[0]?.counts).toEqual(saved.counts);
+});
+
+it("retains a draft's previous capacity on its first save after changing industry", async () => {
+  const state = resolveInitialCompanySetup(company, {
+    ...setup,
+    industry: "Fitnessstudio",
+    branch_drafts: [{ id: "b", name: "West", city: "Thale", area: "100", counts: { seats: "21" } }],
+  }, [], []);
+  const draft = state.branches[0]!;
+  await saveCompanyBranch(state, { ...draft, counts: { ...draft.counts, members: "410" } });
+  expect(row.capacity_counts).toEqual({ seats: 21, members: 410 });
+  expect(open().branches[0]?.counts).toEqual({ seats: "21", members: "410" });
 });

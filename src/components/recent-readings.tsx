@@ -50,6 +50,7 @@ export function RecentReadings({ branches }: { branches: { id: string; name: str
             </strong>
             {" · "}
             {new Date(row.recorded_at).toLocaleString("de-DE", {
+              timeZone: "Europe/Berlin",
               dateStyle: "short",
               timeStyle: "short",
             })}

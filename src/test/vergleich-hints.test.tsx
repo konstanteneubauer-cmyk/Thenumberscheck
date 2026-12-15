@@ -132,6 +132,33 @@ it("does not round a percentage index before subtracting 100 percent", async () 
   expect(screen.getByRole("tooltip")).toHaveTextContent("93,75 % − 100 % ≈ -6,3 %");
 });
 
+it("opens and closes a monthly calculation independently of the history on touch and keyboard", async () => {
+  const card = await history(meter("strom", "kWh", { key: "area", label: "m²" }), [
+    [0, 1875],
+    [0, 2000],
+    [0, 2125],
+  ]);
+  const trigger = card.querySelector(".site-history-months strong")!;
+  const tap = () => {
+    fireEvent.pointerDown(trigger, { pointerType: "touch" });
+    fireEvent.pointerUp(trigger, { pointerType: "touch" });
+    fireEvent.click(trigger, { detail: 1 });
+  };
+  tap();
+  expect(screen.getByRole("tooltip")).toHaveTextContent("93,75 %");
+  expect(card.open).toBe(false);
+  tap();
+  expect(screen.queryByRole("tooltip")).toBeNull();
+  expect(card.open).toBe(false);
+  fireEvent.click(card.querySelector(".site-history-toggle")!);
+  expect(card.open).toBe(true);
+  fireEvent.keyDown(trigger, { key: "Enter" });
+  expect(screen.getByRole("tooltip")).toHaveTextContent("93,75 %");
+  fireEvent.keyDown(trigger, { key: " " });
+  expect(screen.queryByRole("tooltip")).toBeNull();
+  expect(card.open).toBe(true);
+});
+
 it("uses fractional days and never displays a zero denominator for a small stock decline", async () => {
   const card = await history(meter("soap", "kg"), [
     [10, 9.99609375, 9.9921875, 9.98828125, 6.98828125],

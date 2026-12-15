@@ -53,10 +53,42 @@ export async function verifyReading(submitted: SubmittedReading) {
   notifyReadingChange();
 }
 
-export async function insertReading(submitted: SubmittedReading) {
-  const request = async () => supabase.from("readings").insert(submitted);
+type PriorReading = Pick<SubmittedReading, "id" | "value" | "unit" | "recorded_at">;
+
+export async function insertReading(submitted: SubmittedReading, prior?: PriorReading | null) {
+  const request = async () => {
+    if (prior === undefined) return supabase.from("readings").insert(submitted);
+    // A null prior is an explicit expectation that the series is still empty.
+    const expected = prior && {
+      id: prior.id,
+      value: prior.value,
+      unit: prior.unit,
+      recorded_at: prior.recorded_at,
+    };
+    const client = supabase as unknown as {
+      rpc(
+        fn: "tnc_insert_checked_reading",
+        args: { p_reading: SubmittedReading; p_previous: PriorReading | null },
+      ): PromiseLike<{
+        data: string | null;
+        error: { code?: string; message?: string } | null;
+        status: number;
+      }>;
+    };
+    return client.rpc("tnc_insert_checked_reading", {
+      p_reading: submitted,
+      p_previous: expected,
+    });
+  };
   const response = await request().catch(() => null);
-  if (!response || (response.error && uncertainResponse(response.status))) {
+  if (response?.error?.code === "40001") {
+    throw new Error("Der letzte Stand hat sich geändert. Bitte den aktuellen Stand prüfen.");
+  }
+  if (
+    !response ||
+    (response.error && uncertainResponse(response.status)) ||
+    (prior !== undefined && !response.error && response.data !== submitted.id)
+  ) {
     await verifyReading(submitted);
     return;
   }

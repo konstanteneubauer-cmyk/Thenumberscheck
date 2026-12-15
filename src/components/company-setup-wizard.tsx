@@ -46,6 +46,8 @@ import {
   type MetricGroup,
 } from "@/lib/setup";
 import {
+  removePlannedBranch,
+  uniqueMetricIds,
   saveCompanyBranch,
   saveBranchSettings,
   saveCompanyStep1,
@@ -153,10 +155,13 @@ export function CompanySetupWizard({
     if (saving) return;
     clearSaveNotice();
     const errs = validateCompanyStep1({ name, industry, branches: branchCountInput });
+    if (!errs.branches && Number(branchCountInput) < plan.minimum) {
+      errs.branches = "Bereits erfasste Standorte bleiben erhalten. Bitte geben Sie mindestens " + plan.minimum + " Standorte ein.";
+    }
     setStep1Errors(errs);
     setSaveError("");
     setCompanySaved(false);
-    if (Object.keys(errs).length > 0 || (state.setupCompleted && plan.error)) return;
+    if (Object.keys(errs).length > 0 || ((state.setupCompleted || useRegional) && plan.error)) return;
 
     setSaving(true);
     try {
@@ -164,8 +169,12 @@ export function CompanySetupWizard({
         name: name.trim(),
         industry,
         plannedBranchCount: Number(branchCountInput.trim()),
-        useRegionalManagers: state.setupCompleted ? plan.regions.length > 0 : useRegional,
-        ...(state.setupCompleted && { organization: { branches: plan.branches, regions: plan.regions } }),
+        // A pending 'Ja' survives unrelated edits. Explicitly clearing previously
+        // assigned regions still switches the feature off.
+        useRegionalManagers: state.setupCompleted
+          ? plan.regions.length > 0 || (useRegional && !state.regions?.length)
+          : useRegional,
+        organization: { branches: plan.branches, regions: plan.regions },
         useBranchManagers,
       });
       onStateChange(next);
@@ -240,14 +249,19 @@ export function CompanySetupWizard({
         predicate: query => query.queryKey[2] === state.companyId,
       });
       void queryClient.invalidateQueries({ queryKey: ["reading-sites"] });
-      onStateChange({
+      // Keep other edits local. A later plan removal must not submit them.
+      const savedState = {
         ...state,
         setupRevision,
         hasSavedSetupRow: Boolean(setupRevision) || state.hasSavedSetupRow,
-        branches: next,
+        branches: state.branches.some((item) => item.id === branch.id)
+          ? state.branches.map((item) => item.id === branch.id ? saved : item)
+          : [...state.branches, saved],
         plannedBranchCount: savedCount,
         otherCapacityLabel: otherLabel.trim(),
-      });
+      };
+      lastSectionSave.current = savedState;
+      onStateChange(savedState);
       setBranchFeedback(null);
       showSaved();
     } catch (error) {
@@ -267,16 +281,39 @@ export function CompanySetupWizard({
     setSaveError("");
   };
 
-  const removeBranchCard = (id: string) => {
+  const removeBranchCard = async (id: string) => {
     const target = branches.find((b) => b.id === id);
-    if (!target || target.persisted) return;
-    addedCards.current.delete(id);
-    const nextBranches = branches.filter((b) => b.id !== id);
-    setBranches(nextBranches);
-    setPlannedCount(Math.min(plannedCount, nextBranches.length));
-    setRemoveId(null);
-    setCompanySaved(false);
+    if (saving || !target || target.persisted) return;
+    clearSaveNotice();
     setSaveError("");
+    setCompanySaved(false);
+    setSaving(true);
+    try {
+      if (state.branches.some((branch) => branch.id === id)) {
+        const saved = await removePlannedBranch(state, id);
+        lastSectionSave.current = saved;
+        onStateChange(saved);
+        void queryClient.invalidateQueries({
+          queryKey: ["comparison-settings"],
+          predicate: (query) => query.queryKey[2] === state.companyId,
+        });
+        showSaved();
+      }
+      addedCards.current.delete(id);
+      const remaining = branches.filter((branch) => branch.id !== id);
+      setBranches(remaining);
+      setPlannedCount(Math.min(plannedCount, remaining.length));
+      setStep2Errors(({ [id]: _removed, ...rest }) => rest);
+      setRemoveId(null);
+    } catch (error) {
+      setBranchFeedback({
+        id,
+        error: true,
+        text: error instanceof Error ? error.message : "Entfernen fehlgeschlagen.",
+      });
+    } finally {
+      setSaving(false);
+    }
   };
 
   const saveStep2DraftOnly = async (goBackToStep1 = false) => {
@@ -286,7 +323,7 @@ export function CompanySetupWizard({
     setSaveError("");
     setCompanySaved(false);
     try {
-      const next = await saveCompanyStep2Draft(state, branches, otherLabel, plannedCount);
+      const next = await saveCompanyStep2Draft(state, branches, otherLabel, plannedCount, setBranches);
       onStateChange(next);
       if (goBackToStep1) {
         setStep(1);
@@ -345,7 +382,7 @@ export function CompanySetupWizard({
       return {
         ...prev,
         industry: state.industry,
-        items: [...freshDefaults, ...preserved],
+        items: uniqueMetricIds([...freshDefaults, ...preserved]),
       };
     });
   };
@@ -551,16 +588,6 @@ export function CompanySetupWizard({
                       />
                     </div>
                   </div>
-                  <div className="form-row">
-                    <Network className="field-icon" />
-                    <label htmlFor="tnc-regions">Anzahl der Regionalleitungen</label>
-                    <div className="field-control">
-                      <CountControl
-                        id="tnc-regions" label="Anzahl der Regionalleitungen" value={plan.regionInput}
-                        min={0} max={plan.branches.length} disabled={saving} onChange={plan.changeRegions}
-                      />
-                    </div>
-                  </div>
                 </>
               ) : (
                 <>
@@ -573,7 +600,7 @@ export function CompanySetupWizard({
                       <input
                         id="tnc-branches"
                         type="number"
-                        min="1"
+                        min={plan.minimum}
                         step="1"
                         placeholder="z. B. 3"
                         value={branchCountInput}
@@ -619,6 +646,19 @@ export function CompanySetupWizard({
                 </>
               )}
 
+              {(state.setupCompleted || useRegional) && (
+                  <div className="form-row">
+                    <Network className="field-icon" />
+                    <label htmlFor="tnc-regions">Anzahl der Regionalleitungen</label>
+                    <div className="field-control">
+                      <CountControl
+                        id="tnc-regions" label="Anzahl der Regionalleitungen" value={plan.regionInput}
+                        min={0} max={plan.branches.length} disabled={saving} onChange={plan.changeRegions}
+                      />
+                    </div>
+                  </div>
+              )}
+
               <div className="form-row">
                 <Users className="field-icon" />
                 <span className="field-label" id="tnc-branchmgr-label">
@@ -649,7 +689,19 @@ export function CompanySetupWizard({
               </div>
             </div>
 
-            {state.setupCompleted && (
+            {useRegional && !plan.regions.length && (
+              <p className="setup-hint" role="status">
+                <Info size={16} />
+                Noch keine Region angelegt. Geben Sie die Anzahl der Regionalleitungen ein und
+                ordnen Sie die Standorte zu. Dies ist auch später unter „Unternehmen bearbeiten“ möglich.
+                {state.setupCompleted && !state.regions?.length && (
+                  <Button type="button" variant="link" disabled={saving} onClick={() => setUseRegional(false)}>
+                    Ohne Regionen fortfahren
+                  </Button>
+                )}
+              </p>
+            )}
+            {(state.setupCompleted || useRegional) && (
               <CompanyRegionFields
                 disabled={saving}
                 plan={plan}
@@ -738,11 +790,9 @@ export function CompanySetupWizard({
           {!state.setupCompleted && (state.useRegionalManagers || state.useBranchManagers) && (
             <p className="setup-hint">
               <Info size={16} />
-              {state.useRegionalManagers && state.useBranchManagers
-                ? "Regional- und Standortleitungen können Sie nach der Einrichtung separat einladen."
-                : state.useRegionalManagers
-                  ? "Regionalleitungen können Sie nach der Einrichtung separat einladen."
-                  : "Standortleitungen können Sie nach der Einrichtung separat einladen."}
+              {state.useRegionalManagers && !state.regions?.length
+                ? "Die Regionszuordnung ist noch offen. Legen Sie die Regionen unter „Unternehmen bearbeiten“ an."
+                : "Leitungen können Sie nach der Einrichtung separat einladen."}
             </p>
           )}
 
@@ -820,10 +870,10 @@ export function CompanySetupWizard({
                     <div className="confirm-box" role="alertdialog" aria-label="Standort entfernen">
                       <p>„{branch.name || `Standort ${index + 1}`}“ mit allen Angaben entfernen?</p>
                       <div>
-                        <Button type="button" variant="outline" size="sm" onClick={() => setRemoveId(null)}>
+                        <Button type="button" variant="outline" size="sm" disabled={saving} onClick={() => setRemoveId(null)}>
                           Abbrechen
                         </Button>
-                        <Button type="button" variant="destructive" size="sm" onClick={() => removeBranchCard(branch.id)}>
+                        <Button type="button" variant="destructive" size="sm" disabled={saving} onClick={() => void removeBranchCard(branch.id)}>
                           Ja, entfernen
                         </Button>
                       </div>

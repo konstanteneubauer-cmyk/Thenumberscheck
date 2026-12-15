@@ -2,7 +2,7 @@ import { formatReadingValue } from "@/lib/reading-value";
 import { PeriodDropdowns } from "@/components/period-dropdowns";
 import { RegionPicker, RegionalMeter, RegionalPrices } from "@/components/regional-comparison";
 import { countedUnit } from "@/lib/material-unit";
-import { operand } from "@/lib/calculation-format";
+import { comparisonNote, operand } from "@/lib/calculation-format";
 import { branchPrice, sitePrice, type UtilityPrices } from "@/lib/utility-prices";
 import { MonthlyExcess } from "@/components/monthly-excess";
 import { MouseHint } from "@/components/ui/tooltip";
@@ -42,7 +42,6 @@ import {
   meterMonth,
   readingDetails,
   stockMonthLevels,
-  stockUnitForMonth,
 } from "@/lib/site-history";
 import { loadComparisonSettings, loadComparisonReadings } from "@/lib/site-comparison-data";
 
@@ -452,15 +451,9 @@ function HistoryGrid({
       (card.querySelector(".monthly-excess") ?? card).scrollIntoView?.({ block: "center" });
     }
   }, [targetSite]);
-  const compareMonth = (month: string, points: Sample[]) => {
-    const unit = isStock ? stockUnitForMonth(points, month, metric) : metric.unit;
-    return meterMonth(sites, points, month, { ...metric, unit });
-  };
-  const meter = periods.map((month, i) => compareMonth(month, samples[i]!));
+  const meter = periods.map((month, i) => meterMonth(sites, samples[i]!, month, metric));
   const stock = isStock
-    ? periods.map((month, i) =>
-        stockMonthLevels(samples[i]!, month, stockUnitForMonth(samples[i]!, month, metric)),
-      )
+    ? periods.map((month, i) => stockMonthLevels(samples[i]!, month))
     : [];
   const details = readingDetails(sites, samples.flat(), metric, isStock);
   const lastPeriod = periods.at(-1)!;
@@ -583,7 +576,7 @@ function HistoryGrid({
                       {formula ?? (
                         <div className="comparison-calculation pb-3">
                           <h3>{fullMonth(month)}</h3>
-                          <div>Kein Vergleich für diesen Zeitraum möglich.</div>
+                          <div>{row?.reason || "Kein Vergleich für diesen Zeitraum möglich."}</div>
                         </div>
                       )}
                       {stockHint(warning)}
@@ -599,7 +592,7 @@ function HistoryGrid({
                           ? fullMonth(month)
                           : monthName(month)}
                       </span>
-                      <MouseHint content={calculation}>
+                      <MouseHint content={calculation} toggleOnPress>
                         <strong
                           className={flagged || warning ? "is-high" : ""}
                           aria-label={
@@ -648,6 +641,11 @@ function HistoryGrid({
                             <col />
                           </colgroup>
                           <thead>
+                            {(comparison?.measured?.newerThrough || comparison?.measured?.earlierFrom) && (
+                              <tr>
+                                <td colSpan={5}>{comparisonNote(comparison.measured)}</td>
+                              </tr>
+                            )}
                             {comparison?.costPeers && comparison.measured && (
                               <tr><td colSpan={5}>
                                 <MonthlyExcess
@@ -707,6 +705,7 @@ function HistoryGrid({
                               return (
                                 <MouseHint
                                   key={entry.id}
+                                  toggleOnPress
                                   content={
                                     meterWarning ??
                                     stockHint(detail) ??

@@ -2,7 +2,7 @@ import { Package } from "lucide-react";
 import { countedUnit } from "@/lib/material-unit";
 import { monthName, countedBasis } from "@/lib/site-comparison";
 import { savingsDay } from "@/lib/savings";
-import { money, type MaterialReport } from "@/lib/savings-overview";
+import { inventoryValue, type MaterialReport } from "@/lib/savings-overview";
 import { operand, unitPrice } from "@/lib/calculation-format";
 import { Calculation, Stat, euro, num, dateLabel } from "./savings-ui";
 
@@ -17,9 +17,12 @@ export function MaterialSavings({
   month: string;
   active?: boolean;
 }) {
-  const { metric, unit, rows, leader } = report;
+  const { metric, rows } = report;
   const {
     site,
+    unit,
+    leader,
+    reason,
     stock,
     conflict,
     rate,
@@ -37,6 +40,7 @@ export function MaterialSavings({
     purchase,
     size,
   } = rows.find((r) => r.site.id === siteId)!;
+  const prices = rows.filter((row) => row.unit === unit);
   const qty = (n: number) => operand(n) + " " + countedUnit(n, unit);
   const single = countedUnit(1, unit);
   const date = stock ? dateLabel(savingsDay(new Date(stock.recorded_at))) : "";
@@ -58,7 +62,7 @@ export function MaterialSavings({
       ? qty(amount) + " in " + num(days) + (days === 1 ? " Tag" : " Tagen")
       : conflict
         ? issue
-        : "Zählungen fehlen";
+        : reason || "Zählungen fehlen";
   return (
     <section className="sp-panel">
       <div className="sp-bar">
@@ -71,14 +75,14 @@ export function MaterialSavings({
       <div className="sp-stats">
         <Stat
           title="Gebundenes Kapital"
-          value={stock && rate !== null ? euro(money(stock.value * rate)) : "–"}
+          value={stock ? euro(inventoryValue(stock.value, rate)) : "–"}
           note={
             !stock
               ? conflict
                 ? issue
                 : "Kein Bestand erfasst"
               : rate === null
-                ? "Preis fehlt"
+                ? qty(stock.value) + " · Preis fehlt"
                 : qty(stock.value) + " zu je " + unitPrice(rate)
           }
           formula={
@@ -87,7 +91,7 @@ export function MaterialSavings({
                 ? issue
                 : "Keine Zählung mit passender Einheit"
               : rate === null
-                ? "Preis fehlt"
+                ? qty(stock.value) + " am " + date + " · Preis fehlt"
                 : "Bestand am " +
                   date +
                   " · " +
@@ -121,10 +125,10 @@ export function MaterialSavings({
                 " × " +
                 operand(days) +
                 " Tage"
-              : stock?.value === 0
-                ? "Bestand aufgebraucht"
-                : conflict
-                  ? issue
+              : amount === null
+                ? period
+                : stock?.value === 0
+                  ? "Bestand aufgebraucht"
                   : "Kein messbarer Bestandsrückgang im Zeitraum."
           }
         />
@@ -155,8 +159,8 @@ export function MaterialSavings({
                   : "Vergleichspreis fehlt"
           }
           formula={
-            conflict ? (
-              issue
+            amount === null ? (
+              period
             ) : (
               <>
                 {leader && expected !== null && excess !== null && amount !== null && (
@@ -209,7 +213,7 @@ export function MaterialSavings({
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => (
+              {prices.map((r) => (
                 <tr
                   key={r.site.id}
                   className={r.site.id === siteId ? (r.delta ? "sp-alert" : "sp-current") : ""}
@@ -233,6 +237,9 @@ export function MaterialSavings({
             </tbody>
           </table>
         </div>
+        {prices.length < rows.length && (
+          <p>Standorte mit einer anderen Zähleinheit sind vom Vergleich ausgenommen.</p>
+        )}
         {!active ? (
           <p>Dieser Artikel ist deaktiviert. Die Angaben zeigen den bisherigen Verlauf.</p>
         ) : conflict ? (

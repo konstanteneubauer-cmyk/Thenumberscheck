@@ -1,7 +1,7 @@
 import { MetricItemEditor, useItemDrafts } from "@/components/metric-item-editor";
 import { MaterialPriceFields, UtilityPriceFields } from "@/components/utility-price-fields";
 import { changeMaterialUnit, enableMetricGroups } from "@/lib/setup";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, Navigate, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { ArrowLeft, Check, Droplets, Info, Package, Sparkles, Trash2, Zap } from "lucide-react";
 import { AppShell, SetupProgress } from "@/components/app-shell";
@@ -9,8 +9,7 @@ import { AccessStatusCard, CompanyBranchesView } from "@/components/cloud-worksp
 import { CompanySetupWizard } from "@/components/company-setup-wizard";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
-import { checkAccountAccess, type AccountAccess } from "@/lib/account-auth";
-import { loadCompanySetup, type CompanySetupState } from "@/lib/company-setup";
+import { SetupLoadFailure, useSetupAccess } from "@/components/setup-access";
 import type { Company } from "@/lib/demo";
 import { customItem, defaultMetrics, groupLabels, loadBranches, loadCompany, loadMetrics, markComplete, saveMetrics, units, validateBranches, validateMetrics, type MetricConfig, type MetricGroup, type MetricItem } from "@/lib/setup";
 
@@ -22,31 +21,19 @@ function Kennzahlen() {
   const navigate = useNavigate();
   const drafts = useItemDrafts();
   const [loaded, setLoaded] = useState(false);
-  const [access, setAccess] = useState<AccountAccess | null>(null);
-  const [companySetup, setCompanySetup] = useState<CompanySetupState | null>(null);
-  const [companySetupError, setCompanySetupError] = useState("");
+  const { access, companySetup, setCompanySetup, failed, retry } = useSetupAccess();
   const [signingOut, setSigningOut] = useState(false);
   const [company, setCompany] = useState<Company | null>(null);
   const [branchesOk, setBranchesOk] = useState(false);
   const [config, setConfig] = useState<MetricConfig | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
+    if (access?.kind !== "anonymous") return;
     const c = loadCompany(); setCompany(c);
     const b = loadBranches();
     setBranchesOk(!!c && !!b && b.branches.length > 0 && Object.keys(validateBranches(b, c.industry)).length === 0);
     if (c) setConfig(enableMetricGroups(loadMetrics() ?? defaultMetrics(c.industry)));
-    checkAccountAccess()
-      .then(setAccess)
-      .catch(() => setAccess({ kind: "anonymous" }))
-      .finally(() => setLoaded(true));
-  }, []);
-
-  useEffect(() => {
-    if (access?.kind !== "company_member" || access.role !== "leitung") return;
-    setCompanySetupError("");
-    loadCompanySetup(access.companyId, access.companyName)
-      .then(setCompanySetup)
-      .catch((err) => setCompanySetupError(err instanceof Error ? err.message : "Die Einrichtung konnte nicht geladen werden."));
+    setLoaded(true);
   }, [access]);
 
   useEffect(() => { if (config) saveMetrics(config); }, [config]);
@@ -58,7 +45,11 @@ function Kennzahlen() {
     navigate({ to: "/anmelden", replace: true });
   };
 
-  if (!loaded || !access) return <AppShell><p className="loading-note">Einrichtung wird geladen …</p></AppShell>;
+  if (failed) return <SetupLoadFailure retry={retry} />;
+  if (!access || (access.kind === "anonymous" && !loaded)) {
+    return <AppShell><p className="loading-note">Einrichtung wird geladen …</p></AppShell>;
+  }
+  if (access.kind === "admin") return <Navigate to="/administrator" replace />;
 
   if (access.kind === "pending" || access.kind === "rejected" || access.kind === "no_access") {
     return (
@@ -79,9 +70,6 @@ function Kennzahlen() {
   }
 
   if (access.kind === "company_member" && access.role === "leitung") {
-    if (companySetupError) {
-      return <AppShell><p className="field-error" role="alert">{companySetupError}</p></AppShell>;
-    }
     if (!companySetup) {
       return <AppShell><p className="loading-note">Einrichtung wird geladen …</p></AppShell>;
     }

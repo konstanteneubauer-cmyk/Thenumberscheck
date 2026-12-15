@@ -303,3 +303,30 @@ it("distinguishes a conflicting latest count from zero, missing data and a later
   }
   expect(stockMonth([old, zero, { ...zero }], "2026-11", soap.unit).get("i")?.value).toBe(0);
 });
+
+it("reports balances per site and never mixes stock units in monthly comparisons", () => {
+  const metric = {
+    ...soap,
+    unit: "Liter",
+    pastPrices: { Flaschen: { standard: "3,55", branches: {} } },
+  };
+  const samples = [
+    soapPoint("i", "2026-11-02", 20),
+    soapPoint("i", "2026-11-16", 10),
+    soapPoint("w", "2026-11-02", 15),
+    soapPoint("w", "2026-11-16", 10),
+    point("n", "2026-11-02", 1.75, "Liter"),
+    point("n", "2026-11-16", 1.5, "Liter"),
+  ];
+  const balances = stockMonthLevels(samples, "2026-11");
+  expect(balances.stocks.get("i")).toMatchObject({ unit: "Flaschen", value: 10 });
+  expect(balances.stocks.get("n")).toMatchObject({ unit: "Liter", value: 1.5 });
+  const monthly = meterMonth(sites, samples, "2026-11", metric);
+  expect(monthly.get("i")?.costPeers?.map((row) => row.id)).toEqual(["i", "w"]);
+  expect(monthly.get("i")?.difference).toBeNull();
+  expect(monthly.get("n")?.costPeers).toBeNull();
+
+  const changed = [...samples, point("i", "2026-11-21", 2, "Liter")];
+  expect(stockMonthLevels(changed, "2026-11").stocks.get("i")?.value).toBe(2);
+  expect(meterMonth(sites, changed, "2026-11", metric).get("i")?.measured).toBeNull();
+});

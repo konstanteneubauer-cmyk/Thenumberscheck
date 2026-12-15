@@ -1,8 +1,10 @@
 import { clearSaveNotice, showSaved } from "@/lib/save-notice";
 import "./savings.css";
+import { captureMinute, readingTime, type Occurrence } from "@/lib/reading-time";
+import { ReadingOccurrence } from "./reading-occurrence";
 import { Calendar } from "lucide-react";
 import { PeriodDropdowns } from "./period-dropdowns";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "./ui/button";
 import { formatDateDe } from "@/lib/account-auth";
@@ -15,7 +17,6 @@ import { formatReadingValue, validateReadingAmount } from "@/lib/reading-value";
 import { listenForReadingChanges, notifyReadingChange } from "@/lib/reading-changes";
 import {
   earliestReadingTime,
-  localDateTimeValue,
   parseReadingValue,
   readingValueHint,
   validateReading,
@@ -24,6 +25,7 @@ import {
 import {
   loadSiteReadings,
   manageReading,
+  UnconfirmedChange,
   readingPhoto,
   type HistoryCursor,
   type SiteReading,
@@ -35,11 +37,50 @@ const monthLabel = (month: string) =>
 const deltaAmount = (value: number, unit: string) =>
   value.toLocaleString("de-DE", { maximumFractionDigits: 6 }) + " " + countedUnit(value, unit);
 
+// Scoped to the current authenticated page. Transient errors may hide the
+// protected history, but must not destroy an in-progress correction.
+type HistoryEdit = {
+  branch: string;
+  original: SiteReading;
+  action: "edit" | "delete";
+  value: string;
+  when: string;
+  occurrence: Occurrence;
+  note: string;
+  pending: UnconfirmedChange | null;
+  busy: boolean;
+  error: string;
+};
+
+// The in-flight write belongs to the page, not a row that can unmount while
+// switching tabs, sites or months. Subscribers always see the same lock/result.
+export class HistoryEdits {
+  private drafts = new Map<string, HistoryEdit>();
+  private listeners = new Set<() => void>();
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+  get(id: string) {
+    return this.drafts.get(id);
+  }
+  set(id: string, value: HistoryEdit | null) {
+    if (value) this.drafts.set(id, value);
+    else this.drafts.delete(id);
+    this.listeners.forEach((listener) => listener());
+  }
+  keepBranches(available: Set<string>) {
+    for (const [id, draft] of this.drafts) if (!available.has(draft.branch)) this.set(id, null);
+  }
+}
+
 export function CompanyHistory({
+  edits,
   site,
   userId,
   companyId,
 }: {
+  edits: HistoryEdits;
   site: { id: string; name: string };
   userId: string;
   companyId: string;
@@ -163,6 +204,7 @@ export function CompanyHistory({
                   </h3>
                 )}
                 <HistoryEntry
+                  edits={edits}
                   reading={reading}
                   branch={site.id}
                   earliest={earliest}
@@ -186,6 +228,7 @@ export function CompanyHistory({
 }
 
 function HistoryEntry({
+  edits,
   reading,
   branch,
   earliest,
@@ -193,6 +236,7 @@ function HistoryEntry({
   conflict,
   onChanged,
 }: {
+  edits: HistoryEdits;
   reading: SiteReading;
   branch: string;
   earliest: string;
@@ -200,39 +244,55 @@ function HistoryEntry({
   conflict: boolean;
   onChanged: () => void;
 }) {
-  const [action, setAction] = useState<"edit" | "delete" | "photo" | null>(null);
-  const [original, setOriginal] = useState(reading);
-  const [value, setValue] = useState("");
-  const [when, setWhen] = useState("");
-  const [note, setNote] = useState("");
+  const draft = useSyncExternalStore(edits.subscribe, () => edits.get(reading.id));
   const [photo, setPhoto] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoError, setPhotoError] = useState("");
+  const action = draft?.action ?? (photo || photoBusy || photoError ? "photo" : null);
+  const original = draft?.original ?? reading;
+  const { value = "", when = "", occurrence = "", note = "", pending = null } = draft ?? {};
+  const busy = photoBusy || !!draft?.busy;
+  const error = draft?.error ?? photoError;
+  const locked = busy || !!pending;
+  const time = readingTime(when, occurrence);
+  function change(patch: Partial<HistoryEdit>) {
+    if (draft && edits.get(reading.id) === draft) edits.set(reading.id, { ...draft, ...patch });
+  }
   const amountError =
     action === "edit"
       ? validateReadingAmount({ value, readingType: original.reading_type, unit: original.unit })
       : null;
   const valueHint = amountError ?? readingValueHint(value, original.unit);
   function start(next: "edit" | "delete") {
-    setOriginal(reading);
-    // Keep decimals unambiguous when saving an existing value such as 1.623.
-    setValue(
-      Number(reading.value).toLocaleString("de-DE", {
+    if (edits.get(reading.id)) return;
+    const capture = captureMinute(new Date(reading.recorded_at));
+    edits.set(reading.id, {
+      original: reading,
+      branch,
+      action: next,
+      note: reading.note ?? "",
+      // Keep decimals unambiguous when saving an existing value such as 1.623.
+      value: Number(reading.value).toLocaleString("de-DE", {
         useGrouping: false,
         maximumSignificantDigits: 21,
       }),
-    );
-    setNote(reading.note ?? "");
-    setWhen(localDateTimeValue(new Date(reading.recorded_at)));
-    setError("");
-    setAction(next);
+      when: capture.recordedAt,
+      occurrence: capture.occurrence,
+      pending: null,
+      error: "",
+      busy: false,
+    });
   }
   async function save() {
-    if (busy) return;
+    if (!draft || busy || edits.get(reading.id) !== draft) return;
     clearSaveNotice();
+    const initial = captureMinute(new Date(original.recorded_at));
     const timestamp =
-      when === localDateTimeValue(new Date(original.recorded_at)) ? original.recorded_at : when;
-    if (action === "edit") {
+      when === initial.recordedAt && occurrence === initial.occurrence
+        ? original.recorded_at
+        : time.iso;
+    if (!pending && action === "edit") {
+      if (time.error) return;
       const invalid = validateReading({
         value,
         recordedAt: timestamp,
@@ -242,45 +302,54 @@ function HistoryEntry({
         materialId: original.material_id,
       });
       if (invalid) {
-        setError(invalid);
+        change({ error: invalid });
         return;
       }
     }
-    setBusy(true);
-    setError("");
+    const writing = { ...draft, busy: true, error: "" };
+    edits.set(reading.id, writing);
     try {
-      await manageReading(
-        branch,
-        original,
-        action === "delete"
-          ? null
-          : {
-              value: parseReadingValue(value),
-              recordedAt: new Date(timestamp).toISOString(),
-              note: note.trim() || null,
-            },
-      );
-      if (action === "edit") showSaved();
-      setAction(null);
-      onChanged();
+      if (pending) await pending.verify();
+      else
+        await manageReading(
+          branch,
+          original,
+          action === "delete"
+            ? null
+            : {
+                value: parseReadingValue(value),
+                recordedAt: new Date(timestamp).toISOString(),
+                note: note.trim() || null,
+              },
+        );
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Änderung nicht gespeichert.");
-    } finally {
-      setBusy(false);
+      if (edits.get(reading.id) === writing) {
+        edits.set(reading.id, {
+          ...draft,
+          busy: false,
+          pending: cause instanceof UnconfirmedChange ? cause : null,
+          error: cause instanceof Error ? cause.message : "Änderung nicht gespeichert.",
+        });
+      }
+      return;
     }
+    if (edits.get(reading.id) === writing) {
+      edits.set(reading.id, null);
+      if (action === "edit") showSaved();
+    }
+    onChanged();
   }
   async function showPhoto() {
     if (!reading.photo_path) return;
-    setBusy(true);
-    setError("");
+    setPhotoBusy(true);
+    setPhotoError("");
     setPhoto("");
-    setAction("photo");
     try {
       setPhoto(await readingPhoto(reading.photo_path));
     } catch {
-      setError("Das Foto konnte nicht geladen werden.");
+      setPhotoError("Das Foto konnte nicht geladen werden.");
     } finally {
-      setBusy(false);
+      setPhotoBusy(false);
     }
   }
   return (
@@ -321,12 +390,11 @@ function HistoryEntry({
           <label>
             Wert ({reading.unit})
             <input
-              disabled={busy}
+              disabled={locked}
               inputMode="decimal"
               value={value}
               onChange={(e) => {
-                setValue(e.target.value);
-                setError("");
+                change({ value: e.target.value, error: "" });
               }}
               aria-invalid={Boolean(amountError)}
               aria-describedby={valueHint ? `reading-hint-${reading.id}` : undefined}
@@ -344,20 +412,35 @@ function HistoryEntry({
           <label>
             Abgelesen am
             <input
-              disabled={busy}
+              disabled={locked}
               type="datetime-local"
               min={earliest}
               value={when}
-              onChange={(e) => setWhen(e.target.value)}
+              aria-invalid={Boolean(time.error)}
+              onChange={(e) => {
+                change({ when: e.target.value, occurrence: "", error: "" });
+              }}
             />
           </label>
+          {time.repeated && (
+            <ReadingOccurrence
+              value={occurrence}
+              disabled={locked}
+              onChange={(next) => change({ occurrence: next })}
+            />
+          )}
+          {time.error && (
+            <small className="field-error" role="alert">
+              {time.error}
+            </small>
+          )}
           <label className="report-field">
             Notiz
             <textarea
-              disabled={busy}
+              disabled={locked}
               maxLength={2000}
               value={note}
-              onChange={(e) => setNote(e.target.value)}
+              onChange={(e) => change({ note: e.target.value })}
             />
           </label>
         </div>
@@ -367,7 +450,7 @@ function HistoryEntry({
           src={photo}
           alt="Foto der Ablesung"
           className="max-h-96 object-contain my-3"
-          onError={() => setError("Das Foto konnte nicht angezeigt werden.")}
+          onError={() => setPhotoError("Das Foto konnte nicht angezeigt werden.")}
         />
       )}
       {action === "delete" && <p className="mt-3">Diese Ablesung wirklich löschen?</p>}
@@ -375,16 +458,27 @@ function HistoryEntry({
       {action && (
         <div className="header-actions flex-wrap mt-3">
           {action !== "photo" && (
-            <Button variant="gold" disabled={busy || Boolean(amountError)} onClick={save}>
-              {action === "delete" ? "Endgültig löschen" : "Speichern"}
+            <Button
+              variant="gold"
+              disabled={
+                busy || (!pending && action === "edit" && Boolean(amountError || time.error))
+              }
+              onClick={save}
+            >
+              {pending
+                ? "Änderung prüfen"
+                : action === "delete"
+                  ? "Endgültig löschen"
+                  : "Speichern"}
             </Button>
           )}
           <Button
             variant="outline"
             disabled={busy}
             onClick={() => {
-              setAction(null);
-              setError("");
+              if (edits.get(reading.id) === draft) edits.set(reading.id, null);
+              setPhoto("");
+              setPhotoError("");
             }}
           >
             {action === "photo" ? "Schließen" : "Abbrechen"}

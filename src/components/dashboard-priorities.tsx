@@ -1,3 +1,4 @@
+import { comparisonNote, unitPrice } from "@/lib/calculation-format";
 import { formatReadingValue } from "@/lib/reading-value";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -47,7 +48,8 @@ const percent = new Intl.NumberFormat("de-DE", {
   signDisplay: "exceptZero",
 });
 
-// Use the same five preceding months as a filtered history in Standortvergleich.
+// Stock alerts use the five preceding months. loadReadingRange also returns
+// all retained meter readings, as does the oldest query in Standortvergleich.
 function historyStart(month: string) {
   return monthDay(month, -5, 1).slice(0, 7);
 }
@@ -59,11 +61,13 @@ function localWarning(
   points: SavingsReading[],
   month: string,
 ) {
-  const start = Date.parse(savingsMonthWindow(historyStart(month)).queryFrom);
+  const stock = metric.id !== "strom" && metric.id !== "wasser";
+  // A run of spikes must not become the new baseline just because a filter
+  // hides the earlier, ordinary meter readings.
+  const start = stock ? Date.parse(savingsMonthWindow(historyStart(month)).queryFrom) : -Infinity;
   const samples = points.filter(
     (r) => (r.material_id ?? r.reading_type) === metric.id && Date.parse(r.recorded_at) >= start,
   );
-  const stock = metric.id !== "strom" && metric.id !== "wasser";
   const details = readingDetails([site], samples, metric, stock).get(site.id) ?? [];
   let peak: { day: string; difference: number } | undefined;
   for (const entry of details) {
@@ -86,6 +90,7 @@ function localWarning(
 }
 
 function periodLabel(month: string, period: Measured | null) {
+  if (period?.newerThrough || period?.earlierFrom) return comparisonNote(period);
   if (!period || period.whole) return monthName(month);
   return dateLabel(period.from) + " – " + dateLabel(period.to);
 }
@@ -311,9 +316,9 @@ export function DashboardPriorities({
           .join(" · "),
         amount: priced ? row.consumption : null,
         note: priced
-          ? "Geschätzte Mehrkosten gegenüber " + article.leader?.site.name
+          ? "Geschätzte Mehrkosten gegenüber " + row.leader?.site.name
           : row.rate === null
-            ? "Einkaufspreis fehlt" + extraUsage(row.excess, article.unit)
+            ? "Einkaufspreis fehlt" + extraUsage(row.excess, row.unit)
             : "Verbrauch noch nicht bezifferbar",
         target: { standort: site.id, monat: report.month, artikel: article.metric.id },
       });
@@ -377,7 +382,7 @@ export function DashboardPriorities({
 
   // The purchase estimate is based on the units left after reducing consumption.
   const purchases = (current?.materials ?? [])
-    .flatMap(({ metric, unit, rows }) => {
+    .flatMap(({ metric, rows }) => {
       if (
         !activeMaterials.has(metric.id) ||
         snapshot?.stocks.get(site.id)?.get(metric.id)?.reading === null ||
@@ -389,7 +394,7 @@ export function DashboardPriorities({
       return [
         {
           metric,
-          unit,
+          unit: row.unit,
           own: row.rate,
           other: row.best.site,
           price: row.best.rate,
@@ -402,7 +407,7 @@ export function DashboardPriorities({
     .sort(byAmount);
   const purchase = purchases[0];
   for (const offer of purchases) {
-    const perUnit = euro(offer.delta) + " je " + countedUnit(1, offer.unit);
+    const perUnit = unitPrice(offer.delta) + " je " + countedUnit(1, offer.unit);
     candidates.push({
       key: "purchase:" + offer.metric.id + ":" + site.id,
       title: offer.metric.label + " günstiger einkaufen",
@@ -525,10 +530,12 @@ export function DashboardPriorities({
                 <ComparisonRow
                   title={"Preis " + purchase.metric.label}
                   site={site.name}
-                  value={euro(purchase.own) + " netto"}
+                  value={unitPrice(purchase.own) + " netto"}
                   peer={purchase.other.name}
-                  peerValue={euro(purchase.price) + " netto"}
-                  note={euro(purchase.delta) + " je " + countedUnit(1, purchase.unit) + " möglich"}
+                  peerValue={unitPrice(purchase.price) + " netto"}
+                  note={
+                    unitPrice(purchase.delta) + " je " + countedUnit(1, purchase.unit) + " möglich"
+                  }
                 />
               )}
               {primary && !missing && !purchase && (

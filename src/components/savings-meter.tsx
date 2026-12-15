@@ -1,6 +1,6 @@
 import { CalendarDays, Droplets, Zap } from "lucide-react";
 import { countedBasis, monthName } from "@/lib/site-comparison";
-import { operand } from "@/lib/calculation-format";
+import { comparisonNote, operand, usagePercent } from "@/lib/calculation-format";
 import type { ReadingDetail } from "@/lib/site-history";
 import type { MeterReport } from "@/lib/savings-overview";
 import { Stat, Calculation, num, euro, dateLabel } from "./savings-ui";
@@ -135,7 +135,7 @@ export function SavingsMeter({
                   ? "Niedrigster Verbrauch"
                   : row.difference === null
                     ? "gegenüber " + best.site.name
-                    : num(row.difference * 100, 1) + " % mehr als " + best.site.name
+                    : usagePercent(row.difference) + " % mehr als " + best.site.name
             }
             formula={diff}
           />
@@ -211,7 +211,7 @@ export function SavingsMeter({
                     <td>
                       {euro(p.saving)}
                       {p.difference !== null && p.difference > 0 && (
-                        <small>{num(p.difference * 100, 1)} % Mehrverbrauch</small>
+                        <small>{usagePercent(p.difference)} % Mehrverbrauch</small>
                       )}
                     </td>
                   </tr>
@@ -227,6 +227,9 @@ export function SavingsMeter({
               </tfoot>
             </table>
           </div>
+          {(report.period?.newerThrough || report.period?.earlierFrom) && (
+            <p className="sp-muted">{comparisonNote(report.period)}</p>
+          )}
           {peers.length < rows.length && (
             <p className="sp-muted">
               * Außerhalb des Vergleichs.{" "}
@@ -236,7 +239,9 @@ export function SavingsMeter({
           <p>
             <b>{full ? "Messzeitraum" : "Teilzeitraum"}</b> · {period}
           </p>
-          {(alerts.length > 0 || !!excess) && (
+          {(alerts.length > 0 ||
+            (row.difference ?? 0) >= 0.15 ||
+            ((saving ?? 0) > 0 && (row.difference ?? 0) >= 0.001)) && (
             <p>
               <b>Zuerst prüfen</b> · {advice}
             </p>

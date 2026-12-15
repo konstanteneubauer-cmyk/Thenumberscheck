@@ -6,7 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ClipboardList, History, MapPin } from "lucide-react";
 import { useEffect, useState } from "react";
 import { AppShell } from "@/components/app-shell";
-import { CompanyHistory } from "@/components/company-history";
+import { CompanyHistory, HistoryEdits } from "@/components/company-history";
 import { ReadingForm, type DraftProps, type ReadingDraft } from "@/components/reading-form";
 import { Button } from "@/components/ui/button";
 import { checkAccountAccess, type AccountAccess } from "@/lib/account-auth";
@@ -16,7 +16,10 @@ import type { ReaderWorkspace } from "@/lib/reader-workspace";
 export const Route = createFileRoute("/ablesungen")({
   ssr: false,
   head: () => ({
-    meta: [{ title: "Verlauf & Erfassung · TheNumbersCheck" }, { name: "robots", content: "noindex" }],
+    meta: [
+      { title: "Verlauf & Erfassung · TheNumbersCheck" },
+      { name: "robots", content: "noindex" },
+    ],
   }),
   beforeLoad: async () => {
     const access = await checkAccountAccess();
@@ -39,7 +42,8 @@ function CompanyReadings({
 }: {
   access: Extract<AccountAccess, { kind: "company_member" }>;
 }) {
-  const [draft, setDraft] = useState<ReadingDraft | null>(null);
+  const [drafts, setDrafts] = useState(() => new Map<string, ReadingDraft>());
+  const [edits] = useState(() => new HistoryEdits());
   const [selectedId, setSelectedId] = useState("");
   const [view, setView] = useState<"capture" | "history">("history");
   const sites = useQuery({
@@ -48,14 +52,31 @@ function CompanyReadings({
     refetchInterval: 15_000,
   });
   const branches = sites.data?.branches ?? [];
-  const selected =
-    branches.find((site) => site.id === (selectedId || draft?.branchId)) ?? branches[0];
+  const selected = branches.find((site) => site.id === selectedId) ?? branches[0];
+  const draft = selected ? (drafts.get(selected.id) ?? null) : null;
+  const setDraft: DraftProps["setDraft"] = (action) => {
+    if (!selected) return;
+    setDrafts((previous) => {
+      const current = previous.get(selected.id) ?? null;
+      const next = typeof action === "function" ? action(current) : action;
+      if (current === next) return previous;
+      const result = new Map(previous);
+      if (next) result.set(selected.id, next);
+      else result.delete(selected.id);
+      return result;
+    });
+  };
   useEffect(() => {
     if (!sites.isSuccess) return;
     // Drop the former site's draft if it is no longer in the authorised list.
     setSelectedId(selected?.id ?? "");
-    setDraft((current) => (current?.branchId === selected?.id ? current : null));
-  }, [selected?.id, sites.isSuccess]);
+    const available = new Set(sites.data.branches.map((b) => b.id));
+    edits.keepBranches(available);
+    setDrafts((previous) => {
+      const kept = new Map([...previous].filter(([id]) => available.has(id)));
+      return kept.size === previous.size ? previous : kept;
+    });
+  }, [selected?.id, sites.isSuccess, sites.data, edits]);
 
   return (
     <AppShell>
@@ -102,10 +123,7 @@ function CompanyReadings({
                 branches={branches}
                 value={selected?.id ?? ""}
                 disabled={draft?.busy ?? false}
-                onValueChange={(id) => {
-                  if (id !== selected?.id) setDraft(null);
-                  setSelectedId(id);
-                }}
+                onValueChange={setSelectedId}
               />
             </div>
           )}
@@ -136,6 +154,7 @@ function CompanyReadings({
                 materials={sites.data.materials}
                 draft={draft}
                 setDraft={setDraft}
+                edits={edits}
                 historyVisible={view === "history"}
               />
             </>
@@ -152,6 +171,7 @@ function SiteReadings({
   userId,
   companyId,
   historyVisible,
+  edits,
   draft,
   setDraft,
 }: DraftProps & {
@@ -160,6 +180,7 @@ function SiteReadings({
   userId: string;
   companyId: string;
   historyVisible: boolean;
+  edits: HistoryEdits;
 }) {
   const queryClient = useQueryClient();
   const queryKey = ["site-readings", userId, companyId, site.id];
@@ -179,7 +200,7 @@ function SiteReadings({
         />
       )}
       {historyVisible && (
-        <CompanyHistory site={site} userId={userId} companyId={companyId} />
+        <CompanyHistory edits={edits} site={site} userId={userId} companyId={companyId} />
       )}
     </>
   );

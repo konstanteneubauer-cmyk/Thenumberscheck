@@ -1,4 +1,5 @@
 import { normalizeRegions, type CompanyRegion } from "./company-regions";
+import { decimalProduct, decimalSum, usageGap } from "./decimal-quantity";
 import { money, pricedSites, sumKnown } from "./savings-overview";
 import {
   compareSites,
@@ -44,8 +45,10 @@ export function regionalMeter(
       // Keep zero consumption in the site's details, but exclude the
       // stationary meter and its floor area/capacity from the regional rate.
       const valid = rows.filter((row) => !row.reason && row.intensity !== 0);
-      const size = valid.reduce((sum, row) => sum + row.size, 0);
-      const amount = valid.reduce((sum, row) => sum + row.measured!.amount / scale, 0);
+      const size = decimalSum(valid.map((row) => row.size));
+      const amount = decimalSum(
+        valid.map((row) => decimalProduct(row.measured!.amount, 1 / scale)),
+      );
       return {
         ...region,
         rows,
@@ -64,16 +67,25 @@ export function regionalMeter(
   const stationary = result.peers.filter((row) => row.intensity === 0).map((row) => row.site.name);
   const reference = result.leader && other?.rate && other.rate > 0 ? other.rate : null;
   const difference =
-    reference !== null && selected?.rate != null ? selected.rate / reference - 1 : null;
+    reference !== null && selected?.rate != null && other
+      ? usageGap(selected.amount, selected.size, other.amount, other.size) /
+        (selected.size * reference)
+      : null;
   const details = (selected?.rows ?? [])
     .map((row) => {
-      const amount = row.reason ? null : row.measured!.amount / scale;
+      const amount = row.reason ? null : decimalProduct(row.measured!.amount, 1 / scale);
       const rate = amount === null ? null : amount / row.size;
       const price = priceNumber(sitePrice(prices, metric.id, row.site.id));
-      const gap = reference === null || amount === null ? null : amount - row.size * reference;
-      const excess = gap === null ? null : gap < 1e-9 ? 0 : gap;
+      const excess =
+        reference === null || amount === null || !other
+          ? null
+          : Math.max(0, usageGap(amount, row.size, other.amount, other.size));
       const cost =
-        excess === 0 ? 0 : price === null || excess === null ? null : money(excess * price);
+        excess === 0
+          ? 0
+          : price === null || excess === null
+            ? null
+            : money(decimalProduct(excess, price));
       return { ...row, amount, rate, price, excess, cost };
     })
     .sort((a, b) => (b.cost ?? -1) - (a.cost ?? -1) || (b.excess ?? -1) - (a.excess ?? -1));
@@ -106,30 +118,35 @@ export function regionalPrices(
   );
   const byId = new Map(prices.map((price) => [price.site.id, price]));
   const best = prices[0]?.best;
+  // Each selection represents one order. Round the two basket amounts, not
+  // the notional cost of buying every site's share of that order separately.
+  function basket(rows: { rate: number | null }[]) {
+    const rates = rows.flatMap(({ rate }) => (rate === null ? [] : [rate]));
+    const known = rates.length;
+    const current = known ? money(decimalProduct(quantity, decimalSum(rates))) : null;
+    const target = known && best ? money(decimalProduct(quantity * known, best.rate)) : null;
+    const saving = current === null || target === null ? null : money(current - target);
+    return { current, target, saving, known };
+  }
   const groups = regions
     .filter((region) => !focus || region.name === focus)
     .map((region) => {
       const rows = region.sites
         .map((site) => {
           const row = byId.get(site.id)!;
-          const current = row.rate === null ? null : money(row.rate * quantity);
-          const target = current === null || !best ? null : money(best.rate * quantity);
-          const saving = current === null || target === null ? null : money(current - target);
-          return { ...row, current, target, saving };
+          const saving = row.delta === null ? null : decimalProduct(row.delta, quantity);
+          return { ...row, saving };
         })
         .sort((a, b) => (b.rate ?? -1) - (a.rate ?? -1));
-      return { ...region, rows, saving: sumKnown(rows.map((row) => row.saving)) };
+      return { ...region, rows, saving: basket(rows).saving };
     });
   const rows = groups.flatMap((group) => group.rows);
-  const known = rows.filter((row) => row.rate !== null);
+  const total = basket(rows);
   return {
     groups,
     best,
-    known: known.length,
-    missing: rows.length - known.length,
-    maximum: Math.max(0, ...known.map((row) => row.rate!)),
-    current: sumKnown(known.map((row) => row.current)),
-    target: sumKnown(known.map((row) => row.target)),
-    saving: sumKnown(known.map((row) => row.saving)),
+    ...total,
+    missing: rows.length - total.known,
+    maximum: Math.max(0, ...rows.map((row) => row.rate ?? 0)),
   };
 }

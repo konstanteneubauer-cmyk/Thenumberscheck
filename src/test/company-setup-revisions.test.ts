@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import {
   resolveInitialCompanySetup,
+  removePlannedBranch,
   saveBranchSettings,
   saveCompanyBranch,
   saveCompanyStep1,
@@ -85,6 +86,30 @@ beforeEach(() => {
   request.mockImplementation(async (url, init) => {
     const { pathname, searchParams } = new URL(String(url));
     const body = JSON.parse(String(init?.body ?? "{}"));
+    if (pathname.endsWith("/rpc/tnc_save_company_settings")) {
+      if (
+        concurrentUpdate ||
+        (row?.updated_at ?? null) !== body.p_expected_updated_at ||
+        company.name !== body.p_expected_name
+      ) {
+        return Response.json({ code: "40001" }, { status: 409 });
+      }
+      writes.push(...Object.keys(body.p_setup));
+      row = {
+        ...row,
+        company_id: body.p_company_id,
+        ...body.p_setup,
+        updated_at: String(++revision),
+      } as DbCompanySetupRow;
+      return Response.json(row.updated_at);
+    }
+    if (pathname.endsWith("/rpc/tnc_register_branch")) {
+      if (concurrentUpdate || (row?.updated_at ?? null) !== body.p_expected_updated_at) {
+        return Response.json({ code: "40001" }, { status: 409 });
+      }
+      otherWrites.push(pathname);
+      return Response.json({ id: "new", ...body.p_branch });
+    }
     if (pathname.endsWith("/rpc/tnc_save_metrics")) {
       if (concurrentUpdate || (row?.updated_at ?? null) !== body.p_expected_updated_at) {
         return Response.json({ code: "40001" }, { status: 409 });
@@ -98,6 +123,7 @@ beforeEach(() => {
       } as DbCompanySetupRow;
       return Response.json(row.updated_at);
     }
+    if (pathname.endsWith("/branches") && init?.method === "GET") return Response.json(sites);
     if (!pathname.endsWith("/company_setup")) {
       otherWrites.push(pathname);
       return Response.json({ id: "new", ...body });
@@ -291,4 +317,103 @@ it("rejects duplicate material drafts irrespective of spaces and case", async ()
     "bereits vorhanden",
   );
   expect(request).not.toHaveBeenCalled();
+});
+
+it("sends a rename and plan together without a separate name write on conflict", async () => {
+  const state = open();
+  const edit = { ...input, name: "Neuer Name", organization: { branches: state.branches, regions } };
+  concurrentUpdate = true;
+  await expect(saveCompanyStep1(state, edit)).rejects.toThrow(conflict);
+  expect(request).toHaveBeenCalledOnce();
+  const [url, init] = request.mock.calls[0]!;
+  expect(String(url)).toContain("/rpc/tnc_save_company_settings");
+  expect(JSON.parse(String(init?.body))).toMatchObject({
+    p_company_id: "c",
+    p_expected_name: "Test",
+    p_expected_updated_at: "1",
+    p_name: "Neuer Name",
+    p_setup: { branch_drafts: { drafts: [], regions } },
+  });
+  expect(writes).toEqual([]);
+  expect(otherWrites).toEqual([]);
+  concurrentUpdate = false;
+  const saved = await saveCompanyStep1(state, edit);
+  expect(saved).toMatchObject({ companyName: "Neuer Name", regions, setupRevision: "2" });
+});
+
+it("removes a planned location including its regional link and never an existing one", async () => {
+  row = {
+    ...row!,
+    planned_branch_count: 3,
+    branch_drafts: {
+      drafts: [{ id: "draft-3", name: "Süd" }],
+      regions: [{ name: "Harz", branchIds: ["Nord", "draft-3"] }],
+    },
+  };
+  const state = open();
+  await expect(removePlannedBranch(state, "Nord")).rejects.toThrow(conflict);
+  expect(request).not.toHaveBeenCalled();
+  await removePlannedBranch(state, "draft-3");
+  const fresh = open();
+  expect(fresh.plannedBranchCount).toBe(2);
+  expect(fresh.branches.map((b) => b.id)).toEqual(["Nord", "West"]);
+  expect(fresh.regions).toEqual([{ name: "Harz", branchIds: ["Nord"] }]);
+  await expect(removePlannedBranch(state, "draft-3")).rejects.toThrow(conflict);
+});
+
+it("checks for newly saved sites even without a new setup revision before shrinking either plan", async () => {
+  row = {
+    ...row!,
+    planned_branch_count: 3,
+    branch_drafts: {
+      drafts: [{ id: "draft-3" }],
+      regions: [{ name: "Harz", branchIds: ["Nord", "draft-3"] }],
+    },
+  };
+  const stale = open();
+  const saved = [...sites, { id: "draft-3" }];
+  request.mockResolvedValueOnce(Response.json(saved));
+  await expect(removePlannedBranch(stale, "draft-3")).rejects.toThrow(conflict);
+  request.mockResolvedValueOnce(Response.json(saved));
+  await expect(saveCompanyStep1(stale, input)).rejects.toThrow(conflict);
+  expect(writes).toEqual([]);
+  expect(open().regions).toEqual(stale.regions);
+});
+
+it("refuses fewer sites than already saved even during onboarding with no regional managers", async () => {
+  const state = { ...open(), setupCompleted: false, useRegionalManagers: false };
+  await expect(saveCompanyStep1(state, { ...input, plannedBranchCount: 1, useRegionalManagers: false }))
+    .rejects.toThrow(/bereits erfassten Standorte/);
+  expect(request).not.toHaveBeenCalled();
+});
+
+it("rejects a registration if the plan changes after the preliminary check without falling back to insert", async () => {
+  const state = open();
+  const draft = { ...state.branches[0]!, id: "planned", name: "Ost", persisted: false };
+  concurrentUpdate = true;
+  await expect(saveCompanyBranch(state, draft)).rejects.toThrow(conflict);
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(String(request.mock.calls[1]![0])).toContain("/rpc/tnc_register_branch");
+  expect(otherWrites).toEqual([]);
+});
+
+it("uses a null revision and lets the server assign the ID when there is no setup or UUID", async () => {
+  row = null;
+  const state = { ...open(), industry: input.industry };
+  const draft = { ...state.branches[0]!, id: "planned", name: "Ost", persisted: false };
+  const saved = await saveCompanyBranch(state, draft);
+  const payload = JSON.parse(String(request.mock.calls[1]![1]?.body));
+  expect(payload.p_expected_updated_at).toBeNull();
+  expect(payload.p_branch).not.toHaveProperty("id");
+  expect(saved).toMatchObject({ name: "Ost", id: "new", persisted: true });
+});
+
+it("reports a conflict if the plan guard rejects removal after a concurrent registration", async () => {
+  row = { ...row!, planned_branch_count: 3 };
+  const state = open();
+  request.mockResolvedValueOnce(Response.json(sites))
+    .mockResolvedValueOnce(Response.json({ code: "40001" }, { status: 409 }));
+  await expect(removePlannedBranch(state, state.branches[2]!.id)).rejects.toThrow(conflict);
+  expect(row.planned_branch_count).toBe(3);
+  expect(request.mock.calls[1]![1]?.method).toBe("PATCH");
 });

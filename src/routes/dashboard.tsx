@@ -14,8 +14,7 @@ import { CompanyDashboard } from "@/components/company-dashboard";
 import { CompanySetupWizard } from "@/components/company-setup-wizard";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
-import { checkAccountAccess, type AccountAccess } from "@/lib/account-auth";
-import { loadCompanySetup, type CompanySetupState } from "@/lib/company-setup";
+import { SetupLoadFailure, useSetupAccess } from "@/components/setup-access";
 import { demoBranches, getSummary } from "@/lib/demo";
 import { getSetupSummary, loadSetup, type SetupState } from "@/lib/setup";
 
@@ -39,10 +38,7 @@ function Dashboard() {
   const navigate = useNavigate();
   const { demo } = Route.useSearch();
   const isDemo = demo === 1;
-  const [access, setAccess] = useState<AccountAccess | null>(null);
-  const [companySetup, setCompanySetup] = useState<CompanySetupState | null>(null);
-  const [companySetupLoading, setCompanySetupLoading] = useState(false);
-  const [companySetupError, setCompanySetupError] = useState("");
+  const { access, companySetup, setCompanySetup, failed, retry } = useSetupAccess();
   const [editingStep, setEditingStep] = useState<1 | 2 | 3 | null>(null);
   const [signingOut, setSigningOut] = useState(false);
   const [setup, setSetup] = useState<SetupState | null>(null);
@@ -51,35 +47,7 @@ function Dashboard() {
   const [profile, setProfile] = useState(false);
 
   useEffect(() => {
-    setSetup(loadSetup());
-    checkAccountAccess().then(setAccess).catch(() => setAccess({ kind: "anonymous" }));
-  }, []);
-
-  const reloadCompanySetup = (companyId: string, companyName: string) => {
-    setCompanySetupLoading(true);
-    setCompanySetupError("");
-    loadCompanySetup(companyId, companyName)
-      .then((loaded) => {
-        setCompanySetup(loaded);
-        setEditingStep(null);
-      })
-      .catch((err) => {
-        setCompanySetupError(
-          err instanceof Error ? err.message : "Die Unternehmensdaten konnten nicht geladen werden.",
-        );
-      })
-      .finally(() => setCompanySetupLoading(false));
-  };
-
-  useEffect(() => {
-    if (access?.kind === "company_member" && access.role === "leitung") {
-      reloadCompanySetup(access.companyId, access.companyName);
-    } else {
-      setCompanySetup(null);
-      setCompanySetupError("");
-      setCompanySetupLoading(false);
-      setEditingStep(null);
-    }
+    if (access?.kind === "anonymous") setSetup(loadSetup());
   }, [access]);
 
   const handleSignOut = async () => {
@@ -89,6 +57,8 @@ function Dashboard() {
     navigate({ to: "/anmelden", replace: true });
   };
 
+  if (failed) return <SetupLoadFailure retry={retry} />;
+  if (access?.kind === "admin") return <Navigate to="/administrator" replace />;
   if (!access) return <AppShell><p className="loading-note">Ihre Startseite wird geladen …</p></AppShell>;
 
   if (access.kind === "pending" || access.kind === "rejected" || access.kind === "no_access") {
@@ -106,26 +76,8 @@ function Dashboard() {
   }
 
   if (access.kind === "company_member" && access.role === "leitung") {
-    if (companySetupLoading || (!companySetup && !companySetupError)) {
+    if (!companySetup) {
       return <AppShell><p className="loading-note">Ihre Startseite wird geladen …</p></AppShell>;
-    }
-
-    if (companySetupError || !companySetup) {
-      return (
-        <AppShell>
-          <section className="setup-card dashboard-empty" role="alert">
-            <Info size={30} />
-            <h2>Startseite konnte nicht geladen werden</h2>
-            <p>{companySetupError || "Die Unternehmensdaten stehen aktuell nicht zur Verfügung."}</p>
-            <div className="setup-top-actions">
-              <Button type="button" variant="gold" onClick={() => reloadCompanySetup(access.companyId, access.companyName)}>
-                Erneut versuchen
-              </Button>
-              <SignOutButton />
-            </div>
-          </section>
-        </AppShell>
-      );
     }
 
     if (!companySetup.setupCompleted || editingStep !== null) {

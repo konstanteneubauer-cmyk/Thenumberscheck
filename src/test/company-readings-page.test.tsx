@@ -378,3 +378,64 @@ it("zeigt den vollständigen Stromstand beim Anzeigen und Bearbeiten", async () 
   fireEvent.click(screen.getByRole("button", { name: "Bearbeiten" }));
   expect(screen.getByLabelText("Wert (kWh)")).toHaveValue("1675,3337512");
 });
+
+it("restores unsaved corrections after a history or site refresh failed", async () => {
+  loadReadingSites.mockResolvedValue({ branches, materials: [] });
+  const row = {
+    id: "x",
+    reading_type: "strom",
+    unit: "kWh",
+    value: 20564,
+    recorded_at: "2026-11-30T23:00:00Z",
+    note: null,
+    material_id: null,
+    photo_path: null,
+  };
+  loadSiteReadings.mockResolvedValue({ readings: [row], next: null });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  renderPage(client);
+  fireEvent.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+  expect(screen.getByLabelText("Abgelesen am")).toHaveValue("2026-12-01T00:00");
+  fireEvent.change(screen.getByLabelText("Wert (kWh)"), { target: { value: "20565,88" } });
+  fireEvent.change(screen.getByLabelText("Notiz"), { target: { value: "Korrektur" } });
+  for (const [queryKey, mock] of [
+    ["site-readings", loadSiteReadings],
+    ["reading-sites", loadReadingSites],
+  ] as const) {
+    mock.mockRejectedValueOnce(new Error("offline"));
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: [queryKey] });
+    });
+    const retry = await screen.findByRole("button", { name: "Erneut versuchen" });
+    expect(screen.queryByLabelText("Wert (kWh)")).toBeNull();
+    fireEvent.click(retry);
+    expect(await screen.findByLabelText("Wert (kWh)")).toHaveValue("20565,88");
+    expect(screen.getByLabelText("Notiz")).toHaveValue("Korrektur");
+  }
+  expect(manageReading).not.toHaveBeenCalled();
+});
+
+it("sperrt die laufende Korrektur beim Ansichtswechsel und schließt sie nach Erfolg", async () => {
+  loadReadingSites.mockResolvedValue({ branches, materials: [] });
+  const row = {
+    id: "x", reading_type: "strom", unit: "kWh", value: 20564,
+    recorded_at: "2026-11-30T23:00:00Z", note: null, material_id: null, photo_path: null,
+  };
+  loadSiteReadings.mockResolvedValue({ readings: [row], next: null });
+  let release!: () => void;
+  manageReading.mockReturnValueOnce(new Promise<void>((resolve) => { release = resolve; }));
+  renderPage();
+  fireEvent.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+  fireEvent.change(screen.getByLabelText("Wert (kWh)"), { target: { value: "20565,88" } });
+  fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+  fireEvent.click(screen.getByRole("button", { name: "Neue Erfassung" }));
+  fireEvent.click(screen.getByRole("button", { name: "Verlauf" }));
+  const save = await screen.findByRole("button", { name: "Speichern" });
+  expect(save).toBeDisabled();
+  fireEvent.click(save);
+  loadSiteReadings.mockResolvedValue({ readings: [{ ...row, value: 20565.88 }], next: null });
+  await act(async () => release());
+  expect(await screen.findByText("20.565,88 kWh")).toBeInTheDocument();
+  expect(screen.queryByLabelText("Wert (kWh)")).toBeNull();
+  expect(manageReading).toHaveBeenCalledTimes(1);
+});

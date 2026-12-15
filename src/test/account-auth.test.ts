@@ -140,3 +140,10 @@ describe("registration and branch validation", () => {
     expect(validateBranchInput("Standort Mitte", "Thale", "420,5")).toEqual({ areaValue: 420.5 });
   });
 });
+it("distinguishes a setup network error from an anonymous visitor", async () => {
+  const visitor = mockClient({ user: null });
+  await expect(checkAccountAccess(visitor, { strict: true })).resolves.toEqual({ kind: "anonymous" });
+  const outage = new Error("offline");
+  visitor.auth.getUser = async () => ({ data: { user: null }, error: outage });
+  await expect(checkAccountAccess(visitor, { strict: true })).rejects.toBe(outage);
+});

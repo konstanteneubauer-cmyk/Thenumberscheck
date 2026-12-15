@@ -1,3 +1,4 @@
+import { isAuthSessionMissingError } from "@supabase/supabase-js";
 import { toNumber } from "./setup";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -50,9 +51,11 @@ export type AccountAuthClient = {
  */
 export async function checkAccountAccess(
   client: AccountAuthClient = supabase as unknown as AccountAuthClient,
+  options?: { strict: boolean },
 ): Promise<AccountAccess> {
   const { data: userData, error: userError } = await client.auth.getUser();
   const user = userData?.user;
+  if (options?.strict && userError && !isAuthSessionMissingError(userError)) throw userError;
   if (userError || !user) return { kind: "anonymous" };
 
   const { data: isAdmin, error: adminError } = await client.rpc("tnc_is_platform_admin");
@@ -64,6 +67,7 @@ export async function checkAccountAccess(
     .eq("user_id", user.id)
     .maybeSingle();
 
+  if (options?.strict && memberRes.error) throw memberRes.error;
   const membership = memberRes.data;
   if (
     !memberRes.error &&
@@ -76,6 +80,7 @@ export async function checkAccountAccess(
       .select("id, name")
       .eq("id", membership["company_id"])
       .single();
+    if (options?.strict && companyRes.error) throw companyRes.error;
     const companyName =
       !companyRes.error && typeof companyRes.data?.["name"] === "string"
         ? companyRes.data["name"]
@@ -95,6 +100,7 @@ export async function checkAccountAccess(
     .eq("user_id", user.id)
     .maybeSingle();
 
+  if (options?.strict && reqRes.error) throw reqRes.error;
   const req = reqRes.data;
   if (!reqRes.error && req && typeof req["company_name"] === "string") {
     if (req["status"] === "pending") {
@@ -163,6 +169,7 @@ export function formatDateDe(iso: string | null | undefined): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
   return date.toLocaleString("de-DE", {
+    timeZone: "Europe/Berlin",
     day: "2-digit",
     month: "2-digit",
     year: "numeric",

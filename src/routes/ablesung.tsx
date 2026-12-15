@@ -11,7 +11,8 @@ import {
   LogOut,
   ShieldX,
 } from "lucide-react";
-import { ReadingForm, ReadingHistory, type ReadingDraft } from "@/components/reading-form";
+import { ReaderHistoryPages } from "@/components/reader-history-pages";
+import { ReadingForm, type ReadingDraft } from "@/components/reading-form";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -327,7 +328,7 @@ function ReaderPage() {
           </div>
           {tab === "capture" && <RecentReadings branches={[workspace.branch]} />}
           {tab === "history" && (
-            <ReadingHistory branchName={workspace.branch.name} readings={workspace.readings} />
+            <ReaderHistoryPages userId={access.userId} workspace={workspace} />
           )}
         </>
       )}

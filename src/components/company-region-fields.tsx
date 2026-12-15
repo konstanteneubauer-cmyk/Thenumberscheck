@@ -53,7 +53,7 @@ export function useRegionPlan(state: CompanySetupState) {
   function changeBranches(value: string) {
     setBranchInput(value);
     const target = Number(value);
-    if (!state.setupCompleted || !Number.isInteger(target) || target < minimum || target > maximum) return;
+    if (!Number.isInteger(target) || target < minimum || target > maximum) return;
     expandRegions(regionCount, target);
     if (target <= pool.length) return;
     const extra = Array.from({ length: target - pool.length }, () => ({ ...emptyBranch(), persisted: false }));

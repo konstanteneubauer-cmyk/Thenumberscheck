@@ -1,3 +1,4 @@
+import { decimalSum } from "./decimal-quantity";
 import { recordLevel, type StockLevel } from "./stock-levels";
 import { meterUnit, savingsDay } from "./savings";
 import { toNumber } from "./setup";
@@ -31,7 +32,14 @@ export function meterMonth(
   month: string,
   metric: ComparisonMetric,
 ) {
-  const result = compareSites(sites, samples, month, metric);
+  if (metric.id !== "strom" && metric.id !== "wasser") {
+    const { groups } = stockComparisonGroups(sites, samples, month, metric);
+    return new Map(groups.flatMap(({ usage }) => [...monthRows(usage)]));
+  }
+  return monthRows(compareSites(sites, samples, month, metric));
+}
+
+function monthRows(result: ReturnType<typeof compareSites>) {
   const contributors = result.peers.map((row) => ({
     id: row.site.id,
     name: row.site.name,
@@ -42,8 +50,8 @@ export function meterMonth(
     result.reference === null
       ? null
       : {
-          amount: result.peers.reduce((sum, row) => sum + row.measured!.amount, 0),
-          size: result.peers.reduce((sum, row) => sum + row.size, 0),
+          amount: decimalSum(result.peers.map((row) => row.measured!.amount)),
+          size: decimalSum(result.peers.map((row) => row.size)),
           contributors,
         };
   return new Map(
@@ -63,7 +71,7 @@ export function meterMonth(
   );
 }
 
-export function stockMonthLevels(samples: Sample[], month: string, unit: string) {
+export function stockMonthLevels(samples: Sample[], month: string, unit?: string) {
   const latest = new Map<string, StockLevel<Sample>>();
   for (const sample of samples) {
     const time = Date.parse(sample.recorded_at);
@@ -74,10 +82,41 @@ export function stockMonthLevels(samples: Sample[], month: string, unit: string)
   const conflicts = new Set<string>();
   for (const [id, { reading }] of latest) {
     if (!reading) conflicts.add(id);
-    else if (reading.unit === unit && Number.isFinite(reading.value) && reading.value >= 0)
+    else if (
+      (unit === undefined || reading.unit === unit) &&
+      Number.isFinite(reading.value) &&
+      reading.value >= 0
+    )
       stocks.set(id, reading);
   }
   return { stocks, conflicts };
+}
+
+// Each location keeps its own last counted unit. A unit change at another site
+// must neither erase that balance nor introduce a different comparison unit.
+export function stockComparisonGroups(
+  sites: ComparisonSite[],
+  samples: Sample[],
+  month: string,
+  metric: ComparisonMetric,
+) {
+  const { stocks, conflicts } = stockMonthLevels(samples, month);
+  const fallback = stockUnitForMonth(samples, month, metric);
+  const byUnit = new Map<string, ComparisonSite[]>();
+  for (const site of sites) {
+    const unit = stocks.get(site.id)?.unit ?? fallback;
+    const group = byUnit.get(unit) ?? [];
+    group.push(site);
+    byUnit.set(unit, group);
+  }
+  const groups = [...byUnit].map(([unit, members]) => ({
+    unit,
+    members,
+    // Keep all observations. Filtering out a delivery or unit change within a
+    // site's own series would incorrectly treat its net decline as usage.
+    usage: compareSites(members, samples, month, { ...metric, unit }),
+  }));
+  return { stocks, conflicts, groups };
 }
 
 export function stockMonth(samples: Sample[], month: string, unit: string) {
@@ -182,7 +221,9 @@ export function readingDetails(
       const declined = priorMeter && entry.value < priorMeter.entry.value;
       const reviewOpening = monthBeforeDrop && monthBeforeDrop !== day.slice(0, 7);
       const amount =
-        priorMeter && !declined && !reviewOpening ? entry.value - priorMeter.entry.value : null;
+        priorMeter && !declined && !reviewOpening
+          ? decimalSum([entry.value, -priorMeter.entry.value])
+          : null;
       const row: ReadingDetail = {
         entry,
         day,
@@ -270,8 +311,8 @@ export function readingDetails(
       continue;
     }
     const referenceTotals = {
-      amount: group.reduce((sum, { row }) => sum + row.amount!, 0),
-      size: group.reduce((sum, { size }) => sum + size, 0),
+      amount: decimalSum(group.map(({ row }) => row.amount!)),
+      size: decimalSum(group.map(({ size }) => size)),
     };
     for (const { row } of group) {
       row.reference = referenceTotals.amount / referenceTotals.size;

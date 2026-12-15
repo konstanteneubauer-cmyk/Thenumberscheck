@@ -306,7 +306,25 @@ export function mergeMaterialsIntoMetrics(
     });
   }
 
+  base.items = uniqueMetricIds(base.items);
   return base;
+}
+
+// Old configurations can contain the same suggestion ID for two units.
+// Keep the original material references and only disambiguate form keys.
+export function uniqueMetricIds(items: CompanySetupMetricItem[]) {
+  const keys = new Set<string>();
+  return items.map((item) => {
+    let id = item.id;
+    if (keys.has(id)) {
+      const base = item.materialId ? "mat-" + item.materialId : id + "-" + item.unit;
+      id = base;
+      let index = 2;
+      while (keys.has(id)) id = base + "-" + index++;
+    }
+    keys.add(id);
+    return id === item.id ? item : { ...item, id };
+  });
 }
 
 export function resolveInitialCompanySetup(
@@ -364,7 +382,7 @@ export function resolveInitialCompanySetup(
     companyName: company.name,
     industry,
     plannedBranchCount,
-    useRegionalManagers: setupRow.setup_completed ? regions.length > 0 : Boolean(setupRow.use_regional_managers),
+    useRegionalManagers: !legacyPreset && Boolean(setupRow.use_regional_managers),
     regions,
     setupRevision: setupRow.updated_at,
     useBranchManagers: !legacyPreset && Boolean(setupRow.use_branch_managers),
@@ -392,7 +410,9 @@ export function validateCompanyStep1(form: {
   }
 
   const parsedBranches = Number(form.branches.trim());
-  if (!form.branches.trim() || !Number.isInteger(parsedBranches) || parsedBranches < 1) {
+  if (parsedBranches > 10_000) {
+    errors.branches = "Bitte geben Sie höchstens 10.000 Standorte ein.";
+  } else if (!form.branches.trim() || !Number.isInteger(parsedBranches) || parsedBranches < 1) {
     errors.branches = "Bitte geben Sie mindestens 1 Standort als ganze Zahl an.";
   }
 
@@ -501,6 +521,53 @@ async function writeSetup(
   return data.updated_at;
 }
 
+// A rename and the organization edit must commit together, even across tabs.
+async function writeCompanySettings(
+  state: CompanySetupState,
+  name: string,
+  setup: TablesUpdate<"company_setup">,
+) {
+  const failure = "Die Unternehmensdaten konnten nicht gespeichert werden.";
+  if (state.hasSavedSetupRow && !state.setupRevision) throw new Error(setupConflict);
+  const args = {
+    p_company_id: state.companyId,
+    p_expected_updated_at: state.setupRevision ?? null,
+    p_expected_name: state.companyName,
+    p_name: name,
+    p_setup: setup,
+  };
+  // Temporary local RPC type until the generated database types include this migration.
+  const client = supabase as unknown as {
+    rpc(fn: "tnc_save_company_settings", body: typeof args): PromiseLike<{
+      data: string | null;
+      error: { code?: string } | null;
+    }>;
+  };
+  const { data, error } = await client.rpc("tnc_save_company_settings", args);
+  if (error?.code === "40001" || error?.code === "23505") throw new Error(setupConflict);
+  if (error || typeof data !== "string" || !data) throw new Error(failure);
+  return data;
+}
+
+// A single saved location may leave company_setup.updated_at unchanged.
+// Before trimming a plan, check that it still contains every registered location.
+async function checkRemainingBranches(state: CompanySetupState, branches: CompanySetupBranch[]) {
+  const remaining = new Set(branches.map(({ id }) => id));
+  if (state.branches.every(({ id }) => remaining.has(id))) return;
+  const pageSize = 500;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await supabase
+      .from("branches")
+      .select("id")
+      .eq("company_id", state.companyId)
+      .order("id")
+      .range(offset, offset + pageSize - 1);
+    if (error || !data) throw new Error("Die gespeicherten Standorte konnten nicht geprüft werden.");
+    if (data.some(({ id }) => !remaining.has(id))) throw new Error(setupConflict);
+    if (data.length < pageSize) return;
+  }
+}
+
 export async function saveCompanyStep1(
   state: CompanySetupState,
   input: {
@@ -513,18 +580,13 @@ export async function saveCompanyStep1(
   },
 ): Promise<CompanySetupState> {
   const trimmedName = input.name.trim();
-  if (trimmedName !== state.companyName) {
-    await checkSetupRevision(state);
-    const { error: companyError } = await supabase
-      .from("companies")
-      .update({ name: trimmedName })
-      .eq("id", state.companyId);
-    if (companyError) throw new Error("Der Unternehmensname konnte nicht gespeichert werden.");
-  }
-
   const persisted = state.branches.filter((b) => b.persisted);
   const unsavedDrafts = (input.organization?.branches ?? state.branches).filter((b) => !b.persisted);
   const nextBranches = mergeDrafts(persisted, unsavedDrafts, input.plannedBranchCount);
+  if (nextBranches.length !== input.plannedBranchCount) {
+    throw new Error("Die Anzahl darf nicht kleiner als die Zahl der bereits erfassten Standorte sein.");
+  }
+  await checkRemainingBranches(state, nextBranches);
   const nextStep: 1 | 2 | 3 = state.setupCompleted ? state.currentStep : 2;
 
   const regions = input.useRegionalManagers
@@ -540,11 +602,7 @@ export async function saveCompanyStep1(
     ...(!state.setupCompleted && { current_step: nextStep }),
   };
 
-  const setupRevision = await writeSetup(
-    state,
-    values,
-    "Die Unternehmensdaten konnten nicht gespeichert werden.",
-  );
+  const setupRevision = await writeCompanySettings(state, trimmedName, values);
 
   return {
     ...state,
@@ -566,25 +624,77 @@ export async function saveCompanyStep2Draft(
   branches: CompanySetupBranch[],
   otherCapacityLabel: string,
   plannedBranchCount: number,
+  onPartialSave?: (branches: CompanySetupBranch[]) => void,
 ): Promise<CompanySetupState> {
-  const setupRevision = await writeSetup(
-    state,
-    {
-      planned_branch_count: plannedBranchCount,
-      other_capacity_label: otherCapacityLabel.trim(),
-      branch_drafts: serializeBranchPlan(branches, state.regions),
-      ...(!state.setupCompleted && { current_step: 2 }),
-    },
-    "Der Standortentwurf konnte nicht gespeichert werden.",
-  );
+  // Draft JSON only includes new cards. Save edits to already registered sites
+  // with the same optimistic checks as an individual card save.
+  const saved = [...branches];
+  const pending = branches.flatMap((b, index) => {
+    if (!b.persisted) return [];
+    if (!b.original) throw new Error(setupConflict);
+    const before = persistedBranch({ ...b.original, id: b.id, name: b.name });
+    const changed = b.city !== before.city || b.area !== before.area ||
+      b.postalCode !== before.postalCode || denominatorsFor(state.industry).some(
+        ({ key }) => (b.counts[key] ?? "") !== (before.counts[key] ?? ""),
+      );
+    if (!changed) return [];
+    if (Object.keys(validateBranch(b, state.industry)).length) {
+      throw new Error(`Bitte prüfen Sie die Angaben für „${b.name}“.`);
+    }
+    return [{ branch: b, index }];
+  });
+  if (pending.length) await checkSetupRevision(state);
+  let setupRevision: string;
+  try {
+    for (const { branch, index } of pending) saved[index] = await persistBranch(state, branch);
+    setupRevision = await writeSetup(
+      state,
+      {
+        planned_branch_count: plannedBranchCount,
+        other_capacity_label: otherCapacityLabel.trim(),
+        branch_drafts: serializeBranchPlan(saved, state.regions),
+        ...(!state.setupCompleted && { current_step: 2 }),
+      },
+      "Der Standortentwurf konnte nicht gespeichert werden.",
+    );
+  } catch (error) {
+    if (pending.length) onPartialSave?.(saved);
+    throw error;
+  }
 
   return {
     ...state,
     setupRevision,
     plannedBranchCount,
     otherCapacityLabel: otherCapacityLabel.trim(),
-    branches,
+    branches: saved,
     currentStep: state.setupCompleted ? state.currentStep : 2,
+    hasSavedSetupRow: true,
+  };
+}
+
+// A confirmed removal only changes the saved plan. Unsaved fields on other
+// cards stay in the form and existing locations cannot be removed here.
+export async function removePlannedBranch(state: CompanySetupState, id: string) {
+  const removed = state.branches.find((item) => item.id === id);
+  if (!removed || removed.persisted || state.branches.length <= 1) throw new Error(setupConflict);
+  const branches = state.branches.filter((item) => item.id !== id);
+  await checkRemainingBranches(state, branches);
+  const regions = normalizeRegions(state.regions, branches);
+  const setupRevision = await writeSetup(
+    state,
+    {
+      planned_branch_count: branches.length,
+      branch_drafts: serializeBranchPlan(branches, regions),
+    },
+    "Der Standort konnte nicht aus der Planung entfernt werden.",
+  );
+  return {
+    ...state,
+    setupRevision,
+    branches,
+    regions,
+    plannedBranchCount: branches.length,
     hasSavedSetupRow: true,
   };
 }
@@ -603,23 +713,58 @@ async function persistBranch(
   }
   const postalCode = resolvedPostalCode(branch.city, branch.postalCode);
   if (!postalCode && (postalOptions(branch.city).length > 1 || branch.postalCode)) throw new Error(`Bitte die PLZ für „${branch.name}“ auswählen oder prüfen.`);
+  // An industry change hides the previous capacity fields. Preserve them in
+  // storage but still allow a user to clear an optional field of this industry.
+  const original = branch.original?.capacity_counts;
+  const capacities: Record<string, Json> =
+    original && typeof original === "object" && !Array.isArray(original)
+      ? { ...(original as Record<string, Json>) }
+      : {};
+  // An existing draft can already have values from a previous industry
+  // before its first insert. Carry forward only known, valid capacity fields.
+  if (!branch.persisted) {
+    for (const industry of industries) {
+      Object.assign(capacities, serializeCapacityCounts(branch.counts, industry));
+    }
+  }
+  for (const { key } of denominatorsFor(state.industry)) delete capacities[key];
   const values = {
     postal_code: postalCode || null,
     city: branch.city.trim(),
     area_sqm: toNumber(branch.area),
-    capacity_counts: serializeCapacityCounts(branch.counts, state.industry),
+    capacity_counts: { ...capacities, ...serializeCapacityCounts(branch.counts, state.industry) },
   };
-  const table = supabase.from("branches");
-  const columns = "id,name,city,postal_code,area_sqm,capacity_counts";
-  const write = () => {
-    if (!branch.persisted) {
-      return table.insert({
+  if (!branch.persisted) {
+    // Registration and plan edits take the same lock on the server. An earlier
+    // read in checkSetupRevision cannot protect a draft removed in between.
+    if (state.hasSavedSetupRow && !state.setupRevision) throw new Error(setupConflict);
+    const args = {
+      p_company_id: state.companyId,
+      p_expected_updated_at: state.setupRevision ?? null,
+      p_branch: {
         ...values,
         company_id: state.companyId,
         name: branch.name.trim(),
         ...(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(branch.id) && { id: branch.id }),
-      });
+      },
+    };
+    const client = supabase as unknown as {
+      rpc(fn: "tnc_register_branch", body: typeof args): PromiseLike<{
+        data: Omit<DbBranchRow, "company_id"> | null;
+        error: { code?: string } | null;
+      }>;
+    };
+    const { data, error } = await client.rpc("tnc_register_branch", args);
+    if (error?.code === "40001") throw new Error(setupConflict);
+    if (error || !data?.id || !data.name) {
+      throw new Error(`Standort „${branch.name}“ konnte nicht gespeichert werden.`);
     }
+    return persistedBranch(data);
+  }
+
+  const table = supabase.from("branches");
+  const columns = "id,name,city,postal_code,area_sqm,capacity_counts";
+  const write = () => {
     // A branch save does not necessarily change company_setup.updated_at. Check
     // all stored fields in the UPDATE itself, including nulls and the full JSONB.
     const before = branch.original;
@@ -638,7 +783,7 @@ async function persistBranch(
     return update;
   };
   const { data, error } = await write().select(columns).maybeSingle();
-  if (branch.persisted && !error && !data) {
+  if (!error && !data) {
     throw new Error(
       `Standort „${branch.name}“ wurde zwischenzeitlich geändert. Bitte laden Sie die Seite neu.`,
     );

@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, Navigate, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Building2, Layers, MapPin, Users, ArrowRight, Store, ChartNoAxesColumnIncreasing, Check, UserRound, ChevronRight, Info } from "lucide-react";
 import { AppShell, SetupProgress } from "@/components/app-shell";
@@ -7,8 +7,7 @@ import { AccessStatusCard, CompanyBranchesView } from "@/components/cloud-worksp
 import { CompanySetupWizard } from "@/components/company-setup-wizard";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
-import { checkAccountAccess, type AccountAccess } from "@/lib/account-auth";
-import { loadCompanySetup, type CompanySetupState } from "@/lib/company-setup";
+import { SetupLoadFailure, useSetupAccess } from "@/components/setup-access";
 import { companySchema, industries, draftKey } from "@/lib/demo";
 import { loadSetup } from "@/lib/setup";
 
@@ -21,9 +20,7 @@ export const Route = createFileRoute("/einrichtung")({
 
 function EinrichtungPage() {
   const navigate = useNavigate();
-  const [access, setAccess] = useState<AccountAccess | null>(null);
-  const [companySetup, setCompanySetup] = useState<CompanySetupState | null>(null);
-  const [companySetupError, setCompanySetupError] = useState("");
+  const { access, companySetup, setCompanySetup, failed, retry } = useSetupAccess();
   const [signingOut, setSigningOut] = useState(false);
   const [form, setForm] = useState({ name: "", industry: "", branches: "", regional: false });
   const [ready, setReady] = useState(false);
@@ -32,18 +29,10 @@ function EinrichtungPage() {
   const [saved, setSaved] = useState(false);
   const [complete, setComplete] = useState(false);
   useEffect(() => {
+    if (access?.kind !== "anonymous") return;
     try { const raw = localStorage.getItem(draftKey); if (raw) { const result = companySchema.safeParse(JSON.parse(raw)); if (result.success) { setForm({ ...result.data, branches: String(result.data.branches) }); setSaved(true); } else { const partial = JSON.parse(raw); if (typeof partial.name === "string" && typeof partial.industry === "string" && typeof partial.branches === "string" && typeof partial.regional === "boolean") { setForm(partial); setSaved(true); } } } } catch { /* An unavailable local draft does not block setup. */ }
     setComplete(loadSetup().status === "complete");
     setReady(true);
-    checkAccountAccess().then(setAccess).catch(() => setAccess({ kind: "anonymous" }));
-  }, []);
-
-  useEffect(() => {
-    if (access?.kind !== "company_member" || access.role !== "leitung") return;
-    setCompanySetupError("");
-    loadCompanySetup(access.companyId, access.companyName)
-      .then(setCompanySetup)
-      .catch((err) => setCompanySetupError(err instanceof Error ? err.message : "Die Einrichtung konnte nicht geladen werden."));
   }, [access]);
 
   useEffect(() => { if (ready) { try { localStorage.setItem(draftKey, JSON.stringify(form)); } catch { /* The prototype remains usable without storage. */ } } }, [form, ready]);
@@ -54,6 +43,12 @@ function EinrichtungPage() {
     setSigningOut(false);
     navigate({ to: "/anmelden", replace: true });
   };
+
+  if (failed) return <SetupLoadFailure retry={retry} />;
+  if (!access || (access.kind === "anonymous" && !ready)) {
+    return <AppShell><p className="loading-note">Einrichtung wird geladen …</p></AppShell>;
+  }
+  if (access.kind === "admin") return <Navigate to="/administrator" replace />;
 
   if (access?.kind === "pending" || access?.kind === "rejected" || access?.kind === "no_access") {
     return (
@@ -74,9 +69,6 @@ function EinrichtungPage() {
   }
 
   if (access?.kind === "company_member" && access.role === "leitung") {
-    if (companySetupError) {
-      return <AppShell><p className="field-error" role="alert">{companySetupError}</p></AppShell>;
-    }
     if (!companySetup) {
       return <AppShell><p className="loading-note">Einrichtung wird geladen …</p></AppShell>;
     }

@@ -345,3 +345,45 @@ it("ignores an inactive article in weekly checks, shortages, consumption and pri
   expect(list).toBeEmptyDOMElement();
   expect(screen.queryByText(/Handseife/)).toBeNull();
 });
+
+it("keeps the previous common checkpoint visible after just one site reports again", async () => {
+  const values = sites.flatMap(({ id }, index) =>
+    series(id, ["11-02", "11-16"], [0, index ? 1000 : 2000]),
+  );
+  const list = await show([...values, ...series("Innenstadt", ["11-23"], [3000])]);
+  expect(list).toHaveTextContent("390,00 €");
+  expect(list).toHaveTextContent("02.11.2026 bis 16.11.2026");
+  expect(list).toHaveTextContent("Neuere Einzelablesungen");
+  expect(list).not.toHaveTextContent("Jahreshochrechnung");
+});
+
+it("keeps a sustained meter warning when the ordinary weeks are more than five months old", async () => {
+  const days = Array.from({ length: 32 }, (_, i) =>
+    new Date(Date.UTC(2026, 4, 4 + 7 * i)).toISOString().slice(5, 10),
+  );
+  const list = await show(
+    series(
+      "Innenstadt",
+      days,
+      days.map((_, i) => 400 * Math.min(i, 4) + 600 * Math.max(i - 4, 0)),
+    ),
+    1,
+  );
+  expect(list).toHaveTextContent("07.12.2026 · +50 %");
+  expect(within(list).getAllByRole("link", { name: "Stromverbrauch prüfen" })).toHaveLength(2);
+});
+
+it("displays the actual per-unit saving on both sides of the dashboard", async () => {
+  const values = sites.flatMap(({ id }) =>
+    series(id, ["12-01", "12-14"], [2000, 1000], "betriebsmittel"),
+  );
+  const list = await show(values, 3, "0,39", [soap], {
+    standard: "0,052",
+    branches: { Nord: "0,051" },
+  });
+  expect(list).toHaveTextContent("1,00 €");
+  expect(list).toHaveTextContent("0,001 € je Flasche");
+  expect(screen.getByText("0,052 € netto")).toBeTruthy();
+  expect(screen.getByText("0,051 € netto")).toBeTruthy();
+  expect(screen.getByText("0,001 € je Flasche möglich")).toBeTruthy();
+});

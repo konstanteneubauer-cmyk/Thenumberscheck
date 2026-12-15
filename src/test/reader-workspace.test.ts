@@ -117,7 +117,7 @@ describe("reader workspace rules", () => {
       reading_type: "strom",
       value: 123.45,
       unit: "kWh",
-      recorded_at: new Date(past).toISOString(),
+      recorded_at: "2026-12-01T09:30:00.000Z",
       note: "Kontrolle",
     });
   });

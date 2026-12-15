@@ -142,3 +142,63 @@ it("saves pending and confirmed materials with their chosen units and loads them
   expect(names[1]).toHaveValue("Entwurf");
   expect(materials).toHaveLength(3);
 });
+
+it("keeps the existing bottle price independent from a new litre suggestion", () => {
+  const state = resolveInitialCompanySetup({ id: "c", name: "Test" }, null, [], []);
+  state.industry = "Fitnessstudio";
+  state.setupCompleted = true;
+  state.metrics = {
+    industry: "Restaurant / Gastronomie",
+    groups: { strom: true, wasser: true, betriebsmittel: true, zusatz: true },
+    items: [
+      {
+        id: "betriebsmittel-reinigungsmittel",
+        group: "betriebsmittel",
+        materialId: "cleaner",
+        name: "Reinigungsmittel",
+        unit: "Flaschen",
+        active: true,
+        tariff: { standard: "3,55", branches: {} },
+      },
+    ],
+  };
+  const page = render(
+    <QueryClientProvider client={new QueryClient()}>
+      <CompanySetupWizard
+        state={state}
+        initialStep={3}
+        onCompleted={vi.fn()}
+        onStateChange={vi.fn()}
+        onSignOut={vi.fn()}
+      />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(page.getByRole("button", { name: "Vorschläge für Fitnessstudio übernehmen" }));
+  const [litres, bottles] = page.getAllByLabelText("Preis für Reinigungsmittel für alle Standorte");
+  fireEvent.change(litres!, { target: { value: "1,76" } });
+  expect(litres).toHaveValue("1,76");
+  expect(bottles).toHaveValue("3,55");
+});
+
+it("offers the regional assignment fields as soon as regional management is enabled", () => {
+  const state = resolveInitialCompanySetup({ id: "c", name: "Test" }, null, [], []);
+  const page = render(
+    <QueryClientProvider client={new QueryClient()}>
+      <CompanySetupWizard
+        state={state}
+        initialStep={1}
+        onCompleted={vi.fn()}
+        onStateChange={vi.fn()}
+        onSignOut={vi.fn()}
+      />
+    </QueryClientProvider>,
+  );
+  fireEvent.change(page.getByLabelText(/Anzahl Ihrer Standorte/), { target: { value: "2" } });
+  fireEvent.click(page.getAllByRole("button", { name: "Ja" })[0]!);
+  expect(page.getByText(/Noch keine Region angelegt/)).toBeVisible();
+  fireEvent.change(page.getByLabelText("Anzahl der Regionalleitungen"), {
+    target: { value: "2" },
+  });
+  expect(page.getByLabelText("Name der Region 2")).toBeVisible();
+  expect(page.getByText("0 von 2 zugeordnet")).toBeVisible();
+});
