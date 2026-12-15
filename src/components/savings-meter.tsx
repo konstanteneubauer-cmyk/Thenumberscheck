@@ -155,7 +155,7 @@ export function SavingsMeter({
                 <>
                   <p>{euro(saving)} × 12 Monate</p>
                   <p>Bei gleichbleibendem Mehrverbrauch gegenüber {best?.site.name}.</p>
-                  <p>Gesamtübersicht = Ø der vollständigen, berechenbaren Monate × 12.</p>
+                  <p>Gesamtübersicht = Ø der Monate mit berechenbarem Betrag × 12.</p>
                 </>
               }
             />

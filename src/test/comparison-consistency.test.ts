@@ -66,7 +66,8 @@ it.each(["22", "30"])(
     expect(region.potential).toBe(117);
     expect(reports[0]!.strom.total).toBe(117);
     expect(reports.map((r) => r.strom.rows[0]!.amount)).toEqual([500, 100]);
-    expect(overview(reports)).toMatchObject({ annualCount: 1, annual: 1404 });
+    expect(reports[1]!.total).toBe(0);
+    expect(overview(reports)).toMatchObject({ annualCount: 2, annual: 702 });
   },
 );
 
@@ -80,7 +81,7 @@ it("carries a missing first forward using the actual last reading across New Yea
   const reports = savingsReports(settings, readings, [next, "2027-01"], "2027-01-12");
   expect(reports.map((r) => r.wasser.rows[0]!.amount)).toEqual([20, 20]);
   expect(reports[1]!.wasser.rows[0]!.measured?.from).toBe("2026-12-28");
-  expect(overview(reports).annual).toBeNull();
+  expect(overview(reports)).toMatchObject({ annualCount: 2, annualBase: 32.5, annual: 195 });
 });
 
 it("keeps an empty month out of the annual base while preserving an actual zero month", () => {
@@ -106,9 +107,9 @@ it("keeps an empty month out of the annual base while preserving an actual zero 
   );
   expect(overview(partial)).toMatchObject({
     total: 78,
-    annualBase: 39,
+    annualBase: 78,
     annual: 468,
-    annualCount: 1,
+    annualCount: 2,
   });
 });
 

@@ -111,12 +111,56 @@ it("keeps the conversion to litres separate from the tariff per cubic metre", ()
   expect(cost).toContain("0,006 m³ − 0,001 m³ ≈ 0,005 m³ ≈ 5 Liter");
   expect(cost).toContain("0,005 m³ × 2 €/m³");
   expect(cost).toContain("0,01 €");
-  expect(hint(4)).toContain("vollständigen, berechenbaren Monate");
+  expect(hint(4)).toContain("Gesamtübersicht = Ø der Monate mit berechenbarem Betrag × 12.");
 });
 
 function total(data: ReturnType<typeof reports>) {
   render(<SavingsTotal reports={data} options={[]} onRange={() => {}} onMonth={() => {}} />);
 }
+
+it("projects the four displayed amounts despite gaps in individual measurements", () => {
+  const months = ["2026-09", "2026-10", "2026-11", "2026-12"];
+  const amounts = [
+    [67.04, 7.27, 35.13],
+    [212.07, 24.29, 0],
+    [387.42, 27.26, 17.99],
+    [25.68, 129.89, 15.92],
+  ];
+  const data = savingsReports(settings, [], months, "2026-12-15").map((report, i) => ({
+    ...report,
+    values: amounts[i]!,
+    total: [109.44, 236.36, 432.67, 171.49][i]!,
+  }));
+  total(data);
+  const annual = document.querySelector(".sp-total > div:last-child .sp-value")!;
+  expect(annual).toHaveTextContent("2.849,88 €");
+  fireEvent.focus(annual);
+  const formula = screen.getByRole("tooltip");
+  expect(formula).toHaveTextContent("September bis Dezember 2026");
+  expect(formula).toHaveTextContent("692,21 €");
+  expect(formula).toHaveTextContent("188,71 €");
+  expect(formula).toHaveTextContent("69,04 €");
+  expect(formula).toHaveTextContent("949,96 € ÷ 4 × 12");
+  expect(formula).toHaveTextContent("2.849,88 €");
+});
+
+it("waits for the first calendar month to close even when an amount is already available", () => {
+  const points = series("strom", [0, 0], [200, 100], "14T06:00");
+  const reportOn = (day: string) => savingsReports(settings, points, [month], day);
+  const view = (day: string) => (
+    <SavingsTotal reports={reportOn(day)} options={[]} onRange={() => {}} onMonth={() => {}} />
+  );
+  const { rerender } = render(view("2026-11-30"));
+  const annual = () => document.querySelector(".sp-total > div:last-child .sp-value")!;
+  expect(document.querySelector(".sp-total > div:nth-child(4) .sp-value")).toHaveTextContent(
+    "39,00 €",
+  );
+  expect(annual()).toHaveTextContent("–");
+  rerender(view("2026-12-01"));
+  expect(annual()).toHaveTextContent("468,00 €");
+  fireEvent.focus(annual());
+  expect(screen.getByRole("tooltip")).toHaveTextContent("39,00 € ÷ 1 × 12");
+});
 
 it("shows only the month used for the annual calculation", () => {
   total(reports(series("strom", [0, 0], [200, 100])));

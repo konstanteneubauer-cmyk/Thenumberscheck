@@ -100,6 +100,7 @@ export function SavingsTotal({
     .filter((r) => r.total !== null && r.total > 0)
     .sort((a, b) => b.total! - a.total!)[0];
   const partial = reports.some((r) => !r.complete);
+  const includesCurrent = reports.some((r) => !r.closed && r.total !== null);
   const period = periodLabel(first, last);
   const amountTable = (
     title: string,
@@ -190,12 +191,15 @@ export function SavingsTotal({
           value={euro(annual)}
           note={
             annualBase === null
-              ? "Keine berechenbaren Werte"
-              : "Basis: " + annualCount + (annualCount === 1 ? " Monat" : " Monate")
+              ? "Ab dem ersten Monatsabschluss"
+              : "Basis: " +
+                annualCount +
+                (annualCount === 1 ? " Monat" : " Monate") +
+                (includesCurrent ? " · vorläufig" : "")
           }
           formula={
             annualBase === null ? (
-              "0 vollständige, berechenbare Monate"
+              "Die Hochrechnung beginnt mit dem ersten abgeschlossenen Monat mit berechenbarem Betrag."
             ) : (
               <>
                 <b>{annualPeriod(annualMonths)} · Alle Standorte</b>
