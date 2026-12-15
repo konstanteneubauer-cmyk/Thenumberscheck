@@ -3,6 +3,7 @@ import { postalOptions, resolvedPostalCode } from "./postal-codes";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 import { industries } from "./demo";
+import { normalizeRegions, type CompanyRegion } from "./company-regions";
 import {
   defaultMetrics,
   denominatorsFor,
@@ -39,6 +40,8 @@ export type CompanySetupState = {
   industry: string;
   plannedBranchCount: number | null;
   useRegionalManagers: boolean;
+  regions?: CompanyRegion[];
+  setupRevision?: string | undefined;
   useBranchManagers: boolean;
   otherCapacityLabel: string;
   branches: CompanySetupBranch[];
@@ -79,6 +82,7 @@ export type DbCompanySetupRow = {
   use_regional_managers: boolean;
   use_branch_managers: boolean;
   other_capacity_label: string;
+  updated_at?: string;
   branch_drafts: unknown;
   metric_config: unknown;
   current_step: number;
@@ -128,9 +132,20 @@ function parseDraftBranches(raw: unknown): CompanySetupBranch[] {
   return drafts;
 }
 
-function isBranchEmpty(branch: CompanySetupBranch): boolean {
-  const values = [branch.name, branch.city, branch.area, ...Object.values(branch.counts)];
-  return values.every((v) => !v.trim());
+export function canTrimBranch(branch: CompanySetupBranch): boolean {
+  const values = [branch.name, branch.city, branch.postalCode ?? "", branch.area, ...Object.values(branch.counts)];
+  return !branch.persisted && values.every(value => !value.trim());
+}
+
+// Only empty placeholders may be removed. Use the same rule for preview and persistence.
+export function trimBranchPlan(branches: CompanySetupBranch[], count: number) {
+  let excess = branches.length - count;
+  if (excess <= 0) return branches;
+  return [...branches].reverse().filter(branch => {
+    if (excess <= 0 || !canTrimBranch(branch)) return true;
+    excess--;
+    return false;
+  }).reverse();
 }
 
 export function mergePersistedAndDraftBranches(
@@ -139,7 +154,7 @@ export function mergePersistedAndDraftBranches(
   plannedCount: number | null,
 ): CompanySetupBranch[] {
   const persistedIds = new Set(dbBranches.map((b) => b.id));
-  const merged: CompanySetupBranch[] = dbBranches.map((b) => ({
+  let merged: CompanySetupBranch[] = dbBranches.map((b) => ({
     id: b.id,
     persisted: true,
     name: b.name,
@@ -156,11 +171,7 @@ export function mergePersistedAndDraftBranches(
   }
 
   if (plannedCount !== null && plannedCount >= 1) {
-    for (let index = merged.length - 1; index >= 0 && merged.length > plannedCount; index--) {
-      const branch = merged[index];
-      if (!branch || branch.persisted) continue;
-      if (isBranchEmpty(branch)) merged.splice(index, 1);
-    }
+    merged = trimBranchPlan(merged, plannedCount);
     while (merged.length < plannedCount) {
       merged.push({ ...emptyBranch(), persisted: false });
     }
@@ -308,8 +319,13 @@ export function resolveInitialCompanySetup(
       : dbBranches.length > 0
         ? dbBranches.length
         : null;
-  const draftBranches = parseDraftBranches(setupRow.branch_drafts);
+  // Before regional assignments, branch_drafts was just the array of unfinished sites.
+  const stored = setupRow.branch_drafts;
+  const plan = stored && typeof stored === "object" && !Array.isArray(stored)
+    ? stored as Record<string, unknown> : null;
+  const draftBranches = parseDraftBranches(plan ? plan["drafts"] : stored);
   const branches = mergePersistedAndDraftBranches(dbBranches, draftBranches, plannedBranchCount);
+  const regions = setupRow.use_regional_managers ? normalizeRegions(plan?.["regions"], branches) : [];
   const storedMetrics = parseStoredMetricConfig(setupRow.metric_config);
   const metrics =
     industry || storedMetrics || dbMaterials.length > 0
@@ -324,6 +340,8 @@ export function resolveInitialCompanySetup(
     industry,
     plannedBranchCount,
     useRegionalManagers: Boolean(setupRow.use_regional_managers),
+    regions,
+    setupRevision: setupRow.updated_at,
     useBranchManagers: Boolean(setupRow.use_branch_managers),
     otherCapacityLabel: typeof setupRow.other_capacity_label === "string" ? setupRow.other_capacity_label : "",
     branches,
@@ -399,8 +417,8 @@ export async function loadCompanySetup(companyId: string, fallbackName: string):
   );
 }
 
-function serializeDraftBranches(branches: CompanySetupBranch[]): NonNullable<Json> {
-  return branches
+function serializeBranchPlan(branches: CompanySetupBranch[], regions: CompanyRegion[] = []): NonNullable<Json> {
+  const drafts = branches
     .filter((b) => !b.persisted)
     .map((b) => ({
       id: b.id,
@@ -409,7 +427,9 @@ function serializeDraftBranches(branches: CompanySetupBranch[]): NonNullable<Jso
       postalCode: b.postalCode ?? "",
       area: b.area,
       counts: b.counts,
-    })) as unknown as NonNullable<Json>;
+    }));
+  // Keep the original format for companies without regions. Never duplicate saved branch data.
+  return regions.length ? { drafts, regions: normalizeRegions(regions, branches) } : drafts;
 }
 
 export async function saveCompanyStep1(
@@ -420,6 +440,7 @@ export async function saveCompanyStep1(
     plannedBranchCount: number;
     useRegionalManagers: boolean;
     useBranchManagers: boolean;
+    organization?: { branches: CompanySetupBranch[]; regions: CompanyRegion[] };
   },
 ): Promise<CompanySetupState> {
   const trimmedName = input.name.trim();
@@ -442,25 +463,33 @@ export async function saveCompanyStep1(
       area_sqm: b.area.trim() ? toNumber(b.area) : null,
       capacity_counts: b.counts,
     }));
-  const unsavedDrafts = state.branches.filter((b) => !b.persisted);
+  const unsavedDrafts = (input.organization?.branches ?? state.branches).filter((b) => !b.persisted);
   const nextBranches = mergePersistedAndDraftBranches(persistedRows, unsavedDrafts, input.plannedBranchCount);
   const nextStep: 1 | 2 | 3 = state.setupCompleted ? state.currentStep : 2;
 
-  const { error: setupError } = await supabase.from("company_setup").upsert(
-    {
-      company_id: state.companyId,
-      industry: input.industry,
-      planned_branch_count: input.plannedBranchCount,
-      use_regional_managers: input.useRegionalManagers,
-      use_branch_managers: input.useBranchManagers,
-      other_capacity_label: state.otherCapacityLabel,
-      branch_drafts: serializeDraftBranches(nextBranches),
-      current_step: nextStep,
-      setup_completed: state.setupCompleted,
-    },
-    { onConflict: "company_id" },
-  );
-  if (setupError) throw new Error("Die Unternehmensdaten konnten nicht gespeichert werden.");
+  const regions = input.useRegionalManagers
+    ? normalizeRegions(input.organization?.regions ?? state.regions, nextBranches)
+        .map(region => ({ ...region, name: region.name.trim() }))
+    : [];
+  const values = {
+    industry: input.industry,
+    planned_branch_count: input.plannedBranchCount,
+    use_regional_managers: input.useRegionalManagers,
+    use_branch_managers: input.useBranchManagers,
+    other_capacity_label: state.otherCapacityLabel,
+    branch_drafts: serializeBranchPlan(nextBranches, regions),
+    current_step: nextStep,
+    setup_completed: state.setupCompleted,
+  };
+
+  // A stale settings form must not silently overwrite a newer distribution or new site.
+  const setup = supabase.from("company_setup");
+  const write = state.setupCompleted && state.setupRevision
+    ? setup.update(values).eq("company_id", state.companyId).eq("updated_at", state.setupRevision)
+    : setup.upsert({ company_id: state.companyId, ...values }, { onConflict: "company_id" });
+  const { data, error } = await write.select("updated_at").maybeSingle();
+  if (error) throw new Error("Die Unternehmensdaten konnten nicht gespeichert werden.");
+  if (!data) throw new Error("Die Einstellungen wurden zwischenzeitlich geändert. Bitte laden Sie die Seite neu.");
 
   return {
     ...state,
@@ -470,6 +499,8 @@ export async function saveCompanyStep1(
     useRegionalManagers: input.useRegionalManagers,
     useBranchManagers: input.useBranchManagers,
     branches: nextBranches,
+    regions,
+    setupRevision: data.updated_at,
     currentStep: nextStep,
     hasSavedSetupRow: true,
   };
@@ -489,7 +520,7 @@ export async function saveCompanyStep2Draft(
       use_regional_managers: state.useRegionalManagers,
       use_branch_managers: state.useBranchManagers,
       other_capacity_label: otherCapacityLabel.trim(),
-      branch_drafts: serializeDraftBranches(branches),
+      branch_drafts: serializeBranchPlan(branches, state.regions),
       current_step: state.setupCompleted ? state.currentStep : 2,
       setup_completed: state.setupCompleted,
     },
@@ -573,7 +604,7 @@ export async function saveCompanyStep2Complete(
       use_regional_managers: state.useRegionalManagers,
       use_branch_managers: state.useBranchManagers,
       other_capacity_label: otherCapacityLabel.trim(),
-      branch_drafts: [] as unknown as NonNullable<Json>,
+      branch_drafts: serializeBranchPlan(persistedBranches, state.regions),
       current_step: nextStep,
       setup_completed: state.setupCompleted,
     },
@@ -713,7 +744,7 @@ export async function saveCompanyStep3Complete(
       use_regional_managers: state.useRegionalManagers,
       use_branch_managers: state.useBranchManagers,
       other_capacity_label: state.otherCapacityLabel,
-      branch_drafts: serializeDraftBranches(state.branches),
+      branch_drafts: serializeBranchPlan(state.branches, state.regions),
       metric_config: metricConfig,
       current_step: 3,
       setup_completed: true,

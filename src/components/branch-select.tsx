@@ -1,3 +1,11 @@
+import { useState } from "react";
+import { ChevronDown } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Select,
   SelectContent,
@@ -48,5 +56,56 @@ export function BranchSelect({
         ))}
       </SelectContent>
     </Select>
+  );
+}
+
+// The single-choice Select closes on each pick. Keep its appearance and use
+// checkbox menu items for assigning several sites without reopening the menu.
+export function BranchMultiSelect({
+  branches, label, index, owners, names, count, onChange, disabled,
+}: {
+  branches: BranchSelectProps["branches"];
+  label: string;
+  index: number;
+  owners: ReadonlyMap<string, number>;
+  names: string[];
+  count: number;
+  onChange: (id: string, checked: boolean) => void;
+  disabled: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const title = count === 0 ? "Standorte auswählen" : count === 1 ? "1 Standort" : count + " Standorte";
+  return (
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenuTrigger
+        type="button"
+        className="branch-select-trigger region-select"
+        aria-label={label + " · " + title}
+        disabled={disabled || !branches.length}
+      >
+        {title}
+        <ChevronDown size={17} aria-hidden="true" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent className="branch-select-menu region-menu" align="end" collisionPadding={12}>
+        {open && branches.map(branch => {
+          const owner = owners.get(branch.id);
+          const taken = owner !== undefined && owner !== index;
+          return (
+            <DropdownMenuCheckboxItem
+              key={branch.id}
+              checked={owner === index}
+              disabled={taken}
+              onSelect={event => event.preventDefault()}
+              onCheckedChange={checked => onChange(branch.id, checked === true)}
+            >
+              <span>
+                {branch.name}{branch.city && branch.city !== branch.name ? " · " + branch.city : ""}
+                {taken && <small>Zugeordnet zu {names[owner]}</small>}
+              </span>
+            </DropdownMenuCheckboxItem>
+          );
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
