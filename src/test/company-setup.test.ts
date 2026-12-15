@@ -84,6 +84,32 @@ describe("company-setup (zentrale Einrichtung pro Unternehmen)", () => {
     expect(state.branches[1]?.name).toBe("");
   });
 
+  it("defaults the old management preset to zero and no without resetting saved choices", () => {
+    const company = { id: "c-1", name: "Firma" };
+    const setup = {
+      company_id: company.id, industry: "Restaurant / Gastronomie", planned_branch_count: 3,
+      use_regional_managers: true, use_branch_managers: true, other_capacity_label: "",
+      branch_drafts: [], metric_config: null, current_step: 3, setup_completed: true,
+    };
+    const initial = resolveInitialCompanySetup(company, setup, [], []);
+    expect(initial.regions).toEqual([]);
+    expect(initial.useRegionalManagers).toBe(false);
+    expect(initial.useBranchManagers).toBe(false);
+    expect(initial.branches).toHaveLength(3);
+
+    const direct = resolveInitialCompanySetup(company, { ...setup, use_regional_managers: false }, [], []);
+    expect(direct.useBranchManagers).toBe(true);
+    expect(direct.regions).toEqual([]);
+
+    const regions = [{ name: "Harz", branchIds: ["b-1"] }];
+    const saved = resolveInitialCompanySetup(company, {
+      ...setup, branch_drafts: { drafts: [{ id: "b-1", name: "West" }], regions },
+    }, [], []);
+    expect(saved.regions).toEqual(regions);
+    expect(saved.useRegionalManagers).toBe(true);
+    expect(saved.useBranchManagers).toBe(true);
+  });
+
   it("adjusts branch count from 3 to 2 by trimming only empty unsaved drafts while preserving filled and persisted branches", () => {
     const merged = mergePersistedAndDraftBranches(
       [

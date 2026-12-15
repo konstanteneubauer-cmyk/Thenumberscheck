@@ -5,12 +5,6 @@ import { canTrimBranch, trimBranchPlan, type CompanySetupState } from "@/lib/com
 import { assignBranch, normalizeRegions, regionNameError, regionSummary } from "@/lib/company-regions";
 import { emptyBranch } from "@/lib/setup";
 
-function initialRegions(state: CompanySetupState) {
-  if (state.regions?.length) return state.regions;
-  // Previously only a yes/no answer was stored. Never infer responsibility for any site.
-  return state.useRegionalManagers ? [{ name: "Region 1", branchIds: [] as string[] }] : [];
-}
-
 function initialCount(state: CompanySetupState) {
   const count = Math.max(state.plannedBranchCount ?? 0, state.branches.length);
   return count ? String(count) : "";
@@ -19,11 +13,11 @@ function initialCount(state: CompanySetupState) {
 export function useRegionPlan(state: CompanySetupState) {
   const [branchInput, setBranchInput] = useState(() => initialCount(state));
   const [pool, setPool] = useState(state.branches);
-  const [rows, setRows] = useState(() => initialRegions(state));
+  const [rows, setRows] = useState(() => state.regions ?? []);
   const [regionInput, setRegionInput] = useState(() => String(rows.length));
 
   useEffect(() => {
-    const saved = initialRegions(state);
+    const saved = state.regions ?? [];
     setBranchInput(initialCount(state));
     setPool(state.branches);
     setRows(saved);
