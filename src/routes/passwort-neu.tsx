@@ -1,4 +1,5 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { clearSaveNotice, showSaved } from "@/lib/save-notice";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
 import { AlertTriangle, Eye, EyeOff } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -34,10 +35,9 @@ export const Route = createFileRoute("/passwort-neu")({
   component: PasswordResetPage,
 });
 
-type RecoveryState = "checking" | "ready" | "invalid";
+type RecoveryState = "checking" | "ready" | "invalid" | "saved";
 
 function PasswordResetPage() {
-  const navigate = useNavigate();
   const [recoveryState, setRecoveryState] = useState<RecoveryState>("checking");
   const [isInviteFlow, setIsInviteFlow] = useState(false);
   const [password, setPassword] = useState("");
@@ -166,6 +166,8 @@ function PasswordResetPage() {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (saving || recoveryState !== "ready") return;
+    clearSaveNotice();
     setFormError("");
 
     const found = validateNewPassword(password, confirmPassword);
@@ -191,7 +193,8 @@ function PasswordResetPage() {
     setSaving(false);
     setPassword("");
     setConfirmPassword("");
-    navigate({ to: "/anmelden", search: { reset: "success" }, replace: true });
+    setRecoveryState("saved");
+    showSaved();
   };
 
   if (recoveryState === "checking") {
@@ -199,6 +202,24 @@ function PasswordResetPage() {
       <AppShell setup>
         <div className="auth-stage auth-stage-centered">
           <p role="status" className="loading-note">Wiederherstellungslink wird geprüft …</p>
+        </div>
+      </AppShell>
+    );
+  }
+
+  if (recoveryState === "saved") {
+    return (
+      <AppShell setup>
+        <div className="auth-stage auth-stage-centered">
+          <section className="auth-card" aria-label="Passwort">
+            <div className="auth-card-head">
+              <h1>Neues Passwort</h1>
+              <p>Sie können sich jetzt mit Ihrem neuen Passwort anmelden.</p>
+            </div>
+            <Link to="/anmelden" replace className="auth-submit auth-submit-link">
+              Zur Anmeldung
+            </Link>
+          </section>
         </div>
       </AppShell>
     );

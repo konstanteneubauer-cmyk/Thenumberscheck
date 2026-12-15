@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import type { ComponentType, ReactNode } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -71,6 +72,7 @@ afterEach(cleanup);
 
 describe("simulated reader password and branch flow", () => {
   it("verifies session, changes password and records only the assigned branch", async () => {
+    const success = vi.spyOn(toast, "success");
     loadReaderWorkspace.mockResolvedValueOnce(workspace).mockResolvedValue(completedWorkspace);
     renderReader();
 
@@ -82,9 +84,8 @@ describe("simulated reader password and branch flow", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Kennwort speichern & weiter" }));
 
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "persönliches Kennwort ist gespeichert",
-    );
+    expect(await screen.findByText("Eigene Teststandort", { exact: true })).toBeVisible();
+    expect(success).toHaveBeenCalledWith("Gespeichert", expect.objectContaining({ duration: 2000 }));
     expect(ensureReaderPasswordChangeSession).toHaveBeenCalledTimes(1);
     expect(updateUser).toHaveBeenCalledWith({ password: "SyntheticOwn!234567" });
     expect(completeReaderPasswordChange).toHaveBeenCalledTimes(1);
@@ -94,14 +95,15 @@ describe("simulated reader password and branch flow", () => {
     expect(updateUser.mock.invocationCallOrder[0]).toBeLessThan(
       completeReaderPasswordChange.mock.invocationCallOrder[0]!,
     );
-    expect(screen.getByText("Eigene Teststandort", { exact: true })).toBeVisible();
+    success.mockClear();
 
     fireEvent.change(screen.getByLabelText(/Zählerstand/), { target: { value: "123,45" } });
     await waitFor(() => expect(screen.getByRole("button", { name: "Ablesung speichern" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Ablesung speichern" }));
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "sicher für Ihren zugewiesenen Standort",
-    );
+    await waitFor(() => expect(success).toHaveBeenCalledWith("Gespeichert", expect.objectContaining({ duration: 2000 })));
+    expect(navigate).not.toHaveBeenCalled();
+    expect(screen.getByLabelText(/Zählerstand/)).toBeVisible();
+    success.mockRestore();
     expect(saveReaderReading).toHaveBeenCalledWith(
       expect.objectContaining({ branchId, readingType: "strom", unit: "kWh", value: "123,45" }),
     );

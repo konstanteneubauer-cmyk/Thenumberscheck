@@ -1,3 +1,4 @@
+import { clearSaveNotice, showSaved } from "@/lib/save-notice";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Building2, Clock3, LogOut, MapPin, Plus, ShieldX, Store } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -104,7 +105,6 @@ export function CompanyBranchesView({
   const [area, setArea] = useState("");
   const [fieldErrors, setFieldErrors] = useState<{ name?: string; city?: string; area?: string }>({});
   const [saving, setSaving] = useState(false);
-  const [feedback, setFeedback] = useState("");
   const [saveError, setSaveError] = useState("");
 
   const isManager = access.role === "leitung";
@@ -143,7 +143,7 @@ export function CompanyBranchesView({
     if (checked.city) errs.city = checked.city;
     if (checked.area) errs.area = checked.area;
     setFieldErrors(errs);
-    setFeedback("");
+    clearSaveNotice();
     setSaveError("");
     if (errs.name || errs.city || errs.area) return;
 
@@ -170,7 +170,7 @@ export function CompanyBranchesView({
     setName("");
     setCity("");
     setArea("");
-    setFeedback(`Standort „${data.name}“ wurde gespeichert.`);
+    showSaved();
   }
 
   return (
@@ -282,7 +282,6 @@ export function CompanyBranchesView({
               </Button>
             </div>
           </form>
-          {feedback && <p className="cloud-feedback" role="status">{feedback}</p>}
           {saveError && <p className="field-error" role="alert">{saveError}</p>}
         </section>
       )}

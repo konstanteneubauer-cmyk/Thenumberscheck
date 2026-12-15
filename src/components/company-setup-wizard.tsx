@@ -1,3 +1,4 @@
+import { clearSaveNotice, showSaved } from "@/lib/save-notice";
 import { MetricItemEditor, useItemDrafts } from "@/components/metric-item-editor";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -95,14 +96,7 @@ export function CompanySetupWizard({
   const [otherLabel, setOtherLabel] = useState(state.otherCapacityLabel);
   const [plannedCount, setPlannedCount] = useState<number>(state.plannedBranchCount ?? Math.max(1, state.branches.length));
   const [step2Errors, setStep2Errors] = useState<Record<string, Record<string, string>>>({});
-  const [branchFeedback, setBranchFeedback] = useState<{id: string; text: string; saved?: boolean; error?: boolean} | null>(null);
-  useEffect(() => {
-    if (!branchFeedback?.saved) return;
-    const timeout = window.setTimeout(() => {
-      setBranchFeedback(current => current === branchFeedback ? null : current);
-    }, 4000);
-    return () => window.clearTimeout(timeout);
-  }, [branchFeedback]);
+  const [branchFeedback, setBranchFeedback] = useState<{id: string; text: string; error?: boolean} | null>(null);
 
   const [removeId, setRemoveId] = useState<string | null>(null);
 
@@ -115,21 +109,16 @@ export function CompanySetupWizard({
   const lastSectionSave = useRef<CompanySetupState | null>(null);
   const [sectionFeedback, setSectionFeedback] = useState<{
     section: MetricSection;
-    status: "saving" | "saved" | "error";
+    status: "saving" | "error";
     message?: string;
   } | null>(null);
-  useEffect(() => {
-    if (sectionFeedback?.status !== "saved") return;
-    const timer = window.setTimeout(() => setSectionFeedback(null), 3000);
-    return () => window.clearTimeout(timer);
-  }, [sectionFeedback]);
   const queryClient = useQueryClient();
   const [step3Error, setStep3Error] = useState<string | null>(null);
 
   // Shared submission feedback
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
-  const [statusMessage, setStatusMessage] = useState("");
+  const [companySaved, setCompanySaved] = useState(false);
 
   useEffect(() => {
     // A section save refreshes only that editor. Keep other unsaved form values.
@@ -150,22 +139,23 @@ export function CompanySetupWizard({
 
   const handleStepSelect = (target: 1 | 2 | 3) => {
     setSaveError("");
-    setStatusMessage("");
+    setCompanySaved(false);
     setStep(target);
   };
 
   const clearCompanyFeedback = () => {
     setSaveError("");
-    setStatusMessage("");
+    setCompanySaved(false);
   };
 
   const submitStep1 = async (event: FormEvent) => {
     event.preventDefault();
     if (saving) return;
+    clearSaveNotice();
     const errs = validateCompanyStep1({ name, industry, branches: branchCountInput });
     setStep1Errors(errs);
     setSaveError("");
-    setStatusMessage("");
+    setCompanySaved(false);
     if (Object.keys(errs).length > 0 || (state.setupCompleted && plan.error)) return;
 
     setSaving(true);
@@ -182,7 +172,8 @@ export function CompanySetupWizard({
       setBranches(next.branches);
       setPlannedCount(next.plannedBranchCount ?? next.branches.length);
       if (state.setupCompleted) {
-        setStatusMessage("Änderungen gespeichert.");
+        setCompanySaved(true);
+        showSaved();
       } else {
         if (!next.metrics) setMetrics(enableMetricGroups(defaultMetrics(next.industry)));
         setStep(2);
@@ -201,12 +192,13 @@ export function CompanySetupWizard({
       const { [id]: _removed, ...rest } = prev;
       return rest;
     });
-    setStatusMessage("");
+    setCompanySaved(false);
     setSaveError("");
   };
 
   const saveBranchCard = async (branch: CompanySetupBranch) => {
     if (saving) return;
+    clearSaveNotice();
     const issues = validateBranches(
       { branches: [branch], otherLabel },
       state.industry,
@@ -244,7 +236,8 @@ export function CompanySetupWizard({
       });
       void queryClient.invalidateQueries({ queryKey: ["reading-sites"] });
       onStateChange({ ...state, branches: next, plannedBranchCount: savedCount, otherCapacityLabel: otherLabel.trim() });
-      setBranchFeedback({ id: saved.id, saved: true, text: "Standort gespeichert." });
+      setBranchFeedback(null);
+      showSaved();
     } catch (error) {
       setBranchFeedback({ id: feedbackId, error: true, text: error instanceof Error ? error.message : "Speichern fehlgeschlagen." });
     } finally {
@@ -258,7 +251,7 @@ export function CompanySetupWizard({
     const nextBranches: CompanySetupBranch[] = [...branches, draft];
     setBranches(nextBranches);
     setPlannedCount(nextBranches.length);
-    setStatusMessage("");
+    setCompanySaved(false);
     setSaveError("");
   };
 
@@ -270,22 +263,23 @@ export function CompanySetupWizard({
     setBranches(nextBranches);
     setPlannedCount(Math.min(plannedCount, nextBranches.length));
     setRemoveId(null);
-    setStatusMessage("");
+    setCompanySaved(false);
     setSaveError("");
   };
 
   const saveStep2DraftOnly = async (goBackToStep1 = false) => {
     if (saving) return;
+    clearSaveNotice();
     setSaving(true);
     setSaveError("");
-    setStatusMessage("");
+    setCompanySaved(false);
     try {
       const next = await saveCompanyStep2Draft(state, branches, otherLabel, plannedCount);
       onStateChange(next);
       if (goBackToStep1) {
         setStep(1);
       } else {
-        setStatusMessage("Entwurf zentral für Ihr Unternehmen gespeichert.");
+        showSaved();
       }
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : "Der Entwurf konnte nicht gespeichert werden.");
@@ -299,7 +293,7 @@ export function CompanySetupWizard({
     const found = validateBranches({ branches, otherLabel }, state.industry);
     setStep2Errors(found);
     setSaveError("");
-    setStatusMessage("");
+    setCompanySaved(false);
     if (Object.keys(found).length > 0) {
       document.querySelector(".setup-field [aria-invalid=true]")?.scrollIntoView({ block: "center" });
       return;
@@ -344,6 +338,7 @@ export function CompanySetupWizard({
 
   const submitStep3 = async (section?: MetricSection) => {
     if (saving || submittingMetrics.current) return;
+    clearSaveNotice();
     const itemGroup = section === "betriebsmittel" || section === "zusatz" ? section : undefined;
     const pending = section && !itemGroup ? [] : drafts.pendingItems(itemGroup);
     const showError = (message: string) => {
@@ -374,12 +369,16 @@ export function CompanySetupWizard({
         const saved = next.metrics;
         if (saved) setMetrics(prev => withMetricSection(prev, saved, section));
         if (itemGroup) drafts.reset(itemGroup);
-        setSectionFeedback({ section, status: "saved" });
-        onStateChange(next);
+        setSectionFeedback(null);
       } else {
         drafts.reset();
-        onStateChange(next);
+        if (next.metrics) setMetrics(next.metrics);
+      }
+      onStateChange(next);
+      if (!state.setupCompleted && !section) {
         onCompleted(next);
+      } else {
+        showSaved();
       }
     } catch (err) {
       showError(err instanceof Error ? err.message : "Die Kennzahlen konnten nicht gespeichert werden.");
@@ -393,8 +392,7 @@ export function CompanySetupWizard({
     if (!state.setupCompleted) return null;
     const feedback = sectionFeedback?.section === section ? sectionFeedback : null;
     const title = section === "readingWeekday" ? "Wöchentlicher Ablesetag" : groupLabels[section].title;
-    const label = feedback?.status === "saving" ? "Wird gespeichert …"
-      : feedback?.status === "saved" ? "Gespeichert" : "Änderungen speichern";
+    const label = feedback?.status === "saving" ? "Wird gespeichert …" : "Änderungen speichern";
     return (
       <>
         <Button
@@ -405,13 +403,11 @@ export function CompanySetupWizard({
           aria-label={label + " · " + title}
           onClick={() => void submitStep3(section)}
         >
-          {feedback?.status === "saved" && <Check aria-hidden="true" />}
           {label}
         </Button>
         {feedback?.status === "error" && (
           <span className="field-error basis-full text-right" role="alert">{feedback.message}</span>
         )}
-        {feedback?.status === "saved" && <span className="sr-only" role="status">{title} gespeichert</span>}
       </>
     );
   };
@@ -653,8 +649,7 @@ export function CompanySetupWizard({
                 <Button variant="gold" type="submit" disabled={saving} aria-busy={saving}>
                   {saving ? "Wird gespeichert …" : "Speichern"}
                 </Button>
-                {statusMessage && <p role="status">{statusMessage}</p>}
-                {statusMessage && state.branches.some(branch => !branch.persisted) && (
+                {companySaved && state.branches.some(branch => !branch.persisted) && (
                   <Link to="/filialen" className="underline">Geplante Standorte bearbeiten</Link>
                 )}
               </div>
@@ -931,7 +926,6 @@ export function CompanySetupWizard({
             </div>
           )}
 
-          {statusMessage && <p role="status">{statusMessage}</p>}
           <p className="form-footnote">Ihre Standortangaben werden zentral für Ihr Unternehmen gespeichert.</p>
         </>
       )}

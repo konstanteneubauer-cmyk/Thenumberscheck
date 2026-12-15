@@ -1,3 +1,4 @@
+import { clearSaveNotice, showSaved } from "@/lib/save-notice";
 import { RecentReadings } from "@/components/recent-readings";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
@@ -54,7 +55,6 @@ function ReaderPage() {
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [feedback, setFeedback] = useState("");
   const [busy, setBusy] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
@@ -111,7 +111,7 @@ function ReaderPage() {
     event.preventDefault();
     if (busy) return;
     const validation = validateReaderPassword(password, confirmation);
-    setFeedback("");
+    clearSaveNotice();
     if (validation) {
       setLoadError(validation);
       return;
@@ -128,9 +128,7 @@ function ReaderPage() {
       await completeReaderPasswordChange();
       setPassword("");
       setConfirmation("");
-      setFeedback(
-        "Ihr persönliches Kennwort ist gespeichert. Sie können jetzt Zählerstände erfassen.",
-      );
+      showSaved();
       await load();
     } catch (error) {
       setLoadError(
@@ -305,11 +303,6 @@ function ReaderPage() {
               Verlauf
             </button>
           </div>
-          {feedback && (
-            <p className="cloud-feedback reader-feedback" role="status">
-              {feedback}
-            </p>
-          )}
           {loadError && (
             <p className="field-error" role="alert">
               {loadError}
@@ -320,11 +313,8 @@ function ReaderPage() {
               key={workspace.branch.id}
               branchId={workspace.branch.id}
               materials={workspace.materials}
-              onStart={() => { setLoadError(""); setFeedback(""); }}
-              onSaved={() => {
-                setFeedback("Die Ablesung wurde sicher für Ihren zugewiesenen Standort gespeichert.");
-                void load();
-              }}
+              onStart={() => setLoadError("")}
+              onSaved={() => void load()}
             />
           </div>
           {tab === "capture" && <RecentReadings branches={[workspace.branch]} />}

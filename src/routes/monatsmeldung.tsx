@@ -1,3 +1,4 @@
+import { clearSaveNotice, showSaved } from "@/lib/save-notice";
 import { BranchSelect } from "@/components/branch-select";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
@@ -69,16 +70,20 @@ function Monatsmeldung() {
   };
   const submit = (type: "draft" | "submitted") => {
     if (!report || submitted) return;
+    clearSaveNotice();
     if (type === "submitted") {
       const result = validateReport(report,metrics,previous);
       if (Object.keys(result).length) {setErrors(result);setFeedback("Bitte die markierten Felder korrigieren.");return;}
     }
     if (!saveReport(report,type)) {setFeedback("Speichern nicht möglich. Prüfen Sie den verfügbaren Browserspeicher.");return;}
     setErrors({});
-    if (type === "submitted") setSubmitted(true);
-    setFeedback(type === "submitted" ?
-      "Monatsmeldung lokal abgeschlossen. Sie wurde noch NICHT an eine Zentrale übermittelt." :
-      "Entwurf in diesem Browser gespeichert.");
+    if (type === "submitted") {
+      setSubmitted(true);
+      setFeedback("Monatsmeldung lokal abgeschlossen. Sie wurde noch NICHT an eine Zentrale übermittelt.");
+    } else {
+      setFeedback("");
+      showSaved();
+    }
   };
   const inputField = (id: "water" | "electricity", label: string, unit: string, icon: typeof Droplets) => {
     const Icon=icon;

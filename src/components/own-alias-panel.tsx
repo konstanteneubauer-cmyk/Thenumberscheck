@@ -1,3 +1,4 @@
+import { clearSaveNotice, showSaved } from "@/lib/save-notice";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { checkAccountAccess } from "@/lib/account-auth";
@@ -9,7 +10,6 @@ export function OwnAliasPanel({ userId }: { userId: string }) {
   const [loadFailed, setLoadFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
   const [saving, setSaving] = useState(false);
   const inFlight = useRef(false);
 
@@ -32,7 +32,7 @@ export function OwnAliasPanel({ userId }: { userId: string }) {
     if (!saved || inFlight.current) return;
     const invalid = validateLoginAlias(input);
     setError(invalid ?? "");
-    setSuccess("");
+    clearSaveNotice();
     if (invalid) return;
     inFlight.current = true;
     setSaving(true);
@@ -49,7 +49,7 @@ export function OwnAliasPanel({ userId }: { userId: string }) {
       }
       setSaved({ alias: result.alias, requestedAlias: null });
       setInput(result.alias);
-      setSuccess(`Benutzername „${result.alias}“ wurde gespeichert.`);
+      showSaved();
     } catch {
       setError("Speichern fehlgeschlagen. Bitte prüfen Sie Ihre Verbindung und versuchen Sie es erneut.");
     } finally {
@@ -78,14 +78,13 @@ export function OwnAliasPanel({ userId }: { userId: string }) {
             <label htmlFor="own-alias-input">Benutzername</label>
             <input id="own-alias-input" type="text" autoComplete="username" autoCapitalize="none"
               spellCheck={false} maxLength={30} disabled={saving} value={input}
-              onChange={(event) => { setInput(event.target.value); setError(""); setSuccess(""); }}
+              onChange={(event) => { setInput(event.target.value); setError(""); }}
               aria-invalid={!!error} aria-describedby={error ? "own-alias-error" : undefined} />
             {error && <span id="own-alias-error" role="alert" className="field-error">{error}</span>}
           </div>
           <Button type="submit" variant="gold" disabled={saving || (!!saved.alias && input.trim() === saved.alias)}>
             {saving ? "Wird gespeichert …" : saved.alias ? "Änderung speichern" : "Benutzernamen festlegen"}
           </Button>
-          {success && <p className="auth-notice is-success" role="status">{success}</p>}
         </form>
       ) : <p className="loading-note" role="status">Benutzername wird geladen …</p>}
     </section>

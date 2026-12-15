@@ -134,24 +134,16 @@ function SiteReadings({
   historyVisible: boolean;
 }) {
   const queryClient = useQueryClient();
-  const [saved, setSaved] = useState(false);
   const queryKey = ["site-readings", userId, companyId, site.id];
   return (
     <>
-      {saved && (
-        <p className="cloud-feedback reader-feedback" role="status">
-          Ablesung für {site.name} gespeichert.
-        </p>
-      )}
       {!historyVisible && (
         <ReadingForm
           title="Neue Erfassung"
           segmentedCategories
           branchId={site.id}
           materials={materials}
-          onStart={() => setSaved(false)}
           onSaved={() => {
-            setSaved(true);
             void queryClient.invalidateQueries({ queryKey });
           }}
         />

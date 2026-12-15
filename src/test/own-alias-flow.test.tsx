@@ -1,5 +1,6 @@
+import { Toaster } from "@/components/ui/sonner";
 import type { ComponentType, ReactNode } from "react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const auth = vi.hoisted(() => ({
@@ -93,7 +94,7 @@ describe("self-selectable login alias flows", () => {
       if (args.p_alias === "diot") return { data: null, error: { message: "alias unavailable" } };
       return { data: null, error: null };
     });
-    render(<OwnAliasPanel userId="u1" />);
+    render(<><Toaster /><OwnAliasPanel userId="u1" /></>);
     const input = await screen.findByLabelText("Benutzername");
     expect(input).toHaveValue("athos.alt");
     expect(screen.getByText(/Anmeldung mit Ihrer E-Mail-Adresse ist weiterhin möglich/)).toBeVisible();
@@ -103,7 +104,8 @@ describe("self-selectable login alias flows", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("bereits vergeben");
     fireEvent.change(input, { target: { value: "athos.chef" } });
     fireEvent.click(save);
-    expect(await screen.findByText("Benutzername „athos.chef“ wurde gespeichert.")).toBeVisible();
+    await waitFor(() => expect(screen.getByText("Gespeichert")).toBeVisible());
+    expect(input).toHaveValue("athos.chef");
     expect(rpc).toHaveBeenCalledWith("tnc_set_own_login_alias", { p_alias: "athos.chef" });
   });
 
