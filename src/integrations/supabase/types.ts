@@ -666,6 +666,18 @@ export type Database = {
         }
         Returns: undefined
       }
+      tnc_admin_correct_branch_checked: {
+        Args: {
+          p_area_sqm: number
+          p_branch_id: string
+          p_city: string
+          p_company_id: string
+          p_expected_area_sqm: number
+          p_expected_city: string
+          p_expected_name: string
+        }
+        Returns: undefined
+      }
       tnc_admin_correct_company: {
         Args: { p_company_id: string; p_name: string }
         Returns: undefined
