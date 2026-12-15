@@ -24,7 +24,7 @@ export function sumKnown(values: (number | null)[]) {
   const known = values.filter((v) => v !== null);
   return known.length ? money(known.reduce((a, b) => a + b, 0)) : null;
 }
-function pricedSites(sites: ComparisonSite[], price: (id: string) => string) {
+export function pricedSites(sites: ComparisonSite[], price: (id: string) => string) {
   const rates = sites.map((site) => ({ site, rate: priceNumber(price(site.id)) }));
   const ranked = rates
     .flatMap(({ site, rate }) => (rate === null ? [] : [{ site, rate }]))
