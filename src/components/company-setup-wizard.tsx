@@ -1,5 +1,5 @@
 import { clearSaveNotice, showSaved } from "@/lib/save-notice";
-import { MetricItemEditor, useItemDrafts } from "@/components/metric-item-editor";
+import { MetricItemEditor, MetricUnitEditor, useItemDrafts } from "@/components/metric-item-editor";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { MaterialPriceFields, UtilityPriceFields } from "@/components/utility-price-fields";
@@ -51,11 +51,11 @@ import {
   denominatorsFor,
   emptyBranch,
   groupLabels,
-  units,
   validateBranches,
   type MetricGroup,
 } from "@/lib/setup";
 import {
+  previewBranchRemoval,
   removePlannedBranch,
   uniqueMetricIds,
   saveCompanyBranch,
@@ -119,6 +119,10 @@ export function CompanySetupWizard({
   } | null>(null);
 
   const [removeId, setRemoveId] = useState<string | null>(null);
+  const removedRegions =
+    removeId && state.branches.some((branch) => branch.id === removeId)
+      ? previewBranchRemoval(state, removeId).removed
+      : [];
 
   // Step 3 local form state
   const [metrics, setMetrics] = useState<CompanySetupMetricConfig>(() =>
@@ -994,7 +998,13 @@ export function CompanySetupWizard({
 
                   {removeId === branch.id && !branch.persisted && (
                     <div className="confirm-box" role="alertdialog" aria-label="Standort entfernen">
-                      <p>„{branch.name || `Standort ${index + 1}`}“ mit allen Angaben entfernen?</p>
+                      <p>
+                        „{branch.name || `Standort ${index + 1}`}“ mit allen Angaben entfernen?
+                        {removedRegions.length === 1 &&
+                          ` Damit entfällt auch die leere Region „${removedRegions[0]!.name}“.`}
+                        {removedRegions.length > 1 &&
+                          ` Damit entfallen auch diese leeren Regionen (${removedRegions.map((region) => region.name).join(", ")}).`}
+                      </p>
                       <div>
                         <Button
                           type="button"
@@ -1193,8 +1203,8 @@ export function CompanySetupWizard({
           <div className="page-heading setup-heading">
             {!state.setupCompleted && <h1>Kennzahlen festlegen</h1>}
             <p>
-              Welche Artikel sollen Ihre Standorte erfassen – und in welcher Bestell- bzw.
-              Verpackungseinheit?
+              Legen Sie Artikel, Einheiten und Preise fest. Preisänderungen gelten im Vergleich auch
+              für frühere Monate.
             </p>
           </div>
 
@@ -1304,50 +1314,17 @@ export function CompanySetupWizard({
                               }
                             />
                             <span>{i.name}</span>
-                            <span className="hint-control">
-                              <select
-                                className="metric-unit-select"
-                                aria-label={`Erfassungseinheit für ${i.name}`}
-                                disabled={saving || !i.active}
-                                value={units.includes(i.unit) ? i.unit : "__custom"}
-                                onChange={(e) =>
-                                  setMetricItems((items) =>
-                                    items.map((x) =>
-                                      x.id === i.id
-                                        ? changeMaterialUnit(
-                                            x,
-                                            e.target.value === "__custom" ? "" : e.target.value,
-                                          )
-                                        : x,
-                                    ),
-                                  )
-                                }
-                              >
-                                {units.map((u) => (
-                                  <option value={u} key={u}>
-                                    {u}
-                                  </option>
-                                ))}
-                                <option value="__custom">Andere Einheit …</option>
-                              </select>
-                            </span>
-                            {!units.includes(i.unit) && (
-                              <input
-                                className="metric-custom-unit"
-                                aria-label={`Eigene Einheit für ${i.name}`}
-                                placeholder="Einheit eingeben"
-                                maxLength={35}
-                                disabled={saving || !i.active}
-                                value={i.unit}
-                                onChange={(e) =>
-                                  setMetricItems((items) =>
-                                    items.map((x) =>
-                                      x.id === i.id ? changeMaterialUnit(x, e.target.value) : x,
-                                    ),
-                                  )
-                                }
-                              />
-                            )}
+                            <MetricUnitEditor
+                              item={i}
+                              disabled={saving}
+                              onChange={(unit) =>
+                                setMetricItems((items) =>
+                                  items.map((x) =>
+                                    x.id === i.id ? changeMaterialUnit(x, unit) : x,
+                                  ),
+                                )
+                              }
+                            />
                             {i.custom && !locked && (
                               <Button
                                 type="button"

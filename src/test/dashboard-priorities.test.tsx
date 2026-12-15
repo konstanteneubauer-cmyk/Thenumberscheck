@@ -97,7 +97,7 @@ it("excludes expired counts from shortages and transfer recommendations", async 
   const list = await show([]);
   expect(list).toHaveTextContent("Handseife fehlt");
   expect(list).toHaveTextContent("01.11.2025");
-  expect(screen.getByText("Kein positiver Bestand")).toBeTruthy();
+  expect(screen.getByText("Kein vergleichbarer Bestand erfasst")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Nord" }));
   expect(screen.getByRole("list", { name: /Prüfreihenfolge für Nord/ })).toBeEmptyDOMElement();
   fireEvent.click(screen.getByRole("button", { name: "Innenstadt" }));
@@ -108,6 +108,119 @@ it("excludes expired counts from shortages and transfer recommendations", async 
   expect(
     screen.getByRole("list", { name: /Prüfreihenfolge für Innenstadt/ }),
   ).toBeEmptyDOMElement();
+});
+
+it.each([
+  { peers: [], note: "Kein vergleichbarer Bestand erfasst" },
+  {
+    peers: series("Nord", ["12-14"], [10], "betriebsmittel").map((r) => ({ ...r, unit: "Liter" })),
+    note: "Kein vergleichbarer Bestand erfasst",
+  },
+  {
+    peers: series("Nord", ["12-14"], [0], "betriebsmittel"),
+    note: "Kein positiver Bestand gemeldet",
+  },
+  {
+    peers: series("Nord", ["11-09"], [10], "betriebsmittel"),
+    note: "Bestand veraltet · Neu zählen",
+  },
+  {
+    peers: series("Nord", ["12-14", "12-07"], [10, 30], "betriebsmittel"),
+    note: "Andere Standorte benötigen ihren Bestand selbst",
+  },
+  {
+    peers: series("Nord", ["12-14", "12-14"], [0, 30], "betriebsmittel"),
+    note: "Widersprüchliche Zählungen prüfen",
+  },
+])("distinguishes unavailable donor counts from zero stock ($note)", async ({ peers, note }) => {
+  const own = series("Innenstadt", ["12-14"], [0], "betriebsmittel");
+  loadSiteReadings.mockImplementation(async (site: string) => ({
+    readings: site === "Innenstadt" ? own : peers,
+    next: null,
+  }));
+  await show([...own, ...peers], 2);
+  expect(screen.getByText(note)).toBeVisible();
+  expect(screen.queryByText(/Eigenbedarf prüfen/)).toBeNull();
+});
+
+it("links to the displayed stock and its month even when electricity ranks first", async () => {
+  const days = ["12-01", "12-14"];
+  const own = series("Innenstadt", ["11-29"], [0], "betriebsmittel");
+  const peers = series("Nord", ["12-14"], [10], "betriebsmittel");
+  loadSiteReadings.mockImplementation(async (site: string) => ({
+    readings: site === "Innenstadt" ? own : peers,
+    next: null,
+  }));
+  const list = await show(
+    [...own, ...peers, ...series("Innenstadt", days, [0, 500]), ...series("Nord", days, [0, 100])],
+    2,
+    "0,39",
+    [soap],
+    { standard: "9,99", branches: { Nord: "4,99" } },
+  );
+  expect(within(list).getAllByRole("listitem")[0]).toHaveTextContent("Stromverbrauch prüfen");
+  expect(screen.getByText(/Eigenbedarf prüfen/)).toHaveTextContent("14.12.2026");
+  expect(screen.getByRole("link", { name: "Preis Handseife" })).toHaveAttribute(
+    "href",
+    "/uebersichten?standort=Innenstadt&monat=2026-12&artikel=soap",
+  );
+  expect(screen.getByRole("link", { name: "Bestand Handseife" })).toHaveAttribute(
+    "href",
+    "/uebersichten?standort=Innenstadt&monat=2026-11&artikel=soap",
+  );
+  expect(screen.getByRole("link", { name: "Standortvergleich öffnen" })).toHaveAttribute(
+    "href",
+    "/uebersichten?standort=Innenstadt&monat=2026-11&artikel=soap",
+  );
+});
+
+it("does not claim a shortage for a zero count in the previous unit", async () => {
+  const points = series("Innenstadt", ["12-14"], [0], "betriebsmittel").map((r) => ({
+    ...r,
+    unit: "Liter",
+  }));
+  loadSiteReadings.mockResolvedValue({ readings: points, next: null });
+  const list = await show(points, 1);
+  expect(list).not.toHaveTextContent("Handseife fehlt");
+  expect(screen.queryByText("Bestand Handseife")).toBeNull();
+});
+
+it("opens the displayed purchase comparison even when electricity ranks first", async () => {
+  const days = ["12-01", "12-14"];
+  const list = await show(
+    [
+      ...series("Innenstadt", days, [0, 500]),
+      ...series("Nord", days, [0, 100]),
+      ...series("Innenstadt", days, [10, 9], "betriebsmittel"),
+      ...series("Nord", days, [10, 9], "betriebsmittel"),
+    ],
+    2,
+    "0,39",
+    [soap],
+    { standard: "9,99", branches: { Nord: "4,99" } },
+  );
+  expect(within(list).getAllByRole("listitem")[0]).toHaveTextContent("Stromverbrauch prüfen");
+  expect(screen.getByText("Preis Handseife")).toBeVisible();
+  expect(screen.getByRole("link", { name: "Standortvergleich öffnen" })).toHaveAttribute(
+    "href",
+    "/uebersichten?standort=Innenstadt&monat=2026-12&artikel=soap",
+  );
+});
+
+it("keeps a one-litre unpriced difference visible and links to water", async () => {
+  const days = ["12-01", "12-14"];
+  const list = await show(
+    [
+      ...series("Innenstadt", days, [0, 32.011], "wasser"),
+      ...series("Nord", days, [0, 32.01], "wasser"),
+    ],
+    2,
+  );
+  expect(list).toHaveTextContent("Tarif fehlt · 1 Liter Mehrverbrauch");
+  expect(screen.getByRole("link", { name: "Standortvergleich öffnen" })).toHaveAttribute(
+    "href",
+    "/uebersichten?standort=Innenstadt&monat=2026-12&bereich=wasser",
+  );
 });
 
 it("flags a meter drop across months and clears it after a correction", async () => {
@@ -386,4 +499,40 @@ it("displays the actual per-unit saving on both sides of the dashboard", async (
   expect(screen.getByText("0,052 € netto")).toBeTruthy();
   expect(screen.getByText("0,051 € netto")).toBeTruthy();
   expect(screen.getByText("0,001 € je Flasche möglich")).toBeTruthy();
+});
+
+it("retains the December alert after one extra reading on the first", async () => {
+  const values = sites.flatMap(({ id }, index) =>
+    series(id, ["11-01", "11-30", "12-14"], [100, 1000, index ? 2000 : 3000]),
+  );
+  const list = await show([...values, ...series("Innenstadt", ["12-01"], [1140])]);
+  expect(within(list).getByRole("link", { name: "Stromverbrauch prüfen" })).toHaveAttribute(
+    "href",
+    "/uebersichten?standort=Innenstadt&monat=2026-12&bereich=strom",
+  );
+  expect(list).toHaveTextContent("390,00 €");
+  expect(list).toHaveTextContent("30.11.2026 – 14.12.2026");
+});
+
+it("retains the monthly alert when a third site submits only one week", async () => {
+  const list = await show([
+    ...series("Innenstadt", ["11-01", "11-08", "11-30"], [1000, 1250, 3000]),
+    ...series("Nord", ["11-01", "11-08", "11-30"], [1000, 1250, 2000]),
+    ...series("West", ["11-01", "11-08"], [1000, 1250]),
+  ]);
+  expect(list).toHaveTextContent("November 2026");
+  expect(list).toHaveTextContent("390,00 €");
+  expect(list).toHaveTextContent("4.680,00 € pro Jahr");
+});
+
+it("retains the shared comparison for stock when only one site counts again", async () => {
+  const points = sites.flatMap(({ id }, index) =>
+    series(id, ["12-01", "12-08"], [20, index ? 15 : 10], "betriebsmittel"),
+  );
+  points.push(...series("Innenstadt", ["12-15"], [8], "betriebsmittel"));
+  const list = await show(points, 3, "0,39", [soap], { standard: "10", branches: {} });
+  expect(list).toHaveTextContent("Handseife · Verbrauch prüfen");
+  expect(list).toHaveTextContent("50,00 €");
+  expect(list).toHaveTextContent("01.12.2026 bis 08.12.2026");
+  expect(list).toHaveTextContent("15.12.2026");
 });

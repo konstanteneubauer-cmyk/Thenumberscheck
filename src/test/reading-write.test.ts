@@ -7,14 +7,13 @@ import {
 } from "@/lib/reading-write";
 
 const db = vi.hoisted(() => ({
-  insert: vi.fn(),
   rpc: vi.fn(),
   eq: vi.fn().mockReturnThis(),
   maybeSingle: vi.fn(),
   notify: vi.fn(),
 }));
 vi.mock("@/integrations/supabase/client", () => ({
-  supabase: { rpc: db.rpc, from: () => ({ insert: db.insert, select: () => db }) },
+  supabase: { rpc: db.rpc, from: () => ({ select: () => db }) },
 }));
 vi.mock("@/lib/reading-changes", () => ({ notifyReadingChange: db.notify }));
 
@@ -28,21 +27,25 @@ const sent = {
   material_id: null,
   note: null,
 } as const;
+const payload = {
+  p_previous: null,
+  p_reading: { ...sent, expected_next: null, confirm_reset: false },
+};
 const stored = { ...sent, recorded_at: "2026-12-15T13:30:00+01:00" };
 const lost = { error: { message: "no reply" }, status: 503 };
 
 beforeEach(() => {
   vi.clearAllMocks();
-  db.insert.mockResolvedValue(lost);
+  db.rpc.mockResolvedValue(lost);
   db.maybeSingle.mockResolvedValue({ data: stored, error: null });
 });
 
 it.each([0, 408, 503])(
   "checks a lost reply (%i) by branch and ID without resubmitting",
   async (status) => {
-    db.insert.mockResolvedValueOnce({ ...lost, status });
-    await insertReading(sent);
-    expect(db.insert).toHaveBeenCalledExactlyOnceWith(sent);
+    db.rpc.mockResolvedValueOnce({ ...lost, status });
+    await insertReading(sent, null, null);
+    expect(db.rpc).toHaveBeenCalledExactlyOnceWith("tnc_insert_checked_reading", payload);
     expect(db.eq).toHaveBeenCalledWith("branch_id", sent.branch_id);
     expect(db.eq).toHaveBeenCalledWith("id", sent.id);
     expect(db.notify).toHaveBeenCalledTimes(1);
@@ -50,15 +53,15 @@ it.each([0, 408, 503])(
 );
 
 it("allows a read-only check after a failed write response and failed readback", async () => {
-  db.insert.mockRejectedValueOnce(new Error("offline"));
+  db.rpc.mockRejectedValueOnce(new Error("offline"));
   db.maybeSingle.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(lost);
-  const failure = await insertReading(sent).catch((error: unknown) => error);
+  const failure = await insertReading(sent, null, null).catch((error: unknown) => error);
   if (!(failure instanceof UnconfirmedReading)) throw new Error("Missing pending reading");
   expect(failure.submitted).toEqual(sent);
   await expect(verifyReading(failure.submitted)).rejects.toBeInstanceOf(UnconfirmedReading);
   expect(db.notify).not.toHaveBeenCalled();
   await verifyReading(failure.submitted);
-  expect(db.insert).toHaveBeenCalledTimes(1);
+  expect(db.rpc).toHaveBeenCalledTimes(1);
   expect(db.notify).toHaveBeenCalledTimes(1);
 });
 
@@ -73,18 +76,18 @@ it.each([
   { note: "different" },
 ])("rejects a conflicting readback with %j", async (change) => {
   db.maybeSingle.mockResolvedValueOnce({ data: { ...stored, ...change }, error: null });
-  await expect(insertReading(sent)).rejects.toThrow("abweichender Eintrag");
-  expect(db.insert).toHaveBeenCalledTimes(1);
+  await expect(insertReading(sent, null, null)).rejects.toThrow("abweichender Eintrag");
+  expect(db.rpc).toHaveBeenCalledTimes(1);
   expect(db.notify).not.toHaveBeenCalled();
 });
 
 it("allows a user retry after a confirmed missing entry", async () => {
   db.maybeSingle.mockResolvedValueOnce({ data: null, error: null });
-  await expect(insertReading(sent)).rejects.toThrow("nicht gefunden");
+  await expect(insertReading(sent, null, null)).rejects.toThrow("nicht gefunden");
   expect(db.notify).not.toHaveBeenCalled();
-  expect(db.insert).toHaveBeenCalledTimes(1);
-  db.insert.mockResolvedValueOnce({ status: 201, error: null });
-  await insertReading(sent);
+  expect(db.rpc).toHaveBeenCalledTimes(1);
+  db.rpc.mockResolvedValueOnce({ status: 200, data: sent.id, error: null });
+  await insertReading(sent, null, null);
   expect(db.notify).toHaveBeenCalledTimes(1);
   expect(db.maybeSingle).toHaveBeenCalledTimes(1);
 });
@@ -93,21 +96,21 @@ it.each([
   ["readings_unique_series_time", occupiedTime],
   ["readings_pkey", "aktuellen Stand prüfen"],
 ])("does not re-submit or confirm a duplicate on %s", async (constraint, message) => {
-  db.insert.mockResolvedValueOnce({ status: 409, error: { code: "23505", message: constraint } });
-  await expect(insertReading(sent)).rejects.toThrow(message);
-  expect(db.insert).toHaveBeenCalledTimes(1);
+  db.rpc.mockResolvedValueOnce({ status: 409, error: { code: "23505", message: constraint } });
+  await expect(insertReading(sent, null, null)).rejects.toThrow(message);
+  expect(db.rpc).toHaveBeenCalledTimes(1);
   expect(db.maybeSingle).not.toHaveBeenCalled();
   expect(db.notify).not.toHaveBeenCalled();
 });
 
 it("checks the exact meter reading in the same transaction, including null for a first reading", async () => {
   db.rpc.mockResolvedValueOnce({ status: 200, data: sent.id, error: null });
-  await insertReading(sent, null);
+  await insertReading(sent, null, null);
   expect(db.rpc).toHaveBeenCalledWith("tnc_insert_checked_reading", {
-    p_reading: sent,
+    p_reading: payload.p_reading,
     p_previous: null,
   });
-  expect(db.insert).not.toHaveBeenCalled();
+  expect(db.rpc).toHaveBeenCalledTimes(1);
   expect(db.notify).toHaveBeenCalledTimes(1);
 });
 
@@ -119,9 +122,9 @@ it("distinguishes a server-side correction of a prior reading from lost confirma
     recorded_at: "2026-12-01T10:00:00Z",
   };
   db.rpc.mockResolvedValueOnce({ status: 500, data: null, error: { code: "40001" } });
-  await expect(insertReading(sent, prior)).rejects.toThrow("Stand hat sich geändert");
+  await expect(insertReading(sent, prior, null)).rejects.toThrow("Stand hat sich geändert");
   expect(db.rpc).toHaveBeenCalledWith("tnc_insert_checked_reading", {
-    p_reading: sent,
+    p_reading: payload.p_reading,
     p_previous: prior,
   });
   expect(db.maybeSingle).not.toHaveBeenCalled();
@@ -130,8 +133,15 @@ it("distinguishes a server-side correction of a prior reading from lost confirma
 
 it("confirms a lost RPC reply by re-reading the exact row", async () => {
   db.rpc.mockRejectedValueOnce(new Error("network"));
-  await insertReading(sent, null);
+  await insertReading(sent, null, null);
   expect(db.maybeSingle).toHaveBeenCalledTimes(1);
   expect(db.rpc).toHaveBeenCalledTimes(1);
   expect(db.notify).toHaveBeenCalledTimes(1);
+});
+
+it("handles an unconfirmed reset rejected in the checked transaction", async () => {
+  db.rpc.mockResolvedValueOnce({ status: 400, data: null, error: { code: "22003" } });
+  await expect(insertReading(sent, null, null)).rejects.toThrow("Zählerwechsel");
+  expect(db.notify).not.toHaveBeenCalled();
+  expect(db.maybeSingle).not.toHaveBeenCalled();
 });

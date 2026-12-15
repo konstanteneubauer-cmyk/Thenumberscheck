@@ -1,18 +1,22 @@
 import { useEffect, useState } from "react";
-import { latestReceived, recentReceived } from "@/lib/live-reading";
-import type { ReadingType } from "@/lib/reader-workspace";
+import { recentReceived } from "@/lib/live-reading";
+import { readingNeighbors, type ReadingType } from "@/lib/reader-workspace";
 
 type Snapshot<T> = { key: string; row: T | null; failed: boolean };
 
-export function useLatestReading(branches: string[], type?: ReadingType, material?: string | null) {
-  const ids = JSON.stringify(branches);
-  const key = JSON.stringify([ids, type, material]);
-  return useReadingPoll(key, loadLatest);
+export function useLatestReading(
+  branchId: string,
+  type: ReadingType,
+  material: string | null,
+  iso: string,
+) {
+  return useReadingPoll(JSON.stringify([branchId, type, material, iso]), loadLatest);
 }
 
-function loadLatest(key: string) {
-  const [ids, type, material] = JSON.parse(key);
-  return latestReceived(JSON.parse(ids), type, material);
+async function loadLatest(key: string) {
+  const [branchId, type, material, iso] = JSON.parse(key);
+  if (!iso) return null;
+  return readingNeighbors(branchId, type, material, iso);
 }
 
 function loadRecent(key: string) {

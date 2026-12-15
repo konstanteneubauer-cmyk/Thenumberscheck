@@ -192,6 +192,7 @@ function SiteReadings({
           segmentedCategories
           draft={draft}
           setDraft={setDraft}
+          companyId={companyId}
           branchId={site.id}
           materials={materials}
           onSaved={() => {

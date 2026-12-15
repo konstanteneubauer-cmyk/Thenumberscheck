@@ -100,7 +100,9 @@ describe("simulated reader password and branch flow", () => {
 
     // Simulate a suspended timer. The first input must still use the real minute.
     vi.setSystemTime(new Date("2026-12-15T13:30:00+01:00"));
-    fireEvent.change(value, { target: { value: "111" } });
+    await act(async () => {
+      fireEvent.change(value, { target: { value: "111" } });
+    });
     expect(time).toHaveValue("2026-12-15T13:30");
     vi.setSystemTime(new Date("2026-12-15T13:37:00+01:00"));
     fireEvent.change(value, { target: { value: "111,25" } });
@@ -415,6 +417,10 @@ it.each([{ value: 1767.9 }, { recorded_at: "2026-12-14T07:00:00Z" }])(
     expect(save).toBeDisabled();
     expect(saveReaderReading).not.toHaveBeenCalled();
     fireEvent.click(review);
+    if ("value" in patch) {
+      expect(save).toBeDisabled();
+      fireEvent.click(screen.getByRole("checkbox", { name: /Zählerwechsel/ }));
+    }
     expect(save).toBeEnabled();
   },
 );
@@ -444,4 +450,162 @@ it("explains invalid local time before submit and requires explicit manual overl
       expect.objectContaining({ occurrence: "second" }),
     ),
   );
+});
+
+it.each(["aktiv", "geparkt"])("behält den Entwurf bei Wechsel der Einheit (%s)", async (mode) => {
+  vi.setSystemTime(new Date("2026-12-15T12:00:00Z"));
+  const company = (unit: string) => ({
+    ...completedWorkspace,
+    materials: [{ id: "soap", name: "Seife", unit }],
+  });
+  loadReaderWorkspace.mockResolvedValue(company("Flaschen"));
+  renderReader();
+  fireEvent.click(await screen.findByRole("button", { name: "Betriebsmittel" }));
+  const selectSoap = () =>
+    fireEvent.change(screen.getByLabelText(/^Betriebsmittel/), { target: { value: "soap" } });
+  expect(screen.getByLabelText(/^Menge/)).toBeDisabled();
+  expect(screen.getByLabelText(/Notiz/)).toBeDisabled();
+  selectSoap();
+  fireEvent.change(screen.getByLabelText(/Menge in Flaschen/), { target: { value: "100" } });
+  fireEvent.change(screen.getByLabelText(/Notiz/), { target: { value: "Keller" } });
+  if (mode === "geparkt") fireEvent.click(screen.getByRole("button", { name: "Wasser" }));
+  loadReaderWorkspace.mockResolvedValue(company("Liter"));
+  await act(async () => {
+    fireEvent(window, new Event("focus"));
+  });
+  if (mode === "geparkt") {
+    fireEvent.click(screen.getByRole("button", { name: "Betriebsmittel" }));
+    selectSoap();
+  }
+  expect(await screen.findByRole("alert")).toHaveTextContent("100 Flaschen");
+  expect(screen.getByLabelText(/Menge in Flaschen/)).toHaveValue("100");
+  expect(screen.getByLabelText(/Notiz/)).toHaveValue("Keller");
+  const save = screen.getByRole("button", { name: "Ablesung speichern" });
+  expect(save).toBeDisabled();
+  expect(saveReaderReading).not.toHaveBeenCalled();
+  if (mode === "geparkt") {
+    fireEvent.click(screen.getByRole("button", { name: "100 Liter bestätigen" }));
+    expect(screen.getByLabelText(/Menge in Liter/)).toHaveValue("100");
+  } else {
+    fireEvent.click(screen.getByRole("button", { name: "Menge neu eingeben" }));
+    expect(screen.getByLabelText(/Menge in Liter/)).toHaveValue("");
+    expect(save).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/Menge in Liter/), { target: { value: "15,5" } });
+  }
+  await waitFor(() => expect(save).toBeEnabled());
+  fireEvent.click(save);
+  await waitFor(() =>
+    expect(saveReaderReading).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        materialId: "soap",
+        value: mode === "geparkt" ? "100" : "15,5",
+        unit: "Liter",
+        note: "Keller",
+      }),
+    ),
+  );
+});
+
+it("requires fresh confirmation whenever the entered meter, time or adjacent row changes", async () => {
+  vi.setSystemTime(new Date("2026-12-15T12:00:00Z"));
+  const prior = { id: "old", value: 1500, unit: "kWh", recorded_at: "2026-12-14T05:00:00Z" };
+  latestReceived.mockResolvedValue(prior);
+  loadReaderWorkspace.mockResolvedValue(completedWorkspace);
+  renderReader();
+  await screen.findByText("1.500 kWh");
+  const value = screen.getByLabelText(/Zählerstand/);
+  const save = screen.getByRole("button", { name: "Ablesung speichern" });
+  fireEvent.change(value, { target: { value: "150" } });
+  const confirm = async () => {
+    const checkbox = await screen.findByRole("checkbox", { name: /Zählerwechsel/ });
+    expect(checkbox).not.toBeChecked();
+    expect(save).toBeDisabled();
+    fireEvent.click(checkbox);
+    expect(save).toBeEnabled();
+  };
+  await confirm();
+  fireEvent.change(value, { target: { value: "151" } });
+  await confirm();
+  fireEvent.change(screen.getByLabelText(/Abgelesen am/), {
+    target: { value: "2026-12-15T10:00" },
+  });
+  await confirm();
+  latestReceived.mockResolvedValue({ ...prior, value: 1600 });
+  fireEvent(document, new Event("visibilitychange"));
+  fireEvent.click(await screen.findByRole("button", { name: "Stand geprüft" }));
+  await confirm();
+  fireEvent.click(save);
+  await waitFor(() =>
+    expect(saveReaderReading).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ confirmReset: true, value: "151" }),
+    ),
+  );
+});
+
+it("avoids a comparison query for a missing reading time", async () => {
+  vi.setSystemTime(new Date("2026-12-15T12:00:00Z"));
+  loadReaderWorkspace.mockResolvedValue(completedWorkspace);
+  renderReader();
+  const date = await screen.findByLabelText(/Abgelesen am/);
+  await waitFor(() => expect(latestReceived).toHaveBeenCalled());
+  latestReceived.mockClear();
+  await act(async () => {
+    fireEvent.change(date, { target: { value: "" } });
+  });
+  expect(screen.getByRole("alert")).toHaveTextContent("Datum");
+  expect(latestReceived).not.toHaveBeenCalled();
+});
+
+it("checks the next chronological reading before confirming a backfill", async () => {
+  vi.setSystemTime(new Date("2026-12-15T12:00:00Z"));
+  const earlier = { id: "early", value: 1000, unit: "kWh", recorded_at: "2026-12-07T05:00:00Z" };
+  const later = { id: "late", value: 1500, unit: "kWh", recorded_at: "2026-12-14T05:00:00Z" };
+  latestReceived.mockImplementation(async (_branch, _type, _material, range) =>
+    range?.atOrBefore ? earlier : later,
+  );
+  loadReaderWorkspace.mockResolvedValue(completedWorkspace);
+  renderReader();
+  fireEvent.change(await screen.findByLabelText(/Abgelesen am/), {
+    target: { value: "2026-12-10T06:00" },
+  });
+  await screen.findByText("1.000 kWh");
+  expect(screen.getByText("1.500 kWh")).toBeVisible();
+  fireEvent.change(screen.getByLabelText(/Zählerstand/), { target: { value: "1.700,00" } });
+  expect(await screen.findByRole("alert")).toHaveTextContent("höher als der nächste Stand");
+  const save = screen.getByRole("button", { name: "Ablesung speichern" });
+  expect(save).toBeDisabled();
+  fireEvent.click(screen.getByRole("checkbox", { name: /Zählerwechsel/ }));
+  expect(save).toBeEnabled();
+  later.value = 1650;
+  fireEvent(document, new Event("visibilitychange"));
+  expect(await screen.findByRole("button", { name: "Stand geprüft" })).toBeVisible();
+  expect(save).toBeDisabled();
+  expect(saveReaderReading).not.toHaveBeenCalled();
+});
+
+it("uses the chosen backfill date as a new baseline, then catches later corrections", async () => {
+  vi.setSystemTime(new Date("2026-12-15T12:00:00Z"));
+  const earlier = { id: "early", value: 1000, unit: "kWh", recorded_at: "2026-12-07T05:00:00Z" };
+  const later = { id: "late", value: 1500, unit: "kWh", recorded_at: "2026-12-14T05:00:00Z" };
+  latestReceived.mockImplementation(async (_branch, _type, _material, range) =>
+    range?.atOrBefore ? earlier : later,
+  );
+  loadReaderWorkspace.mockResolvedValue(completedWorkspace);
+  renderReader();
+  await screen.findByText("1.500 kWh");
+  fireEvent.change(screen.getByLabelText(/Zählerstand/), { target: { value: "1.200,00" } });
+  expect(await screen.findByRole("checkbox", { name: /Zählerwechsel/ })).toBeVisible();
+  fireEvent.change(screen.getByLabelText(/Abgelesen am/), {
+    target: { value: "2026-12-10T06:00" },
+  });
+  await screen.findByText("1.000 kWh");
+  const save = screen.getByRole("button", { name: "Ablesung speichern" });
+  await waitFor(() => expect(save).toBeEnabled());
+  expect(screen.queryByRole("alert")).toBeNull();
+  latestReceived.mockImplementation(async (_branch, _type, _material, range) =>
+    range?.atOrBefore ? { ...earlier, value: 1100 } : later,
+  );
+  fireEvent(document, new Event("visibilitychange"));
+  expect(await screen.findByRole("button", { name: "Stand geprüft" })).toBeVisible();
+  expect(save).toBeDisabled();
 });

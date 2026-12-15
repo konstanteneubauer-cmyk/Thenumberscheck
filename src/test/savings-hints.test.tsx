@@ -104,6 +104,44 @@ it("uses the actual elapsed time and German decimals for stock reach", () => {
   expect(hint(1)).toContain("3 Flaschen ÷ 10 Flaschen × 4,5 Tage");
 });
 
+it.each([
+  ["0,015", "0,010", 0.02, 0],
+  ["0,014", "0,010", 0.01, 0.01],
+] as const)("rounds combined use and price savings once at %s €", (own, best, usage, purchase) => {
+  const article = { ...soap, tariff: { standard: best, branches: { Innenstadt: own } } };
+  const [data] = savingsReports(
+    { ...settings, metrics: [power, water, article] },
+    series("soap", [10, 10], [8, 9]),
+    [month],
+    "2026-12-15",
+  );
+  const report = data!.materials[0]!;
+  expect(report.rows[0]).toMatchObject({ consumption: usage, purchase, saving: 0.02 });
+  expect(data!.total).toBe(0.02);
+  render(<MaterialSavings report={report} siteId="Innenstadt" month={month} />);
+  const formula = hint(3);
+  expect(formula).toContain("Erst die Summe wird auf Cent gerundet.");
+  expect(formula).toContain(`${own} € + ${own === "0,015" ? "0,005" : "0,004"} € ≈ 0,02 €`);
+  expect(formula).toContain("0,02 € × 12 Monate");
+});
+
+it("uses the latest count for reach when pricing an earlier shared interval", () => {
+  const points = series("soap", [20, 20], [10, 15], "08T06:00");
+  points.push({
+    ...points[1]!,
+    id: "extra",
+    recorded_at: "2026-11-15T06:00:00+01:00",
+    value: 8,
+  });
+  const report = reports(points)[0]!.materials[0]!;
+  expect(report.rows[0]).toMatchObject({ amount: 10, reachAmount: 12, days: 14 });
+  expect(report.rows[0]!.reach).toBeCloseTo((8 * 14) / 12);
+  const view = render(<MaterialSavings report={report} siteId="Innenstadt" month={month} />);
+  expect(view.container).toHaveTextContent("Vergleich vom 01.11.2026 bis 08.11.2026.");
+  expect(hint(1)).toContain("8 Flaschen ÷ 12 Flaschen × 14 Tage");
+  expect(hint(3)).toContain("(10 Flaschen − 5 Flaschen)");
+});
+
 it("keeps the conversion to litres separate from the tariff per cubic metre", () => {
   const data = reports(series("wasser", [0, 0], [0.006, 0.001]))[0]!.wasser;
   render(<SavingsMeter report={data} siteId="Innenstadt" month={month} details={[]} />);
@@ -470,4 +508,20 @@ it("reports a delivery as indeterminate usage in the panel and in its calculatio
   expect(view.container).toHaveTextContent("Bestand gestiegen");
   for (const index of [1, 3])
     expect(hint(index)).toContain("Verbrauch ohne Zugangsmenge nicht bestimmbar");
+});
+
+it("explains why changing a current rate also revalues a past month", () => {
+  const readings = series("strom", [1000, 1000], [3000, 2000]);
+  const valuedAt = (standard: string) =>
+    savingsReports(
+      { ...settings, prices: { strom: { standard, branches: {} } } },
+      readings,
+      [month],
+      "2026-12-15",
+    );
+  const revised = valuedAt("0,39");
+  expect(valuedAt("0,24")[0]!.strom.total).toBe(240);
+  expect(revised[0]!.strom.total).toBe(390);
+  total(revised);
+  expect(screen.getByText(/frühere Monate.*aktuell hinterlegten Preise/)).toBeVisible();
 });

@@ -5,7 +5,7 @@ import { StockAdvicePanel } from "@/components/stock-advice-panel";
 import { CompanySignature } from "@/components/company-signature";
 import { SignOutButton } from "@/components/sign-out-button";
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { flushSync } from "react-dom";
 import { useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/app-shell";
@@ -14,7 +14,7 @@ import { checkAccountAccess } from "@/lib/account-auth";
 import { savingsDay } from "@/lib/savings";
 import { isMeterMetric } from "@/lib/meter-savings";
 import { firstHistoryMonth } from "@/lib/history-window";
-import { listenForReadingChanges } from "@/lib/reading-changes";
+import { useReadingRefresh } from "@/hooks/use-reading-refresh";
 import { monthDay, monthOptions } from "@/lib/site-comparison";
 import { loadComparisonSettings, loadReadingRange } from "@/lib/site-comparison-data";
 
@@ -40,7 +40,7 @@ export const Route = createFileRoute("/sparpotential")({
 function SavingsPage() {
   const { access } = Route.useRouteContext();
   const { userId, companyId, companyName } = access;
-  const client = useQueryClient();
+  useReadingRefresh(userId, companyId);
   const [today, setToday] = useState(() => savingsDay(new Date()));
   // Re-evaluate the calendar cutoff even if the cached readings did not change.
   useEffect(() => {
@@ -60,7 +60,7 @@ function SavingsPage() {
   const settings = useQuery({
     queryKey: ["comparison-settings", userId, companyId],
     queryFn: () => loadComparisonSettings(companyId, companyName),
-    refetchInterval: 60000,
+    refetchInterval: 15_000,
   });
   const data = settings.data;
   const activeMaterials = data?.readingPlan?.materials ?? [];
@@ -81,16 +81,8 @@ function SavingsPage() {
     queryKey: ["savings-range", userId, companyId, from, to, start],
     queryFn: ({ signal }) => loadReadingRange(companyId, start, to, signal),
     enabled: !!data?.sites.length,
-    refetchInterval: 60000,
+    refetchInterval: 15_000,
   });
-  useEffect(
-    () =>
-      listenForReadingChanges(() => {
-        void client.invalidateQueries({ queryKey: ["savings-range", userId, companyId] });
-        void client.invalidateQueries({ queryKey: ["stock-advice", companyId] });
-      }),
-    [client, userId, companyId],
-  );
   const reports = useMemo(
     () =>
       data && query.data

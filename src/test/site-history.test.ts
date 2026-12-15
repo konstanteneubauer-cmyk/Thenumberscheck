@@ -207,6 +207,23 @@ it.each([
 const soap: ComparisonMetric = { ...meter, id: "seife", label: "Handseife", unit: "Flaschen" };
 const soapPoint = (site: string, day: string, value: number) => point(site, day, value, "Flaschen");
 
+it.each([7, 7.1, 7.9])(
+  "warns for the same two-litre decline from a starting level of %s",
+  (start) => {
+    const days = ["2026-11-16", "2026-11-23", "2026-11-30", "2026-12-07", "2026-12-14"];
+    const samples = [0, 1, 2, 3, 5].map((drop, i) =>
+      point("i", days[i]!, Number((start - drop).toFixed(1)), "Liter"),
+    );
+    const row = readingDetails(sites, samples, { ...soap, unit: "Liter" }, true)
+      .get("i")!
+      .at(-1);
+    expect(row).toMatchObject({
+      stockChange: -2,
+      stockWarning: { kind: "rapid-drop", quantity: 2, days: 7, referenceDaily: 1 / 7 },
+    });
+  },
+);
+
 it("shows a recent unusually fast stock drop, no warning for restock, and flags measured zero only", () => {
   const samples = [
     soapPoint("n", "2026-09-01", 8),

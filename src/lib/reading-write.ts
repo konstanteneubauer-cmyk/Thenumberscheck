@@ -22,8 +22,8 @@ export function uncertainResponse(status: number) {
   return status === 0 || status === 408 || status === 429 || status >= 500;
 }
 
-// Checking a lost reply must never submit a second write. An ID alone is
-// insufficient: competing readers on the same baseline deliberately share it.
+// Checking a lost reply must never submit a second write. The row may
+// have been corrected in the meantime, so compare all fields, not just its ID.
 export async function verifyReading(submitted: SubmittedReading) {
   const request = async () =>
     supabase
@@ -53,41 +53,49 @@ export async function verifyReading(submitted: SubmittedReading) {
   notifyReadingChange();
 }
 
-type PriorReading = Pick<SubmittedReading, "id" | "value" | "unit" | "recorded_at">;
+type Neighbor = Pick<SubmittedReading, "id" | "value" | "unit" | "recorded_at">;
 
-export async function insertReading(submitted: SubmittedReading, prior?: PriorReading | null) {
-  const request = async () => {
-    if (prior === undefined) return supabase.from("readings").insert(submitted);
-    // A null prior is an explicit expectation that the series is still empty.
-    const expected = prior && {
-      id: prior.id,
-      value: prior.value,
-      unit: prior.unit,
-      recorded_at: prior.recorded_at,
-    };
-    const client = supabase as unknown as {
-      rpc(
-        fn: "tnc_insert_checked_reading",
-        args: { p_reading: SubmittedReading; p_previous: PriorReading | null },
-      ): PromiseLike<{
-        data: string | null;
-        error: { code?: string; message?: string } | null;
-        status: number;
-      }>;
-    };
-    return client.rpc("tnc_insert_checked_reading", {
-      p_reading: submitted,
-      p_previous: expected,
-    });
+function expected(row: Neighbor | null) {
+  return row && { id: row.id, value: row.value, unit: row.unit, recorded_at: row.recorded_at };
+}
+
+export const meterResetRequired = "Der Zählerstand fällt. Bitte Eingabe und Zählerwechsel prüfen.";
+
+export async function insertReading(
+  submitted: SubmittedReading,
+  prior: Neighbor | null,
+  next: Neighbor | null,
+  confirmReset = false,
+) {
+  // Both nulls are explicit expectations. A concurrent insert at either side of
+  // a backfill must be detected in the very same transaction as the write.
+  const client = supabase as unknown as {
+    rpc(
+      fn: "tnc_insert_checked_reading",
+      args: {
+        p_reading: SubmittedReading & { expected_next: Neighbor | null; confirm_reset: boolean };
+        p_previous: Neighbor | null;
+      },
+    ): PromiseLike<{
+      data: string | null;
+      error: { code?: string; message?: string } | null;
+      status: number;
+    }>;
   };
+  const request = async () =>
+    client.rpc("tnc_insert_checked_reading", {
+      p_reading: { ...submitted, expected_next: expected(next), confirm_reset: confirmReset },
+      p_previous: expected(prior),
+    });
   const response = await request().catch(() => null);
+  if (response?.error?.code === "22003") throw new Error(meterResetRequired);
   if (response?.error?.code === "40001") {
     throw new Error("Der letzte Stand hat sich geändert. Bitte den aktuellen Stand prüfen.");
   }
   if (
     !response ||
     (response.error && uncertainResponse(response.status)) ||
-    (prior !== undefined && !response.error && response.data !== submitted.id)
+    (!response.error && response.data !== submitted.id)
   ) {
     await verifyReading(submitted);
     return;

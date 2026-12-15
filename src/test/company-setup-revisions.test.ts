@@ -423,3 +423,91 @@ it("reports a conflict if the plan guard rejects removal after a concurrent regi
   expect(row.planned_branch_count).toBe(3);
   expect(request.mock.calls[1]![1]?.method).toBe("PATCH");
 });
+
+it("refuses even deactivated duplicate drafts on partial and full saves without blocking other sections", async () => {
+  const snapshot = open();
+  const draft = {
+    ...metrics,
+    items: [
+      ...metrics.items,
+      {
+        id: "inactive",
+        name: " SEIFE ",
+        group: "zusatz" as const,
+        unit: "flaschen",
+        active: false,
+        custom: true,
+      },
+    ],
+  };
+  await expect(saveCompanyStep3Complete(snapshot, draft, "zusatz")).rejects.toThrow(
+    "bereits vorhanden",
+  );
+  await expect(saveCompanyStep3Complete(snapshot, draft)).rejects.toThrow("bereits vorhanden");
+  expect(request).not.toHaveBeenCalled();
+  await saveCompanyStep3Complete(snapshot, { ...draft, readingWeekday: 3 }, "readingWeekday");
+  expect(row?.metric_config).toMatchObject({ readingWeekday: 3, items: metrics.items });
+});
+
+it.each(["", "m"])(
+  "recovers a duplicate suggestion (%s) and keeps one binding, tariff and weekday on reload",
+  async (id) => {
+    const tariff = { standard: "5,99", branches: { Nord: "4,99" } };
+    const existing = { ...metrics.items[0]!, tariff, group: "zusatz" as const };
+    const duplicate = {
+      ...metrics.items[0]!,
+      id: "suggestion",
+      materialId: id,
+      active: false,
+      tariff: { standard: "", branches: {} },
+    };
+    row = { ...row!, metric_config: { ...metrics, items: [duplicate, existing] } };
+    const reload = () =>
+      resolveInitialCompanySetup(company, row, sites, [
+        { id: "m", name: existing.name, company_id: company.id, unit: existing.unit, active: true },
+      ]);
+    const snapshot = reload();
+    expect(snapshot.metrics?.items).toEqual([existing]);
+    await saveCompanyStep3Complete(
+      snapshot,
+      { ...snapshot.metrics!, readingWeekday: 3 },
+      "readingWeekday",
+    );
+    expect(reload().metrics).toMatchObject({ items: [existing], readingWeekday: 3 });
+    expect(request).toHaveBeenCalledOnce();
+    expect(request.mock.calls[0]?.[1]?.method).toEqual("PATCH");
+  },
+);
+
+it("persists acceptance of industry suggestions only with the additional articles", async () => {
+  row = { ...row!, industry: "Fitnessstudio" };
+  const suggestions = {
+    ...metrics,
+    industry: "Fitnessstudio",
+    items: [{ id: "shake", name: "Shakes", unit: "Stück", group: "zusatz" as const, active: true }],
+  };
+  await saveCompanyStep3Complete(open(), suggestions, "strom");
+  expect(open().metrics?.industry).toBe(input.industry);
+  await saveCompanyStep3Complete(open(), suggestions, "zusatz");
+  expect(open().metrics).toMatchObject({
+    industry: "Fitnessstudio",
+    items: [metrics.items[0], { name: "Shakes", materialId: expect.any(String) }],
+  });
+});
+
+it("removes the region losing its last planned site when necessary, preserving assigned regions", async () => {
+  row = {
+    ...row!,
+    planned_branch_count: 3,
+    branch_drafts: {
+      drafts: [{ id: "draft", name: "Süd" }],
+      regions: [{ name: "Leer", branchIds: ["draft"] }, ...regions],
+    },
+  };
+  const saved = await removePlannedBranch(open(), "draft");
+  expect(saved.regions).toEqual(regions);
+  expect(open().regions).toEqual(regions);
+  const renamed = await saveCompanyStep1(open(), { ...input, name: "Neuer Name" });
+  expect(renamed.regions).toEqual(regions);
+  expect(renamed.companyName).toBe("Neuer Name");
+});

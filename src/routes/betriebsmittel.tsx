@@ -1,3 +1,4 @@
+import { useReadingRefresh } from "@/hooks/use-reading-refresh";
 import { formatReadingValue } from "@/lib/reading-value";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -17,7 +18,7 @@ import {
   type HistoryCursor,
 } from "@/lib/company-readings";
 import { latestStock } from "@/lib/latest-stock";
-import { recordLevel, type StockLevel } from "@/lib/stock-levels";
+import { isRecentCount, reviewDays, stockSummary, transferOptions } from "@/lib/stock-advice";
 import { savingsDay } from "@/lib/savings";
 import { inventoryValue, sumKnown } from "@/lib/savings-overview";
 import { inHistoryWindow } from "@/lib/history-window";
@@ -57,6 +58,7 @@ function quantity(r: SiteReading) {
 
 function InventoryPage() {
   const { access } = Route.useRouteContext();
+  useReadingRefresh(access.userId, access.companyId);
   const [picked, setPicked] = useState("");
   const sites = useQuery({
     queryKey: ["reading-sites", access.userId, access.companyId],
@@ -167,11 +169,9 @@ function Inventory({
       </p>
     );
   if (!history.data) return <p role="status">Bestände werden geladen …</p>;
-  const latest = new Map<string, StockLevel<SiteReading>>();
-  for (const reading of history.data) {
-    if (!reading.material_id) continue;
-    recordLevel(latest, reading.material_id, reading);
-  }
+  const summary = stockSummary<SiteReading>(today);
+  history.data.forEach(summary.add);
+  const latest = summary.snapshot();
   const rows = materials.map((item) => {
     const reading = latest.get(item.id)?.reading;
     const metric = metrics.find((m) => m.id === item.id);
@@ -179,18 +179,26 @@ function Inventory({
       reading?.unit === metric?.unit ? metric?.tariff : metric?.pastPrices?.[reading?.unit ?? ""];
     const price = priceNumber(branchPrice(tariff, site.id));
     const value = reading ? inventoryValue(Number(reading.value), price) : null;
-    return { item, reading, value };
+    const unitChanged = !!reading && countedUnit(1, item.unit) !== countedUnit(1, reading.unit);
+    return { item, reading, value, unitChanged };
   });
   const needsReview = rows.some((row) => row.reading === null);
   const total = sumKnown(rows.map((row) => row.value));
-  const missing = rows.filter((row) => row.reading && Number(row.reading.value) === 0);
-  const low = rows
+  const currentUnits = rows.filter((row) => !row.unitChanged);
+  const missing = currentUnits.filter((row) => row.reading && Number(row.reading.value) === 0);
+  const low = currentUnits
     .flatMap(({ item, reading }) => {
-      if (!reading) return [];
-      const amount = Number(reading.value);
-      return amount > 0 && amount < 10 ? [{ item, reading, amount }] : [];
+      if (!reading || !(Number(reading.value) > 0)) return [];
+      const coverage = latest.get(item.id)?.coverage ?? null;
+      // Fallback for a first count or a delivery. Show that the rate is unknown.
+      if (coverage === null ? Number(reading.value) >= 10 : coverage > reviewDays) return [];
+      return [{ item, reading, coverage }];
     })
-    .sort((a, b) => a.amount - b.amount || a.item.name.localeCompare(b.item.name, "de"));
+    .sort(
+      (a, b) =>
+        (a.coverage ?? Infinity) - (b.coverage ?? Infinity) ||
+        a.item.name.localeCompare(b.item.name, "de"),
+    );
   return (
     <div className="inventory-layout">
       <section className="inventory-stock">
@@ -220,13 +228,14 @@ function Inventory({
               </tr>
             </thead>
             <tbody>
-              {rows.map(({ item, reading, value }) => (
+              {rows.map(({ item, reading, value, unitChanged }) => (
                 <tr key={item.id}>
                   <th scope="row">
                     {item.name}
                     {reading && (
                       <small>Gezählt am {dateTime.format(new Date(reading.recorded_at))}</small>
                     )}
+                    {unitChanged && <small>Einheit geändert · In {item.unit} erneut zählen</small>}
                   </th>
                   <td>
                     {reading === null
@@ -274,11 +283,22 @@ function Inventory({
           <div>
             <h3>Was wird als Nächstes knapp?</h3>
             {low.length ? (
-              low.map(({ item, reading }) => (
+              low.map(({ item, reading, coverage }) => (
                 <div key={item.id}>
                   <strong>
                     {item.name} · {quantity(reading)}
                   </strong>
+                  <p>
+                    {!isRecentCount(savingsDay(new Date(reading.recorded_at)), today)
+                      ? "Bestand veraltet · Neu zählen"
+                      : coverage === null
+                        ? "Unter 10 Einheiten · Reichweite unbekannt"
+                        : coverage === 0
+                          ? "Rechnerisch aufgebraucht · Bestand prüfen"
+                          : coverage < 1
+                            ? "Voraussichtlich weniger als ein Tag"
+                            : `Noch ca. ${Math.round(coverage)} ${Math.round(coverage) === 1 ? "Tag" : "Tage"}`}
+                  </p>
                 </div>
               ))
             ) : (
@@ -286,7 +306,7 @@ function Inventory({
                 {needsReview
                   ? "Widersprüchliche Zählungen prüfen."
                   : latest.size
-                    ? "Kein gezählter Restbestand unter 10 Einheiten."
+                    ? "Kein Engpass für die nächsten sieben Tage berechnet."
                     : "Noch keine Zählung vorhanden."}
               </p>
             )}
@@ -303,7 +323,7 @@ function Inventory({
               needs={[...missing, ...low].map(({ item, reading }) => ({
                 id: item.id,
                 name: item.name,
-                unit: reading!.unit,
+                reading: reading!,
               }))}
               userId={userId}
               companyId={companyId}
@@ -326,7 +346,7 @@ function TransferStocks({
   today: string;
   needsReview: boolean;
   sites: { id: string; name: string }[];
-  needs: { id: string; name: string; unit: string }[];
+  needs: { id: string; name: string; reading: SiteReading }[];
   userId: string;
   companyId: string;
 }) {
@@ -338,7 +358,7 @@ function TransferStocks({
     queryFn: ({ signal }) =>
       Promise.all(
         sites.map(async (site) => ({
-          id: site.id,
+          site,
           readings: await latestStock(site.id, ids, today, signal),
         })),
       ),
@@ -361,29 +381,19 @@ function TransferStocks({
   const groups = new Map<string, { id: string; name: string; detail: string }[]>();
   const unavailable: { id: string; name: string; detail: string }[] = [];
   for (const item of [...needs].sort((a, b) => a.name.localeCompare(b.name, "de"))) {
-    const matches = stocks.data.flatMap(({ id, readings }) => {
-      const reading = readings.get(item.id)?.reading;
-      return reading && countedUnit(1, reading.unit) === countedUnit(1, item.unit)
-        ? [{ id, reading }]
-        : [];
-    });
-    const highest = Math.max(...matches.map((match) => Number(match.reading.value)));
-    if (!(highest > 0)) {
-      unavailable.push({
-        ...item,
-        detail: stocks.data.some(({ readings }) => readings.get(item.id)?.reading === null)
-          ? "Widersprüchliche Zählungen prüfen"
-          : matches.length
-            ? "Kein positiver Bestand"
-            : "Kein vergleichbarer Bestand erfasst",
-      });
+    const { donors, note } = transferOptions(stocks.data, item.id, item.reading, today);
+    if (!donors.length) {
+      unavailable.push({ ...item, detail: note });
       continue;
     }
-    for (const { id, reading } of matches) {
-      if (Number(reading.value) !== highest) continue;
-      const articles = groups.get(id) ?? [];
-      articles.push({ ...item, detail: quantity(reading) });
-      groups.set(id, articles);
+    for (const { site, reading } of donors) {
+      const articles = groups.get(site.id) ?? [];
+      articles.push({
+        ...item,
+        detail:
+          quantity(reading) + " · Gezählt am " + dateTime.format(new Date(reading.recorded_at)),
+      });
+      groups.set(site.id, articles);
     }
   }
   const sections = [...sites]

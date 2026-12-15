@@ -1,3 +1,4 @@
+import { PriceBasis } from "@/components/price-basis";
 import { Link } from "@tanstack/react-router";
 import { CalendarDays, ChevronDown, Droplets, Package, Zap } from "lucide-react";
 import { monthDay, monthName } from "@/lib/site-comparison";
@@ -222,6 +223,7 @@ export function SavingsTotal({
         />
       </div>
       <div className="sp-body">
+        <PriceBasis />
         <div className="sp-scroll">
           <table>
             <thead>

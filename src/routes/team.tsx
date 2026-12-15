@@ -127,7 +127,6 @@ function TeamPage() {
     try {
       const next = await loadTeamWorkspace();
       setWorkspace(next);
-      setBranchId((current) => current || next.branches[0]?.id || "");
     } catch (error) {
       setWorkspace(null);
       setLoadError(
@@ -307,7 +306,11 @@ function TeamPage() {
               <label>Unternehmen<div className="personal-locked"><input readOnly value={workspace.company.name} /><LockKeyhole size={16}/></div></label>
               <label>Stadt<div className="personal-locked"><input readOnly value={selectedBranch?.city || ""} /><LockKeyhole size={16}/></div></label>
               <small className="personal-wide">Automatisch aus Vorname.Nachname.Unternehmen.Stadt</small>
-              {!selectedBranch?.city?.trim() && <p className="personal-wide" role="status">Bitte ergänzen Sie zuerst den Ort des Standorts unter „Standorte“.</p>}
+              {selectedBranch && !selectedBranch.city?.trim() && (
+                <p className="personal-wide" role="status">
+                  Bitte ergänzen Sie zuerst den Ort des Standorts unter „Standorte“.
+                </p>
+              )}
               {first.trim() && last.trim() && selectedBranch?.city?.trim() && !base && <p className="personal-wide" role="alert">Für den Benutzernamen werden Buchstaben oder Ziffern in jedem Namensbestandteil benötigt.</p>}
               {alias && alias !== base && <p className="personal-notice personal-wide">{base} ist bereits vergeben.</p>}
               <label className="personal-wide">Vorgeschlagener Benutzername
@@ -377,6 +380,10 @@ function TeamPage() {
                       variant="gold"
                       disabled={!workspace?.branches.length || busy}
                       onClick={() => {
+                        // Never carry a previous reader's location into a new account.
+                        setBranchId(filterId || (branches.length === 1 ? branches[0]!.id : ""));
+                        setFirst("");
+                        setLast("");
                         setCheckVersion(n => n + 1);
                         setFormOpen(true);
                         setActionError("");

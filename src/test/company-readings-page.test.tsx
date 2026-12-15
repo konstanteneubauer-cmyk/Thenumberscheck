@@ -305,6 +305,9 @@ describe("Ablesungen der Unternehmensleitung", () => {
     fireEvent.click(screen.getByRole("button", { name: "Schließen" }));
     fireEvent.click(screen.getByRole("button", { name: "Bearbeiten" }));
     fireEvent.change(screen.getByLabelText("Wert (kWh)"), { target: { value: "112" } });
+    // The following reading is in another month, outside the active filter.
+    expect(screen.getByRole("button", { name: "Speichern" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Zählerwechsel/ }));
     fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
     await waitFor(() =>
       expect(manageReading).toHaveBeenCalledWith(
@@ -477,4 +480,35 @@ it("sperrt die laufende Korrektur beim Ansichtswechsel und schließt sie nach Er
   expect(await screen.findByText("20.565,88 kWh")).toBeInTheDocument();
   expect(screen.queryByLabelText("Wert (kWh)")).toBeNull();
   expect(manageReading).toHaveBeenCalledTimes(1);
+});
+
+it("prüft einen Rückgang auch beim Korrigieren und bindet die Bestätigung an den Wert", async () => {
+  const meter = {
+    reading_type: "strom",
+    unit: "kWh",
+    material_id: null,
+    photo_path: null,
+    note: null,
+  };
+  loadReadingSites.mockResolvedValue({ branches, materials: [] });
+  loadSiteReadings.mockResolvedValue({
+    readings: [
+      { ...meter, id: "later", value: 1500, recorded_at: "2026-12-14T05:00:00Z" },
+      { ...meter, id: "earlier", value: 1000, recorded_at: "2026-12-07T05:00:00Z" },
+    ],
+    next: null,
+  });
+  renderPage();
+  fireEvent.click((await screen.findAllByRole("button", { name: "Bearbeiten" }))[0]!);
+  const field = screen.getByLabelText("Wert (kWh)");
+  const save = screen.getByRole("button", { name: "Speichern" });
+  fireEvent.change(field, { target: { value: "150" } });
+  expect(save).toBeDisabled();
+  fireEvent.click(screen.getByRole("checkbox", { name: /Zählerwechsel/ }));
+  expect(save).toBeEnabled();
+  fireEvent.change(field, { target: { value: "155" } });
+  expect(save).toBeDisabled();
+  fireEvent.change(field, { target: { value: "1.555,33" } });
+  expect(save).toBeEnabled();
+  expect(screen.queryByRole("checkbox", { name: /Zählerwechsel/ })).toBeNull();
 });

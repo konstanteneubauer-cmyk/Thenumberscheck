@@ -1,6 +1,7 @@
+import { notifyReadingDevices } from "@/lib/reading-changes";
 import { clearSaveNotice, showSaved } from "@/lib/save-notice";
 import { countedUnit } from "@/lib/material-unit";
-import { formatReadingValue, validateReadingAmount } from "@/lib/reading-value";
+import { formatReadingValue, parseReadingValue, validateReadingAmount } from "@/lib/reading-value";
 import { occupiedTime, UnconfirmedReading, verifyReading } from "@/lib/reading-write";
 import { ReadingOccurrence } from "./reading-occurrence";
 import { captureMinute, readingTime } from "@/lib/reading-time";
@@ -23,7 +24,10 @@ import {
   earliestReadingTime,
   localDateTimeValue,
   readingValueHint,
-  readingVersion,
+  observedReadings,
+  readingChanged,
+  fallingMeter,
+  type ReadingBaseline,
   saveReaderReading,
   validateReading,
   type ReaderWorkspace,
@@ -36,13 +40,16 @@ type Entry = ReadingInput & {
   busy: boolean;
   error: string;
   manualTime?: boolean;
+  observed?: ReadingBaseline | undefined;
+  confirmReset?: boolean;
   unconfirmed?: UnconfirmedReading["submitted"] | undefined;
 };
 
 export type ReadingDraft = Entry & { parked?: Map<string, Entry> | undefined };
 
 function draftKey(entry: Entry) {
-  return JSON.stringify([entry.readingType, entry.materialId, entry.unit]);
+  // The same article may have a new unit by the time the draft is restored.
+  return JSON.stringify([entry.readingType, entry.materialId]);
 }
 
 // Only the active reading is submitted. Unsaved siblings stay in the page state,
@@ -65,6 +72,7 @@ export type DraftProps = {
 type ReadingFormProps = DraftProps & {
   title?: string;
   segmentedCategories?: boolean;
+  companyId: string;
   branchId: string;
   materials: ReaderWorkspace["materials"];
   onSaved: () => void;
@@ -93,6 +101,7 @@ function subscribeToMinute(refresh: () => void) {
 }
 
 export function ReadingForm({
+  companyId,
   branchId,
   materials,
   draft,
@@ -113,7 +122,16 @@ export function ReadingForm({
     busy: false,
   }));
   const entry = draft?.branchId === branchId ? draft : initial;
-  const { busy, error, previousId, manualTime = false, unconfirmed, parked, ...reading } = entry;
+  const {
+    busy,
+    error,
+    observed,
+    confirmReset = false,
+    manualTime = false,
+    unconfirmed,
+    parked,
+    ...reading
+  } = entry;
   const locked = busy || !!unconfirmed;
   const { readingType, value, note, materialId } = reading;
   const minute = useSyncExternalStore(subscribeToMinute, currentMinute);
@@ -138,63 +156,53 @@ export function ReadingForm({
   const isMaterial = readingType === "betriebsmittel";
   const current = useHistoryMonth();
   const earliest = earliestReadingTime(current);
-  const snapshot = useLatestReading([branchId], readingType, materialId);
-  // An opening reading still participates in duplicate submission protection.
-  const currentId = snapshot?.row?.id ?? null;
-  const visibleLatest =
-    snapshot?.row && inHistoryWindow(snapshot.row.recorded_at, current) ? snapshot.row : null;
-  const currentVersion = readingVersion(snapshot?.row);
-  const changed =
-    Boolean(value) &&
-    previousId !== undefined &&
-    (previousId !== currentId || reading.previousVersion !== currentVersion);
+  const snapshot = useLatestReading(branchId, readingType, materialId, time.error ? "" : time.iso);
+  const rows = snapshot?.row;
+  const previous = rows?.previous;
+  const next = rows?.next;
+  // Keep the hidden opening reading in both the conflict and reset checks.
+  const baseline = observedReadings(rows);
+  useEffect(() => {
+    // When the user types while the date lookup is loading, bind the first
+    // valid result instead of treating a missing response as an empty series.
+    if (!locked && value && !observed && rows && !time.error) {
+      setDraft((current) =>
+        current === entry ? { ...entry, observed: observedReadings(rows) } : current,
+      );
+    }
+  }, [entry, locked, observed, rows, setDraft, time.error, value]);
+  const changed = Boolean(value && observed && readingChanged(observed, baseline));
   const unit =
     readingType === "strom" ? "kWh" : readingType === "wasser" ? "m³" : (material?.unit ?? "");
-  const valueHint = unit && readingValueHint(value, unit);
+  const changedUnit = isMaterial && !!material && entry.unit !== unit && !!value;
+  const missingMaterial = isMaterial && !!materialId && !material;
+  const needsItem = isMaterial && !material;
+  const shownUnit = changedUnit || missingMaterial ? reading.unit : unit;
+  const valueHint = shownUnit && readingValueHint(value, shownUnit);
   const valueError = value ? validateReadingAmount(reading) : null;
   useEffect(() => {
-    if (!locked && isMaterial && materialId && (!material || entry.unit !== unit)) {
-      setDraft({
-        ...initial,
-        parked,
-        occurrence,
-        readingType,
-        recordedAt,
-        manualTime,
-        materialId: material?.id ?? null,
-        unit,
-        error: "Artikel oder Einheit geändert. Bitte prüfen Sie den Bestand erneut.",
-      });
+    // An empty amount is safe to relabel. Never silently reinterpret or clear
+    // an amount entered in a different unit (including a parked draft).
+    if (!locked && material && entry.unit !== unit && !value) {
+      setDraft((current) => (current === entry ? { ...entry, unit } : current));
     }
-  }, [
-    locked,
-    entry.unit,
-    initial,
-    isMaterial,
-    material,
-    materialId,
-    manualTime,
-    occurrence,
-    parked,
-    readingType,
-    recordedAt,
-    setDraft,
-    unit,
-  ]);
+  }, [locked, entry, material, unit, value, setDraft]);
   const validation = validateReading({ ...reading, recordedAt, occurrence });
   const sameTime = Boolean(
-    value &&
-    visibleLatest &&
-    !time.error &&
-    Date.parse(time.iso) === Date.parse(visibleLatest.recorded_at),
+    value && previous && !time.error && Date.parse(time.iso) === Date.parse(previous.recorded_at),
   );
+  const amount = parseReadingValue(value);
+  const reset = !validation && !sameTime && fallingMeter(readingType, amount, rows);
   const canSubmit =
     !busy &&
     (!!unconfirmed ||
       (snapshot &&
         !snapshot.failed &&
+        observed &&
         !changed &&
         !sameTime &&
+        (!reset || confirmReset) &&
+        !needsItem &&
         !validation &&
         reading.unit === unit));
 
@@ -212,9 +220,11 @@ export function ReadingForm({
           ...reading,
           recordedAt,
           occurrence,
-          previousId: currentId,
-          previousVersion: currentVersion,
+          ...baseline,
+          confirmReset: reset && confirmReset,
         });
+      // A late confirmation still affects other devices after this form unmounts.
+      notifyReadingDevices(companyId);
       const blank = {
         ...initial,
         parked,
@@ -325,6 +335,9 @@ export function ReadingForm({
                 }}
               >
                 <option value="">Bitte auswählen</option>
+                {missingMaterial && materialId && (
+                  <option value={materialId}>Artikel nicht mehr verfügbar</option>
+                )}
                 {materials.map((item) => (
                   <option key={item.id} value={item.id}>
                     {item.name} ({item.unit})
@@ -335,25 +348,27 @@ export function ReadingForm({
           )}
           <div className="setup-field">
             <label htmlFor="reading-value">
-              {isMaterial ? (unit ? `Menge in ${unit}` : "Menge") : `Zählerstand (${unit})`}{" "}
+              {isMaterial
+                ? shownUnit
+                  ? `Menge in ${shownUnit}`
+                  : "Menge"
+                : `Zählerstand (${unit})`}{" "}
               <span className="required">*</span>
             </label>
             <input
               id="reading-value"
               inputMode="decimal"
               value={value}
-              disabled={locked}
+              disabled={locked || needsItem || changedUnit}
               onChange={(event) => {
-                if (locked) return;
+                if (locked || needsItem || changedUnit) return;
                 setDraft({
                   ...entry,
                   value: event.target.value,
                   ...captureTime(),
-                  previousId: value && previousId !== undefined ? previousId : currentId,
-                  previousVersion:
-                    value && reading.previousVersion !== undefined
-                      ? reading.previousVersion
-                      : currentVersion,
+                  observed:
+                    value && observed ? observed : rows && !time.error ? baseline : undefined,
+                  confirmReset: false,
                   error: "",
                 });
               }}
@@ -371,7 +386,9 @@ export function ReadingForm({
               >
                 {valueError ||
                   valueHint ||
-                  "Bitte erfassen Sie den aktuell gezählten Lagerbestand in der angegebenen Einheit."}
+                  (needsItem
+                    ? "Bitte zuerst ein Betriebsmittel auswählen."
+                    : "Bitte erfassen Sie den aktuell gezählten Lagerbestand in der angegebenen Einheit.")}
               </small>
             )}
           </div>
@@ -392,6 +409,8 @@ export function ReadingForm({
                 !locked &&
                 setDraft({
                   ...entry,
+                  confirmReset: false,
+                  observed: undefined,
                   recordedAt: event.target.value,
                   occurrence: "",
                   manualTime: true,
@@ -407,6 +426,8 @@ export function ReadingForm({
                   setDraft({
                     ...entry,
                     recordedAt,
+                    confirmReset: false,
+                    observed: undefined,
                     occurrence: selected,
                     manualTime: true,
                     error: "",
@@ -421,54 +442,107 @@ export function ReadingForm({
             )}
           </div>
         </div>
+        {missingMaterial && (
+          <p role="alert">
+            Dieser Artikel ist nicht mehr verfügbar. Der Entwurf kann nicht gespeichert werden.
+          </p>
+        )}
+        {changedUnit && !locked && (
+          <div role="alert">
+            <p>
+              Die Einheit wurde geändert. Ihr Entwurf enthält {value} {reading.unit}. Bitte die
+              Menge in {unit} prüfen. Eine automatische Umrechnung ist nicht möglich.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() =>
+                setDraft({ ...entry, unit, value: "", observed: undefined, error: "" })
+              }
+            >
+              Menge neu eingeben
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={Boolean(validateReadingAmount({ ...reading, unit }))}
+              onClick={() => setDraft({ ...entry, unit, error: "" })}
+            >
+              {value} {unit} bestätigen
+            </Button>
+          </div>
+        )}
         <label className="report-field report-notes">
           <span className="report-field-label">Notiz (optional)</span>
           <textarea
             rows={3}
             maxLength={2000}
             value={note}
-            disabled={locked}
+            disabled={locked || needsItem}
             onChange={(event) =>
               !locked &&
+              !needsItem &&
               setDraft({ ...entry, note: event.target.value, ...captureTime(), error: "" })
             }
             placeholder="Besonderheiten zur Ablesung"
           />
         </label>
         {snapshot?.failed ? (
-          <p role="alert">Der Standortstand ist gerade nicht erreichbar.</p>
+          <p role="alert">Die Vergleichswerte konnten nicht geladen werden.</p>
         ) : (
-          visibleLatest && (
-            <p>
-              Zuletzt eingegangen:{" "}
-              <strong>
-                {formatReadingValue(visibleLatest.value)}{" "}
-                {countedUnit(Number(visibleLatest.value), visibleLatest.unit)}
-              </strong>{" "}
-              · abgelesen am {formatDateDe(visibleLatest.recorded_at)}
-            </p>
+          !time.error &&
+          [previous, next].map((row, index) =>
+            row && inHistoryWindow(row.recorded_at, current) ? (
+              <p key={row.id}>
+                {index === 0 ? "Vorherige Ablesung" : "Nächste Ablesung"}{" "}
+                <strong>
+                  {formatReadingValue(row.value)} {countedUnit(Number(row.value), row.unit)}
+                </strong>{" "}
+                · {formatDateDe(row.recorded_at)}
+              </p>
+            ) : null,
           )
         )}
-        {changed && !locked && !sameTime && snapshot && !snapshot.failed && (
+        {changed && !locked && !sameTime && !time.error && rows && (
           <div role="alert">
-            {previousId === currentId
-              ? "Der letzte Stand wurde korrigiert."
-              : "Neue Ablesung vorhanden."}{" "}
-            Bitte Ihre Eingabe prüfen.
+            Eine angrenzende Ablesung hat sich geändert. Bitte Ihre Eingabe prüfen.
             <Button
               type="button"
               variant="outline"
               onClick={() =>
                 setDraft({
                   ...entry,
-                  previousId: currentId,
-                  previousVersion: currentVersion,
+                  observed: baseline,
+                  confirmReset: false,
                   error: "",
                 })
               }
             >
               Stand geprüft
             </Button>
+          </div>
+        )}
+        {reset && !changed && !locked && (
+          <div role="alert">
+            <p>
+              {previous &&
+                amount < Number(previous.value) &&
+                "Der eingegebene Stand ist niedriger als der vorherige Stand. "}
+              {next &&
+                amount > Number(next.value) &&
+                "Der eingegebene Stand ist höher als der nächste Stand. "}
+              Bitte Wert und Ablesezeit prüfen.
+            </p>
+            <label>
+              <input
+                type="checkbox"
+                checked={confirmReset}
+                onChange={(event) =>
+                  setDraft({ ...entry, confirmReset: event.target.checked, error: "" })
+                }
+              />{" "}
+              Ich bestätige den Rückgang durch Zählerwechsel oder Überlauf.
+            </label>
           </div>
         )}
         {(error || (sameTime && !busy)) && (

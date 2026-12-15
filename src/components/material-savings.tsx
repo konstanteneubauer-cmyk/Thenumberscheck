@@ -3,7 +3,7 @@ import { countedUnit } from "@/lib/material-unit";
 import { monthName, countedBasis } from "@/lib/site-comparison";
 import { savingsDay } from "@/lib/savings";
 import { inventoryValue, type MaterialReport } from "@/lib/savings-overview";
-import { operand, unitPrice } from "@/lib/calculation-format";
+import { comparisonNote, operand, unitPrice } from "@/lib/calculation-format";
 import { Calculation, Stat, euro, num, dateLabel } from "./savings-ui";
 
 export function MaterialSavings({
@@ -31,6 +31,9 @@ export function MaterialSavings({
     best,
     saving,
     reach,
+    reachAmount,
+    measured,
+    unrounded,
     days,
     whole,
     remaining,
@@ -41,6 +44,8 @@ export function MaterialSavings({
     size,
   } = rows.find((r) => r.site.id === siteId)!;
   const prices = rows.filter((row) => row.unit === unit);
+  const usageCost = unrounded ? unitPrice(unrounded.consumption) : euro(consumption);
+  const purchaseCost = unrounded ? unitPrice(unrounded.purchase) : euro(purchase);
   const qty = (n: number) => operand(n) + " " + countedUnit(n, unit);
   const single = countedUnit(1, unit);
   const date = stock ? dateLabel(savingsDay(new Date(stock.recorded_at))) : "";
@@ -58,8 +63,8 @@ export function MaterialSavings({
       : "Mindestens zwei vergleichbare Standortpreise erforderlich.";
   const issue = "Widersprüchliche Zählungen";
   const period =
-    amount !== null
-      ? qty(amount) + " in " + num(days) + (days === 1 ? " Tag" : " Tagen")
+    reachAmount !== null
+      ? qty(reachAmount) + " in " + num(days) + (days === 1 ? " Tag" : " Tagen")
       : conflict
         ? issue
         : reason || "Zählungen fehlen";
@@ -115,17 +120,17 @@ export function MaterialSavings({
           }
           note={period}
           formula={
-            stock && amount
+            stock && reachAmount
               ? "Bestand am " +
                 date +
                 " · " +
                 qty(stock.value) +
                 " ÷ " +
-                qty(amount) +
+                qty(reachAmount) +
                 " × " +
                 operand(days) +
                 " Tage"
-              : amount === null
+              : reachAmount === null
                 ? period
                 : stock?.value === 0
                   ? "Bestand aufgebraucht"
@@ -177,7 +182,7 @@ export function MaterialSavings({
                     <p>
                       {rate === null
                         ? "Preis fehlt"
-                        : `(${qty(amount)} − ${qty(expected)}) × ${unitPrice(rate)} je ${single} ≈ ${euro(consumption)}`}
+                        : `(${qty(amount)} − ${qty(expected)}) × ${unitPrice(rate)} je ${single} ≈ ${usageCost}`}
                     </p>
                   </>
                 )}
@@ -185,14 +190,15 @@ export function MaterialSavings({
                 <p>{difference}</p>
                 {remaining !== null && purchase !== null && (
                   <p>
-                    {qty(remaining)} × {unitPrice(delta)} ≈ {euro(purchase)}
+                    {qty(remaining)} × {unitPrice(delta)} ≈ {purchaseCost}
                   </p>
                 )}
                 {consumption !== null && purchase !== null && (
                   <p>
-                    {euro(consumption)} + {euro(purchase)} = {euro(saving)}
+                    {usageCost} + {purchaseCost} {unrounded ? "≈" : "="} {euro(saving)}
                   </p>
                 )}
+                {unrounded && <p>Erst die Summe wird auf Cent gerundet.</p>}
                 {whole && saving !== null && <p>{euro(saving)} × 12 Monate</p>}
               </>
             )
@@ -200,6 +206,7 @@ export function MaterialSavings({
         />
       </div>
       <div className="sp-body">
+        {comparisonNote(measured) && <p className="sp-muted">{comparisonNote(measured)}</p>}
         <h3>
           {best ? "Einkaufspreise gegenüber " + best.site.name : "Einkaufspreise im Vergleich"}
         </h3>

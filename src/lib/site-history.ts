@@ -1,4 +1,5 @@
 import { decimalSum } from "./decimal-quantity";
+import { comparableCountDays } from "./stock-advice";
 import { recordLevel, type StockLevel } from "./stock-levels";
 import { meterUnit, savingsDay } from "./savings";
 import { toNumber } from "./setup";
@@ -266,15 +267,15 @@ export function readingDetails(
         }
       }
       if (isStock && valid(entry)) {
-        if (previous) row.stockChange = entry.value - previous.entry.value;
+        if (previous) row.stockChange = decimalSum([entry.value, -previous.entry.value]);
         if (entry.value === 0) {
           row.stockWarning = { kind: "empty" };
         } else if (previous && previous.entry.value > 0) {
           const calendarDays = (Date.parse(day) - Date.parse(previous.day)) / 86_400_000;
           const elapsed = (time - Date.parse(previous.entry.recorded_at)) / 86_400_000;
-          const quantity = previous.entry.value - entry.value;
+          const quantity = -row.stockChange!;
           // Avoid comparing same-day counts, one-off long gaps or net replenishments.
-          if (calendarDays >= 4 && calendarDays <= 28 && quantity > 0) {
+          if (comparableCountDays(calendarDays) && quantity > 0) {
             stockRates = stockRates.filter(
               ({ endDay }) => Date.parse(day) - Date.parse(endDay) <= 90 * 86_400_000,
             );

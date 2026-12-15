@@ -264,3 +264,36 @@ it("retains the first month's opening reading without offering a fifteenth calen
   expect(within(updated).getByRole("table", { name: "Dezember 2025" })).toHaveTextContent("140 kWh");
   client.clear();
 });
+
+it("enables an empty comparison immediately after the first reading signal", async () => {
+  const { notifyReadingChange } = await import("@/lib/reading-changes");
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-03T08:00:00Z"));
+  let earliest: string | null = null;
+  loadComparisonSettings.mockImplementation(async () => ({
+    sites: [{ id: "nord", name: "Nord", area: "100", counts: {} }],
+    prices: { strom: { standard: "0,39", branches: {} } },
+    earliest,
+    metrics: [{ id: "strom", label: "Strom", unit: "kWh", basis: { key: "area", label: "m²" } }],
+  }));
+  loadComparisonReadings.mockReset().mockResolvedValue([]);
+  const Page = Route.options.component!;
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <Page />
+    </QueryClientProvider>,
+  );
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(100);
+  });
+  expect(loadComparisonReadings).not.toHaveBeenCalled();
+  earliest = "2026-12";
+  notifyReadingChange();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(300);
+  });
+  expect(loadComparisonReadings).toHaveBeenCalledTimes(1);
+  expect(loadComparisonReadings.mock.calls[0]?.slice(0, 3)).toEqual(["c", "2026-12", "strom"]);
+  client.clear();
+});

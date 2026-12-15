@@ -1,7 +1,9 @@
-import { comparisonNote, unitPrice } from "@/lib/calculation-format";
+import { PriceBasis } from "@/components/price-basis";
+import { comparisonNote, operand, unitPrice } from "@/lib/calculation-format";
+import { decimalProduct } from "@/lib/decimal-quantity";
 import { formatReadingValue } from "@/lib/reading-value";
 import { useEffect, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowRightLeft, ClipboardList } from "lucide-react";
 import { WeeklyReadingStatus } from "./weekly-reading-status";
@@ -10,6 +12,7 @@ import { Button } from "./ui/button";
 import { euro, dateLabel } from "./savings-ui";
 import { loadComparisonSettings, loadReadingRange } from "@/lib/site-comparison-data";
 import { latestStock } from "@/lib/latest-stock";
+import { transferOptions } from "@/lib/stock-advice";
 import { countedUnit } from "@/lib/material-unit";
 import { meterUnit, savingsDay, savingsMonthWindow } from "@/lib/savings";
 import { savingsReports, type SavingsReading } from "@/lib/savings-overview";
@@ -21,7 +24,7 @@ import {
   type ComparisonSite,
   type Measured,
 } from "@/lib/site-comparison";
-import { listenForReadingChanges } from "@/lib/reading-changes";
+import { useReadingRefresh } from "@/hooks/use-reading-refresh";
 import "./savings.css";
 
 type ComparisonTarget = {
@@ -95,13 +98,16 @@ function periodLabel(month: string, period: Measured | null) {
   return dateLabel(period.from) + " – " + dateLabel(period.to);
 }
 
-function extraUsage(excess: number | null, unit: string) {
-  if (excess === null) return "";
+function extraUsage(excess: number | null, unit: string, scale = 1) {
+  if (excess === null || excess <= 0) return "";
+  const amount = decimalProduct(excess, scale);
   return (
     " · " +
-    excess.toLocaleString("de-DE", { maximumFractionDigits: 2 }) +
+    (amount < 0.01
+      ? operand(amount)
+      : amount.toLocaleString("de-DE", { maximumFractionDigits: 2 })) +
     " " +
-    countedUnit(excess, unit) +
+    countedUnit(amount, unit) +
     " Mehrverbrauch"
   );
 }
@@ -135,17 +141,7 @@ export function DashboardPriorities({
   }, []);
   const month = today.slice(0, 7);
   const previousMonth = monthDay(month, -1, 1).slice(0, 7);
-  const queryClient = useQueryClient();
-
-  useEffect(
-    () =>
-      listenForReadingChanges(() => {
-        void queryClient.invalidateQueries({
-          queryKey: ["dashboard-priorities", userId, companyId],
-        });
-      }),
-    [companyId, queryClient, userId],
-  );
+  useReadingRefresh(userId, companyId);
   const settings = useQuery({
     queryKey: ["comparison-settings", userId, companyId],
     queryFn: () => loadComparisonSettings(companyId, companyName),
@@ -282,7 +278,7 @@ export function DashboardPriorities({
             ? "Geschätztes Sparpotential"
             : "Mehrkosten gegenüber " + meter.leader?.site.name
           : row.rate === null
-            ? "Tarif fehlt" + extraUsage(row.excess, meterUnit[id])
+            ? "Tarif fehlt" + extraUsage(row.excess, meter.metric.unit, meter.scale)
             : advice,
         annual:
           row.whole && row.saving !== null && row.saving > 0
@@ -339,44 +335,40 @@ export function DashboardPriorities({
     });
   }
 
-  const missingItems = snapshot
-    ? sites.flatMap((branch) =>
-        materials.flatMap((metric) => {
-          const reading = snapshot.stocks.get(branch.id)?.get(metric.id)?.reading;
-          return reading && Number(reading.value) === 0 ? [{ branch, metric, reading }] : [];
-        }),
-      )
-    : [];
-  const missing = materials.find(
-    (m) => Number(snapshot?.stocks.get(site.id)?.get(m.id)?.reading?.value) === 0,
-  );
-  const last = missing && snapshot?.stocks.get(site.id)?.get(missing.id)?.reading;
-  const uncertainStock =
-    missing && sites.some((s) => snapshot?.stocks.get(s.id)?.get(missing.id)?.reading === null);
-  const donor =
-    missing &&
-    sites
-      .filter((s) => s.id !== site.id)
-      .flatMap((s) => {
-        const r = snapshot?.stocks.get(s.id)?.get(missing.id)?.reading;
-        return r &&
-          last &&
-          countedUnit(1, r.unit) === countedUnit(1, last.unit) &&
-          Number(r.value) > 0
-          ? [{ site: s, reading: r }]
-          : [];
-      })
-      .sort((a, b) => Number(b.reading.value) - Number(a.reading.value))[0];
-  for (const { branch, metric, reading } of missingItems) {
+  const missingItems = materials.flatMap((metric) => {
+    const reading = snapshot?.stocks.get(site.id)?.get(metric.id)?.reading;
+    if (
+      !reading ||
+      Number(reading.value) !== 0 ||
+      countedUnit(1, reading.unit) !== countedUnit(1, metric.unit)
+    )
+      return [];
     const day = savingsDay(new Date(reading.recorded_at));
+    const target = { standort: site.id, monat: day.slice(0, 7), artikel: metric.id };
+    return [{ metric, reading, day, target }];
+  });
+  const missing = missingItems[0];
+  const transfer =
+    missing && snapshot
+      ? transferOptions(
+          sites
+            .filter((s) => s.id !== site.id)
+            .map((s) => ({ site: s, readings: snapshot.stocks.get(s.id) })),
+          missing.metric.id,
+          missing.reading,
+          today,
+        )
+      : undefined;
+  const donor = transfer?.donors[0];
+  for (const { metric, reading, day, target } of missingItems) {
     candidates.push({
-      key: "missing:" + branch.id + ":" + metric.id,
+      key: "missing:" + site.id + ":" + metric.id,
       title: metric.label + " fehlt",
-      detail: branch.name + " · Bestand prüfen.",
+      detail: site.name + " · Bestand prüfen.",
       amount: null,
       fallback: "0 " + countedUnit(0, reading.unit),
       note: "Zuletzt gezählt am " + dateLabel(day),
-      target: { standort: branch.id, monat: day.slice(0, 7), artikel: metric.id },
+      target,
     });
   }
 
@@ -401,6 +393,7 @@ export function DashboardPriorities({
           delta: row.delta,
           amount: row.purchase,
           period: row.measured,
+          target: { standort: site.id, monat: month, artikel: metric.id },
         },
       ];
     })
@@ -423,13 +416,15 @@ export function DashboardPriorities({
         offer.amount === null
           ? perUnit + " günstiger · Menge fehlt"
           : "Einkaufsvorteil · " + perUnit,
-      target: { standort: site.id, monat: month, artikel: offer.metric.id },
+      target: offer.target,
     });
   }
 
   // Keep all sites in the comparisons, but rank only the selected site's actions.
   const tasks = candidates.filter((task) => task.target.standort === site.id).sort(byAmount);
   const primary = tasks[0];
+  // Follow the order of the visible comparison rows, independently of the ranking on the left.
+  const comparisonTarget = missing?.target ?? purchase?.target ?? primary?.target;
   return (
     <section className="sp-page mb-6">
       {weekly && (
@@ -450,6 +445,11 @@ export function DashboardPriorities({
               <h2>{site.name} · Prüfreihenfolge</h2>
               {tasks.length > 1 && tasks[0]?.amount != null && <span>Höchster Betrag zuerst</span>}
             </div>
+            {tasks.some((task) => task.amount !== null) && (
+              <div className="px-4 pt-3">
+                <PriceBasis />
+              </div>
+            )}
             <ol
               className="px-4"
               aria-label={
@@ -508,26 +508,32 @@ export function DashboardPriorities({
               </h2>
             </div>
             <div className="sp-body space-y-3">
-              {missing && last && (
+              {missing && transfer && (
                 <ComparisonRow
-                  title={"Bestand " + missing.label}
+                  target={missing.target}
+                  title={"Bestand " + missing.metric.label}
                   site={site.name}
-                  value={"0 " + countedUnit(0, last.unit)}
+                  value={"0 " + countedUnit(0, missing.reading.unit)}
                   peer={donor?.site.name ?? "Weitere Standorte"}
                   peerValue={
                     donor
                       ? formatReadingValue(donor.reading.value) +
                         " " +
                         countedUnit(Number(donor.reading.value), donor.reading.unit)
-                      : uncertainStock
-                        ? "Zählungen prüfen"
-                        : "Kein positiver Bestand"
+                      : transfer.note
                   }
-                  note={donor ? "Gesamtbestand · Eigenbedarf prüfen." : undefined}
+                  note={
+                    donor
+                      ? "Gezählt am " +
+                        dateLabel(savingsDay(new Date(donor.reading.recorded_at))) +
+                        " · Eigenbedarf prüfen."
+                      : undefined
+                  }
                 />
               )}
               {purchase && (
                 <ComparisonRow
+                  target={purchase.target}
                   title={"Preis " + purchase.metric.label}
                   site={site.name}
                   value={unitPrice(purchase.own) + " netto"}
@@ -544,7 +550,7 @@ export function DashboardPriorities({
                 </p>
               )}
               <Button variant="outline" asChild>
-                <Link to="/uebersichten" search={primary?.target ?? { standort: site.id }}>
+                <Link to="/uebersichten" search={comparisonTarget ?? { standort: site.id }}>
                   Standortvergleich öffnen
                 </Link>
               </Button>
@@ -557,6 +563,7 @@ export function DashboardPriorities({
 }
 
 function ComparisonRow({
+  target,
   title,
   site,
   value,
@@ -564,6 +571,7 @@ function ComparisonRow({
   peerValue,
   note,
 }: {
+  target: ComparisonTarget;
   title: string;
   site: string;
   value: string;
@@ -573,7 +581,11 @@ function ComparisonRow({
 }) {
   return (
     <div className="grid grid-cols-[1.15fr_1fr_1fr] items-center gap-2 border-b border-border py-3 [overflow-wrap:anywhere]">
-      <h3>{title}</h3>
+      <h3>
+        <Link to="/uebersichten" search={target} className="hover:underline">
+          {title}
+        </Link>
+      </h3>
       <div className="border-l border-gold pl-2 sm:pl-3">
         <span>{site}</span>
         <strong className="block">{value}</strong>

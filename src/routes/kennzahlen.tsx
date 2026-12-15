@@ -1,4 +1,4 @@
-import { MetricItemEditor, useItemDrafts } from "@/components/metric-item-editor";
+import { MetricItemEditor, MetricUnitEditor, useItemDrafts } from "@/components/metric-item-editor";
 import { MaterialPriceFields, UtilityPriceFields } from "@/components/utility-price-fields";
 import { changeMaterialUnit, enableMetricGroups } from "@/lib/setup";
 import { createFileRoute, Link, Navigate, useNavigate } from "@tanstack/react-router";
@@ -21,7 +21,6 @@ import {
   loadMetrics,
   markComplete,
   saveMetrics,
-  units,
   validateBranches,
   validateMetrics,
   type MetricConfig,
@@ -172,8 +171,8 @@ function Kennzahlen() {
       <header className="page-heading setup-heading">
         <h1>Kennzahlen festlegen</h1>
         <p>
-          Welche Artikel sollen Ihre Standorte erfassen – und in welcher Bestell- bzw.
-          Verpackungseinheit?
+          Legen Sie Artikel, Einheiten und Preise fest. Preisänderungen gelten im Vergleich auch für
+          frühere Monate.
         </p>
       </header>
       {industryChanged && (
@@ -243,48 +242,14 @@ function Kennzahlen() {
                         }
                       />
                       <span>{i.name}</span>
-                      <select
-                        className="metric-unit-select"
-                        aria-label={`Erfassungseinheit für ${i.name}`}
-                        disabled={!i.active}
-                        value={units.includes(i.unit) ? i.unit : "__custom"}
-                        onChange={(e) =>
+                      <MetricUnitEditor
+                        item={i}
+                        onChange={(unit) =>
                           setItems((items) =>
-                            items.map((x) =>
-                              x.id === i.id
-                                ? changeMaterialUnit(
-                                    x,
-                                    e.target.value === "__custom" ? "" : e.target.value,
-                                  )
-                                : x,
-                            ),
+                            items.map((x) => (x.id === i.id ? changeMaterialUnit(x, unit) : x)),
                           )
                         }
-                      >
-                        {units.map((u) => (
-                          <option value={u} key={u}>
-                            {u}
-                          </option>
-                        ))}
-                        <option value="__custom">Andere Einheit …</option>
-                      </select>
-                      {!units.includes(i.unit) && (
-                        <input
-                          className="metric-custom-unit"
-                          aria-label={`Eigene Einheit für ${i.name}`}
-                          placeholder="Einheit eingeben"
-                          maxLength={35}
-                          disabled={!i.active}
-                          value={i.unit}
-                          onChange={(e) =>
-                            setItems((items) =>
-                              items.map((x) =>
-                                x.id === i.id ? changeMaterialUnit(x, e.target.value) : x,
-                              ),
-                            )
-                          }
-                        />
-                      )}{" "}
+                      />
                       {i.custom && (
                         <Button
                           type="button"

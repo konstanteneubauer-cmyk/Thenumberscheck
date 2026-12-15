@@ -41,10 +41,59 @@ export function useItemDrafts() {
   return {
     editor,
     pendingItems,
-    reset: (only?: Group) => setDrafts(prev => only
-      ? { ...prev, [only]: emptyDraft }
-      : { betriebsmittel: emptyDraft, zusatz: emptyDraft }),
+    reset: (only?: Group) =>
+      setDrafts((prev) =>
+        only ? { ...prev, [only]: emptyDraft } : { betriebsmittel: emptyDraft, zusatz: emptyDraft },
+      ),
   };
+}
+
+export function MetricUnitEditor({
+  item,
+  disabled = false,
+  onChange,
+}: {
+  item: MetricItem;
+  disabled?: boolean;
+  onChange: (value: string) => void;
+}) {
+  // A preset like “Liter” may be just the beginning of “Literkanister”.
+  const [custom, setCustom] = useState(() => !units.includes(item.unit));
+  return (
+    <>
+      <span className="hint-control">
+        <select
+          className="metric-unit-select"
+          aria-label={`Erfassungseinheit für ${item.name}`}
+          disabled={disabled || !item.active}
+          value={custom ? "__custom" : item.unit}
+          onChange={(event) => {
+            const value = event.currentTarget.value;
+            setCustom(value === "__custom");
+            onChange(value === "__custom" ? "" : value);
+          }}
+        >
+          {units.map((unit) => (
+            <option value={unit} key={unit}>
+              {unit}
+            </option>
+          ))}
+          <option value="__custom">Andere Einheit …</option>
+        </select>
+      </span>
+      {custom && (
+        <input
+          className="metric-custom-unit"
+          aria-label={`Eigene Einheit für ${item.name}`}
+          placeholder="Einheit eingeben"
+          maxLength={35}
+          disabled={disabled || !item.active}
+          value={item.unit}
+          onChange={(event) => onChange(event.currentTarget.value)}
+        />
+      )}
+    </>
+  );
 }
 
 export function MetricItemEditor({

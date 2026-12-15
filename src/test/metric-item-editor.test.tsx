@@ -202,3 +202,87 @@ it("offers the regional assignment fields as soon as regional management is enab
   expect(page.getByLabelText("Name der Region 2")).toBeVisible();
   expect(page.getByText("0 von 2 zugeordnet")).toBeVisible();
 });
+
+it.each(["Stückpaket", "Literkanister"])(
+  "leaves the custom field open while typing %s",
+  (value) => {
+    const state = resolveInitialCompanySetup(
+      { id: "c", name: "Test" },
+      null,
+      [],
+      [{ id: "m", name: "Seife", company_id: "c", unit: "Flaschen", active: true }],
+    );
+    const page = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <CompanySetupWizard
+          state={state}
+          initialStep={3}
+          onCompleted={vi.fn()}
+          onStateChange={vi.fn()}
+          onSignOut={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+    const field = page.getByLabelText("Erfassungseinheit für Seife");
+    fireEvent.change(field, { target: { value: "__custom" } });
+    for (let n = 1; n <= value.length; n++) {
+      fireEvent.change(page.getByLabelText("Eigene Einheit für Seife"), {
+        target: { value: value.slice(0, n) },
+      });
+    }
+    expect(page.getByLabelText("Eigene Einheit für Seife")).toHaveValue(value);
+    expect(field).toHaveValue("__custom");
+    fireEvent.change(field, { target: { value: "Liter" } });
+    expect(field).toHaveValue("Liter");
+    expect(page.queryByLabelText("Eigene Einheit für Seife")).not.toBeInTheDocument();
+  },
+);
+
+it("identifies the affected empty region before removal and offers a valid plan for old excess regions", () => {
+  const state = resolveInitialCompanySetup(
+    { id: "c", name: "Test" },
+    null,
+    [{ id: "west", company_id: "c", name: "West", city: "Berlin", area_sqm: 100 }],
+    [],
+  );
+  state.industry = "Restaurant / Gastronomie";
+  state.useRegionalManagers = true;
+  state.regions = [
+    { name: "Harz Mitte", branchIds: ["planned"] },
+    { name: "Harz West", branchIds: ["west"] },
+  ];
+  const renderPlan = (step: 1 | 2) =>
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <CompanySetupWizard
+          state={state}
+          initialStep={step}
+          onCompleted={vi.fn()}
+          onStateChange={vi.fn()}
+          onSignOut={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+  const old = renderPlan(1);
+  expect(old.getByLabelText("Anzahl der Regionalleitungen")).toHaveValue(1);
+  expect(old.getByLabelText("Name der Region 1")).toHaveValue("Harz West");
+  expect(old.getByText(/Beim Speichern entfallen/)).toHaveTextContent("Harz Mitte");
+  old.unmount();
+  state.branches.push({
+    id: "planned",
+    name: "Neu",
+    area: "",
+    city: "",
+    counts: {},
+    persisted: false,
+  });
+  state.plannedBranchCount = 2;
+  const page = renderPlan(2);
+  fireEvent.click(page.getByRole("button", { name: "Entfernen" }));
+  const request = page.getByRole("alertdialog", { name: "Standort entfernen" });
+  expect(request).toHaveTextContent("Harz Mitte");
+  expect(request).not.toHaveTextContent("Harz West");
+  fireEvent.click(page.getByRole("button", { name: "Abbrechen" }));
+  expect(page.queryByRole("alertdialog")).toBeNull();
+  expect(page.getByLabelText("Standort 2")).toBeVisible();
+});

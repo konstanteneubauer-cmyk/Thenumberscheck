@@ -1,3 +1,6 @@
+import { decimalSum } from "./decimal-quantity";
+import { countedUnit } from "./material-unit";
+import { savingsDay } from "./savings";
 import { recordLevel, type StockLevel } from "./stock-levels";
 
 export type StockCount = {
@@ -12,6 +15,123 @@ export type StockCount = {
 };
 
 const dayNumber = (day: string) => Date.parse(day + "T00:00:00Z") / 86_400_000;
+
+export function isRecentCount(day: string, today: string) {
+  const age = dayNumber(today) - dayNumber(day);
+  return age >= 0 && age <= 35;
+}
+
+export function comparableCountDays(days: number) {
+  return days >= 4 && days <= 28;
+}
+
+type Count = {
+  material_id: string | null;
+  recorded_at: string;
+  value: number | string;
+  unit: string;
+};
+type StockSnapshot<T> = StockLevel<T> & { coverage: number | null };
+
+// As in readingDetails, only use declines separated by 4–28 calendar days.
+// Never bridge a delivery, ambiguous count or change of packaging.
+function coverage(last: StockLevel<Count>, before: StockLevel<Count> | undefined, today: string) {
+  if (!last.reading || !before?.reading || last.reading.unit !== before.reading.unit) return null;
+  const day = savingsDay(new Date(last.time));
+  const days = dayNumber(day) - dayNumber(savingsDay(new Date(before.time)));
+  if (!isRecentCount(day, today) || !comparableCountDays(days)) return null;
+  const amount = Number(last.reading.value);
+  const used = decimalSum([Number(before.reading.value), -amount]);
+  if (!(used > 0) || !(amount > 0)) return null;
+  const reach = (amount * ((last.time - before.time) / 86_400_000)) / used;
+  return Math.max(0, reach - (dayNumber(today) - dayNumber(day)));
+}
+
+// Keep only the two latest distinct instants, including conflicts at either instant.
+// This works for both the inventory page and paginated counts from peer sites.
+export function stockSummary<T extends Count>(today: string) {
+  const latest = new Map<string, StockLevel<T>>();
+  const previous = new Map<string, StockLevel<T>>();
+  function add(reading: T) {
+    const id = reading.material_id;
+    const time = Date.parse(reading.recorded_at);
+    if (!id || !Number.isFinite(time)) return;
+    const last = latest.get(id);
+    if (last && time > last.time) previous.set(id, last);
+    recordLevel(last && time < last.time ? previous : latest, id, reading);
+  }
+  function complete(wanted: Set<string>, boundary: number) {
+    // When the page ends on a count, its conflicting twin might be on the next page.
+    for (const id of wanted) {
+      const last = latest.get(id);
+      if (!last || last.time <= boundary) return false;
+      if (!last.reading || Number(last.reading.value) === 0) continue;
+      const day = savingsDay(new Date(last.time));
+      if (!isRecentCount(day, today)) continue;
+      if (dayNumber(day) - dayNumber(savingsDay(new Date(boundary))) > 28) continue;
+      if ((previous.get(id)?.time ?? 0) <= boundary) return false;
+    }
+    return true;
+  }
+  function snapshot() {
+    const result = new Map<string, StockSnapshot<T>>();
+    for (const [id, last] of latest) {
+      result.set(id, { ...last, coverage: coverage(last, previous.get(id), today) });
+    }
+    return result;
+  }
+  return { add, complete, snapshot };
+}
+
+export const reviewDays = 7;
+
+export function transferOptions<S, T extends Count>(
+  peers: { site: S; readings: ReadonlyMap<string, StockSnapshot<T>> | undefined }[],
+  id: string,
+  local: Count,
+  today: string,
+) {
+  const donors: { site: S; reading: T }[] = [];
+  let conflict = false;
+  let stale = false;
+  let comparable = false;
+  let scarce = false;
+  const current = isRecentCount(savingsDay(new Date(local.recorded_at)), today);
+  let highest = 0;
+  for (const { site, readings } of peers) {
+    const level = readings?.get(id);
+    if (!level) continue;
+    const { reading, coverage, time } = level;
+    if (!reading) {
+      conflict = true;
+      continue;
+    }
+    if (countedUnit(1, reading.unit) !== countedUnit(1, local.unit)) continue;
+    if (!isRecentCount(savingsDay(new Date(time)), today)) {
+      stale = true;
+      continue;
+    }
+    comparable = true;
+    const amount = Number(reading.value);
+    if (!current || !(amount > 0)) continue;
+    if (coverage !== null && coverage <= reviewDays) {
+      scarce = true;
+      continue;
+    }
+    if (amount > highest) {
+      highest = amount;
+      donors.length = 0;
+    }
+    if (amount === highest) donors.push({ site, reading });
+  }
+  let note = "Kein vergleichbarer Bestand erfasst";
+  if (conflict) note = "Widersprüchliche Zählungen prüfen";
+  else if (!current && (comparable || stale)) note = "Eigenen Bestand erneut zählen";
+  else if (scarce) note = "Andere Standorte benötigen ihren Bestand selbst";
+  else if (comparable) note = "Kein positiver Bestand gemeldet";
+  else if (stale) note = "Bestand veraltet · Neu zählen";
+  return { donors, note };
+}
 
 export function stockAdvice(counts: StockCount[], today: string) {
   const groups = new Map<string, Map<string, StockLevel<StockCount>>>();
@@ -32,7 +152,7 @@ export function stockAdvice(counts: StockCount[], today: string) {
       else series.push(reading);
     }
     const last = series.at(-1);
-    if (!last || dayNumber(today) - dayNumber(last.day) > 35) continue;
+    if (!last || !isRecentCount(last.day, today)) continue;
     if (
       last.value === 0 &&
       series.some(

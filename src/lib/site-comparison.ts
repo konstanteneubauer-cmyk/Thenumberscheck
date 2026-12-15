@@ -35,6 +35,8 @@ export type SiteResult = {
   site: ComparisonSite;
   size: number;
   measured: Measured | null;
+  // A clipped comparison must not shorten the site's own consumption history.
+  original?: Measured;
   intensity: number | null;
   difference: number | null;
   excess: number | null;
@@ -167,7 +169,7 @@ function meterAmount(first: Sample, last: Sample, metric: ComparisonMetric) {
   return decimalProduct(decimalSum([last.value, -first.value]), metric.id === "wasser" ? 1000 : 1);
 }
 
-type PeriodResult = { measured: Measured | null; reason: string };
+type PeriodResult = { measured: Measured | null; original?: Measured; reason: string };
 
 function stockPeriod(points: DatedSample[], unit: string, whole: boolean): PeriodResult {
   const first = points[0];
@@ -264,6 +266,57 @@ function meterPeriod(
   };
 }
 
+// Find a common end-of-day checkpoint, counting each site once even
+// when it sent several readings. The interval check below still enforces
+// the tighter of one hour and 1% of the actual measurement duration.
+function commonBalances(points: DatedSample[]) {
+  const window = new Map<string, DatedSample>();
+  let best = new Map<string, DatedSample>();
+  let left = 0;
+  points.sort(byTime);
+  for (const point of points) {
+    while (point.time - points[left]!.time > 3_600_000) {
+      const first = points[left++]!;
+      if (window.get(first.sample.branch_id) === first) window.delete(first.sample.branch_id);
+    }
+    window.set(point.sample.branch_id, point);
+    if (window.size >= best.size) best = new Map(window);
+  }
+  return best;
+}
+
+// Both adjacent months resolve the same boundary using only that day's
+// first balance and the last day with prior readings. A standalone reading
+// on the first at a different site must not displace a shared endpoint.
+function sharedBoundary(groups: Map<string, DatedSample[]>, boundary: string, stock: boolean) {
+  const priorMonth = monthDay(boundary.slice(0, 7), -1, 1);
+  const balances = new Map<string, DatedSample[]>();
+  const first = new Map<string, DatedSample>();
+  for (const [id, points] of groups) {
+    const prior = points.filter((p) => p.day < boundary).at(-1);
+    if (!prior || prior.day < priorMonth) continue;
+    const day = balances.get(prior.day) ?? [];
+    for (const point of points) {
+      if (point.day === prior.day) day.push(point);
+      if (point.day === boundary && !first.has(id)) first.set(id, point);
+    }
+    balances.set(prior.day, day);
+  }
+  const ends = new Map<string, DatedSample>();
+  for (const day of balances.values()) {
+    const prior = commonBalances(day);
+    if (prior.size < 2) continue;
+    // A synchronized first-of-month reading always closes the previous
+    // meter month. Stock counts belong to the day they were recorded.
+    if (!stock) {
+      const next = [...prior.keys()].flatMap((id) => first.get(id) ?? []);
+      if (commonBalances(next).size === prior.size) continue;
+    }
+    for (const [id, point] of prior) ends.set(id, point);
+  }
+  return ends;
+}
+
 // A meter reading on the first closes the preceding month. Without that
 // reading, bridge to the previous month only. A more distant balance
 // can reveal a rollback but must never add multiple months of consumption.
@@ -274,14 +327,20 @@ function measuredPeriod(
   from: string,
   to: string,
   lastDay: string,
+  opening: DatedSample | undefined,
+  closing: DatedSample | undefined,
 ): PeriodResult {
   const stock = metric.id !== "strom" && metric.id !== "wasser";
   const points = ordered.filter((p) => p.day >= from && p.day < to);
-  const prior = ordered.filter((p) => p.day < from).at(-1);
-  // Keep ties so contradictory readings are rejected by the normal checks.
-  const priorBalances = prior && points.length ? ordered.filter((p) => p.time === prior.time) : [];
+  const prior = opening ?? ordered.filter((p) => p.day < from).at(-1);
+  // Keep every reading after the shared checkpoint, including ties,
+  // so an intermediate drop, delivery or conflict still invalidates it.
+  const priorBalances =
+    prior && points.length ? ordered.filter((p) => p.time >= prior.time && p.day < from) : [];
   const validateOpening =
-    !stock && (points[0]?.day === from || (prior && prior.day < monthDay(from.slice(0, 7), -1, 1)));
+    !stock &&
+    ((!opening && points[0]?.day === from) ||
+      (prior && prior.day < monthDay(from.slice(0, 7), -1, 1)));
   if (!validateOpening && (!stock || prior?.sample.unit === metric.unit)) {
     points.unshift(...priorBalances);
   }
@@ -290,20 +349,38 @@ function measuredPeriod(
   const beforeOpening =
     !stock && points.length ? ordered.filter((p) => p.time < points[0]!.time).at(-1) : undefined;
   const checks = beforeOpening ? ordered.filter((p) => p.time === beforeOpening.time) : [];
-  if (!stock && points.length) {
-    points.push(...ordered.filter((p) => p.day === to));
+  if (!stock && points.length) points.push(...ordered.filter((p) => p.day === to));
+  function measure(window: DatedSample[]) {
+    const whole =
+      (window[0]?.day === from || (stock && window[0]?.day === monthDay(from.slice(0, 7), 0, 0))) &&
+      (window.at(-1)?.day === to || window.at(-1)?.day === lastDay);
+    return stock
+      ? stockPeriod(window, metric.unit, whole)
+      : meterPeriod(window, metric, whole, to, checks);
   }
-  const whole =
-    (points[0]?.day === from || (stock && points[0]?.day === monthDay(from.slice(0, 7), 0, 0))) &&
-    (points.at(-1)?.day === to || points.at(-1)?.day === lastDay);
-  return stock
-    ? stockPeriod(points, metric.unit, whole)
-    : meterPeriod(points, metric, whole, to, checks);
+  const full = measure(points);
+  if (!closing || !full.measured || closing.time >= Date.parse(full.measured.last.recorded_at))
+    return full;
+  // Validate the full sequence first. Otherwise choosing the shared morning
+  // count could hide an evening restock or a rollback on the following first.
+  const clipped = measure(points.filter((p) => p.time <= closing.time));
+  if (clipped.measured && closing.day === full.measured.to)
+    clipped.measured.newerThrough = full.measured.to;
+  return { ...clipped, original: full.measured };
 }
 
 export const materialDifference = 0.15;
 export function isAboveCompanyReference(row: SiteResult) {
   return row.difference !== null && row.difference >= materialDifference - 1e-12;
+}
+
+// A short partial submission must not displace a much longer measurement
+// even when several locations have started reporting in the same week.
+// Ignore singletons: their duration cannot support a comparison.
+function comparisonDays(group: SiteResult[]) {
+  if (group.length < 2) return 0;
+  const { from, to } = group[0]!.measured!;
+  return Math.max(1, (Date.parse(to) - Date.parse(from)) / 86_400_000);
 }
 
 export function compareSites(
@@ -312,30 +389,46 @@ export function compareSites(
   month: string,
   metric: ComparisonMetric,
 ) {
-  const groups = new Map<string, DatedSample[]>();
+  const groups = new Map<string, DatedSample[]>(sites.map((site) => [site.id, []]));
   const { from, to } = savingsMonthWindow(month);
   const stock = metric.id !== "strom" && metric.id !== "wasser";
   const previousMonth = monthDay(month, -1, 1);
   const lastDay = monthDay(month, 1, 0);
   for (const sample of samples) {
+    const list = groups.get(sample.branch_id);
+    if (!list) continue;
     const time = Date.parse(sample.recorded_at);
     if (!Number.isFinite(time)) continue;
     const day = savingsDay(new Date(time));
     if ((stock && day < previousMonth) || day > to) continue;
-    const list = groups.get(sample.branch_id) ?? [];
     list.push({ sample, time, day });
-    groups.set(sample.branch_id, list);
   }
-  const rows: SiteResult[] = sites.map((site) => {
+  const eligible = new Map<string, DatedSample[]>();
+  const series = sites.map((site) => {
     const size = toNumber(
       metric.basis.key === "area" ? site.area : (site.counts[metric.basis.key] ?? ""),
     );
-    const points = (groups.get(site.id) ?? []).sort(byTime);
-    const { measured, reason } = measuredPeriod(points, metric, from, to, lastDay);
+    const points = groups.get(site.id)!.sort(byTime);
     const validSize = Number.isFinite(size) && size > 0;
+    if (validSize) eligible.set(site.id, points);
+    return { site, size, validSize, points };
+  });
+  const opening = sharedBoundary(eligible, from, stock);
+  const closing = sharedBoundary(eligible, to, stock);
+  const rows: SiteResult[] = series.map(({ site, size, validSize, points }) => {
+    const { measured, original, reason } = measuredPeriod(
+      points,
+      metric,
+      from,
+      to,
+      lastDay,
+      opening.get(site.id),
+      closing.get(site.id),
+    );
     return {
       site,
       measured,
+      ...(original && { original }),
       size,
       intensity: measured && validSize ? measured.amount / size : null,
       reason:
@@ -354,19 +447,22 @@ export function compareSites(
     const end = Date.parse(last.recorded_at);
     intervals.push({ from: row.measured.from, to: row.measured.to, start, end, value: row });
   }
-  let cohorts = comparableIntervals(intervals, (row) => row.site.id);
-  if (
-    !stock &&
-    intervals.length > 1 &&
-    !cohorts.some((group) => group.length === intervals.length)
-  ) {
+  const cohorts = comparableIntervals(intervals, (row) => row.site.id);
+  let longest = Math.max(0, ...cohorts.map(comparisonDays));
+  if (intervals.length > 1 && !cohorts.some((group) => group.length === intervals.length)) {
     // A site may have started early or read again after its peers. Search
     // real, validated checkpoints by opening date so a single extra reading
     // at either end cannot disqualify an otherwise comparable site.
     const starts = new Map<string, Map<SiteResult, DatedSample[]>>();
     for (const { start, end, value: row } of intervals) {
       for (const point of groups.get(row.site.id)!) {
-        if (point.time < start || point.time >= end || (point.day < from && point.time !== start))
+        // Preserve the opening inventory. Only the end of a stock count
+        // series can be clipped to the most recent shared count.
+        if (
+          point.time < start ||
+          point.time >= end ||
+          ((stock || point.day < from) && point.time !== start)
+        )
           continue;
         const bySite = starts.get(point.day) ?? new Map<SiteResult, DatedSample[]>();
         const readings = bySite.get(row) ?? [];
@@ -375,12 +471,18 @@ export function compareSites(
         starts.set(point.day, bySite);
       }
     }
-    // Only expand one day at a time. Dates with too few participating
-    // sites cannot improve the current result. The earliest start wins ties.
-    let bestSize = Math.max(2, ...cohorts.map((group) => group.length));
+    // A longer comparison of fewer sites can beat a short comparison of
+    // more sites. Never prune an interval just because it has fewer members.
+    const previousLast = monthDay(month, 0, 0);
+    const latestEnd = intervals
+      .map((i) => i.to)
+      .sort()
+      .at(-1)!;
     for (const day of [...starts.keys()].sort()) {
       const bySite = starts.get(day)!;
-      if (bySite.size < bestSize) continue;
+      if (bySite.size < 2) continue;
+      const maxDays = Math.max(1, (Date.parse(latestEnd) - Date.parse(day)) / 86_400_000);
+      if (maxDays < longest / 2) break;
       const candidates: ComparisonInterval<SiteResult>[] = [];
       for (const [row, openings] of bySite) {
         const original = row.measured!;
@@ -394,13 +496,21 @@ export function compareSites(
         for (const opening of openings) {
           for (const point of endings) {
             if (point.time <= opening.time) continue;
+            // Only already validated series reach here. A flat sub-period
+            // of a declining stock series is not a zero-consumption target.
+            if (stock && (opening.day === point.day || opening.sample.value <= point.sample.value))
+              continue;
             const measured: Measured = {
               first: opening.sample,
               last: point.sample,
               from: opening.day,
               to: point.day,
-              whole: opening.day === from && (point.day === lastDay || point.day === to),
-              amount: meterAmount(opening.sample, point.sample, metric),
+              whole:
+                (opening.day === from || (stock && opening.day === previousLast)) &&
+                (point.day === lastDay || point.day === to),
+              amount: stock
+                ? decimalSum([opening.sample.value, -point.sample.value])
+                : meterAmount(opening.sample, point.sample, metric),
             };
             if (point.time < end) measured.newerThrough = original.to;
             if (opening.time > start) measured.earlierFrom = original.from;
@@ -415,25 +525,29 @@ export function compareSites(
         }
       }
       for (const group of comparableIntervals(candidates, (row) => row.site.id)) {
-        if (group.length < bestSize) continue;
-        if (group.length > bestSize) cohorts = [];
-        bestSize = group.length;
+        if (group.length < 2) continue;
+        const days = comparisonDays(group);
+        if (days < longest / 2) continue;
+        longest = Math.max(longest, days);
         cohorts.push(group);
       }
-      if (bestSize === intervals.length && cohorts.some((group) => group.length === bestSize))
-        break;
     }
   }
-  const ordered = cohorts.sort(
-    (a, b) =>
-      Number(stock && b[0]!.measured!.whole && b.length >= 2) -
-        Number(stock && a[0]!.measured!.whole && a.length >= 2) ||
-      b.length - a.length ||
-      Number(b[0]!.measured!.whole) - Number(a[0]!.measured!.whole) ||
-      b[0]!.measured!.to.localeCompare(a[0]!.measured!.to) ||
-      a[0]!.measured!.from.localeCompare(b[0]!.measured!.from) ||
-      Date.parse(b[0]!.measured!.last.recorded_at) - Date.parse(a[0]!.measured!.last.recorded_at),
-  );
+  // Require at least half the longest real comparison, then maximize
+  // the number of comparable sites. Never sum overlapping intervals.
+  const ordered = cohorts
+    .filter((group) => comparisonDays(group) >= longest / 2)
+    .sort(
+      (a, b) =>
+        Number(stock && b[0]!.measured!.whole && b.length >= 2) -
+          Number(stock && a[0]!.measured!.whole && a.length >= 2) ||
+        b.length - a.length ||
+        comparisonDays(b) - comparisonDays(a) ||
+        Number(b[0]!.measured!.whole) - Number(a[0]!.measured!.whole) ||
+        b[0]!.measured!.to.localeCompare(a[0]!.measured!.to) ||
+        a[0]!.measured!.from.localeCompare(b[0]!.measured!.from) ||
+        Date.parse(b[0]!.measured!.last.recorded_at) - Date.parse(a[0]!.measured!.last.recorded_at),
+    );
   const peers = ordered[0] ?? [];
   const newerThrough = peers
     .map((r) => r.measured?.newerThrough ?? "")
@@ -447,6 +561,9 @@ export function compareSites(
     for (const row of rows) {
       const peer = chosen.get(row.site.id);
       if (!peer?.measured) continue;
+      if (row.measured && (peer.measured.newerThrough || peer.measured.earlierFrom)) {
+        row.original ??= row.measured;
+      }
       row.measured = peer.measured;
       if (newerThrough) row.measured.newerThrough = newerThrough;
       if (earlierFrom) row.measured.earlierFrom = earlierFrom;
