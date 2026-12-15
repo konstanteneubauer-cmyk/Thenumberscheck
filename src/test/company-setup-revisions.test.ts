@@ -321,7 +321,11 @@ it("rejects duplicate material drafts irrespective of spaces and case", async ()
 
 it("sends a rename and plan together without a separate name write on conflict", async () => {
   const state = open();
-  const edit = { ...input, name: "Neuer Name", organization: { branches: state.branches, regions } };
+  const edit = {
+    ...input,
+    name: "Neuer Name",
+    organization: { branches: state.branches, regions },
+  };
   concurrentUpdate = true;
   await expect(saveCompanyStep1(state, edit)).rejects.toThrow(conflict);
   expect(request).toHaveBeenCalledOnce();
@@ -382,8 +386,9 @@ it("checks for newly saved sites even without a new setup revision before shrink
 
 it("refuses fewer sites than already saved even during onboarding with no regional managers", async () => {
   const state = { ...open(), setupCompleted: false, useRegionalManagers: false };
-  await expect(saveCompanyStep1(state, { ...input, plannedBranchCount: 1, useRegionalManagers: false }))
-    .rejects.toThrow(/bereits erfassten Standorte/);
+  await expect(
+    saveCompanyStep1(state, { ...input, plannedBranchCount: 1, useRegionalManagers: false }),
+  ).rejects.toThrow(/bereits erfassten Standorte/);
   expect(request).not.toHaveBeenCalled();
 });
 
@@ -411,7 +416,8 @@ it("uses a null revision and lets the server assign the ID when there is no setu
 it("reports a conflict if the plan guard rejects removal after a concurrent registration", async () => {
   row = { ...row!, planned_branch_count: 3 };
   const state = open();
-  request.mockResolvedValueOnce(Response.json(sites))
+  request
+    .mockResolvedValueOnce(Response.json(sites))
     .mockResolvedValueOnce(Response.json({ code: "40001" }, { status: 409 }));
   await expect(removePlannedBranch(state, state.branches[2]!.id)).rejects.toThrow(conflict);
   expect(row.planned_branch_count).toBe(3);

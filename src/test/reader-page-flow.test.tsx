@@ -263,7 +263,10 @@ describe("simulated reader password and branch flow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Kennwort speichern & weiter" }));
 
     expect(await screen.findByText("Eigene Teststandort", { exact: true })).toBeVisible();
-    expect(success).toHaveBeenCalledWith("Gespeichert", expect.objectContaining({ duration: 2000 }));
+    expect(success).toHaveBeenCalledWith(
+      "Gespeichert",
+      expect.objectContaining({ duration: 2000 }),
+    );
     expect(ensureReaderPasswordChangeSession).toHaveBeenCalledTimes(1);
     expect(updateUser).toHaveBeenCalledWith({ password: "SyntheticOwn!234567" });
     expect(completeReaderPasswordChange).toHaveBeenCalledTimes(1);
@@ -276,9 +279,16 @@ describe("simulated reader password and branch flow", () => {
     success.mockClear();
 
     fireEvent.change(screen.getByLabelText(/Zählerstand/), { target: { value: "123,45" } });
-    await waitFor(() => expect(screen.getByRole("button", { name: "Ablesung speichern" })).toBeEnabled());
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Ablesung speichern" })).toBeEnabled(),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Ablesung speichern" }));
-    await waitFor(() => expect(success).toHaveBeenCalledWith("Gespeichert", expect.objectContaining({ duration: 2000 })));
+    await waitFor(() =>
+      expect(success).toHaveBeenCalledWith(
+        "Gespeichert",
+        expect.objectContaining({ duration: 2000 }),
+      ),
+    );
     expect(navigate).not.toHaveBeenCalled();
     expect(screen.getByLabelText(/Zählerstand/)).toBeVisible();
     success.mockRestore();

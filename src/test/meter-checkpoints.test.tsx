@@ -168,25 +168,25 @@ it("uses the first common current reading when only A has a prior opening balanc
   expect(container).toHaveTextContent("Frühere Einzelablesungen");
 });
 
-it.each([["01", "06:00"], ["02", "06:00"]])(
-  "keeps the common start after an earlier reading on November %s at %s",
-  (day, time) => {
-    const points = sites.flatMap(({ id }, i) => [
-      row(id, "02", 500, power, "08:00"),
-      row(id, "16", i ? 1500 : 2500),
-    ]);
-    points.push(row("A", day, 300, power, time));
-    const snapshot = report(points);
-    expect(snapshot.total).toBe(390);
-    expect(snapshot.strom.period).toMatchObject({
-      from: "2026-11-02",
-      earlierFrom: "2026-11-" + day,
-      first: { recorded_at: "2026-11-02T08:00:00+01:00" },
-    });
-    expect(meterMonth(sites, points, month, power).get("A")?.measured?.amount).toBe(2000);
-    expect(regionalMeter(regions, "Ost", power, month, points, prices).potential).toBe(390);
-  },
-);
+it.each([
+  ["01", "06:00"],
+  ["02", "06:00"],
+])("keeps the common start after an earlier reading on November %s at %s", (day, time) => {
+  const points = sites.flatMap(({ id }, i) => [
+    row(id, "02", 500, power, "08:00"),
+    row(id, "16", i ? 1500 : 2500),
+  ]);
+  points.push(row("A", day, 300, power, time));
+  const snapshot = report(points);
+  expect(snapshot.total).toBe(390);
+  expect(snapshot.strom.period).toMatchObject({
+    from: "2026-11-02",
+    earlierFrom: "2026-11-" + day,
+    first: { recorded_at: "2026-11-02T08:00:00+01:00" },
+  });
+  expect(meterMonth(sites, points, month, power).get("A")?.measured?.amount).toBe(2000);
+  expect(regionalMeter(regions, "Ost", power, month, points, prices).potential).toBe(390);
+});
 
 it.each([32.011, 32.02])(
   "does not describe a small real difference as zero percent for %d",

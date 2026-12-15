@@ -108,9 +108,8 @@ export function MonthlyExcess({
           </strong>
         </MouseHint>
         <small>
-          Niedrigster Verbrauch pro {basis}:{" "}
-          {leaders.map((peer) => peer.name).join(", ")} mit {intensityFormat.format(best.intensity)}{" "}
-          {countedUnit(best.intensity, unit)} pro {basis}
+          Niedrigster Verbrauch pro {basis}: {leaders.map((peer) => peer.name).join(", ")} mit{" "}
+          {intensityFormat.format(best.intensity)} {countedUnit(best.intensity, unit)} pro {basis}
         </small>
       </div>
       <div>

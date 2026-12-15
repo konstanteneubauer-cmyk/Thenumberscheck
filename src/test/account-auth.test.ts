@@ -12,7 +12,12 @@ function mockClient(opts: {
   adminError?: unknown;
   membership?: { company_id: string; role: string } | null;
   company?: { id: string; name: string } | null;
-  request?: { company_name: string; status: string; created_at?: string; reviewed_at?: string | null } | null;
+  request?: {
+    company_name: string;
+    status: string;
+    created_at?: string;
+    reviewed_at?: string | null;
+  } | null;
 }): AccountAuthClient {
   return {
     auth: {
@@ -24,11 +29,16 @@ function mockClient(opts: {
         eq: () => ({
           maybeSingle: async () => {
             if (table === "company_members") return { data: opts.membership ?? null, error: null };
-            if (table === "registration_requests") return { data: opts.request ?? null, error: null };
+            if (table === "registration_requests")
+              return { data: opts.request ?? null, error: null };
             return { data: null, error: null };
           },
           single: async () => {
-            if (table === "companies") return { data: opts.company ?? null, error: opts.company ? null : { message: "not found" } };
+            if (table === "companies")
+              return {
+                data: opts.company ?? null,
+                error: opts.company ? null : { message: "not found" },
+              };
             return { data: null, error: { message: "not found" } };
           },
         }),
@@ -52,10 +62,17 @@ describe("account access resolution", () => {
   it("ignores user_metadata claims and blocks unapproved accounts", async () => {
     const res = await checkAccountAccess(
       mockClient({
-        user: { id: "u1", user_metadata: { role: "admin", approved: true, tnc_signup_company: "Fake GmbH" } },
+        user: {
+          id: "u1",
+          user_metadata: { role: "admin", approved: true, tnc_signup_company: "Fake GmbH" },
+        },
         isAdmin: false,
         membership: null,
-        request: { company_name: "Test GmbH", status: "pending", created_at: "2026-12-01T10:00:00Z" },
+        request: {
+          company_name: "Test GmbH",
+          status: "pending",
+          created_at: "2026-12-01T10:00:00Z",
+        },
       }),
     );
     expect(res).toEqual({
@@ -70,7 +87,11 @@ describe("account access resolution", () => {
     const res = await checkAccountAccess(
       mockClient({
         user: { id: "u2" },
-        request: { company_name: "Abgelehnt AG", status: "rejected", reviewed_at: "2026-12-01T12:00:00Z" },
+        request: {
+          company_name: "Abgelehnt AG",
+          status: "rejected",
+          reviewed_at: "2026-12-01T12:00:00Z",
+        },
       }),
     );
     expect(res).toEqual({
@@ -142,7 +163,9 @@ describe("registration and branch validation", () => {
 });
 it("distinguishes a setup network error from an anonymous visitor", async () => {
   const visitor = mockClient({ user: null });
-  await expect(checkAccountAccess(visitor, { strict: true })).resolves.toEqual({ kind: "anonymous" });
+  await expect(checkAccountAccess(visitor, { strict: true })).resolves.toEqual({
+    kind: "anonymous",
+  });
   const outage = new Error("offline");
   visitor.auth.getUser = async () => ({ data: { user: null }, error: outage });
   await expect(checkAccountAccess(visitor, { strict: true })).rejects.toBe(outage);

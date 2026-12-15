@@ -9,11 +9,39 @@ import { AccessStatusCard, CompanyBranchesView } from "@/components/cloud-worksp
 import { CompanySetupWizard } from "@/components/company-setup-wizard";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
-import { SetupLoadFailure, useSetupAccess } from "@/components/setup-access";
+import { SetupLoadFailure } from "@/components/setup-access";
+import { useSetupAccess } from "@/hooks/use-setup-access";
 import type { Company } from "@/lib/demo";
-import { customItem, defaultMetrics, groupLabels, loadBranches, loadCompany, loadMetrics, markComplete, saveMetrics, units, validateBranches, validateMetrics, type MetricConfig, type MetricGroup, type MetricItem } from "@/lib/setup";
+import {
+  customItem,
+  defaultMetrics,
+  groupLabels,
+  loadBranches,
+  loadCompany,
+  loadMetrics,
+  markComplete,
+  saveMetrics,
+  units,
+  validateBranches,
+  validateMetrics,
+  type MetricConfig,
+  type MetricGroup,
+  type MetricItem,
+} from "@/lib/setup";
 
-export const Route = createFileRoute("/kennzahlen")({ head: () => ({ meta: [{ title: "TheNumbersCheck – Kennzahlen festlegen" }, { name: "description", content: "Legen Sie fest, welche Verbräuche Ihre Standorte melden." }, { property: "og:title", content: "TheNumbersCheck – Kennzahlen" }, { property: "og:description", content: "Verbrauchswerte einfach festlegen." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" }] }), component: Kennzahlen });
+export const Route = createFileRoute("/kennzahlen")({
+  head: () => ({
+    meta: [
+      { title: "TheNumbersCheck – Kennzahlen festlegen" },
+      { name: "description", content: "Legen Sie fest, welche Verbräuche Ihre Standorte melden." },
+      { property: "og:title", content: "TheNumbersCheck – Kennzahlen" },
+      { property: "og:description", content: "Verbrauchswerte einfach festlegen." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
+  component: Kennzahlen,
+});
 
 const icons = { strom: Zap, wasser: Droplets, betriebsmittel: Package, zusatz: Sparkles };
 
@@ -29,14 +57,22 @@ function Kennzahlen() {
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     if (access?.kind !== "anonymous") return;
-    const c = loadCompany(); setCompany(c);
+    const c = loadCompany();
+    setCompany(c);
     const b = loadBranches();
-    setBranchesOk(!!c && !!b && b.branches.length > 0 && Object.keys(validateBranches(b, c.industry)).length === 0);
+    setBranchesOk(
+      !!c &&
+        !!b &&
+        b.branches.length > 0 &&
+        Object.keys(validateBranches(b, c.industry)).length === 0,
+    );
     if (c) setConfig(enableMetricGroups(loadMetrics() ?? defaultMetrics(c.industry)));
     setLoaded(true);
   }, [access]);
 
-  useEffect(() => { if (config) saveMetrics(config); }, [config]);
+  useEffect(() => {
+    if (config) saveMetrics(config);
+  }, [config]);
 
   const handleSignOut = async () => {
     setSigningOut(true);
@@ -47,7 +83,11 @@ function Kennzahlen() {
 
   if (failed) return <SetupLoadFailure retry={retry} />;
   if (!access || (access.kind === "anonymous" && !loaded)) {
-    return <AppShell><p className="loading-note">Einrichtung wird geladen …</p></AppShell>;
+    return (
+      <AppShell>
+        <p className="loading-note">Einrichtung wird geladen …</p>
+      </AppShell>
+    );
   }
   if (access.kind === "admin") return <Navigate to="/administrator" replace />;
 
@@ -71,9 +111,17 @@ function Kennzahlen() {
 
   if (access.kind === "company_member" && access.role === "leitung") {
     if (!companySetup) {
-      return <AppShell><p className="loading-note">Einrichtung wird geladen …</p></AppShell>;
+      return (
+        <AppShell>
+          <p className="loading-note">Einrichtung wird geladen …</p>
+        </AppShell>
+      );
     }
-    const startStep: 1 | 2 | 3 = companySetup.branches.some((b) => b.persisted) ? 3 : companySetup.industry ? 2 : 1;
+    const startStep: 1 | 2 | 3 = companySetup.branches.some((b) => b.persisted)
+      ? 3
+      : companySetup.industry
+        ? 2
+        : 1;
     return (
       <CompanySetupWizard
         state={companySetup}
@@ -86,9 +134,26 @@ function Kennzahlen() {
     );
   }
 
-  if (!company || !config || !branchesOk) return <AppShell><SetupProgress current={3}/><section className="coming-soon"><Info/><h2>Bitte zuerst Ihre Standorte erfassen</h2><p>Kennzahlen legen Sie fest, sobald Schritt {company ? 2 : 1} vollständig ist.</p><Button variant="branch" asChild><Link to={company ? "/filialen" : "/einrichtung"}><ArrowLeft/>Zu Schritt {company ? 2 : 1}</Link></Button></section></AppShell>;
+  if (!company || !config || !branchesOk)
+    return (
+      <AppShell>
+        <SetupProgress current={3} />
+        <section className="coming-soon">
+          <Info />
+          <h2>Bitte zuerst Ihre Standorte erfassen</h2>
+          <p>Kennzahlen legen Sie fest, sobald Schritt {company ? 2 : 1} vollständig ist.</p>
+          <Button variant="branch" asChild>
+            <Link to={company ? "/filialen" : "/einrichtung"}>
+              <ArrowLeft />
+              Zu Schritt {company ? 2 : 1}
+            </Link>
+          </Button>
+        </section>
+      </AppShell>
+    );
 
-  const setItems = (fn: (items: MetricItem[]) => MetricItem[]) => setConfig(c => c && ({ ...c, items: fn(c.items) }));
+  const setItems = (fn: (items: MetricItem[]) => MetricItem[]) =>
+    setConfig((c) => c && { ...c, items: fn(c.items) });
   const finish = () => {
     const pending = drafts.pendingItems();
     if (!pending) return setError("Bitte Artikel und Einheit vollständig angeben.");
@@ -101,20 +166,187 @@ function Kennzahlen() {
   };
   const industryChanged = config.industry !== company.industry;
 
-  return <AppShell><SetupProgress current={3}/><header className="page-heading setup-heading"><h1>Kennzahlen festlegen</h1><p>Welche Artikel sollen Ihre Standorte erfassen – und in welcher Bestell- bzw. Verpackungseinheit?</p></header>
-    {industryChanged && <p className="setup-hint"><Info size={16}/>Ihre Branche wurde geändert. <Button variant="link" className="inline-link" onClick={() => setConfig(c => c && ({ ...c, industry: company.industry, items: [...defaultMetrics(company.industry).items, ...c.items.filter(i => i.custom)] }))}>Vorschläge für {company.industry} übernehmen</Button></p>}
-    <div className="metric-groups">{(Object.keys(groupLabels) as MetricGroup[]).map(g => { const Icon = icons[g]; const on = config.groups[g]; const list = config.items.filter(i => i.group === g); return <section key={g} className={`setup-card metric-group ${on ? "on" : ""}`}>
-      <div className="setup-card-head"><span className="branch-pin"><Icon/></span><div><h2>{groupLabels[g].title}</h2><p>{groupLabels[g].text}</p></div></div>
-      {(g === "strom" || g === "wasser") && <UtilityPriceFields utility={g} prices={config.prices} branches={loadBranches()?.branches ?? []} onChange={prices => setConfig(prev => prev && ({ ...prev, prices }))}/>}
-      {(g === "betriebsmittel" || g === "zusatz") && <div className="metric-items">{list.length === 0 && <p className="muted">Noch keine Artikel – fügen Sie unten einen hinzu.</p>}{list.map(i => <div key={i.id} className="metric-item"><input type="checkbox" aria-label={`${i.name} erfassen`} checked={i.active} onChange={() => setItems(items => items.map(x => x.id === i.id ? { ...x, active: !x.active } : x))}/><span>{i.name}</span><select className="metric-unit-select" aria-label={`Erfassungseinheit für ${i.name}`} disabled={!i.active} value={units.includes(i.unit) ? i.unit : "__custom"} onChange={e => setItems(items => items.map(x => x.id === i.id ? changeMaterialUnit(x, e.target.value === "__custom" ? "" : e.target.value) : x))}>{units.map(u => <option value={u} key={u}>{u}</option>)}<option value="__custom">Andere Einheit …</option></select>{!units.includes(i.unit) && <input className="metric-custom-unit" aria-label={`Eigene Einheit für ${i.name}`} placeholder="Einheit eingeben" maxLength={35} disabled={!i.active} value={i.unit} onChange={e => setItems(items => items.map(x => x.id === i.id ? changeMaterialUnit(x, e.target.value) : x))}/>} {i.custom && <Button type="button" variant="ghost" size="icon" aria-label={`${i.name} entfernen`} onClick={() => setItems(items => items.filter(x => x.id !== i.id))}><Trash2/></Button>}
-        {i.active && i.unit.trim() && (
-          <MaterialPriceFields item={i} branches={loadBranches()?.branches ?? []}
-            update={tariff => setItems(items => items.map(item => item.id === i.id ? { ...item, tariff } : item))} />
-        )}
-      </div>)}<MetricItemEditor {...drafts.editor(g)} onAdd={(name, unit) => setItems(items => [...items, customItem(g, name, unit)])}/></div>}
-    </section>; })}</div>
-    <p className="setup-hint"><Info size={16}/>Sie legen für jeden Artikel die Einheit fest, zum Beispiel Rollen, Flaschen oder Kartons. Der Standort meldet ganze Gebinde. Bereits gespeicherte Mengen behalten ihre damalige Einheit; bei einem Einheitenwechsel wird nicht automatisch umgerechnet.</p>
-    {error && <p className="field-error" role="alert">{error}</p>}
-    <div className="setup-actions"><Button variant="outline" asChild><Link to="/filialen"><ArrowLeft/>Zurück</Link></Button><Button variant="gold" className="setup-submit" onClick={finish}>Einrichtung abschließen<Check/></Button></div>
-    <p className="form-footnote">Die monatliche Meldung folgt in einer späteren Phase. Alles bleibt nur in diesem Browser.</p></AppShell>;
+  return (
+    <AppShell>
+      <SetupProgress current={3} />
+      <header className="page-heading setup-heading">
+        <h1>Kennzahlen festlegen</h1>
+        <p>
+          Welche Artikel sollen Ihre Standorte erfassen – und in welcher Bestell- bzw.
+          Verpackungseinheit?
+        </p>
+      </header>
+      {industryChanged && (
+        <p className="setup-hint">
+          <Info size={16} />
+          Ihre Branche wurde geändert.{" "}
+          <Button
+            variant="link"
+            className="inline-link"
+            onClick={() =>
+              setConfig(
+                (c) =>
+                  c && {
+                    ...c,
+                    industry: company.industry,
+                    items: [
+                      ...defaultMetrics(company.industry).items,
+                      ...c.items.filter((i) => i.custom),
+                    ],
+                  },
+              )
+            }
+          >
+            Vorschläge für {company.industry} übernehmen
+          </Button>
+        </p>
+      )}
+      <div className="metric-groups">
+        {(Object.keys(groupLabels) as MetricGroup[]).map((g) => {
+          const Icon = icons[g];
+          const on = config.groups[g];
+          const list = config.items.filter((i) => i.group === g);
+          return (
+            <section key={g} className={`setup-card metric-group ${on ? "on" : ""}`}>
+              <div className="setup-card-head">
+                <span className="branch-pin">
+                  <Icon />
+                </span>
+                <div>
+                  <h2>{groupLabels[g].title}</h2>
+                  <p>{groupLabels[g].text}</p>
+                </div>
+              </div>
+              {(g === "strom" || g === "wasser") && (
+                <UtilityPriceFields
+                  utility={g}
+                  prices={config.prices}
+                  branches={loadBranches()?.branches ?? []}
+                  onChange={(prices) => setConfig((prev) => prev && { ...prev, prices })}
+                />
+              )}
+              {(g === "betriebsmittel" || g === "zusatz") && (
+                <div className="metric-items">
+                  {list.length === 0 && (
+                    <p className="muted">Noch keine Artikel – fügen Sie unten einen hinzu.</p>
+                  )}
+                  {list.map((i) => (
+                    <div key={i.id} className="metric-item">
+                      <input
+                        type="checkbox"
+                        aria-label={`${i.name} erfassen`}
+                        checked={i.active}
+                        onChange={() =>
+                          setItems((items) =>
+                            items.map((x) => (x.id === i.id ? { ...x, active: !x.active } : x)),
+                          )
+                        }
+                      />
+                      <span>{i.name}</span>
+                      <select
+                        className="metric-unit-select"
+                        aria-label={`Erfassungseinheit für ${i.name}`}
+                        disabled={!i.active}
+                        value={units.includes(i.unit) ? i.unit : "__custom"}
+                        onChange={(e) =>
+                          setItems((items) =>
+                            items.map((x) =>
+                              x.id === i.id
+                                ? changeMaterialUnit(
+                                    x,
+                                    e.target.value === "__custom" ? "" : e.target.value,
+                                  )
+                                : x,
+                            ),
+                          )
+                        }
+                      >
+                        {units.map((u) => (
+                          <option value={u} key={u}>
+                            {u}
+                          </option>
+                        ))}
+                        <option value="__custom">Andere Einheit …</option>
+                      </select>
+                      {!units.includes(i.unit) && (
+                        <input
+                          className="metric-custom-unit"
+                          aria-label={`Eigene Einheit für ${i.name}`}
+                          placeholder="Einheit eingeben"
+                          maxLength={35}
+                          disabled={!i.active}
+                          value={i.unit}
+                          onChange={(e) =>
+                            setItems((items) =>
+                              items.map((x) =>
+                                x.id === i.id ? changeMaterialUnit(x, e.target.value) : x,
+                              ),
+                            )
+                          }
+                        />
+                      )}{" "}
+                      {i.custom && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`${i.name} entfernen`}
+                          onClick={() => setItems((items) => items.filter((x) => x.id !== i.id))}
+                        >
+                          <Trash2 />
+                        </Button>
+                      )}
+                      {i.active && i.unit.trim() && (
+                        <MaterialPriceFields
+                          item={i}
+                          branches={loadBranches()?.branches ?? []}
+                          update={(tariff) =>
+                            setItems((items) =>
+                              items.map((item) => (item.id === i.id ? { ...item, tariff } : item)),
+                            )
+                          }
+                        />
+                      )}
+                    </div>
+                  ))}
+                  <MetricItemEditor
+                    {...drafts.editor(g)}
+                    onAdd={(name, unit) =>
+                      setItems((items) => [...items, customItem(g, name, unit)])
+                    }
+                  />
+                </div>
+              )}
+            </section>
+          );
+        })}
+      </div>
+      <p className="setup-hint">
+        <Info size={16} />
+        Sie legen für jeden Artikel die Einheit fest, zum Beispiel Rollen, Flaschen oder Kartons.
+        Der Standort meldet ganze Gebinde. Bereits gespeicherte Mengen behalten ihre damalige
+        Einheit; bei einem Einheitenwechsel wird nicht automatisch umgerechnet.
+      </p>
+      {error && (
+        <p className="field-error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="setup-actions">
+        <Button variant="outline" asChild>
+          <Link to="/filialen">
+            <ArrowLeft />
+            Zurück
+          </Link>
+        </Button>
+        <Button variant="gold" className="setup-submit" onClick={finish}>
+          Einrichtung abschließen
+          <Check />
+        </Button>
+      </div>
+      <p className="form-footnote">
+        Die monatliche Meldung folgt in einer späteren Phase. Alles bleibt nur in diesem Browser.
+      </p>
+    </AppShell>
+  );
 }

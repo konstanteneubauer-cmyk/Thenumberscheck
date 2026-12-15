@@ -36,7 +36,10 @@ export type AccountAuthClient = {
   rpc: (fn: "tnc_is_platform_admin") => QueryResult<boolean>;
   from: (table: string) => {
     select: (columns: string) => {
-      eq: (column: string, value: string) => {
+      eq: (
+        column: string,
+        value: string,
+      ) => {
         maybeSingle: () => QueryResult<Record<string, unknown>>;
         single: () => QueryResult<Record<string, unknown>>;
         limit?: (count: number) => QueryResult<Array<Record<string, unknown>>>;
@@ -131,9 +134,12 @@ export function validateRegistration(
 ): { company?: string; email?: string; password?: string } {
   const errors: { company?: string; email?: string; password?: string } = {};
   const trimmed = companyName.trim();
-  if (trimmed.length < 2) errors.company = "Bitte einen Unternehmensnamen (mindestens 2 Zeichen) eingeben.";
-  else if (trimmed.length > 120) errors.company = "Der Unternehmensname darf höchstens 120 Zeichen lang sein.";
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) errors.email = "Bitte eine gültige E-Mail-Adresse eingeben.";
+  if (trimmed.length < 2)
+    errors.company = "Bitte einen Unternehmensnamen (mindestens 2 Zeichen) eingeben.";
+  else if (trimmed.length > 120)
+    errors.company = "Der Unternehmensname darf höchstens 120 Zeichen lang sein.";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))
+    errors.email = "Bitte eine gültige E-Mail-Adresse eingeben.";
   if (password.length < 8) errors.password = "Bitte ein Passwort mit mindestens 8 Zeichen wählen.";
   return errors;
 }
@@ -146,10 +152,14 @@ export function validateBranchInput(
   const trimmedName = name.trim();
   const trimmedCity = city.trim();
   const trimmedArea = areaRaw.trim();
-  const result: { name?: string; city?: string; area?: string; areaValue: number | null } = { areaValue: null };
+  const result: { name?: string; city?: string; area?: string; areaValue: number | null } = {
+    areaValue: null,
+  };
 
-  if (trimmedName.length < 2) result.name = "Bitte einen Standortnamen (mindestens 2 Zeichen) eingeben.";
-  else if (trimmedName.length > 80) result.name = "Der Standortname darf höchstens 80 Zeichen lang sein.";
+  if (trimmedName.length < 2)
+    result.name = "Bitte einen Standortnamen (mindestens 2 Zeichen) eingeben.";
+  else if (trimmedName.length > 80)
+    result.name = "Der Standortname darf höchstens 80 Zeichen lang sein.";
 
   if (trimmedCity.length > 80) result.city = "Der Ort darf höchstens 80 Zeichen lang sein.";
 

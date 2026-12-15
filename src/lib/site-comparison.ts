@@ -13,7 +13,14 @@ export type Sample = {
   unit: string;
 };
 export type Basis = { key: string; label: string };
-export type ComparisonMetric = { pastPrices?: Record<string, Tariff>; tariff?: Tariff; id: string; label: string; unit: string; basis: Basis };
+export type ComparisonMetric = {
+  pastPrices?: Record<string, Tariff>;
+  tariff?: Tariff;
+  id: string;
+  label: string;
+  unit: string;
+  basis: Basis;
+};
 export type Measured = {
   first: Sample;
   last: Sample;
@@ -63,7 +70,9 @@ export function capacityBasis(industry: string, custom: string): Basis {
 
 export function materialBasis(name: string, capacity: Basis): Basis {
   const product = name.toLocaleLowerCase("de-DE").replace(/[\s-]+/g, "");
-  return /bodenreiniger|bodenreinigungsmittel/.test(product) ? { key: "area", label: "m²" } : capacity;
+  return /bodenreiniger|bodenreinigungsmittel/.test(product)
+    ? { key: "area", label: "m²" }
+    : capacity;
 }
 
 export function monthDay(month: string, monthOffset: number, day: number) {
@@ -170,8 +179,12 @@ function stockPeriod(points: DatedSample[], unit: string, whole: boolean): Perio
   let replenished = false;
   for (const point of points) {
     const { value } = point.sample;
-    if (point.sample.unit !== unit || !Number.isFinite(value) || value < 0 ||
-        (point.time === previous.time && previous.sample.value !== value)) {
+    if (
+      point.sample.unit !== unit ||
+      !Number.isFinite(value) ||
+      value < 0 ||
+      (point.time === previous.time && previous.sample.value !== value)
+    ) {
       return { measured: null, reason: "Bestand oder Einheit prüfen" };
     }
     if (value > previous.sample.value) replenished = true;
@@ -373,9 +386,11 @@ export function compareSites(
         const original = row.measured!;
         const start = Date.parse(original.first.recorded_at);
         const end = Date.parse(original.last.recorded_at);
-        const endings = groups.get(row.site.id)!.filter(
-          (point) => point.day >= from && point.time > openings[0]!.time && point.time <= end,
-        );
+        const endings = groups
+          .get(row.site.id)!
+          .filter(
+            (point) => point.day >= from && point.time > openings[0]!.time && point.time <= end,
+          );
         for (const opening of openings) {
           for (const point of endings) {
             if (point.time <= opening.time) continue;
@@ -405,7 +420,8 @@ export function compareSites(
         bestSize = group.length;
         cohorts.push(group);
       }
-      if (bestSize === intervals.length && cohorts.some((group) => group.length === bestSize)) break;
+      if (bestSize === intervals.length && cohorts.some((group) => group.length === bestSize))
+        break;
     }
   }
   const ordered = cohorts.sort(

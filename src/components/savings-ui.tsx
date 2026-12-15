@@ -134,7 +134,9 @@ export function Stat({
         {title}
       </b>
       <strong>
-        {formula === false ? value : (
+        {formula === false ? (
+          value
+        ) : (
           <Calculation title={title} formula={formula} linked={!!linked}>
             {value}
           </Calculation>

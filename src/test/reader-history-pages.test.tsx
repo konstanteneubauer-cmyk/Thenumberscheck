@@ -1,7 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, cleanup } from "@testing-library/react";
 import { it, expect, vi, beforeEach, afterEach } from "vitest";
-import { ReaderHistoryPages, fetchOlderReadings } from "@/components/reader-history-pages";
+import { fetchOlderReadings } from "@/lib/reader-history";
+import { ReaderHistoryPages } from "@/components/reader-history-pages";
 
 const db = vi.hoisted(() => ({
   select: vi.fn().mockReturnThis(),

@@ -66,7 +66,8 @@ beforeEach(() => {
       row = { ...row, ...body.p_branch };
       return Response.json(row);
     }
-    if (!pathname.endsWith("/branches") || init?.method === "POST") throw new Error("Unexpected request");
+    if (!pathname.endsWith("/branches") || init?.method === "POST")
+      throw new Error("Unexpected request");
     if (init?.method === "PATCH") {
       // Only enforce filters actually sent by the client, as PostgREST would.
       for (const [field, filter] of searchParams) {
@@ -260,11 +261,18 @@ it("keeps a restaurant's capacity while editing a fitness studio and clearing st
 });
 
 it("retains a draft's previous capacity on its first save after changing industry", async () => {
-  const state = resolveInitialCompanySetup(company, {
-    ...setup,
-    industry: "Fitnessstudio",
-    branch_drafts: [{ id: "b", name: "West", city: "Thale", area: "100", counts: { seats: "21" } }],
-  }, [], []);
+  const state = resolveInitialCompanySetup(
+    company,
+    {
+      ...setup,
+      industry: "Fitnessstudio",
+      branch_drafts: [
+        { id: "b", name: "West", city: "Thale", area: "100", counts: { seats: "21" } },
+      ],
+    },
+    [],
+    [],
+  );
   const draft = state.branches[0]!;
   await saveCompanyBranch(state, { ...draft, counts: { ...draft.counts, members: "410" } });
   expect(row.capacity_counts).toEqual({ seats: 21, members: 410 });

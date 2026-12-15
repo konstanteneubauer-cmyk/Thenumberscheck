@@ -5,9 +5,19 @@ import { Link } from "@tanstack/react-router";
 import { MaterialPriceFields, UtilityPriceFields } from "@/components/utility-price-fields";
 import { changeMaterialUnit, enableMetricGroups } from "@/lib/setup";
 import { postalOptions, resolvedPostalCode } from "@/lib/postal-codes";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { SettingsHeader } from "@/components/settings-header";
-import { CompanyRegionFields, CountControl, useRegionPlan } from "@/components/company-region-fields";
+import {
+  CompanyRegionFields,
+  CountControl,
+  useRegionPlan,
+} from "@/components/company-region-fields";
 import { CompanyOrganizationPreview } from "@/components/company-organization-preview";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
@@ -89,16 +99,24 @@ export function CompanySetupWizard({
   const branchCountInput = plan.branchInput;
   const [useRegional, setUseRegional] = useState(state.useRegionalManagers);
   const [useBranchManagers, setUseBranchManagers] = useState(state.useBranchManagers);
-  const [step1Errors, setStep1Errors] = useState<Partial<Record<"name" | "industry" | "branches", string>>>({});
+  const [step1Errors, setStep1Errors] = useState<
+    Partial<Record<"name" | "industry" | "branches", string>>
+  >({});
 
   // Step 2 local form state
   const [branches, setBranches] = useState<CompanySetupBranch[]>(state.branches);
   // An extra card is not one of the planned slots, even if some slots are still unnamed.
   const addedCards = useRef(new Set<string>());
   const [otherLabel, setOtherLabel] = useState(state.otherCapacityLabel);
-  const [plannedCount, setPlannedCount] = useState<number>(state.plannedBranchCount ?? Math.max(1, state.branches.length));
+  const [plannedCount, setPlannedCount] = useState<number>(
+    state.plannedBranchCount ?? Math.max(1, state.branches.length),
+  );
   const [step2Errors, setStep2Errors] = useState<Record<string, Record<string, string>>>({});
-  const [branchFeedback, setBranchFeedback] = useState<{id: string; text: string; error?: boolean} | null>(null);
+  const [branchFeedback, setBranchFeedback] = useState<{
+    id: string;
+    text: string;
+    error?: boolean;
+  } | null>(null);
 
   const [removeId, setRemoveId] = useState<string | null>(null);
 
@@ -131,7 +149,11 @@ export function CompanySetupWizard({
     setUseBranchManagers(state.useBranchManagers);
     setBranches(state.branches);
     setOtherLabel(state.otherCapacityLabel);
-    setPlannedCount(state.setupCompleted ? state.branches.length : state.plannedBranchCount ?? Math.max(1, state.branches.length));
+    setPlannedCount(
+      state.setupCompleted
+        ? state.branches.length
+        : (state.plannedBranchCount ?? Math.max(1, state.branches.length)),
+    );
     if (state.metrics) {
       setMetrics(enableMetricGroups(state.metrics));
     } else if (state.industry) {
@@ -156,12 +178,16 @@ export function CompanySetupWizard({
     clearSaveNotice();
     const errs = validateCompanyStep1({ name, industry, branches: branchCountInput });
     if (!errs.branches && Number(branchCountInput) < plan.minimum) {
-      errs.branches = "Bereits erfasste Standorte bleiben erhalten. Bitte geben Sie mindestens " + plan.minimum + " Standorte ein.";
+      errs.branches =
+        "Bereits erfasste Standorte bleiben erhalten. Bitte geben Sie mindestens " +
+        plan.minimum +
+        " Standorte ein.";
     }
     setStep1Errors(errs);
     setSaveError("");
     setCompanySaved(false);
-    if (Object.keys(errs).length > 0 || ((state.setupCompleted || useRegional) && plan.error)) return;
+    if (Object.keys(errs).length > 0 || ((state.setupCompleted || useRegional) && plan.error))
+      return;
 
     setSaving(true);
     try {
@@ -183,7 +209,7 @@ export function CompanySetupWizard({
       if (state.setupCompleted) {
         void queryClient.invalidateQueries({
           queryKey: ["comparison-settings"],
-          predicate: query => query.queryKey[2] === state.companyId,
+          predicate: (query) => query.queryKey[2] === state.companyId,
         });
         setCompanySaved(true);
         showSaved();
@@ -192,14 +218,18 @@ export function CompanySetupWizard({
         setStep(2);
       }
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : "Die Unternehmensdaten konnten nicht gespeichert werden.");
+      setSaveError(
+        err instanceof Error
+          ? err.message
+          : "Die Unternehmensdaten konnten nicht gespeichert werden.",
+      );
     } finally {
       setSaving(false);
     }
   };
 
   const updateBranch = (id: string, patch: Partial<CompanySetupBranch>) => {
-    setBranchFeedback(previous => previous?.id === id ? null : previous);
+    setBranchFeedback((previous) => (previous?.id === id ? null : previous));
     setBranches((prev) => prev.map((b) => (b.id === id ? { ...b, ...patch } : b)));
     setStep2Errors((prev) => {
       const { [id]: _removed, ...rest } = prev;
@@ -212,17 +242,18 @@ export function CompanySetupWizard({
   const saveBranchCard = async (branch: CompanySetupBranch) => {
     if (saving) return;
     clearSaveNotice();
-    const issues = validateBranches(
-      { branches: [branch], otherLabel },
-      state.industry,
-    );
+    const issues = validateBranches({ branches: [branch], otherLabel }, state.industry);
     if (!state.setupCompleted) delete issues["_label"];
-    setStep2Errors(previous => {
+    setStep2Errors((previous) => {
       const { [branch.id]: _branch, _label, ...rest } = previous;
       return { ...rest, ...issues };
     });
     if (Object.keys(issues).length) {
-      setBranchFeedback({ id: branch.id, error: true, text: "Bitte die markierten Angaben prüfen." });
+      setBranchFeedback({
+        id: branch.id,
+        error: true,
+        text: "Bitte die markierten Angaben prüfen.",
+      });
       return;
     }
     setSaving(true);
@@ -231,13 +262,13 @@ export function CompanySetupWizard({
     try {
       const saved = await saveCompanyBranch(state, branch);
       feedbackId = saved.id;
-      const next = branches.map(item => item.id === branch.id ? saved : item);
+      const next = branches.map((item) => (item.id === branch.id ? saved : item));
       // Keep the new database ID even if the separate settings update needs a retry.
       setBranches(next);
       // A second new card can still be an unsaved draft. Don't count it as a new location.
       const planned = (state.plannedBranchCount ?? 0) + (addedCards.current.has(branch.id) ? 1 : 0);
       const savedCount = state.setupCompleted
-        ? Math.max(next.filter(item => item.persisted).length, Math.min(planned, plannedCount))
+        ? Math.max(next.filter((item) => item.persisted).length, Math.min(planned, plannedCount))
         : plannedCount;
       let setupRevision = state.setupRevision;
       if (state.setupCompleted) {
@@ -246,7 +277,7 @@ export function CompanySetupWizard({
       }
       void queryClient.invalidateQueries({
         queryKey: ["comparison-settings"],
-        predicate: query => query.queryKey[2] === state.companyId,
+        predicate: (query) => query.queryKey[2] === state.companyId,
       });
       void queryClient.invalidateQueries({ queryKey: ["reading-sites"] });
       // Keep other edits local. A later plan removal must not submit them.
@@ -255,7 +286,7 @@ export function CompanySetupWizard({
         setupRevision,
         hasSavedSetupRow: Boolean(setupRevision) || state.hasSavedSetupRow,
         branches: state.branches.some((item) => item.id === branch.id)
-          ? state.branches.map((item) => item.id === branch.id ? saved : item)
+          ? state.branches.map((item) => (item.id === branch.id ? saved : item))
           : [...state.branches, saved],
         plannedBranchCount: savedCount,
         otherCapacityLabel: otherLabel.trim(),
@@ -265,7 +296,11 @@ export function CompanySetupWizard({
       setBranchFeedback(null);
       showSaved();
     } catch (error) {
-      setBranchFeedback({ id: feedbackId, error: true, text: error instanceof Error ? error.message : "Speichern fehlgeschlagen." });
+      setBranchFeedback({
+        id: feedbackId,
+        error: true,
+        text: error instanceof Error ? error.message : "Speichern fehlgeschlagen.",
+      });
     } finally {
       setSaving(false);
     }
@@ -323,7 +358,13 @@ export function CompanySetupWizard({
     setSaveError("");
     setCompanySaved(false);
     try {
-      const next = await saveCompanyStep2Draft(state, branches, otherLabel, plannedCount, setBranches);
+      const next = await saveCompanyStep2Draft(
+        state,
+        branches,
+        otherLabel,
+        plannedCount,
+        setBranches,
+      );
       onStateChange(next);
       if (goBackToStep1) {
         setStep(1);
@@ -331,7 +372,9 @@ export function CompanySetupWizard({
         showSaved();
       }
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : "Der Entwurf konnte nicht gespeichert werden.");
+      setSaveError(
+        err instanceof Error ? err.message : "Der Entwurf konnte nicht gespeichert werden.",
+      );
     } finally {
       setSaving(false);
     }
@@ -344,7 +387,9 @@ export function CompanySetupWizard({
     setSaveError("");
     setCompanySaved(false);
     if (Object.keys(found).length > 0) {
-      document.querySelector(".setup-field [aria-invalid=true]")?.scrollIntoView({ block: "center" });
+      document
+        .querySelector(".setup-field [aria-invalid=true]")
+        ?.scrollIntoView({ block: "center" });
       return;
     }
 
@@ -375,7 +420,9 @@ export function CompanySetupWizard({
     const defaults = defaultMetrics(state.industry);
     setMetrics((prev) => {
       const preserved = prev.items.filter((i) => i.custom || i.materialId);
-      const preservedKeys = new Set(preserved.map((i) => `${i.name.toLowerCase()}::${i.unit.toLowerCase()}`));
+      const preservedKeys = new Set(
+        preserved.map((i) => `${i.name.toLowerCase()}::${i.unit.toLowerCase()}`),
+      );
       const freshDefaults = defaults.items.filter(
         (i) => !preservedKeys.has(`${i.name.toLowerCase()}::${i.unit.toLowerCase()}`),
       );
@@ -412,7 +459,7 @@ export function CompanySetupWizard({
       const next = await saveCompanyStep3Complete(state, config, section);
       void queryClient.invalidateQueries({
         queryKey: ["comparison-settings"],
-        predicate: query => query.queryKey[2] === state.companyId,
+        predicate: (query) => query.queryKey[2] === state.companyId,
       });
       void queryClient.invalidateQueries({ queryKey: ["reading-sites"] });
       void queryClient.invalidateQueries({ queryKey: ["stock-advice", state.companyId] });
@@ -423,7 +470,7 @@ export function CompanySetupWizard({
       if (section) {
         lastSectionSave.current = next;
         const saved = next.metrics;
-        if (saved) setMetrics(prev => withMetricSection(prev, saved, section));
+        if (saved) setMetrics((prev) => withMetricSection(prev, saved, section));
         if (itemGroup) drafts.reset(itemGroup);
         setSectionFeedback(null);
       } else {
@@ -437,7 +484,9 @@ export function CompanySetupWizard({
         showSaved();
       }
     } catch (err) {
-      showError(err instanceof Error ? err.message : "Die Kennzahlen konnten nicht gespeichert werden.");
+      showError(
+        err instanceof Error ? err.message : "Die Kennzahlen konnten nicht gespeichert werden.",
+      );
     } finally {
       submittingMetrics.current = false;
       setSaving(false);
@@ -447,7 +496,8 @@ export function CompanySetupWizard({
   const sectionSaveButton = (section: MetricSection) => {
     if (!state.setupCompleted) return null;
     const feedback = sectionFeedback?.section === section ? sectionFeedback : null;
-    const title = section === "readingWeekday" ? "Wöchentlicher Ablesetag" : groupLabels[section].title;
+    const title =
+      section === "readingWeekday" ? "Wöchentlicher Ablesetag" : groupLabels[section].title;
     const label = feedback?.status === "saving" ? "Wird gespeichert …" : "Änderungen speichern";
     return (
       <>
@@ -462,7 +512,9 @@ export function CompanySetupWizard({
           {label}
         </Button>
         {feedback?.status === "error" && (
-          <span className="field-error basis-full text-right" role="alert">{feedback.message}</span>
+          <span className="field-error basis-full text-right" role="alert">
+            {feedback.message}
+          </span>
         )}
       </>
     );
@@ -470,8 +522,16 @@ export function CompanySetupWizard({
 
   const processSteps = [
     { icon: Building2, title: "Unternehmen anlegen", text: "Grunddaten erfassen." },
-    { icon: Store, title: "Standorte erfassen", text: "Standorte und Vergleichsgrößen hinterlegen." },
-    { icon: ChartNoAxesColumnIncreasing, title: "Kennzahlen festlegen", text: "Verbrauchswerte bestimmen." },
+    {
+      icon: Store,
+      title: "Standorte erfassen",
+      text: "Standorte und Vergleichsgrößen hinterlegen.",
+    },
+    {
+      icon: ChartNoAxesColumnIncreasing,
+      title: "Kennzahlen festlegen",
+      text: "Verbrauchswerte bestimmen.",
+    },
   ];
 
   const denominators = denominatorsFor(state.industry || industry, otherLabel);
@@ -483,7 +543,13 @@ export function CompanySetupWizard({
       {state.setupCompleted ? (
         <SettingsHeader
           companyName={state.companyName}
-          page={step === 1 ? "Unternehmen bearbeiten" : step === 2 ? "Standorte verwalten" : "Kennzahlen festlegen"}
+          page={
+            step === 1
+              ? "Unternehmen bearbeiten"
+              : step === 2
+                ? "Standorte verwalten"
+                : "Kennzahlen festlegen"
+          }
         />
       ) : (
         <>
@@ -493,7 +559,13 @@ export function CompanySetupWizard({
               {state.companyName} · Unternehmensleitung
             </span>
             <div className="setup-top-actions">
-              <Button type="button" variant="outline" size="sm" disabled={signingOut} onClick={onSignOut}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={signingOut}
+                onClick={onSignOut}
+              >
                 <LogOut size={15} aria-hidden="true" />
                 {signingOut ? "Wird abgemeldet …" : "Abmelden"}
               </Button>
@@ -517,10 +589,15 @@ export function CompanySetupWizard({
             </header>
           )}
 
-          <form className="setup-form" onSubmit={submitStep1} noValidate
-            onChange={clearCompanyFeedback} onClick={event => {
+          <form
+            className="setup-form"
+            onSubmit={submitStep1}
+            noValidate
+            onChange={clearCompanyFeedback}
+            onClick={(event) => {
               if ((event.target as Element).closest("button[type=button]")) clearCompanyFeedback();
-            }}>
+            }}
+          >
             <div className="form-fields">
               <div className="form-row">
                 <Building2 className="field-icon" />
@@ -552,7 +629,15 @@ export function CompanySetupWizard({
               <div className="form-row">
                 <Layers className="field-icon" />
                 <label htmlFor="tnc-industry">
-                  Branche{!state.setupCompleted && <> /<br />Unternehmensart</>} <span className="required">*</span>
+                  Branche
+                  {!state.setupCompleted && (
+                    <>
+                      {" "}
+                      /<br />
+                      Unternehmensart
+                    </>
+                  )}{" "}
+                  <span className="required">*</span>
                 </label>
                 <div className="field-control">
                   <select
@@ -583,8 +668,13 @@ export function CompanySetupWizard({
                     <label htmlFor="tnc-branches">Anzahl der Standorte</label>
                     <div className="field-control">
                       <CountControl
-                        id="tnc-branches" label="Anzahl der Standorte" value={plan.branchInput}
-                        min={plan.minimum} max={plan.maximum} disabled={saving} onChange={plan.changeBranches}
+                        id="tnc-branches"
+                        label="Anzahl der Standorte"
+                        value={plan.branchInput}
+                        min={plan.minimum}
+                        max={plan.maximum}
+                        disabled={saving}
+                        onChange={plan.changeBranches}
                       />
                     </div>
                   </div>
@@ -611,14 +701,18 @@ export function CompanySetupWizard({
                         }}
                         aria-invalid={!!step1Errors.branches}
                       />
-                      {step1Errors.branches && <p className="field-error">{step1Errors.branches}</p>}
+                      {step1Errors.branches && (
+                        <p className="field-error">{step1Errors.branches}</p>
+                      )}
                     </div>
                   </div>
 
                   <div className="form-row">
                     <Users className="field-icon" />
                     <span className="field-label" id="tnc-regional-label">
-                      Möchten Sie<br />Regionalleitungen einsetzen?
+                      Möchten Sie
+                      <br />
+                      Regionalleitungen einsetzen?
                     </span>
                     <div className="segmented" role="group" aria-labelledby="tnc-regional-label">
                       <Button
@@ -647,22 +741,33 @@ export function CompanySetupWizard({
               )}
 
               {(state.setupCompleted || useRegional) && (
-                  <div className="form-row">
-                    <Network className="field-icon" />
-                    <label htmlFor="tnc-regions">Anzahl der Regionalleitungen</label>
-                    <div className="field-control">
-                      <CountControl
-                        id="tnc-regions" label="Anzahl der Regionalleitungen" value={plan.regionInput}
-                        min={0} max={plan.branches.length} disabled={saving} onChange={plan.changeRegions}
-                      />
-                    </div>
+                <div className="form-row">
+                  <Network className="field-icon" />
+                  <label htmlFor="tnc-regions">Anzahl der Regionalleitungen</label>
+                  <div className="field-control">
+                    <CountControl
+                      id="tnc-regions"
+                      label="Anzahl der Regionalleitungen"
+                      value={plan.regionInput}
+                      min={0}
+                      max={plan.branches.length}
+                      disabled={saving}
+                      onChange={plan.changeRegions}
+                    />
                   </div>
+                </div>
               )}
 
               <div className="form-row">
                 <Users className="field-icon" />
                 <span className="field-label" id="tnc-branchmgr-label">
-                  {!state.setupCompleted && <>Möchten Sie<br /></>}Standortleitungen einsetzen?
+                  {!state.setupCompleted && (
+                    <>
+                      Möchten Sie
+                      <br />
+                    </>
+                  )}
+                  Standortleitungen einsetzen?
                 </span>
                 <div className="segmented" role="group" aria-labelledby="tnc-branchmgr-label">
                   <Button
@@ -693,20 +798,22 @@ export function CompanySetupWizard({
               <p className="setup-hint" role="status">
                 <Info size={16} />
                 Noch keine Region angelegt. Geben Sie die Anzahl der Regionalleitungen ein und
-                ordnen Sie die Standorte zu. Dies ist auch später unter „Unternehmen bearbeiten“ möglich.
+                ordnen Sie die Standorte zu. Dies ist auch später unter „Unternehmen bearbeiten“
+                möglich.
                 {state.setupCompleted && !state.regions?.length && (
-                  <Button type="button" variant="link" disabled={saving} onClick={() => setUseRegional(false)}>
+                  <Button
+                    type="button"
+                    variant="link"
+                    disabled={saving}
+                    onClick={() => setUseRegional(false)}
+                  >
                     Ohne Regionen fortfahren
                   </Button>
                 )}
               </p>
             )}
             {(state.setupCompleted || useRegional) && (
-              <CompanyRegionFields
-                disabled={saving}
-                plan={plan}
-                onEdit={clearCompanyFeedback}
-              />
+              <CompanyRegionFields disabled={saving} plan={plan} onEdit={clearCompanyFeedback} />
             )}
 
             {saveError && (
@@ -720,19 +827,27 @@ export function CompanySetupWizard({
                 <Button variant="gold" type="submit" disabled={saving} aria-busy={saving}>
                   {saving ? "Wird gespeichert …" : "Speichern"}
                 </Button>
-                {companySaved && state.branches.some(branch => !branch.persisted) && (
-                  <Link to="/filialen" className="underline">Geplante Standorte bearbeiten</Link>
+                {companySaved && state.branches.some((branch) => !branch.persisted) && (
+                  <Link to="/filialen" className="underline">
+                    Geplante Standorte bearbeiten
+                  </Link>
                 )}
               </div>
             ) : (
               <Button variant="gold" className="setup-submit" type="submit" disabled={saving}>
-                {saving ? "Wird gespeichert …" : state.hasSavedSetupRow ? "Speichern und weiter" : "Einrichtung starten"}
+                {saving
+                  ? "Wird gespeichert …"
+                  : state.hasSavedSetupRow
+                    ? "Speichern und weiter"
+                    : "Einrichtung starten"}
                 <ArrowRight />
               </Button>
             )}
 
             {!state.setupCompleted && (
-              <div className="form-footnote">* Pflichtfelder · Ihre Angaben werden zentral für Ihr Unternehmen gespeichert.</div>
+              <div className="form-footnote">
+                * Pflichtfelder · Ihre Angaben werden zentral für Ihr Unternehmen gespeichert.
+              </div>
             )}
           </form>
 
@@ -770,7 +885,9 @@ export function CompanySetupWizard({
             <>
               <div className="page-heading setup-heading">
                 <h1>Standorte erfassen</h1>
-                <p>{state.companyName} · {state.industry}</p>
+                <p>
+                  {state.companyName} · {state.industry}
+                </p>
               </div>
               <p className="setup-hint">
                 <Info size={16} />
@@ -782,8 +899,9 @@ export function CompanySetupWizard({
           {branchCountMismatch && (
             <p className="setup-hint" role="alert">
               <Info size={16} />
-              Sie haben {branches.length} Standorte erfasst, für das Unternehmen sind {plannedCount} angegeben.
-              Entfernen Sie überzählige Entwürfe oder passen Sie die Standortanzahl in den Unternehmensdaten an.
+              Sie haben {branches.length} Standorte erfasst, für das Unternehmen sind {plannedCount}{" "}
+              angegeben. Entfernen Sie überzählige Entwürfe oder passen Sie die Standortanzahl in
+              den Unternehmensdaten an.
             </p>
           )}
 
@@ -814,7 +932,9 @@ export function CompanySetupWizard({
                     setStep2Errors(({ _label: _x, ...rest }) => rest);
                   }}
                 />
-                {step2Errors["_label"] && <p className="field-error">{step2Errors["_label"]["otherLabel"]}</p>}
+                {step2Errors["_label"] && (
+                  <p className="field-error">{step2Errors["_label"]["otherLabel"]}</p>
+                )}
               </div>
             </div>
           )}
@@ -826,7 +946,11 @@ export function CompanySetupWizard({
               const postal = resolvedPostalCode(branch.city, branch.postalCode);
               const fid = (k: string) => `tnc-${branch.id}-${k}`;
               return (
-                <article className="setup-card" key={branch.id} aria-label={`Standort ${index + 1}`}>
+                <article
+                  className="setup-card"
+                  key={branch.id}
+                  aria-label={`Standort ${index + 1}`}
+                >
                   <div className="setup-card-head flex-wrap">
                     <span className="branch-pin">
                       <MapPin />
@@ -849,7 +973,9 @@ export function CompanySetupWizard({
                       {branchFeedback?.id === branch.id && (
                         <span
                           role={branchFeedback.error ? "alert" : "status"}
-                          className={branchFeedback.error ? "field-error" : "text-sm text-muted-foreground"}
+                          className={
+                            branchFeedback.error ? "field-error" : "text-sm text-muted-foreground"
+                          }
                         >
                           {branchFeedback.text}
                         </span>
@@ -870,10 +996,22 @@ export function CompanySetupWizard({
                     <div className="confirm-box" role="alertdialog" aria-label="Standort entfernen">
                       <p>„{branch.name || `Standort ${index + 1}`}“ mit allen Angaben entfernen?</p>
                       <div>
-                        <Button type="button" variant="outline" size="sm" disabled={saving} onClick={() => setRemoveId(null)}>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={saving}
+                          onClick={() => setRemoveId(null)}
+                        >
                           Abbrechen
                         </Button>
-                        <Button type="button" variant="destructive" size="sm" disabled={saving} onClick={() => void removeBranchCard(branch.id)}>
+                        <Button
+                          type="button"
+                          variant="destructive"
+                          size="sm"
+                          disabled={saving}
+                          onClick={() => void removeBranchCard(branch.id)}
+                        >
                           Ja, entfernen
                         </Button>
                       </div>
@@ -902,18 +1040,49 @@ export function CompanySetupWizard({
                         value={branch.city}
                         disabled={saving}
                         aria-invalid={!!err["city"]}
-                        onChange={(ev) => updateBranch(branch.id, { city: ev.target.value, postalCode: "" })}
+                        onChange={(ev) =>
+                          updateBranch(branch.id, { city: ev.target.value, postalCode: "" })
+                        }
                       />
                     </WizardField>
 
                     <WizardField id={fid("postal")} label="PLZ" optional={codes.length === 0}>
-                      {codes.length > 1 ? <Select value={postal} disabled={saving} onValueChange={postalCode => updateBranch(branch.id, { postalCode })}>
-                        <SelectTrigger id={fid("postal")} aria-label="PLZ" className="branch-select-trigger"><SelectValue placeholder="PLZ auswählen" /></SelectTrigger>
-                        <SelectContent className="branch-select-menu" align="start">
-                          {codes.map(code => <SelectItem key={code} value={code}>{code}</SelectItem>)}
-                        </SelectContent>
-                      </Select> : <input id={fid("postal")} inputMode="numeric" maxLength={5} value={codes.length === 1 ? postal : branch.postalCode ?? ""} readOnly={codes.length === 1} disabled={saving}
-                        onChange={ev => updateBranch(branch.id, { postalCode: ev.target.value.replace(/\D/g,"") })} />}
+                      {codes.length > 1 ? (
+                        <Select
+                          value={postal}
+                          disabled={saving}
+                          onValueChange={(postalCode) => updateBranch(branch.id, { postalCode })}
+                        >
+                          <SelectTrigger
+                            id={fid("postal")}
+                            aria-label="PLZ"
+                            className="branch-select-trigger"
+                          >
+                            <SelectValue placeholder="PLZ auswählen" />
+                          </SelectTrigger>
+                          <SelectContent className="branch-select-menu" align="start">
+                            {codes.map((code) => (
+                              <SelectItem key={code} value={code}>
+                                {code}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      ) : (
+                        <input
+                          id={fid("postal")}
+                          inputMode="numeric"
+                          maxLength={5}
+                          value={codes.length === 1 ? postal : (branch.postalCode ?? "")}
+                          readOnly={codes.length === 1}
+                          disabled={saving}
+                          onChange={(ev) =>
+                            updateBranch(branch.id, {
+                              postalCode: ev.target.value.replace(/\D/g, ""),
+                            })
+                          }
+                        />
+                      )}
                     </WizardField>
 
                     <WizardField id={fid("area")} label="Fläche in m²" error={err["area"]}>
@@ -929,7 +1098,13 @@ export function CompanySetupWizard({
                     </WizardField>
 
                     {denominators.map((d) => (
-                      <WizardField key={d.key} id={fid(d.key)} label={d.label} optional={d.optional} error={err[d.key]}>
+                      <WizardField
+                        key={d.key}
+                        id={fid(d.key)}
+                        label={d.label}
+                        optional={d.optional}
+                        error={err[d.key]}
+                      >
                         <input
                           id={fid(d.key)}
                           inputMode="numeric"
@@ -938,7 +1113,9 @@ export function CompanySetupWizard({
                           disabled={saving}
                           aria-invalid={!!err[d.key]}
                           onChange={(ev) =>
-                            updateBranch(branch.id, { counts: { ...branch.counts, [d.key]: ev.target.value } })
+                            updateBranch(branch.id, {
+                              counts: { ...branch.counts, [d.key]: ev.target.value },
+                            })
                           }
                         />
                       </WizardField>
@@ -975,11 +1152,21 @@ export function CompanySetupWizard({
 
           {!state.setupCompleted && (
             <div className="setup-actions">
-              <Button type="button" variant="outline" disabled={saving} onClick={() => void saveStep2DraftOnly(true)}>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={saving}
+                onClick={() => void saveStep2DraftOnly(true)}
+              >
                 <ArrowLeft />
                 Zurück
               </Button>
-              <Button type="button" variant="gold" disabled={saving} onClick={() => void saveStep2DraftOnly(false)}>
+              <Button
+                type="button"
+                variant="gold"
+                disabled={saving}
+                onClick={() => void saveStep2DraftOnly(false)}
+              >
                 {saving ? "Wird gespeichert …" : "Entwurf speichern"}
               </Button>
               <Button
@@ -995,7 +1182,9 @@ export function CompanySetupWizard({
             </div>
           )}
 
-          <p className="form-footnote">Ihre Standortangaben werden zentral für Ihr Unternehmen gespeichert.</p>
+          <p className="form-footnote">
+            Ihre Standortangaben werden zentral für Ihr Unternehmen gespeichert.
+          </p>
         </>
       )}
 
@@ -1003,14 +1192,23 @@ export function CompanySetupWizard({
         <>
           <div className="page-heading setup-heading">
             {!state.setupCompleted && <h1>Kennzahlen festlegen</h1>}
-            <p>Welche Artikel sollen Ihre Standorte erfassen – und in welcher Bestell- bzw. Verpackungseinheit?</p>
+            <p>
+              Welche Artikel sollen Ihre Standorte erfassen – und in welcher Bestell- bzw.
+              Verpackungseinheit?
+            </p>
           </div>
 
           {industryChanged && (
             <p className="setup-hint">
               <Info size={16} />
               Ihre Branche wurde geändert.{" "}
-              <Button type="button" variant="link" className="inline-link" disabled={saving} onClick={applyIndustryDefaults}>
+              <Button
+                type="button"
+                variant="link"
+                className="inline-link"
+                disabled={saving}
+                onClick={applyIndustryDefaults}
+              >
                 Vorschläge für {state.industry} übernehmen
               </Button>
             </p>
@@ -1018,7 +1216,9 @@ export function CompanySetupWizard({
 
           <div className="metric-groups">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <label htmlFor="reading-weekday" className="font-semibold">Wöchentlicher Ablesetag</label>
+              <label htmlFor="reading-weekday" className="font-semibold">
+                Wöchentlicher Ablesetag
+              </label>
               <Select
                 disabled={saving}
                 value={String(metrics.readingWeekday ?? 1)}
@@ -1031,8 +1231,18 @@ export function CompanySetupWizard({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="branch-select-menu" align="start">
-                  {["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"].map((day, i) => (
-                    <SelectItem key={day} value={String(i + 1)}>{day}</SelectItem>
+                  {[
+                    "Montag",
+                    "Dienstag",
+                    "Mittwoch",
+                    "Donnerstag",
+                    "Freitag",
+                    "Samstag",
+                    "Sonntag",
+                  ].map((day, i) => (
+                    <SelectItem key={day} value={String(i + 1)}>
+                      {day}
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
@@ -1063,12 +1273,19 @@ export function CompanySetupWizard({
                   </div>
 
                   {(g === "strom" || g === "wasser") && (
-                    <UtilityPriceFields utility={g} prices={metrics.prices} branches={branches.filter(b => b.persisted)}
-                      disabled={saving} onChange={prices => setMetrics(prev => ({ ...prev, prices }))} />
+                    <UtilityPriceFields
+                      utility={g}
+                      prices={metrics.prices}
+                      branches={branches.filter((b) => b.persisted)}
+                      disabled={saving}
+                      onChange={(prices) => setMetrics((prev) => ({ ...prev, prices }))}
+                    />
                   )}
                   {(g === "betriebsmittel" || g === "zusatz") && (
                     <div className="metric-items">
-                      {list.length === 0 && <p className="muted">Noch keine Artikel – fügen Sie unten einen hinzu.</p>}
+                      {list.length === 0 && (
+                        <p className="muted">Noch keine Artikel – fügen Sie unten einen hinzu.</p>
+                      )}
                       {list.map((i) => {
                         const locked = Boolean(i.materialId);
                         return (
@@ -1080,33 +1297,40 @@ export function CompanySetupWizard({
                               disabled={saving}
                               onChange={() =>
                                 setMetricItems((items) =>
-                                  items.map((x) => (x.id === i.id ? { ...x, active: !x.active } : x)),
+                                  items.map((x) =>
+                                    x.id === i.id ? { ...x, active: !x.active } : x,
+                                  ),
                                 )
                               }
                             />
                             <span>{i.name}</span>
-                            <span className="hint-control"><select
-                              className="metric-unit-select"
-                              aria-label={`Erfassungseinheit für ${i.name}`}
-                              disabled={saving || !i.active}
-                              value={units.includes(i.unit) ? i.unit : "__custom"}
-                              onChange={(e) =>
-                                setMetricItems((items) =>
-                                  items.map((x) =>
-                                    x.id === i.id
-                                      ? changeMaterialUnit(x, e.target.value === "__custom" ? "" : e.target.value)
-                                      : x,
-                                  ),
-                                )
-                              }
-                            >
-                              {units.map((u) => (
-                                <option value={u} key={u}>
-                                  {u}
-                                </option>
-                              ))}
-                              <option value="__custom">Andere Einheit …</option>
-                            </select></span>
+                            <span className="hint-control">
+                              <select
+                                className="metric-unit-select"
+                                aria-label={`Erfassungseinheit für ${i.name}`}
+                                disabled={saving || !i.active}
+                                value={units.includes(i.unit) ? i.unit : "__custom"}
+                                onChange={(e) =>
+                                  setMetricItems((items) =>
+                                    items.map((x) =>
+                                      x.id === i.id
+                                        ? changeMaterialUnit(
+                                            x,
+                                            e.target.value === "__custom" ? "" : e.target.value,
+                                          )
+                                        : x,
+                                    ),
+                                  )
+                                }
+                              >
+                                {units.map((u) => (
+                                  <option value={u} key={u}>
+                                    {u}
+                                  </option>
+                                ))}
+                                <option value="__custom">Andere Einheit …</option>
+                              </select>
+                            </span>
                             {!units.includes(i.unit) && (
                               <input
                                 className="metric-custom-unit"
@@ -1117,7 +1341,9 @@ export function CompanySetupWizard({
                                 value={i.unit}
                                 onChange={(e) =>
                                   setMetricItems((items) =>
-                                    items.map((x) => (x.id === i.id ? changeMaterialUnit(x, e.target.value) : x)),
+                                    items.map((x) =>
+                                      x.id === i.id ? changeMaterialUnit(x, e.target.value) : x,
+                                    ),
                                   )
                                 }
                               />
@@ -1129,16 +1355,26 @@ export function CompanySetupWizard({
                                 size="icon"
                                 disabled={saving}
                                 aria-label={`${i.name} entfernen`}
-                                onClick={() => setMetricItems((items) => items.filter((x) => x.id !== i.id))}
+                                onClick={() =>
+                                  setMetricItems((items) => items.filter((x) => x.id !== i.id))
+                                }
                               >
                                 <Trash2 />
                               </Button>
                             )}
                             {i.active && i.unit.trim() && (
-                              <MaterialPriceFields item={i} disabled={saving} branches={branches.filter(b => b.persisted)}
-                                update={tariff => setMetricItems(items =>
-                                  items.map(item => item.id === i.id ? { ...item, tariff } : item)
-                                )} />
+                              <MaterialPriceFields
+                                item={i}
+                                disabled={saving}
+                                branches={branches.filter((b) => b.persisted)}
+                                update={(tariff) =>
+                                  setMetricItems((items) =>
+                                    items.map((item) =>
+                                      item.id === i.id ? { ...item, tariff } : item,
+                                    ),
+                                  )
+                                }
+                              />
                             )}
                           </div>
                         );
@@ -1146,7 +1382,9 @@ export function CompanySetupWizard({
                       <MetricItemEditor
                         {...drafts.editor(g)}
                         disabled={saving}
-                        onAdd={(itemName, unit) => setMetricItems((items) => [...items, customItem(g, itemName, unit)])}
+                        onAdd={(itemName, unit) =>
+                          setMetricItems((items) => [...items, customItem(g, itemName, unit)])
+                        }
                       />
                     </div>
                   )}
@@ -1157,7 +1395,9 @@ export function CompanySetupWizard({
 
           <p className="setup-hint">
             <Info size={16} />
-            Sie legen für jeden Artikel die Einheit fest, zum Beispiel Rollen, Flaschen oder Kartons. Frühere Zählungen behalten ihre Einheit. Bei einem Wechsel gilt der Preis der gewählten Einheit.
+            Sie legen für jeden Artikel die Einheit fest, zum Beispiel Rollen, Flaschen oder
+            Kartons. Frühere Zählungen behalten ihre Einheit. Bei einem Wechsel gilt der Preis der
+            gewählten Einheit.
           </p>
 
           {step3Error && (
@@ -1192,7 +1432,9 @@ export function CompanySetupWizard({
             </Button>
           </div>
 
-          <p className="form-footnote">Ihre Kennzahlen werden zentral für Ihr Unternehmen gespeichert.</p>
+          <p className="form-footnote">
+            Ihre Kennzahlen werden zentral für Ihr Unternehmen gespeichert.
+          </p>
         </>
       )}
     </AppShell>
