@@ -2,6 +2,7 @@ import { meterUnit, savingsDay } from "./savings";
 import { toNumber } from "./setup";
 import {
   compareSites,
+  intervalKey,
   monthDay,
   type ComparisonMetric,
   type ComparisonSite,
@@ -28,25 +29,27 @@ export function meterMonth(
   month: string,
   metric: ComparisonMetric,
 ) {
-  const result = compareSites(sites, samples, month, metric, { withinCalendarMonth: true });
+  const result = compareSites(sites, samples, month, metric);
+  const contributors = result.peers.map((row) => ({
+    id: row.site.id,
+    name: row.site.name,
+    size: row.size,
+    amount: row.measured!.amount,
+  }));
   const referenceTotals =
     result.reference === null
       ? null
       : {
           amount: result.peers.reduce((sum, row) => sum + row.measured!.amount, 0),
           size: result.peers.reduce((sum, row) => sum + row.size, 0),
-          contributors: result.peers.map((row) => ({
-            id: row.site.id,
-            name: row.site.name,
-            size: row.size,
-            amount: row.measured!.amount,
-          })),
+          contributors,
         };
   return new Map(
     result.rows.map((row) => [
       row.site.id,
       {
         measured: row.measured,
+        costPeers: result.leader && result.peers.includes(row) ? contributors : null,
         difference: row.difference,
         reference: row.difference !== null ? result.reference : null,
         referenceTotals: row.difference !== null ? referenceTotals : null,
@@ -180,9 +183,9 @@ export function readingDetails(
         highUsageDifference: null,
       };
       if (amount !== null && previous && day !== previous.day) {
-        // Compare by Berlin calendar days, including across daylight-saving changes.
         const days = (Date.parse(day) - Date.parse(previous.day)) / 86_400_000;
-        const daily = amount / days;
+        const elapsed = (time - Date.parse(previous.entry.recorded_at)) / 86_400_000;
+        const daily = amount / elapsed;
         const upper = Math.max(0, ...usualRates);
         if (usualRates.length >= 3 && upper > 0 && daily > upper * 1.35 + 1e-10) {
           row.highUsageDays = days;
@@ -198,17 +201,24 @@ export function readingDetails(
         if (entry.value === 0) {
           row.stockWarning = { kind: "empty" };
         } else if (previous && previous.entry.value > 0) {
-          const days = (Date.parse(day) - Date.parse(previous.day)) / 86_400_000;
+          const calendarDays = (Date.parse(day) - Date.parse(previous.day)) / 86_400_000;
+          const elapsed = (time - Date.parse(previous.entry.recorded_at)) / 86_400_000;
           const quantity = previous.entry.value - entry.value;
           // Avoid comparing same-day counts, one-off long gaps or net replenishments.
-          if (days >= 4 && days <= 28 && quantity >= 0) {
+          if (calendarDays >= 4 && calendarDays <= 28 && quantity > 0) {
             stockRates = stockRates.filter(
               ({ endDay }) => Date.parse(day) - Date.parse(endDay) <= 90 * 86_400_000,
             );
-            const daily = quantity / days;
+            const daily = quantity / elapsed;
             const upper = Math.max(0, ...stockRates.map((rate) => rate.daily));
             if (stockRates.length >= 3 && upper > 0 && quantity >= 2 && daily > upper * 1.35 + 1e-10) {
-              row.stockWarning = { kind: "rapid-drop", days, quantity, referenceDaily: upper };
+              const days = Number(elapsed.toFixed(2));
+              row.stockWarning = {
+                kind: "rapid-drop",
+                days,
+                quantity,
+                referenceDaily: upper * (elapsed / days),
+              };
             } else {
               stockRates.push({ endDay: day, daily });
               if (stockRates.length > 6) stockRates.shift();
@@ -226,7 +236,7 @@ export function readingDetails(
         Number.isFinite(size) &&
         size > 0
       ) {
-        const key = previous.day + "/" + day;
+        const key = intervalKey(previous.day, day, Date.parse(previous.entry.recorded_at), time);
         const group = comparisons.get(key) ?? [];
         group.push({ row, size, siteId: site.id });
         comparisons.set(key, group);

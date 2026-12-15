@@ -1,0 +1,177 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { afterEach, expect, it, vi } from "vitest";
+import { DashboardPriorities } from "@/components/dashboard-priorities";
+import type { SavingsReading } from "@/lib/savings-overview";
+
+const { loadComparisonSettings, loadReadingRange } = vi.hoisted(() => ({
+  loadComparisonSettings: vi.fn(),
+  loadReadingRange: vi.fn(),
+}));
+vi.mock("@/lib/site-comparison-data", () => ({ loadComparisonSettings, loadReadingRange }));
+vi.mock("@/lib/company-readings", () => ({
+  loadSiteReadings: async () => ({ readings: [], next: null }),
+}));
+vi.mock("@/lib/reading-changes", () => ({ listenForReadingChanges: () => undefined }));
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ children, search }: { children: ReactNode; search: Record<string, string> }) => (
+    <a href={"/uebersichten?" + new URLSearchParams(search)}>{children}</a>
+  ),
+}));
+
+const basis = { key: "area", label: "m²" };
+const soap = { id: "soap", label: "Handseife", unit: "Flaschen", basis };
+const sites = ["Innenstadt", "Nord", "West"].map((name) => ({
+  id: name,
+  name,
+  area: "100",
+  counts: {},
+}));
+function series(
+  branch: string,
+  days: string[],
+  values: number[],
+  type: "strom" | "wasser" | "betriebsmittel" = "strom",
+): SavingsReading[] {
+  return values.map((value, i) => ({
+    id: branch + type + days[i],
+    branch_id: branch,
+    recorded_at: "2026-" + days[i] + "T06:00:00+01:00",
+    value,
+    unit: type === "strom" ? "kWh" : type === "wasser" ? "m³" : soap.unit,
+    reading_type: type,
+    material_id: type === "betriebsmittel" ? soap.id : null,
+  }));
+}
+const december = ["12-01", "12-02", "12-03", "12-04", "12-05"];
+async function show(points: SavingsReading[], count = 3, tariff = "0,39") {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-15T12:00:00Z"));
+  loadReadingRange.mockResolvedValue(points);
+  loadComparisonSettings.mockResolvedValue({
+    sites: sites.slice(0, count),
+    prices: { strom: { standard: tariff, branches: {} } },
+    metrics: [
+      { id: "strom", label: "Strom", unit: "kWh", basis },
+      { id: "wasser", label: "Wasser", unit: "Liter", basis },
+      soap,
+    ],
+    readingPlan: { weekday: 1, strom: true, wasser: true, materials: [soap] },
+  });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <DashboardPriorities userId="user" companyId="company" companyName="Test" />
+    </QueryClientProvider>,
+  );
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(100);
+  });
+  return screen.getByRole("list", { name: /Prüfreihenfolge für Innenstadt/ });
+}
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  vi.useRealTimers();
+});
+
+it("shows a local spike even when all sites rise equally, and refreshes after correction", async () => {
+  const values = (last: number) =>
+    sites.flatMap(({ id }) => series(id, december, [0, 10, 20, 30, last]));
+  const list = await show(values(50));
+  expect(list).toHaveTextContent("Stromverbrauch prüfen");
+  expect(list).toHaveTextContent("05.12.2026 · +100 %");
+  expect(list).not.toHaveTextContent("0,00 €");
+  expect(within(list).getByRole("link")).toHaveAttribute(
+    "href",
+    "/uebersichten?standort=Innenstadt&monat=2026-12&bereich=strom",
+  );
+  loadReadingRange.mockResolvedValue(values(40));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(15100);
+  });
+  expect(list).not.toHaveTextContent("Stromverbrauch prüfen");
+});
+
+it("shows the current peer cost for two sites and keeps the selected site isolated", async () => {
+  const days = ["12-01", "12-14"];
+  const list = await show(
+    [...series("Innenstadt", days, [100, 300]), ...series("Nord", days, [100, 200])],
+    2,
+  );
+  expect(list).toHaveTextContent("39,00 €");
+  expect(list).not.toHaveTextContent("Jahreshochrechnung");
+  fireEvent.click(screen.getByRole("button", { name: "Nord" }));
+  expect(screen.getByRole("list", { name: /Prüfreihenfolge für Nord/ })).toBeEmptyDOMElement();
+});
+
+it("does not add local spikes to the monetary estimate twice or imply a free tariff", async () => {
+  const days = [...december, "12-06"];
+  const list = await show([
+    ...series("Innenstadt", days, [0, 10, 20, 30, 50, 70]),
+    ...series("Nord", days, [0, 5, 10, 15, 20, 25]),
+    ...series("West", days, [0, 5, 10, 15, 20, 25]),
+    ...series("Innenstadt", days, [0, 1, 2, 3, 5, 7], "wasser"),
+    ...series("Nord", days, [0, 1, 2, 3, 4, 5], "wasser"),
+    ...series("West", days, [0, 1, 2, 3, 4, 5], "wasser"),
+  ]);
+  const items = within(list).getAllByRole("listitem");
+  expect(items).toHaveLength(2);
+  expect(items[0]).toHaveTextContent("Stromverbrauch prüfen");
+  expect(items[0]).toHaveTextContent("17,55 €");
+  expect(items[0]).toHaveTextContent("+100 %");
+  expect(items[1]).toHaveTextContent("Wasserverbrauch prüfen");
+  expect(items[1]).toHaveTextContent("Tarif fehlt");
+  expect(items[1]).not.toHaveTextContent("0,00 €");
+});
+
+it("uses prior months of history to catch both previous and current local stock warnings", async () => {
+  const days = ["10-11", "10-18", "10-25", "11-01", "11-08", "12-06"];
+  const list = await show(
+    [
+      ...series("Innenstadt", days, [34, 33, 32, 31, 29, 21], "betriebsmittel"),
+      ...series("Innenstadt", days, [0, 10, 20, 30, 50, 90]),
+    ],
+    1,
+  );
+  expect(loadReadingRange).toHaveBeenCalledWith("company", "2026-06", "2026-12", expect.anything());
+  expect(within(list).getAllByRole("link", { name: "Handseife · Verbrauch prüfen" })).toHaveLength(
+    2,
+  );
+  expect(list).toHaveTextContent("08.11.2026 · +100 %");
+  expect(list).toHaveTextContent("06.12.2026 · +100 %");
+  expect(within(list).getByRole("link", { name: "Stromverbrauch prüfen" })).toHaveAttribute(
+    "href",
+    "/uebersichten?standort=Innenstadt&monat=2026-11&bereich=strom",
+  );
+});
+
+it("reports an unpriced excess even when only two sites are comparable", async () => {
+  const days = ["12-01", "12-14"];
+  const list = await show(
+    [
+      ...series("Innenstadt", days, [100, 300]),
+      ...series("Nord", days, [100, 200]),
+      ...series("Innenstadt", days, [20, 14], "betriebsmittel"),
+      ...series("Nord", days, [20, 18], "betriebsmittel"),
+    ],
+    2,
+    "",
+  );
+  expect(list).toHaveTextContent("Tarif fehlt · 100 kWh Mehrverbrauch");
+  expect(list).toHaveTextContent("Einkaufspreis fehlt · 4 Flaschen Mehrverbrauch");
+  expect(list).not.toHaveTextContent("0,00 €");
+});
+
+it("keeps a previous unpriced month visible without calculating a fictitious cost", async () => {
+  const days = ["11-01", "11-30"];
+  const list = await show(
+    [...series("Innenstadt", days, [100, 300]), ...series("Nord", days, [100, 200])],
+    2,
+    "",
+  );
+  expect(list).toHaveTextContent("November 2026");
+  expect(list).toHaveTextContent("Tarif fehlt · 100 kWh Mehrverbrauch");
+  expect(list).not.toHaveTextContent("0,00 €");
+});

@@ -86,60 +86,70 @@ export function monthOptions(current: string, earliest: string) {
 }
 
 type DatedSample = { sample: Sample; time: number; day: string };
-// Only visible declines can be estimated. A delivery can mask usage between counts.
-function stockPeriod(points: DatedSample[], unit: string) {
+const byTime = (a: DatedSample, b: DatedSample) =>
+  a.time - b.time || a.sample.id.localeCompare(b.sample.id);
+
+// Compare the same Berlin calendar dates and the same elapsed time at the
+// minute precision of the reading form. This includes changes of UTC offset.
+export function intervalKey(from: string, to: string, start: number, end: number) {
+  const first = Math.floor(start / 60000);
+  const last = Math.floor(end / 60000);
+  return from === to ? [from, first, last].join("/") : [from, to, last - first].join("/");
+}
+
+type PeriodResult = { measured: Measured | null; reason: string };
+
+function stockPeriod(points: DatedSample[], unit: string, whole: boolean): PeriodResult {
   const first = points[0];
   const last = points.at(-1);
-  if (!first || !last || first.time === last.time) {
+  if (!first || !last || first.day === last.day) {
     return { measured: null, reason: "Mindestens zwei Zählungen erforderlich" };
   }
-  let amount = 0;
   let previous = first;
+  let replenished = false;
   for (const point of points) {
     const { value } = point.sample;
     if (point.sample.unit !== unit || !Number.isFinite(value) || value < 0 ||
         (point.time === previous.time && previous.sample.value !== value)) {
       return { measured: null, reason: "Bestand oder Einheit prüfen" };
     }
-    amount += Math.max(0, previous.sample.value - value);
+    if (value > previous.sample.value) replenished = true;
     previous = point;
   }
+  // With stock snapshots alone a delivery can hide consumption. Never use
+  // a net increase, a mixed series or a flat stock as a zero-usage target.
+  const amount = first.sample.value - last.sample.value;
+  if (replenished || amount <= 0) {
+    return { measured: null, reason: "Verbrauch aus Beständen nicht bestimmbar" };
+  }
   return {
-    measured: { first: first.sample, last: last.sample, amount, from: first.day, to: last.day, whole: false },
+    measured: {
+      first: first.sample,
+      last: last.sample,
+      amount,
+      from: first.day,
+      to: last.day,
+      whole,
+    },
     reason: "",
   };
 }
 
 function meterPeriod(
   points: DatedSample[],
-  month: string,
   metric: ComparisonMetric,
-  withinCalendarMonth: boolean,
-): { measured: Measured | null; reason: string } {
-  const { from, to } = savingsMonthWindow(month);
-  const starts = points.filter((p) => p.day === from);
-  const ends = points.filter((p) => p.day === to);
-  if (!withinCalendarMonth && (starts.length > 1 || ends.length > 1)) {
-    return { measured: null, reason: "Mehrere Grenzablesungen prüfen" };
-  }
+  whole: boolean,
+): PeriodResult {
   const first = points[0],
     last = points.at(-1);
-  if (
-    !first ||
-    !last ||
-    (withinCalendarMonth ? first.time === last.time : first.day === last.day)
-  ) {
+  if (!first || !last || first.time === last.time) {
     return {
       measured: null,
       reason: points.length ? "Zweiter Zählerstand fehlt" : "Ablesungen fehlen",
     };
   }
-  if (!withinCalendarMonth && last.time - first.time < 23 * 60 * 60 * 1000) {
-    return { measured: null, reason: "Ablesezeitraum zu kurz" };
-  }
-  const span = points.filter((p) => p.time >= first.time && p.time <= last.time);
   let previous: DatedSample | undefined;
-  for (const p of span) {
+  for (const p of points) {
     if (
       p.sample.unit !== meterUnit[metric.id as "strom" | "wasser"] ||
       !Number.isFinite(p.sample.value) ||
@@ -160,11 +170,45 @@ function meterPeriod(
       last: last.sample,
       from: first.day,
       to: last.day,
-      whole: starts.length === 1 && ends.length === 1,
+      whole,
       amount: (last.sample.value - first.sample.value) * (metric.id === "wasser" ? 1000 : 1),
     },
     reason: "",
   };
+}
+
+// A meter reading on the first closes the preceding month. Without that
+// reading, book the gap at the next actual reading. No interpolation.
+// A stock count is an end balance, so the prior balance opens the next period.
+function measuredPeriod(
+  ordered: DatedSample[],
+  metric: ComparisonMetric,
+  from: string,
+  to: string,
+  lastDay: string,
+): PeriodResult {
+  const stock = metric.id !== "strom" && metric.id !== "wasser";
+  const points = ordered.filter((p) => p.day >= from && p.day < to);
+  const prior = ordered.filter((p) => p.day < from).at(-1);
+  const closing = ordered.filter((p) => p.day === to);
+  if (
+    points.length &&
+    prior &&
+    (stock ? prior.sample.unit === metric.unit : points[0]!.day !== from)
+  ) {
+    // Keep ties so contradictory readings are rejected by the normal checks.
+    points.unshift(...ordered.filter((p) => p.time === prior.time));
+  }
+  if (!stock && points.length && closing.length) {
+    if (closing.length > 1 || points.filter((p) => p.day === from).length > 1) {
+      return { measured: null, reason: "Mehrere Grenzablesungen prüfen" };
+    }
+    points.push(closing[0]!);
+  }
+  const whole =
+    (points[0]?.day === from || (stock && points[0]?.day === monthDay(from.slice(0, 7), 0, 0))) &&
+    (points.at(-1)?.day === to || points.at(-1)?.day === lastDay);
+  return stock ? stockPeriod(points, metric.unit, whole) : meterPeriod(points, metric, whole);
 }
 
 export const materialDifference = 0.15;
@@ -177,15 +221,16 @@ export function compareSites(
   samples: Sample[],
   month: string,
   metric: ComparisonMetric,
-  { withinCalendarMonth = false }: { withinCalendarMonth?: boolean } = {},
 ) {
   const groups = new Map<string, DatedSample[]>();
   const { from, to } = savingsMonthWindow(month);
+  const previousMonth = monthDay(month, -1, 1);
+  const lastDay = monthDay(month, 1, 0);
   for (const sample of samples) {
     const time = Date.parse(sample.recorded_at);
     if (!Number.isFinite(time)) continue;
     const day = savingsDay(new Date(time));
-    if (day < from || (withinCalendarMonth ? day >= to : day > to)) continue;
+    if (day < previousMonth || day > to) continue;
     const list = groups.get(sample.branch_id) ?? [];
     list.push({ sample, time, day });
     groups.set(sample.branch_id, list);
@@ -194,12 +239,8 @@ export function compareSites(
     const size = toNumber(
       metric.basis.key === "area" ? site.area : (site.counts[metric.basis.key] ?? ""),
     );
-    const points = (groups.get(site.id) ?? []).sort(
-      (a, b) => a.time - b.time || a.sample.id.localeCompare(b.sample.id),
-    );
-    const { measured, reason } = withinCalendarMonth && metric.id !== "strom" && metric.id !== "wasser"
-      ? stockPeriod(points, metric.unit)
-      : meterPeriod(points, month, metric, withinCalendarMonth);
+    const points = (groups.get(site.id) ?? []).sort(byTime);
+    const { measured, reason } = measuredPeriod(points, metric, from, to, lastDay);
     const validSize = Number.isFinite(size) && size > 0;
     return {
       site,
@@ -219,10 +260,7 @@ export function compareSites(
   for (const row of rows) {
     if (!row.measured || row.intensity === null) continue;
     const { from, to, first, last } = row.measured;
-    const key =
-      from === to
-        ? from + "/" + Date.parse(first.recorded_at) + "/" + Date.parse(last.recorded_at)
-        : from + "/" + to;
+    const key = intervalKey(from, to, Date.parse(first.recorded_at), Date.parse(last.recorded_at));
     const group = cohorts.get(key) ?? [];
     group.push(row);
     cohorts.set(key, group);
@@ -263,5 +301,11 @@ export function compareSites(
   );
   const priority =
     rows.filter(isAboveCompanyReference).sort((a, b) => b.excess! - a.excess!)[0] ?? null;
-  return { rows, peers: rows.filter((row) => ids.has(row.site.id)), period, reference, priority };
+  const comparable = rows.filter((row) => ids.has(row.site.id));
+  // A stationary meter is a reading, but cannot justify a 100% savings target.
+  const leader =
+    comparable.length >= 2 && comparable.every((row) => row.intensity! > 0)
+      ? comparable.reduce((best, row) => (row.intensity! < best.intensity! ? row : best))
+      : null;
+  return { rows, peers: comparable, period, reference, priority, leader };
 }

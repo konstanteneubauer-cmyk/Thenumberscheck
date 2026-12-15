@@ -34,7 +34,7 @@ it("uses three calendar months across year boundaries", () => {
   expect(historyMonths("2027-01")).toEqual(["2026-11", "2026-12", "2027-01"]);
 });
 
-it("uses only the first and last readings inside each month for the average", () => {
+it("uses the same boundary reading once as a closing and opening balance", () => {
   const values = [
     [4, 12, 20, 36, 55, 125],
     [4, 7, 10, 30, 55, 110],
@@ -45,15 +45,15 @@ it("uses only the first and last readings inside each month for the average", ()
   const result = historyMonths("2026-11").map((month) =>
     meterMonth(sites, samples, month, meter).get("i")!,
   );
-  expect(result.map((r) => r.measured?.amount)).toEqual([8, 16, undefined]);
+  expect(result.map((r) => r.measured?.amount)).toEqual([16, 35, 70]);
   expect(observedMean(result.map((r) => r.measured?.amount ?? null))).toEqual({
-    value: 12,
-    count: 2,
+    value: 121 / 3,
+    count: 3,
   });
-  expect(result[0]?.difference).toBeCloseTo(8 / 100 / (18 / 550) - 1);
+  expect(result[0]?.difference).toBeCloseTo(16 / 100 / (37 / 550) - 1);
 });
 
-it("uses the fifth through the twenty-sixth, excludes next month, and keeps zero distinct from one reading", () => {
+it("carries the twenty-sixth forward without extrapolating or dropping the gap", () => {
   const sample = [
     point("i", "2026-10-05", 100),
     point("i", "2026-10-17", 112),
@@ -71,7 +71,12 @@ it("uses the fifth through the twenty-sixth, excludes next month, and keeps zero
   const result = meterMonth(sites, sample, "2026-10", meter);
   expect(result.get("n")?.measured?.amount).toBe(0);
   expect(result.get("i")?.difference).toBeNull();
-  expect(meterMonth(sites, sample, "2026-11", meter).get("i")?.measured).toBeNull();
+  expect(meterMonth(sites, sample, "2026-11", meter).get("i")?.measured).toMatchObject({
+    amount: 30,
+    from: "2026-10-26",
+    to: "2026-11-10",
+    whole: false,
+  });
   expect(observedMean([null, 0, 10])).toEqual({ value: 5, count: 2 });
   expect(observedMean([null, null, null])).toEqual({ value: null, count: 0 });
 });
@@ -252,14 +257,20 @@ it("compares visible declines per seat and excludes restocks and mismatched peri
     soapPoint(id, "2026-10-15", 10),
     soapPoint(id, "2026-10-22", 8),
   ]);
-  const rows = meterMonth(sites, samples, "2026-10", metric);
+  expect(meterMonth(sites, samples, "2026-10", metric).get("i")?.measured).toBeNull();
+  const steady = sites.flatMap(({ id }) => [
+    soapPoint(id, "2026-10-01", 8),
+    soapPoint(id, "2026-10-08", 6),
+    soapPoint(id, "2026-10-22", 4),
+  ]);
+  const rows = meterMonth(sites, steady, "2026-10", metric);
   expect(rows.get("i")?.measured?.amount).toBe(4);
   expect(rows.get("i")?.difference).toBeCloseTo(1);
   expect(rows.get("w")?.difference).toBeCloseTo(0);
   expect(rows.get("n")?.difference).toBeCloseTo(-1 / 3);
   const details = readingDetails(sites, samples, metric, true);
   expect(details.get("i")?.map(row => row.stockChange)).toEqual([undefined, -2, 4, -2]);
-  expect(meterMonth(sites, samples.slice(1), "2026-10", metric).get("i")?.difference).toBeNull();
+  expect(meterMonth(sites, steady.slice(1), "2026-10", metric).get("i")?.difference).toBeNull();
 });
 
 it("keeps historical units and starts a fresh interval after changing the counting unit", () => {

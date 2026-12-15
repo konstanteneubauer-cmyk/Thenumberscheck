@@ -11,16 +11,15 @@ import { useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { checkAccountAccess } from "@/lib/account-auth";
-import { savingsDay, savingsMonthWindow } from "@/lib/savings";
+import { savingsDay } from "@/lib/savings";
 import { listenForReadingChanges } from "@/lib/reading-changes";
 import { monthDay, monthOptions } from "@/lib/site-comparison";
-import { loadComparisonSettings } from "@/lib/site-comparison-data";
+import { loadComparisonSettings, loadReadingRange } from "@/lib/site-comparison-data";
 
-import { supabase } from "@/integrations/supabase/client";
 import { SavingsTotal } from "@/components/savings-total";
 import { SavingsMeter } from "@/components/savings-meter";
 import { readingDetails } from "@/lib/site-history";
-import { peakSavingsDetail, savingsReports, type SavingsReading } from "@/lib/savings-overview";
+import { peakSavingsDetail, savingsReports } from "@/lib/savings-overview";
 import "@/components/savings.css";
 
 export const Route = createFileRoute("/sparpotential")({
@@ -36,30 +35,6 @@ export const Route = createFileRoute("/sparpotential")({
   component: SavingsPage,
 });
 
-async function loadRange(company: string, from: string, to: string, signal: AbortSignal) {
-  const readings: SavingsReading[] = [];
-  let after = "";
-  const start = savingsMonthWindow(monthDay(from, -3, 1).slice(0, 7)).queryFrom;
-  const end = savingsMonthWindow(to).queryUntil;
-  for (;;) {
-    let query = supabase
-      .from("readings")
-      .select(
-        "id,branch_id,recorded_at,reading_type,material_id,value,unit,branches!inner(company_id)",
-      )
-      .eq("branches.company_id", company)
-      .gte("recorded_at", start)
-      .lt("recorded_at", end)
-      .order("id")
-      .limit(500);
-    if (after) query = query.gt("id", after);
-    const { data, error } = await query.abortSignal(signal);
-    if (error) throw error;
-    readings.push(...data);
-    if (data.length < 500) return readings;
-    after = data[data.length - 1]!.id;
-  }
-}
 function SavingsPage() {
   const { access } = Route.useRouteContext();
   const { userId, companyId, companyName } = access;
@@ -83,7 +58,8 @@ function SavingsPage() {
   const to = range[1] && range[1] >= from ? range[1] : current;
   const query = useQuery({
     queryKey: ["savings-range", userId, companyId, from, to],
-    queryFn: ({ signal }) => loadRange(companyId, from, to, signal),
+    queryFn: ({ signal }) =>
+      loadReadingRange(companyId, monthDay(from, -5, 1).slice(0, 7), to, signal),
     enabled: !!data?.sites.length,
     refetchInterval: 60000,
   });

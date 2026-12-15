@@ -1,5 +1,5 @@
 import { CalendarDays, Droplets, Zap } from "lucide-react";
-import { countedBasis, monthName, monthDay } from "@/lib/site-comparison";
+import { countedBasis, monthName } from "@/lib/site-comparison";
 import type { ReadingDetail } from "@/lib/site-history";
 import type { MeterReport } from "@/lib/savings-overview";
 import { Stat, Calculation, num, euro, dateLabel } from "./savings-ui";
@@ -29,8 +29,7 @@ export function SavingsMeter({
   const period = measured
     ? dateLabel(measured.from) + " bis " + dateLabel(measured.to)
     : "Ablesungen fehlen";
-  const full =
-    measured?.from === month + "-01" && (measured.whole || measured.to === monthDay(month, 1, 0));
+  const full = row.whole;
   const alerts = details
     .filter((d) => d.day.startsWith(month) && d.highUsageDifference !== null)
     .sort((a, b) => b.highUsageDifference! - a.highUsageDifference!);

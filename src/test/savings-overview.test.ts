@@ -57,10 +57,22 @@ function samples(month: string, last: string) {
   }
   return rows;
 }
-it("sums positive excess at local rates and purchasing savings once, including incomplete months in annualisation", () => {
+it("sums positive excess at local rates and purchasing savings once, excluding incomplete months from annualisation", () => {
   const data = savingsReports(
     settings,
-    [...samples("2026-10", "31"), ...samples("2026-11", "12")],
+    [
+      ...samples("2026-10", "31"),
+      ...samples("2026-11", "12").map((r) => ({
+        ...r,
+        id: "nov" + r.id,
+        value: r.material_id
+          ? r.value - 3
+          : r.value +
+            (r.reading_type === "strom" ? [2500, 3900, 3500] : [39, 48, 69])[
+              sites.findIndex((s) => s.id === r.branch_id)
+            ]!,
+      })),
+    ],
     ["2026-10", "2026-11"],
     "2026-12-01",
   );
@@ -73,7 +85,8 @@ it("sums positive excess at local rates and purchasing savings once, including i
     saving: 24.98,
   });
   expect(overview(data)).toMatchObject({ total: 1162.74, annual: 6976.44 });
-  expect(overview(data.slice(1)).annual).toBe(6976.44);
+  expect(overview(data).annualCount).toBe(1);
+  expect(overview(data.slice(1)).annual).toBeNull();
 });
 it("keeps unavailable values distinct from zero and leaves unpriced usage out of forecasts", () => {
   const month = "2026-10";
@@ -85,7 +98,8 @@ it("keeps unavailable values distinct from zero and leaves unpriced usage out of
   );
   expect(data[0]!.strom.rows[0]!.saving).toBeNull();
   expect(data[0]!.strom.total).toBeNull();
-  expect(overview(data).annual).toBe(359.64);
+  expect(data[0]!.materials[0]?.total).toBe(29.97);
+  expect(overview(data).annual).toBeNull();
   expect(overview(savingsReports(settings, [], [month], "2026-12-01")).total).toBeNull();
 });
 
@@ -112,7 +126,7 @@ it("selects benchmarks independently and never counts a unit twice", () => {
   expect(article.rows[1]!.saving).toBe(0);
 });
 
-it("projects the displayed total across all four selected partial months without intermediate rounding", () => {
+it("keeps partial months in totals but projects only completed months without intermediate rounding", () => {
   const months = ["2026-09", "2026-10", "2026-11", "2026-12"];
   const values = [
     [64.69, 7.05, 84.63],
@@ -123,7 +137,14 @@ it("projects the displayed total across all four selected partial months without
   const reports = savingsReports(settings, [], months, "2026-12-09");
   expect(overview(reports).annual).toBeNull();
   const result = overview(reports.map((report, i) => ({ ...report, values: values[i]! })));
-  expect(result).toMatchObject({ total: 1024.54, annual: 3073.62 });
+  expect(result).toMatchObject({ total: 1024.54, annual: null, annualCount: 0 });
+  const eligible = reports.map((report, i) => ({
+    ...report,
+    values: values[i]!,
+    total: values[i]!.reduce((sum, v) => sum + v, 0),
+    complete: i < 3,
+  }));
+  expect(overview(eligible)).toMatchObject({ total: 1024.54, annual: 3879.6, annualCount: 3 });
 });
 
 it("opens the largest category amount even when another month's combined total is higher", () => {

@@ -37,32 +37,17 @@ export function pricedSites(sites: ComparisonSite[], price: (id: string) => stri
     delta: rate !== null && best ? rate - best.rate : null,
   }));
 }
-function lowestUsage(result: ReturnType<typeof compareSites>) {
-  if (result.peers.length < 2) return null;
-  return result.peers.reduce((best, row) => (row.intensity! < best.intensity! ? row : best));
-}
-
 function meterReport(
   settings: Settings,
   metric: ComparisonMetric,
   points: Sample[],
   month: string,
+  closed: boolean,
 ) {
   const scale = metric.id === "wasser" ? 1000 : 1;
   const { sites, prices } = settings;
-  const within = compareSites(sites, points, month, metric, { withinCalendarMonth: true });
-  const full = compareSites(sites, points, month, metric);
-  // Match the history's first-to-last reading when the month ends on its last day.
-  const lastDay = monthDay(month, 1, 0);
-  const result =
-    within.period?.to === lastDay &&
-    within.period.from === month + "-01" &&
-    within.peers.length >= 2
-      ? within
-      : full.period?.whole && full.peers.length >= 2
-        ? full
-        : within;
-  const leader = lowestUsage(result);
+  const result = compareSites(sites, points, month, metric);
+  const { leader } = result;
   const reference = leader ? leader.intensity! / scale : null;
   const rows = pricedSites(sites, (id) => sitePrice(prices, metric.id, id)).map((price) => {
     const row = result.rows.find((r) => r.site.id === price.site.id)!;
@@ -85,8 +70,20 @@ function meterReport(
     const difference = expected !== null && expected > 0 ? excess! / expected : null;
     // The warning uses the company average. Savings use the lowest comparable intensity.
     const flaggedDifference = isAboveCompanyReference(row) ? row.difference : null;
-    return { ...price, ...row, amount, expected, excess, saving, comparable, difference, flaggedDifference };
+    return {
+      ...price,
+      ...row,
+      amount,
+      expected,
+      excess,
+      saving,
+      comparable,
+      difference,
+      flaggedDifference,
+      whole: closed && !!row.measured?.whole,
+    };
   });
+  const missingPrice = rows.some((r) => r.excess !== null && r.excess >= 1e-9 && r.rate === null);
   return {
     metric,
     scale,
@@ -94,15 +91,9 @@ function meterReport(
     period: result.period,
     reference,
     leader,
-    complete: rows.every(
-      (r) =>
-        r.saving !== null &&
-        r.measured?.from === month + "-01" &&
-        (r.measured.whole || r.measured.to === lastDay),
-    ),
-    total: rows.some((r) => r.saving !== null && (r.saving > 0 || r.rate !== null))
-      ? sumKnown(rows.map((r) => r.saving))
-      : null,
+    missingPrice,
+    complete: rows.length > 0 && rows.every((r) => r.saving !== null && r.whole),
+    total: missingPrice ? null : sumKnown(rows.map((r) => r.saving)),
   };
 }
 function materialReport(
@@ -110,24 +101,22 @@ function materialReport(
   metric: ComparisonMetric,
   points: Sample[],
   month: string,
+  closed: boolean,
 ) {
   const unit = stockUnitForMonth(points, month, metric);
   const tariff = unit === metric.unit ? metric.tariff : metric.pastPrices?.[unit];
-  const usage = compareSites(
-    sites,
-    points,
-    month,
-    { ...metric, unit },
-    { withinCalendarMonth: true },
-  );
-  const leader = lowestUsage(usage);
+  const usage = compareSites(sites, points, month, { ...metric, unit });
+  const { leader } = usage;
   const stocks = stockMonth(points, month, unit);
   const rows = pricedSites(sites, (id) => branchPrice(tariff, id)).map((price) => {
     const row = usage.rows.find((r) => r.site.id === price.site.id)!;
     const period = row.measured;
-    const days = period ? (Date.parse(period.to) - Date.parse(period.from)) / 86400000 : 0;
+    const elapsed = period
+      ? (Date.parse(period.last.recorded_at) - Date.parse(period.first.recorded_at)) / 86400000
+      : 0;
+    const days = Number(elapsed.toFixed(2));
     const stock = stocks.get(price.site.id);
-    const amount = period && days > 0 ? period.amount : null;
+    const amount = period && elapsed > 0 ? period.amount : null;
     // Only the units still needed at the benchmark can also benefit from a cheaper price.
     const expected =
       leader && usage.peers.includes(row) && amount !== null
@@ -139,7 +128,8 @@ function materialReport(
     const purchase =
       remaining !== null && price.delta !== null ? money(remaining * price.delta) : null;
     const saving = sumKnown([consumption, purchase]);
-    const reach = stock?.value === 0 ? 0 : stock && amount ? (stock.value * days) / amount : null;
+    const reach =
+      stock?.value === 0 ? 0 : stock && amount ? (stock.value * elapsed) / amount : null;
     return {
       ...price,
       stock,
@@ -155,15 +145,17 @@ function materialReport(
       amount,
       saving,
       reach,
-      whole: period?.from === month + "-01" && period.to === monthDay(month, 1, 0),
+      whole: closed && !!period?.whole,
     };
   });
+  const missingPrice = rows.some((r) => r.amount !== null && r.rate === null);
   return {
     metric,
     unit,
     leader,
     rows,
-    total: sumKnown(rows.map((r) => r.saving)),
+    missingPrice,
+    total: missingPrice ? null : sumKnown(rows.map((r) => r.saving)),
     complete: rows.every(
       (r) => r.whole && r.saving !== null && r.expected !== null && r.purchase !== null,
     ),
@@ -192,30 +184,43 @@ export function savingsReports(
     const month = day.slice(0, 7);
     const id = point.material_id ?? point.reading_type;
     add(month + id, point);
+    // Keep the preceding month's readings available for a missed boundary.
+    add(monthDay(month, 1, 1).slice(0, 7) + id, point);
     if (day.endsWith("-01") && !point.material_id)
       add(monthDay(month, -1, 1).slice(0, 7) + id, point);
   }
   const articles = settings.metrics.filter((m) => !isMeterMetric(m));
   return months.map((month) => {
+    const closed = month < today.slice(0, 7);
     const meter = (id: string) =>
       meterReport(
         settings,
         settings.metrics.find((m) => m.id === id)!,
         groups.get(month + id) ?? [],
         month,
+        closed,
       );
     const strom = meter("strom"),
       wasser = meter("wasser");
     const materials = articles.map((metric) =>
-      materialReport(settings.sites, metric, groups.get(month + metric.id) ?? [], month),
+      materialReport(settings.sites, metric, groups.get(month + metric.id) ?? [], month, closed),
     );
-    const values = [strom.total, wasser.total, sumKnown(materials.map((m) => m.total))];
+    const materialMissing = materials.some((m) => m.missingPrice);
+    const missingPrice = strom.missingPrice || wasser.missingPrice || materialMissing;
+    const values = [
+      strom.total,
+      wasser.total,
+      materialMissing ? null : sumKnown(materials.map((m) => m.total)),
+    ];
+    const total = missingPrice ? null : sumKnown(values);
+    // Only categories with observations can contribute. A dormant article
+    // must not suppress a full month of meter readings.
     const complete =
-      month < today.slice(0, 7) &&
-      strom.complete &&
-      wasser.complete &&
-      materials.every((m) => m.complete);
-    return { month, strom, wasser, materials, values, total: sumKnown(values), complete };
+      closed &&
+      total !== null &&
+      [strom, wasser].every((m) => m.complete || m.rows.every((r) => !r.measured)) &&
+      materials.every((m) => m.complete || m.rows.every((r) => !r.stock));
+    return { month, strom, wasser, materials, values, total, complete, missingPrice };
   });
 }
 export function peakSavingsDetail(reports: MonthlyReport[]) {
@@ -224,9 +229,15 @@ export function peakSavingsDetail(reports: MonthlyReport[]) {
   for (const report of reports) {
     for (const [index, amount] of report.values.entries()) {
       if (amount === null || amount <= highest) continue;
-      const metric = index === 0 ? report.strom.metric : index === 1 ? report.wasser.metric
-        : report.materials.reduce<MaterialReport | undefined>((best, article) =>
-            (article.total ?? 0) > (best?.total ?? 0) ? article : best, undefined)?.metric;
+      const metric =
+        index === 0
+          ? report.strom.metric
+          : index === 1
+            ? report.wasser.metric
+            : report.materials.reduce<MaterialReport | undefined>(
+                (best, article) => ((article.total ?? 0) > (best?.total ?? 0) ? article : best),
+                undefined,
+              )?.metric;
       if (metric) {
         highest = amount;
         peak = { month: report.month, metricId: metric.id };
@@ -235,12 +246,29 @@ export function peakSavingsDetail(reports: MonthlyReport[]) {
   }
   return peak;
 }
+function categoryTotals(reports: MonthlyReport[]) {
+  // A priced zero in one month cannot fill a missing tariff in another.
+  const missing = [
+    reports.some((r) => r.strom.missingPrice),
+    reports.some((r) => r.wasser.missingPrice),
+    reports.some((r) => r.materials.some((m) => m.missingPrice)),
+  ];
+  return missing.map((unknown, index) =>
+    unknown ? null : sumKnown(reports.map((r) => r.values[index] ?? null)),
+  );
+}
+
 export function overview(reports: MonthlyReport[]) {
-  const totals = [0, 1, 2].map((index) => sumKnown(reports.map((r) => r.values[index] ?? null)));
-  const total = sumKnown(totals);
+  const totals = categoryTotals(reports);
+  const closed = reports.filter((r) => r.complete && r.total !== null);
+  const annualTotals = categoryTotals(closed);
+  const annualBase = sumKnown(annualTotals);
   return {
     totals,
-    total,
-    annual: total === null ? null : money((total * 12) / reports.length),
+    total: reports.some((r) => r.missingPrice) ? null : sumKnown(totals),
+    annualBase,
+    annualTotals,
+    annualCount: closed.length,
+    annual: annualBase === null ? null : money((annualBase * 12) / closed.length),
   };
 }
