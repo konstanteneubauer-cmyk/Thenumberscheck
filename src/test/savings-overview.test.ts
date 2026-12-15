@@ -57,7 +57,7 @@ function samples(month: string, last: string) {
   }
   return rows;
 }
-it("sums positive excess at local rates and purchasing savings once, excluding incomplete months from annualisation", () => {
+it("includes closed months even when the last available reading predates month-end", () => {
   const data = savingsReports(
     settings,
     [
@@ -85,8 +85,9 @@ it("sums positive excess at local rates and purchasing savings once, excluding i
     saving: 24.98,
   });
   expect(overview(data)).toMatchObject({ total: 1162.74, annual: 6976.44 });
-  expect(overview(data).annualCount).toBe(1);
-  expect(overview(data.slice(1)).annual).toBeNull();
+  expect(overview(data).annualCount).toBe(2);
+  expect(data[1]).toMatchObject({ closed: true, complete: false });
+  expect(overview(data.slice(1))).toMatchObject({ annual: 6976.44, annualCount: 1 });
 });
 it("keeps unavailable values distinct from zero and leaves unpriced usage out of forecasts", () => {
   const month = "2026-10";
@@ -126,7 +127,7 @@ it("selects benchmarks independently and never counts a unit twice", () => {
   expect(article.rows[1]!.saving).toBe(0);
 });
 
-it("keeps partial months in totals but projects only completed months without intermediate rounding", () => {
+it("includes the current amount after the first calendar close without intermediate rounding", () => {
   const months = ["2026-09", "2026-10", "2026-11", "2026-12"];
   const values = [
     [64.69, 7.05, 84.63],
@@ -144,7 +145,25 @@ it("keeps partial months in totals but projects only completed months without in
     total: values[i]!.reduce((sum, v) => sum + v, 0),
     complete: i < 3,
   }));
-  expect(overview(eligible)).toMatchObject({ total: 1024.54, annual: 3879.6, annualCount: 3 });
+  expect(overview(eligible)).toMatchObject({ total: 1024.54, annual: 3073.62, annualCount: 4 });
+  expect(overview(eligible.slice(-1))).toMatchObject({ annual: null, annualCount: 0 });
+});
+
+it("unlocks on the first day of the next month even when a stock item cannot be compared", () => {
+  const month = "2026-11";
+  const readings = samples(month, "12").filter(
+    (r) => !r.material_id || r.recorded_at.startsWith(month + "-01"),
+  );
+  const before = savingsReports(settings, readings, ["2026-10", month], "2026-11-30");
+  expect(overview(before)).toMatchObject({ total: 551.4, annualCount: 0, annual: null });
+  const after = savingsReports(settings, readings, [month, "2026-12"], "2026-12-01");
+  expect(after[0]).toMatchObject({ closed: true, complete: false });
+  expect(overview(after)).toMatchObject({
+    annualBase: 551.4,
+    annualCount: 1,
+    annualMonths: [month],
+    annual: 6616.8,
+  });
 });
 
 it("opens the largest category amount even when another month's combined total is higher", () => {

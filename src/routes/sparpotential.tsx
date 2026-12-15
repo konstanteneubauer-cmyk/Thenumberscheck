@@ -39,8 +39,18 @@ function SavingsPage() {
   const { access } = Route.useRouteContext();
   const { userId, companyId, companyName } = access;
   const client = useQueryClient();
-  const today = savingsDay(new Date()),
-    current = today.slice(0, 7);
+  const [today, setToday] = useState(() => savingsDay(new Date()));
+  // Re-evaluate the calendar cutoff even if the cached readings did not change.
+  useEffect(() => {
+    const updateDay = () => setToday(savingsDay(new Date()));
+    const timer = window.setInterval(updateDay, 15000);
+    document.addEventListener("visibilitychange", updateDay);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", updateDay);
+    };
+  }, []);
+  const current = today.slice(0, 7);
   const [range, setRange] = useState<string[]>([]);
   const [month, setMonth] = useState("");
   const [selected, setSelected] = useState("");

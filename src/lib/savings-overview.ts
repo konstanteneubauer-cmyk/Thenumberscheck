@@ -231,7 +231,7 @@ export function savingsReports(
       total !== null &&
       [strom, wasser].every((m) => m.complete || m.rows.every((r) => !r.measured)) &&
       materials.every((m) => m.complete || m.rows.every((r) => !r.stock));
-    return { month, strom, wasser, materials, values, total, complete, missingPrice };
+    return { month, strom, wasser, materials, values, total, closed, complete, missingPrice };
   });
 }
 export function peakSavingsDetail(reports: MonthlyReport[]) {
@@ -271,16 +271,19 @@ function categoryTotals(reports: MonthlyReport[]) {
 
 export function overview(reports: MonthlyReport[]) {
   const totals = categoryTotals(reports);
-  const closed = reports.filter((r) => r.complete && r.total !== null);
-  const annualTotals = categoryTotals(closed);
-  const annualBase = sumKnown(annualTotals);
+  // One finished calendar month with a known amount unlocks the projection.
+  // Then use every displayed monthly amount, including the current month and real zeros.
+  const priced = reports.filter((r) => r.total !== null);
+  const basis = priced.some((r) => r.closed) ? priced : [];
+  const annualTotals = categoryTotals(basis);
+  const annualBase = sumKnown(basis.map((r) => r.total));
   return {
     totals,
     total: reports.some((r) => r.missingPrice) ? null : sumKnown(totals),
     annualBase,
     annualTotals,
-    annualMonths: closed.map((r) => r.month),
-    annualCount: closed.length,
-    annual: annualBase === null ? null : money((annualBase * 12) / closed.length),
+    annualMonths: basis.map((r) => r.month),
+    annualCount: basis.length,
+    annual: annualBase === null ? null : money((annualBase * 12) / basis.length),
   };
 }
