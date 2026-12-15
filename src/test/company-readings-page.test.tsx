@@ -1,3 +1,4 @@
+import { Toaster } from "@/components/ui/sonner";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ComponentType, ReactNode } from "react";
@@ -40,6 +41,7 @@ function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
+      <Toaster />
       <Page />
     </QueryClientProvider>,
   );
@@ -70,7 +72,9 @@ describe("Ablesungen der Unternehmensleitung", () => {
     fireEvent.change(screen.getByLabelText(/Zählerstand/), { target: { value: "700" } });
     await waitFor(() => expect(screen.getByRole("button", { name: "Ablesung speichern" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Ablesung speichern" }));
-    expect(await screen.findByText("Ablesung für West gespeichert.")).toBeTruthy();
+    await waitFor(() => expect(screen.getByText("Gespeichert")).toBeVisible());
+    expect(screen.getByRole("button", { name: "Neue Erfassung" })).toHaveAttribute("aria-pressed", "true");
+    expect(select).toHaveTextContent("West");
     expect(saveReaderReading).toHaveBeenCalledWith(
       expect.objectContaining({ branchId: "west", value: "700" }),
     );
@@ -79,7 +83,7 @@ describe("Ablesungen der Unternehmensleitung", () => {
     fireEvent.keyDown(select, { key: "Enter" });
     fireEvent.click(await screen.findByRole("option", { name: "Nord" }));
     await waitFor(() => expect(loadSiteReadings).toHaveBeenCalledWith("nord", null, "strom"));
-    expect(screen.queryByText("Ablesung für West gespeichert.")).toBeNull();
+    expect(select).toHaveTextContent("Nord");
   });
 
   it("öffnet bei genau einem Standort direkt den Verlauf", async () => {
@@ -108,6 +112,8 @@ describe("Ablesungen der Unternehmensleitung", () => {
     fireEvent.change(screen.getByLabelText("Wert (kWh)"), { target: { value: "112" } });
     fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
     await waitFor(() => expect(manageReading).toHaveBeenCalledWith("nord", row, expect.objectContaining({ value: 112 })));
+    await waitFor(() => expect(screen.getByText("Gespeichert")).toBeVisible());
+    expect(screen.getByRole("combobox", { name: "Monat" })).toHaveTextContent("November");
     fireEvent.click(await screen.findByRole("button", { name: "Ablesung löschen" }));
     expect(manageReading).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Endgültig löschen" }));

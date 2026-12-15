@@ -1,3 +1,4 @@
+import { clearSaveNotice, showSaved } from "@/lib/save-notice";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -85,7 +86,7 @@ function DeputyPage() {
       setAliasInput("");
       setAliasError("");
       setActionError("");
-      setStatusNote("Der Benutzername wurde aktualisiert.");
+      showSaved();
       void qc.invalidateQueries({ queryKey: ["tnc-deputies"] });
     },
     onError: (err) => {
@@ -119,6 +120,7 @@ function DeputyPage() {
 
   const submitAlias = () => {
     if (!aliasTarget) return;
+    clearSaveNotice();
     const err = validateLoginAlias(aliasInput);
     if (err) {
       setAliasError(err);

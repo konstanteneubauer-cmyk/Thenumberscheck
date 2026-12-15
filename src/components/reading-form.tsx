@@ -1,3 +1,4 @@
+import { clearSaveNotice, showSaved } from "@/lib/save-notice";
 import { countedUnit } from "@/lib/material-unit";
 import { useLatestReading } from "./use-latest-reading";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -17,7 +18,7 @@ type ReadingFormProps = {
   segmentedCategories?: boolean;
   branchId: string;
   materials: ReaderWorkspace["materials"];
-  onStart: () => void;
+  onStart?: () => void;
   onSaved: () => void;
 };
 
@@ -63,6 +64,7 @@ export function ReadingForm({ branchId, materials, onStart, onSaved, title = "Ne
   const submitReading = async (event: FormEvent) => {
     event.preventDefault();
     if (inFlight.current || !snapshot || snapshot.failed || changed) return;
+    clearSaveNotice();
     if (validation) {
       setError(validation);
       return;
@@ -70,12 +72,13 @@ export function ReadingForm({ branchId, materials, onStart, onSaved, title = "Ne
     inFlight.current = true;
     setBusy(true);
     setError("");
-    onStart();
+    onStart?.();
     try {
       await saveReaderReading({ ...reading, previousId: currentId });
       setValue("");
       setNote("");
       setRecordedAt(localDateTimeValue());
+      showSaved();
       onSaved();
     } catch (error) {
       setError(

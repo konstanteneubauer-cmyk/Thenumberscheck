@@ -1,3 +1,4 @@
+import { clearSaveNotice, showSaved } from "@/lib/save-notice";
 import { createFileRoute, Link, Navigate, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { ArrowLeft, ArrowRight, Info, MapPin, Plus, Trash2 } from "lucide-react";
@@ -118,7 +119,12 @@ function Filialen() {
       </div></article>; })}</div>
     <Button type="button" variant="outline" className="add-button" onClick={add}><Plus/>Weiteren Standort hinzufügen</Button>
     {Object.keys(errors).length > 0 && <p className="field-error" role="alert">Bitte prüfen Sie die markierten Angaben.</p>}
-    <div className="setup-actions"><Button variant="outline" asChild><Link to="/einrichtung"><ArrowLeft/>Zurück</Link></Button><Button variant="outline" onClick={() => setSaveMessage(saveBranches(store) ? "Entwurf in diesem Browser gespeichert." : "Der Entwurf konnte nicht gespeichert werden.")}>Entwurf speichern</Button><Button variant="gold" className="setup-submit" disabled={extra} onClick={next}>Weiter: Kennzahlen festlegen<ArrowRight/></Button></div>
+    <div className="setup-actions"><Button variant="outline" asChild><Link to="/einrichtung"><ArrowLeft/>Zurück</Link></Button><Button variant="outline" onClick={() => {
+      clearSaveNotice();
+      if (!saveBranches(store)) return setSaveMessage("Der Entwurf konnte nicht gespeichert werden.");
+      setSaveMessage("");
+      showSaved();
+    }}>Entwurf speichern</Button><Button variant="gold" className="setup-submit" disabled={extra} onClick={next}>Weiter: Kennzahlen festlegen<ArrowRight/></Button></div>
     <p role="status">{saveMessage}</p>
     <p className="form-footnote">Ihre Angaben werden automatisch nur in diesem Browser gespeichert.</p></AppShell>;
 }

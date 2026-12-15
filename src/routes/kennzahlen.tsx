@@ -91,7 +91,7 @@ function Kennzahlen() {
         state={companySetup}
         initialStep={startStep}
         onStateChange={setCompanySetup}
-        onCompleted={() => navigate({ to: companySetup.setupCompleted ? "/einstellungen" : "/dashboard" })}
+        onCompleted={() => navigate({ to: "/dashboard" })}
         onSignOut={handleSignOut}
         signingOut={signingOut}
       />

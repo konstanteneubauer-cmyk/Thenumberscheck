@@ -1,3 +1,4 @@
+import { clearSaveNotice, showSaved } from "@/lib/save-notice";
 import { countedUnit } from "@/lib/material-unit";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -39,13 +40,15 @@ const tabs = [
 function CompanyWorkspace({ companyId }: { companyId: string }) {
   const [tab, setTab] = useState<(typeof tabs)[number]["key"]>("overview");
   const query = useQuery({ queryKey: ["tnc-admin-company", companyId], queryFn: () => loadAdminCompany(companyId), retry: false, staleTime: 0 });
-  const workspace = query.isError || query.isPending || query.isFetching ? null : query.data;
+  // Keep the current company's form mounted while its saved values refresh.
+  const loading = query.isPending || (query.isFetching && !query.isFetchedAfterMount);
+  const workspace = query.isError || loading ? null : query.data;
   return <AppShell adminOnlyNav>
     <div className="admin-company-access">
       <strong>Admin-Zugriff · {workspace?.company.name ?? "Unternehmen wird geprüft …"}</strong>
       <Button variant="link" asChild><Link to="/administrator/unternehmen"><ArrowLeft size={16} />Zurück zur Unternehmensliste</Link></Button>
     </div>
-    {query.isPending || query.isFetching ? <p className="loading-note" role="status">Unternehmensdaten werden geladen …</p> : query.isError ? <p className="field-error" role="alert">{query.error.message}</p> : workspace && <>
+    {loading ? <p className="loading-note" role="status">Unternehmensdaten werden geladen …</p> : query.isError ? <p className="field-error" role="alert">{query.error.message}</p> : workspace && <>
       <header className="page-heading"><h1>{workspace.company.name}</h1></header>
       <nav className="admin-company-tabs" aria-label="Unternehmensbereiche">{tabs.map(item => <Button key={item.key} variant={tab === item.key ? "gold" : "outline"} aria-pressed={tab === item.key} onClick={() => setTab(item.key)}><item.icon size={17} />{item.label}</Button>)}</nav>
       {tab === "overview" && <section className="admin-company-overview"><h2><Building2 size={22} />Unternehmensübersicht</h2><dl><div><dt>Gespeicherte Standorte</dt><dd>{workspace.branches.length}</dd></div><div><dt>Verbrauchsdatensätze im Auszug</dt><dd>{workspace.readings.length}</dd></div></dl><p>Verbrauchsauswertungen und vollständige Monatsberichte sind noch in Entwicklung.</p></section>}
@@ -60,31 +63,31 @@ function CompanyWorkspace({ companyId }: { companyId: string }) {
 function useCorrection(companyId: string) {
   const queryClient = useQueryClient();
   const [saving, setSaving] = useState(false);
-  const [feedback, setFeedback] = useState("");
   const [error, setError] = useState("");
   async function save(action: () => Promise<void>) {
     if (saving) return;
-    setSaving(true); setFeedback(""); setError("");
+    clearSaveNotice();
+    setSaving(true); setError("");
     try {
       await action();
-      setFeedback("Gespeichert · Korrektur protokolliert.");
+      showSaved();
       await queryClient.invalidateQueries({ queryKey: ["tnc-admin-company", companyId] });
       await queryClient.invalidateQueries({ queryKey: ["tnc-admin-companies"] });
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Nicht gespeichert."); }
     finally { setSaving(false); }
   }
-  return { saving, feedback, error, save, clear: () => { setFeedback(""); setError(""); } };
+  return { saving, error, save, clear: () => setError("") };
 }
 
 function CompanyCorrection({ workspace }: { workspace: AdminCompanyWorkspace }) {
   const [name, setName] = useState(workspace.company.name);
   const correction = useCorrection(workspace.company.id);
-  return <section className="admin-company-overview"><h2>Einstellungen</h2><form className="admin-correction-form" onSubmit={(event: FormEvent) => { event.preventDefault(); void correction.save(() => correctCompany(workspace.company.id, name)); }}><div className="setup-field"><label htmlFor="admin-company-name">Unternehmensname</label><input id="admin-company-name" value={name} maxLength={120} disabled={correction.saving} onChange={event => { setName(event.target.value); correction.clear(); }} required /></div><Button type="submit" variant="gold" disabled={correction.saving}><Save size={17} />{correction.saving ? "Wird gespeichert …" : "Korrektur speichern"}</Button></form>{correction.feedback && <p role="status" className="cloud-feedback">{correction.feedback}</p>}{correction.error && <p role="alert" className="field-error">{correction.error}</p>}<p className="form-footnote">Konten, Login-Daten, Rollen sowie Preis- und Gebindeversionen werden hier nicht verwaltet.</p></section>;
+  return <section className="admin-company-overview"><h2>Einstellungen</h2><form className="admin-correction-form" onSubmit={(event: FormEvent) => { event.preventDefault(); void correction.save(() => correctCompany(workspace.company.id, name)); }}><div className="setup-field"><label htmlFor="admin-company-name">Unternehmensname</label><input id="admin-company-name" value={name} maxLength={120} disabled={correction.saving} onChange={event => { setName(event.target.value); correction.clear(); }} required /></div><Button type="submit" variant="gold" disabled={correction.saving}><Save size={17} />{correction.saving ? "Wird gespeichert …" : "Korrektur speichern"}</Button></form>{correction.error && <p role="alert" className="field-error">{correction.error}</p>}<p className="form-footnote">Konten, Login-Daten, Rollen sowie Preis- und Gebindeversionen werden hier nicht verwaltet.</p></section>;
 }
 
 function BranchCorrection({ branch, companyId }: { branch: AdminBranch; companyId: string }) {
   const [city, setCity] = useState(branch.city ?? "");
   const [area, setArea] = useState(branch.area_sqm?.toString() ?? "");
   const correction = useCorrection(companyId);
-  return <article className="branch-card admin-branch-correction"><h3>{branch.name}</h3><form className="admin-correction-form" onSubmit={event => { event.preventDefault(); void correction.save(() => correctBranch(companyId, branch.id, city, area)); }}><div className="setup-field"><label htmlFor={`${branch.id}-city`}>Ort</label><input id={`${branch.id}-city`} value={city} maxLength={80} disabled={correction.saving} onChange={event => { setCity(event.target.value); correction.clear(); }} /></div><div className="setup-field"><label htmlFor={`${branch.id}-area`}>Fläche in m²</label><input id={`${branch.id}-area`} inputMode="decimal" value={area} disabled={correction.saving} onChange={event => { setArea(event.target.value); correction.clear(); }} /></div><Button type="submit" variant="gold" disabled={correction.saving}><Save size={17} />{correction.saving ? "Wird gespeichert …" : "Korrektur speichern"}</Button></form>{correction.feedback && <p role="status" className="cloud-feedback">{correction.feedback}</p>}{correction.error && <p role="alert" className="field-error">{correction.error}</p>}</article>;
+  return <article className="branch-card admin-branch-correction"><h3>{branch.name}</h3><form className="admin-correction-form" onSubmit={event => { event.preventDefault(); void correction.save(() => correctBranch(companyId, branch.id, city, area)); }}><div className="setup-field"><label htmlFor={`${branch.id}-city`}>Ort</label><input id={`${branch.id}-city`} value={city} maxLength={80} disabled={correction.saving} onChange={event => { setCity(event.target.value); correction.clear(); }} /></div><div className="setup-field"><label htmlFor={`${branch.id}-area`}>Fläche in m²</label><input id={`${branch.id}-area`} inputMode="decimal" value={area} disabled={correction.saving} onChange={event => { setArea(event.target.value); correction.clear(); }} /></div><Button type="submit" variant="gold" disabled={correction.saving}><Save size={17} />{correction.saving ? "Wird gespeichert …" : "Korrektur speichern"}</Button></form>{correction.error && <p role="alert" className="field-error">{correction.error}</p>}</article>;
 }

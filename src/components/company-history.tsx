@@ -1,3 +1,4 @@
+import { clearSaveNotice, showSaved } from "@/lib/save-notice";
 import "./savings.css";
 import { Calendar } from "lucide-react";
 import { PeriodDropdowns } from "./period-dropdowns";
@@ -168,6 +169,7 @@ function HistoryEntry({
   }
   async function save() {
     if (busy) return;
+    clearSaveNotice();
     const timestamp =
       when === localDateTimeValue(new Date(original.recorded_at)) ? original.recorded_at : when;
     if (action === "edit") {
@@ -197,6 +199,7 @@ function HistoryEntry({
               note: note.trim() || null,
             },
       );
+      if (action === "edit") showSaved();
       setAction(null);
       onChanged();
     } catch (cause) {
