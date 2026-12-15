@@ -11,6 +11,7 @@ import { firstHistoryMonth } from "@/lib/history-window";
 import { savingsDay } from "@/lib/savings";
 import { recordLevel, type StockLevel } from "@/lib/stock-levels";
 import { countedUnit } from "@/lib/material-unit";
+import { formatReadingValue, validateReadingAmount } from "@/lib/reading-value";
 import { listenForReadingChanges, notifyReadingChange } from "@/lib/reading-changes";
 import {
   earliestReadingTime,
@@ -31,7 +32,7 @@ import {
 const categories = { strom: "Strom", wasser: "Wasser", betriebsmittel: "Betriebsmittel" } as const;
 const monthLabel = (month: string) =>
   new Date(2000, Number(month) - 1).toLocaleString("de-DE", { month: "long" });
-const amount = (value: number, unit: string) =>
+const deltaAmount = (value: number, unit: string) =>
   value.toLocaleString("de-DE", { maximumFractionDigits: 6 }) + " " + countedUnit(value, unit);
 
 export function CompanyHistory({
@@ -207,7 +208,11 @@ function HistoryEntry({
   const [photo, setPhoto] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const valueHint = readingValueHint(value, reading.unit);
+  const amountError =
+    action === "edit"
+      ? validateReadingAmount({ value, readingType: original.reading_type, unit: original.unit })
+      : null;
+  const valueHint = amountError ?? readingValueHint(value, original.unit);
   function start(next: "edit" | "delete") {
     setOriginal(reading);
     // Keep decimals unambiguous when saving an existing value such as 1.623.
@@ -233,6 +238,7 @@ function HistoryEntry({
         recordedAt: timestamp,
         note,
         readingType: original.reading_type,
+        unit: original.unit,
         materialId: original.material_id,
       });
       if (invalid) {
@@ -283,7 +289,7 @@ function HistoryEntry({
         <strong>{formatDateDe(reading.recorded_at)}</strong>
         <strong>
           {reading.material_name && reading.material_name + " · "}
-          {amount(Number(reading.value), reading.unit)}
+          {formatReadingValue(reading.value)} {countedUnit(Number(reading.value), reading.unit)}
         </strong>
       </div>
       {conflict && (
@@ -294,7 +300,7 @@ function HistoryEntry({
         </p>
       )}
       {delta !== null && delta >= 0 && (
-        <p>{amount(delta, reading.unit)} seit der vorherigen Ablesung</p>
+        <p>{deltaAmount(delta, reading.unit)} seit der vorherigen Ablesung</p>
       )}
       {reading.note && <p>{reading.note}</p>}
       {!action && (
@@ -318,12 +324,20 @@ function HistoryEntry({
               disabled={busy}
               inputMode="decimal"
               value={value}
-              onChange={(e) => setValue(e.target.value)}
+              onChange={(e) => {
+                setValue(e.target.value);
+                setError("");
+              }}
+              aria-invalid={Boolean(amountError)}
               aria-describedby={valueHint ? `reading-hint-${reading.id}` : undefined}
             />
           </label>
           {valueHint && (
-            <small id={`reading-hint-${reading.id}`} role="status">
+            <small
+              id={`reading-hint-${reading.id}`}
+              className={amountError ? "field-error" : undefined}
+              role={amountError ? "alert" : "status"}
+            >
               {valueHint}
             </small>
           )}
@@ -361,7 +375,7 @@ function HistoryEntry({
       {action && (
         <div className="header-actions flex-wrap mt-3">
           {action !== "photo" && (
-            <Button variant="gold" disabled={busy} onClick={save}>
+            <Button variant="gold" disabled={busy || Boolean(amountError)} onClick={save}>
               {action === "delete" ? "Endgültig löschen" : "Speichern"}
             </Button>
           )}

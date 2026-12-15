@@ -317,3 +317,64 @@ it("kennzeichnet gleichzeitige widersprüchliche Zählungen nur beim betroffenen
   expect(await screen.findAllByText(/Widersprüchliche Zählungen/)).toHaveLength(2);
   expect(screen.getByText(/Öl · 8/).closest("article")).not.toHaveTextContent("prüfen");
 });
+
+it("verhindert halbe Flaschen bereits in der Erfassung und bei Korrekturen", async () => {
+  const material = { id: "soap", name: "Seife", unit: "Flaschen" };
+  const count = {
+    id: "one",
+    reading_type: "betriebsmittel",
+    unit: material.unit,
+    material_id: material.id,
+    material_name: material.name,
+    value: 6,
+    recorded_at: "2026-12-14T05:00:00Z",
+    note: null,
+    photo_path: null,
+  };
+  loadReadingSites.mockResolvedValue({ branches, materials: [material] });
+  loadSiteReadings.mockResolvedValue({ readings: [count], next: null });
+  renderPage();
+  fireEvent.click(await screen.findByRole("button", { name: "Betriebsmittel" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+  const correction = screen.getByLabelText("Wert (Flaschen)");
+  fireEvent.change(correction, { target: { value: "1,5" } });
+  expect(correction).toHaveAccessibleDescription(/ganze Zahlen/);
+  const save = screen.getByRole("button", { name: "Speichern" });
+  expect(save).toBeDisabled();
+  fireEvent.click(save);
+  expect(manageReading).not.toHaveBeenCalled();
+  fireEvent.change(correction, { target: { value: "3" } });
+  expect(save).toBeEnabled();
+
+  fireEvent.click(screen.getByRole("button", { name: "Neue Erfassung" }));
+  fireEvent.click(screen.getByRole("button", { name: "Betriebsmittel" }));
+  fireEvent.change(screen.getByLabelText(/Betriebsmittel/), { target: { value: material.id } });
+  const amount = screen.getByLabelText(/Menge in Flaschen/);
+  fireEvent.change(amount, { target: { value: "1,5" } });
+  expect(amount).toHaveAccessibleDescription(/ganze Zahlen/);
+  const submit = screen.getByRole("button", { name: "Ablesung speichern" });
+  expect(submit).toBeDisabled();
+  fireEvent.click(submit);
+  expect(saveReaderReading).not.toHaveBeenCalled();
+  fireEvent.change(amount, { target: { value: "1.675" } });
+  await waitFor(() => expect(submit).toBeEnabled());
+});
+
+it("zeigt den vollständigen Stromstand beim Anzeigen und Bearbeiten", async () => {
+  const reading = {
+    id: "meter",
+    reading_type: "strom",
+    unit: "kWh",
+    value: 1675.3337512,
+    recorded_at: "2026-12-14T05:00:00Z",
+    note: null,
+    photo_path: null,
+    material_id: null,
+  };
+  loadReadingSites.mockResolvedValue({ branches, materials: [] });
+  loadSiteReadings.mockResolvedValue({ readings: [reading], next: null });
+  renderPage();
+  expect(await screen.findByText("1.675,3337512 kWh")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Bearbeiten" }));
+  expect(screen.getByLabelText("Wert (kWh)")).toHaveValue("1675,3337512");
+});

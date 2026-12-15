@@ -1,3 +1,4 @@
+import { formatReadingValue } from "@/lib/reading-value";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -50,7 +51,7 @@ const dateTime = new Intl.DateTimeFormat("de-DE", {
 });
 function quantity(r: SiteReading) {
   const n = Number(r.value);
-  return n.toLocaleString("de-DE", { maximumFractionDigits: 6 }) + " " + countedUnit(n, r.unit);
+  return formatReadingValue(r.value) + " " + countedUnit(n, r.unit);
 }
 
 function InventoryPage() {

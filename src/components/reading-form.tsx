@@ -1,10 +1,13 @@
 import { clearSaveNotice, showSaved } from "@/lib/save-notice";
 import { countedUnit } from "@/lib/material-unit";
+import { formatReadingValue, validateReadingAmount } from "@/lib/reading-value";
+import { occupiedTime, UnconfirmedReading, verifyReading } from "@/lib/reading-write";
 import { useLatestReading } from "./use-latest-reading";
 import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type Dispatch,
   type FormEvent,
   type SetStateAction,
@@ -29,6 +32,8 @@ import {
 export type ReadingDraft = ReadingInput & {
   busy: boolean;
   error: string;
+  manualTime?: boolean;
+  unconfirmed?: UnconfirmedReading["submitted"] | undefined;
 };
 
 export type DraftProps = {
@@ -43,6 +48,26 @@ type ReadingFormProps = DraftProps & {
   materials: ReaderWorkspace["materials"];
   onSaved: () => void;
 };
+
+function subscribeToMinute(refresh: () => void) {
+  let timer: number;
+  function schedule() {
+    timer = window.setTimeout(update, 60_000 - (Date.now() % 60_000));
+  }
+  function update() {
+    window.clearTimeout(timer);
+    schedule();
+    refresh();
+  }
+  schedule();
+  window.addEventListener("focus", update);
+  document.addEventListener("visibilitychange", update);
+  return () => {
+    window.clearTimeout(timer);
+    window.removeEventListener("focus", update);
+    document.removeEventListener("visibilitychange", update);
+  };
+}
 
 export function ReadingForm({
   branchId,
@@ -65,8 +90,15 @@ export function ReadingForm({
     busy: false,
   }));
   const entry = draft?.branchId === branchId ? draft : initial;
-  const { busy, error, previousId, ...reading } = entry;
-  const { readingType, value, recordedAt, note, materialId } = reading;
+  const { busy, error, previousId, manualTime = false, unconfirmed, ...reading } = entry;
+  const locked = busy || !!unconfirmed;
+  const { readingType, value, note, materialId } = reading;
+  const now = useSyncExternalStore(subscribeToMinute, localDateTimeValue);
+  const followClock = !manualTime && !value && !note && !busy;
+  const recordedAt = followClock ? now : reading.recordedAt;
+  // Timers can be throttled in background tabs. Take a fresh time at the
+  // first keystroke, then keep it throughout edits and retries.
+  const captureTime = () => (followClock ? localDateTimeValue() : recordedAt);
   const inFlight = useRef(false);
   const mounted = useRef(false);
   useEffect(() => {
@@ -88,52 +120,56 @@ export function ReadingForm({
   const unit =
     readingType === "strom" ? "kWh" : readingType === "wasser" ? "m³" : (material?.unit ?? "");
   const valueHint = unit && readingValueHint(value, unit);
+  const valueError = value ? validateReadingAmount(reading) : null;
   useEffect(() => {
-    if (!busy && isMaterial && materialId && (!material || entry.unit !== unit)) {
+    if (!locked && isMaterial && materialId && (!material || entry.unit !== unit)) {
       setDraft({
         ...initial,
         readingType,
         recordedAt,
+        manualTime,
         materialId: material?.id ?? null,
         unit,
         error: "Artikel oder Einheit geändert. Bitte prüfen Sie den Bestand erneut.",
       });
     }
   }, [
-    busy,
+    locked,
     entry.unit,
     initial,
     isMaterial,
     material,
     materialId,
+    manualTime,
     readingType,
     recordedAt,
     setDraft,
     unit,
   ]);
   const validation = validateReading(reading);
+  const sameTime = Boolean(
+    value && visibleLatest && Date.parse(recordedAt) === Date.parse(visibleLatest.recorded_at),
+  );
+  const canSubmit =
+    !busy &&
+    (!!unconfirmed ||
+      (snapshot &&
+        !snapshot.failed &&
+        !changed &&
+        !sameTime &&
+        !validation &&
+        reading.unit === unit));
 
   const submitReading = async (event: FormEvent) => {
     event.preventDefault();
-    if (
-      busy ||
-      inFlight.current ||
-      !snapshot ||
-      snapshot.failed ||
-      changed ||
-      reading.unit !== unit
-    )
-      return;
+    if (!canSubmit || inFlight.current) return;
     clearSaveNotice();
-    if (validation) {
-      setDraft({ ...entry, error: validation });
-      return;
-    }
     const pending = { ...entry, busy: true, error: "" };
     inFlight.current = true;
     setDraft(pending);
     try {
-      await saveReaderReading({ ...reading, previousId: currentId });
+      if (unconfirmed) await verifyReading(unconfirmed);
+      else await saveReaderReading({ ...reading, previousId: currentId });
       const blank = { ...initial, readingType, unit, materialId, recordedAt: localDateTimeValue() };
       // A late response may only change the exact draft it submitted.
       setDraft((current) => (current === pending ? blank : current));
@@ -144,7 +180,15 @@ export function ReadingForm({
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "Die Ablesung konnte nicht gespeichert werden.";
-      setDraft((current) => (current === pending ? { ...entry, error: message } : current));
+      setDraft((current) =>
+        current === pending
+          ? {
+              ...entry,
+              error: message,
+              unconfirmed: error instanceof UnconfirmedReading ? error.submitted : undefined,
+            }
+          : current,
+      );
     } finally {
       inFlight.current = false;
     }
@@ -156,31 +200,44 @@ export function ReadingForm({
         <Save size={21} />
         {title}
       </h2>
-      {error && (
+      {(error || (sameTime && !busy)) && (
         <p className="field-error" role="alert">
-          {error}
+          {sameTime && !unconfirmed ? occupiedTime : error}
         </p>
       )}
       <form onSubmit={submitReading} noValidate>
-        <div className={segmentedCategories ? "sp-tabs w-fit mb-5" : "reader-reading-types"} role="group" aria-label="Art der Ablesung">
-          {([
-            ["strom", "Strom", Zap],
-            ["wasser", "Wasser", Droplets],
-            ["betriebsmittel", "Betriebsmittel", Package],
-          ] as const).map(([type, label, Icon]) => (
+        <div
+          className={segmentedCategories ? "sp-tabs w-fit mb-5" : "reader-reading-types"}
+          role="group"
+          aria-label="Art der Ablesung"
+        >
+          {(
+            [
+              ["strom", "Strom", Zap],
+              ["wasser", "Wasser", Droplets],
+              ["betriebsmittel", "Betriebsmittel", Package],
+            ] as const
+          ).map(([type, label, Icon]) => (
             <button
               key={type}
               type="button"
               aria-pressed={readingType === type}
-              className={segmentedCategories ? "cursor-pointer disabled:cursor-not-allowed disabled:opacity-50" : readingType === type ? "is-active" : ""}
-              disabled={busy || (type === "betriebsmittel" && !materials.length)}
+              className={
+                segmentedCategories
+                  ? "cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+                  : readingType === type
+                    ? "is-active"
+                    : ""
+              }
+              disabled={locked || (type === "betriebsmittel" && !materials.length)}
               onClick={() => {
-                if (busy || readingType === type) return;
+                if (locked || readingType === type) return;
                 clearSaveNotice();
                 setDraft({
                   ...initial,
                   readingType: type,
                   recordedAt,
+                  manualTime,
                   unit: type === "strom" ? "kWh" : type === "wasser" ? "m³" : "",
                 });
               }}
@@ -198,16 +255,17 @@ export function ReadingForm({
               </label>
               <select
                 id="reading-material"
-                disabled={busy}
+                disabled={locked}
                 value={materialId ?? ""}
                 onChange={(event) => {
-                  if (busy) return;
+                  if (locked) return;
                   clearSaveNotice();
                   const item = materials.find((m) => m.id === event.target.value);
                   setDraft({
                     ...initial,
                     readingType,
                     recordedAt,
+                    manualTime,
                     materialId: item?.id ?? null,
                     unit: item?.unit ?? "",
                   });
@@ -231,22 +289,31 @@ export function ReadingForm({
               id="reading-value"
               inputMode="decimal"
               value={value}
-              disabled={busy}
+              disabled={locked}
               onChange={(event) => {
-                if (busy) return;
+                if (locked) return;
                 setDraft({
                   ...entry,
                   value: event.target.value,
+                  recordedAt: captureTime(),
                   previousId: value && previousId !== undefined ? previousId : currentId,
                   error: "",
                 });
               }}
               placeholder={isMaterial ? "Menge eingeben" : "Aktueller Stand"}
-              aria-describedby={isMaterial || valueHint ? "reading-unit-hint" : undefined}
+              aria-invalid={Boolean(valueError)}
+              aria-describedby={
+                valueError || isMaterial || valueHint ? "reading-unit-hint" : undefined
+              }
             />
-            {(isMaterial || valueHint) && (
-              <small id="reading-unit-hint" role="status">
-                {valueHint ||
+            {(valueError || isMaterial || valueHint) && (
+              <small
+                id="reading-unit-hint"
+                role="status"
+                className={valueError ? "field-error" : undefined}
+              >
+                {valueError ||
+                  valueHint ||
                   "Bitte erfassen Sie den aktuell gezählten Lagerbestand in der angegebenen Einheit."}
               </small>
             )}
@@ -260,9 +327,12 @@ export function ReadingForm({
               type="datetime-local"
               value={recordedAt}
               min={earliest}
-              max={localDateTimeValue()}
-              disabled={busy}
-              onChange={(event) => !busy && setDraft({ ...entry, recordedAt: event.target.value })}
+              max={now}
+              disabled={locked}
+              onChange={(event) =>
+                !locked &&
+                setDraft({ ...entry, recordedAt: event.target.value, manualTime: true, error: "" })
+              }
             />
             {recordedAt && recordedAt < earliest && (
               <small role="alert">
@@ -277,8 +347,11 @@ export function ReadingForm({
             rows={3}
             maxLength={2000}
             value={note}
-            disabled={busy}
-            onChange={(event) => !busy && setDraft({ ...entry, note: event.target.value })}
+            disabled={locked}
+            onChange={(event) =>
+              !locked &&
+              setDraft({ ...entry, note: event.target.value, recordedAt: captureTime(), error: "" })
+            }
             placeholder="Besonderheiten zur Ablesung"
           />
         </label>
@@ -289,14 +362,14 @@ export function ReadingForm({
             <p>
               Zuletzt eingegangen:{" "}
               <strong>
-                {Number(visibleLatest.value).toLocaleString("de-DE")}{" "}
+                {formatReadingValue(visibleLatest.value)}{" "}
                 {countedUnit(Number(visibleLatest.value), visibleLatest.unit)}
               </strong>{" "}
               · abgelesen am {formatDateDe(visibleLatest.recorded_at)}
             </p>
           )
         )}
-        {changed && !busy && snapshot && !snapshot.failed && (
+        {changed && !locked && !sameTime && snapshot && !snapshot.failed && (
           <div role="alert">
             Neue Ablesung vorhanden. Bitte Ihre Eingabe prüfen.
             <Button
@@ -308,9 +381,15 @@ export function ReadingForm({
             </Button>
           </div>
         )}
-        <Button type="submit" variant="gold" disabled={busy || !snapshot || snapshot.failed || changed || Boolean(validation)}>
+        <Button type="submit" variant="gold" disabled={!canSubmit}>
           <Save size={17} />
-          {busy ? "Wird gespeichert …" : "Ablesung speichern"}
+          {unconfirmed
+            ? busy
+              ? "Wird geprüft …"
+              : "Speicherung prüfen"
+            : busy
+              ? "Wird gespeichert …"
+              : "Ablesung speichern"}
         </Button>
       </form>
     </section>
@@ -352,7 +431,8 @@ export function ReadingHistory({
                 <span>{formatDateDe(reading.recorded_at)}</span>
               </div>
               <b>
-                {Number(reading.value).toLocaleString("de-DE")} {countedUnit(Number(reading.value), reading.unit)}
+                {formatReadingValue(reading.value)}{" "}
+                {countedUnit(Number(reading.value), reading.unit)}
               </b>
               {reading.note && <p>{reading.note}</p>}
             </article>

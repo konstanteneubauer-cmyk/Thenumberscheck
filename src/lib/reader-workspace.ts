@@ -1,3 +1,4 @@
+import { parseReadingValue, validateReadingAmount } from "./reading-value";
 import { latestReceived, nextReadingId } from "./live-reading";
 import {
   currentHistoryMonth,
@@ -6,7 +7,7 @@ import {
   inHistoryWindow,
 } from "./history-window";
 import { z } from "zod";
-import { notifyReadingChange } from "./reading-changes";
+import { insertReading, occupiedTime, uncertainResponse } from "./reading-write";
 import { supabase } from "@/integrations/supabase/client";
 import { invokeTeamAction } from "@/lib/team-access";
 
@@ -43,31 +44,15 @@ export type ReadingInput = {
   note: string;
 };
 
-// Prefer the grouping shown in the German history. A lone dot is still a
-// decimal separator when grouping is impossible, e.g. 0.125 or 1234.567.
-const groupedReading = /^[1-9]\d{0,2}(?:\.\d{3})+(?:,\d+)?$/;
-export function parseReadingValue(input: string): number {
-  const raw = input.trim();
-  if (groupedReading.test(raw)) return Number(raw.replaceAll(".", "").replace(",", "."));
-  if (!/^(?:\d+|\d*[,.]\d+)$/.test(raw)) return Number.NaN;
-  return Number(raw.replace(",", "."));
-}
-
-export function readingValueHint(input: string, unit: string): string {
-  const raw = input.trim();
-  if (!groupedReading.test(raw) || raw.includes(",") || raw.indexOf(".") !== raw.lastIndexOf(".")) {
-    return "";
-  }
-  return `Der Punkt trennt Tausender. Gespeichert werden ${parseReadingValue(raw)} ${unit}. Für Nachkommastellen bitte ein Komma verwenden.`;
-}
+export { parseReadingValue, readingValueHint } from "./reading-value";
 
 export function validateReading(
-  input: Pick<ReadingInput, "value" | "recordedAt" | "readingType" | "materialId" | "note">,
+  input: Pick<ReadingInput, "value" | "recordedAt" | "readingType" | "materialId" | "note"> & {
+    unit?: string;
+  },
 ): string | null {
-  const value = parseReadingValue(input.value);
-  if (!Number.isFinite(value) || value < 0 || value > 1_000_000_000) {
-    return "Bitte einen gültigen Zählerstand zwischen 0 und 1.000.000.000 eingeben.";
-  }
+  const amountError = validateReadingAmount(input);
+  if (amountError) return amountError;
   if (!input.recordedAt || !Number.isFinite(new Date(input.recordedAt).getTime())) {
     return "Bitte Datum und Uhrzeit der Ablesung angeben.";
   }
@@ -110,7 +95,7 @@ export async function loadReaderWorkspace(): Promise<ReaderWorkspace> {
         "Ihre Standortzuordnung ist nicht eindeutig. Bitte wenden Sie sich an Ihre Unternehmensleitung.",
       );
     }
-    if (status === 0 || status === 408 || status === 429 || status >= 500) {
+    if (uncertainResponse(status)) {
       throw new ReaderRefreshError(
         "Ihre Standortdaten konnten vorübergehend nicht geladen werden.",
       );
@@ -118,7 +103,8 @@ export async function loadReaderWorkspace(): Promise<ReaderWorkspace> {
     throw new Error("Ihre Standortdaten konnten nicht geladen werden.");
   }
   const parsed = workspaceSchema.safeParse(data);
-  if (!parsed.success) throw new Error("Ihre Standortdaten konnten nicht eindeutig gelesen werden.");
+  if (!parsed.success)
+    throw new Error("Ihre Standortdaten konnten nicht eindeutig gelesen werden.");
   return parsed.data;
 }
 
@@ -134,28 +120,36 @@ export async function saveReaderReading(input: ReadingInput): Promise<void> {
   const validation = validateReading(input);
   if (validation) throw new Error(validation);
   const value = parseReadingValue(input.value);
-  let id: string | undefined;
+  const materialId = input.readingType === "betriebsmittel" ? input.materialId : null;
+  const recordedAt = new Date(input.recordedAt).toISOString();
+  let id: string;
   if (input.previousId !== undefined) {
-    const latest = await latestReceived([input.branchId], input.readingType, input.materialId);
-    if ((latest?.id ?? null) !== input.previousId) throw new Error("Neue Ablesung vorhanden. Bitte den aktuellen Stand prüfen.");
-    id = await nextReadingId(input.branchId, input.readingType, input.materialId, input.previousId);
+    // Network failures before the insert are safe to retry immediately.
+    const latest = await latestReceived([input.branchId], input.readingType, materialId).catch(
+      () => {
+        throw new Error("Der letzte Stand konnte nicht geprüft werden. Bitte erneut versuchen.");
+      },
+    );
+    if (latest && Date.parse(latest.recorded_at) === Date.parse(recordedAt)) {
+      throw new Error(occupiedTime);
+    }
+    if ((latest?.id ?? null) !== input.previousId) {
+      throw new Error("Neue Ablesung vorhanden. Bitte den aktuellen Stand prüfen.");
+    }
+    id = await nextReadingId(input.branchId, input.readingType, materialId, input.previousId);
+  } else {
+    id = crypto.randomUUID();
   }
-  const { error } = await supabase.from("readings").insert({
-    ...(id && { id }),
+  await insertReading({
+    id,
     branch_id: input.branchId,
-    material_id: input.readingType === "betriebsmittel" ? input.materialId : null,
+    material_id: materialId,
     reading_type: input.readingType,
     value,
     unit: input.unit,
-    recorded_at: new Date(input.recordedAt).toISOString(),
+    recorded_at: recordedAt,
     note: input.note.trim() || null,
   });
-  if (error?.code === "23505") throw new Error("Eine Ablesung wurde bereits gespeichert. Bitte den aktuellen Stand prüfen.");
-  if (error)
-    throw new Error(
-      "Die Ablesung konnte nicht gespeichert werden. Ihr Zugriff oder die Eingabe wurde serverseitig abgelehnt.",
-    );
-  notifyReadingChange();
 }
 
 export function localDateTimeValue(date = new Date()): string {
