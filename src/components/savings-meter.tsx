@@ -30,7 +30,7 @@ export function SavingsMeter({
   const best = rows.find((r) => r.site.id === report.leader?.site.id);
   const period = measured
     ? dateLabel(measured.from) + " bis " + dateLabel(measured.to)
-    : "Ablesungen fehlen";
+    : row.reason;
   const full = row.whole;
   const alerts = details
     .filter((d) => d.day.startsWith(month) && d.highUsageDifference !== null)

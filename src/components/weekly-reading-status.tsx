@@ -11,12 +11,15 @@ function displayDay(day: string) {
   return ["So.", "Mo.", "Di.", "Mi.", "Do.", "Fr.", "Sa."][weekday] + ", " + dateLabel(day);
 }
 
-function Meter({ label, read }: { label: string; read: boolean | null }) {
+function Meter({ label, read, review }: { label: string; read: boolean | null; review: boolean }) {
+  const state = read === null ? "Nicht erforderlich" : read ? "Erfasst" : "Offen";
   return (
     <td className="weekly-meter">
       <span className="weekly-caption" aria-hidden="true">{label}</span>
-      <span className="sr-only">{read === null ? "Nicht erforderlich" : read ? "Erfasst" : "Offen"}</span>
-      {read ? (
+      <span className="sr-only">{review ? label + " prüfen" : state}</span>
+      {review ? (
+        <StatusIcon status="Prüfen" />
+      ) : read ? (
         <span className="weekly-dot weekly-done" aria-hidden="true"><Check /></span>
       ) : (
         <Minus aria-hidden="true" className="weekly-dash" />
@@ -30,7 +33,7 @@ function StatusIcon({ status }: { status: Summary["rows"][number]["status"] }) {
     return <span aria-hidden="true" className="weekly-dot weekly-done"><Check /></span>;
   if (status === "Teilweise")
     return <span aria-hidden="true" className="weekly-dot weekly-partial"><Minus /></span>;
-  if (status === "Überfällig")
+  if (status === "Überfällig" || status === "Prüfen")
     return <span aria-hidden="true" className="weekly-dot weekly-late">!</span>;
   return <Clock3 aria-hidden="true" className="weekly-clock" />;
 }
@@ -85,8 +88,8 @@ export function WeeklyReadingStatus({
                         {row.name}
                       </button>
                     </th>
-                    <Meter label="Strom" read={row.strom} />
-                    <Meter label="Wasser" read={row.wasser} />
+                    <Meter label="Strom" read={row.strom} review={row.review.strom} />
+                    <Meter label="Wasser" read={row.wasser} review={row.review.wasser} />
                     <td className="weekly-count">
                       <span className="weekly-caption" aria-hidden="true">Betriebsmittel</span>
                       {total ? row.counted + " von " + total : "–"}

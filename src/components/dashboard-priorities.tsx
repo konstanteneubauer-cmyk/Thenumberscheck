@@ -215,6 +215,8 @@ export function DashboardPriorities({
   if (!data) return <p role="status">Standorte werden geladen …</p>;
   if (!site) return null;
   const snapshot = readings.data;
+  const weekly = snapshot && weeklyReadings(sites, data.readingPlan, snapshot, today);
+  const issues = weekly?.rows.find((entry) => entry.id === site.id)?.issues;
   const reports = snapshot
     ? savingsReports(data, snapshot.points, [month, previousMonth], today)
     : [];
@@ -233,6 +235,33 @@ export function DashboardPriorities({
       const meter = report[id];
       const row = meter.rows.find((entry) => entry.site.id === site.id);
       if (!row) continue;
+      const problems = issues?.[id].filter((issue) => issue.day.startsWith(report.month)) ?? [];
+      const problem = problems.at(-1);
+      if (problem) {
+        const conflict = problem.kind === "conflict";
+        const time = new Date(problem.time).toLocaleTimeString("de-DE", {
+          timeZone: "Europe/Berlin",
+          hour: "2-digit",
+          minute: "2-digit",
+        });
+        const values = problem.values.map((n) =>
+          n.toLocaleString("de-DE", { maximumFractionDigits: 12 }),
+        );
+        candidates.push({
+          key: "usage:" + id + ":" + site.id + ":" + report.month,
+          title: meter.metric.label + "zähler prüfen",
+          detail:
+            `${site.name} · ${dateLabel(problem.day)}, ${time} Uhr` +
+            (problems.length > 1 ? " · " + problems.length + " Auffälligkeiten im Monat" : ""),
+          amount: null,
+          fallback: values.join(conflict ? " und " : " → ") + " " + meterUnit[id],
+          note: conflict
+            ? "Widersprüchliche Zählerstände zur selben Uhrzeit."
+            : "Zählerstand gesunken. Eingabe oder Zählerwechsel prüfen.",
+          target: { standort: site.id, monat: report.month, bereich: id },
+        });
+        continue;
+      }
       const warning = localWarning(site, meter.metric, ownPoints, report.month);
       const priced = row.saving !== null && row.saving > 0;
       const missingPrice = row.rate === null && (row.excess ?? 0) > 1e-9;
@@ -373,9 +402,9 @@ export function DashboardPriorities({
   const primary = tasks[0];
   return (
     <section className="sp-page mb-6">
-      {snapshot && (
+      {weekly && (
         <WeeklyReadingStatus
-          summary={weeklyReadings(sites, data.readingPlan, snapshot, today)}
+          summary={weekly}
           today={today}
           selected={site.id}
           onSelect={setPicked}

@@ -231,3 +231,82 @@ it("uses elapsed hours for a stock warning and stock reach", () => {
   const report = savingsReports(settings, stock, [month], today)[0]!.materials[0]!;
   expect(report.rows[0]!.reach).toBe(11);
 });
+
+it.each([
+  { metric: power, values: [200, 250, 200], saving: 39 },
+  { metric: water, values: [40, 60, 40], saving: 26 },
+])("keeps a minute of jitter in all $metric.id comparisons", ({ metric, values, saving }) => {
+  const end = record("2026-11-30", values, metric);
+  end[0]!.recorded_at = "2026-11-30T06:01:00+01:00";
+  const points = [...record("2026-11-01", [0, 0, 0], metric), ...end].reverse();
+  const reports = savingsReports(settings, points, [month], today);
+  expect(overview(reports)).toMatchObject({ total: saving, annual: saving * 12 });
+  const result = meterMonth(sites, points, month, metric).get("Innenstadt")!;
+  expect(result.costPeers).toHaveLength(3);
+  expect(result.difference).toBeGreaterThan(0);
+  expect(regionalMeter(regions, "A", metric, month, points, prices).potential).toBe(saving);
+  expect(
+    readingDetails(sites, points, metric, false).get("Innenstadt")![1]!.reference,
+  ).not.toBeNull();
+});
+
+it("limits the whole group's time variation, even across a rounding boundary", () => {
+  const start = record("2026-11-01", [0, 0, 0]);
+  const end = record("2026-11-30", [200, 250, 200]);
+  const compare = (times: string[], day = "30") => {
+    const points = end.map((point, i) => ({
+      ...point,
+      recorded_at: "2026-11-" + day + "T" + times[i] + ":00+01:00",
+    }));
+    return meterMonth(sites, [...points, ...start].reverse(), month, power).get("Nord")!.peers;
+  };
+  expect(compare(["05:59", "06:00", "06:01"])).toBe(3);
+  expect(compare(["05:30", "06:00", "06:30"])).toBe(3);
+  expect(compare(["05:29", "06:00", "06:31"])).toBe(2);
+  expect(compare(["06:00", "06:07", "06:14"], "02")).toBe(3);
+  expect(compare(["06:00", "06:07", "06:15"], "02")).toBe(2);
+});
+
+it("uses the first instant of the first day once, then includes later usage in the new month", () => {
+  const opening = record("2026-12-01", [500, 500, 400]);
+  const duplicate = { ...opening[0]!, id: "duplicate" };
+  const later = { ...opening[0]!, id: "later", recorded_at: "2026-12-01T11:00:00Z", value: 510 };
+  const points = [
+    ...record("2026-11-01", [0, 0, 0]),
+    ...record("2026-11-30", [200, 250, 200]),
+    ...opening,
+    duplicate,
+    later,
+    ...record("2026-12-14", [700, 750, 600]),
+    ...record("2027-01-01", [800, 1000, 800]),
+  ].reverse();
+  const reports = savingsReports(settings, points, [month, next], "2027-01-02");
+  expect(reports.map((r) => r.strom.rows[0]!.amount)).toEqual([500, 300]);
+  expect(reports.map((r) => r.strom.total)).toEqual([117, 39]);
+  expect(overview(reports)).toMatchObject({ total: 156, annual: 936 });
+  expect(meterMonth(sites, points, month, power).get("Innenstadt")!.measured?.last.value).toBe(500);
+  expect(regionalMeter(regions, "A", power, month, points, prices).potential).toBe(117);
+  const current = savingsReports(settings, points, [month, next], today);
+  expect(current.map((r) => r.strom.rows[0]!.amount)).toEqual([500, 200]);
+});
+
+it("still rejects contradictory boundary values in both months and marks the affected rows", () => {
+  const close = record("2026-12-01", [500]);
+  const points = [
+    ...record("2026-11-01", [0]),
+    ...close,
+    { ...close[0]!, id: "conflict", value: 501, recorded_at: "2026-12-01T05:00:00Z" },
+  ];
+  for (const period of [month, next]) {
+    expect(meterMonth(sites, points, period, power).get("Innenstadt")).toMatchObject({
+      measured: null,
+      reason: "Widersprüchliche Zählerstände",
+    });
+  }
+  const rows = readingDetails(sites, points, power, false).get("Innenstadt")!;
+  expect(rows.filter((row) => row.meterWarning)).toHaveLength(2);
+  const decrease = [...close, ...record("2026-12-14", [2])];
+  expect(
+    readingDetails(sites, decrease, power, false).get("Innenstadt")![1]!.meterWarning,
+  ).toContain("gesunken");
+});

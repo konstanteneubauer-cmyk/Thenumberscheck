@@ -1,7 +1,7 @@
 import { tariffSchema, utilityPricesSchema, type UtilityPrices } from "./utility-prices";
 import { postalOptions, resolvedPostalCode } from "./postal-codes";
 import { supabase } from "@/integrations/supabase/client";
-import type { Json } from "@/integrations/supabase/types";
+import type { Json, TablesUpdate } from "@/integrations/supabase/types";
 import { industries } from "./demo";
 import { normalizeRegions, type CompanyRegion } from "./company-regions";
 import {
@@ -435,6 +435,50 @@ function serializeBranchPlan(branches: CompanySetupBranch[], regions?: CompanyRe
   return regions ? { drafts, regions: normalizeRegions(regions, branches) } : drafts;
 }
 
+const setupConflict =
+  "Die Einstellungen wurden zwischenzeitlich geändert. Bitte laden Sie die Seite neu.";
+
+// Check the revision loaded by this tab before touching other tables. Never
+// adopt another tab's newer revision without also loading its form values.
+async function checkSetupRevision(state: CompanySetupState) {
+  const { data, error } = await supabase
+    .from("company_setup")
+    .select("updated_at")
+    .eq("company_id", state.companyId)
+    .maybeSingle();
+  if (error) throw new Error("Die gespeicherten Einstellungen konnten nicht geprüft werden.");
+  if (state.hasSavedSetupRow !== Boolean(data) || data?.updated_at !== state.setupRevision) {
+    throw new Error(setupConflict);
+  }
+}
+
+// Compare again in the write itself. A concurrent first setup must never be
+// overwritten by an upsert. Keep the revision returned by the database trigger.
+async function writeSetup(
+  state: CompanySetupState,
+  changes: TablesUpdate<"company_setup">,
+  failure: string,
+) {
+  if (state.hasSavedSetupRow && !state.setupRevision) throw new Error(setupConflict);
+  const setup = supabase.from("company_setup");
+  const write = state.setupRevision
+    ? setup.update(changes).eq("company_id", state.companyId).eq("updated_at", state.setupRevision)
+    : setup.insert({
+        company_id: state.companyId,
+        industry: state.industry || null,
+        planned_branch_count: state.plannedBranchCount,
+        current_step: state.currentStep,
+        setup_completed: state.setupCompleted,
+        ...changes,
+      });
+  const { data, error } = await write.select("updated_at").maybeSingle();
+  if (error?.code === "23505" || error?.code === "40001" || (!error && !data)) {
+    throw new Error(setupConflict);
+  }
+  if (error || !data?.updated_at) throw new Error(failure);
+  return data.updated_at;
+}
+
 export async function saveCompanyStep1(
   state: CompanySetupState,
   input: {
@@ -448,6 +492,7 @@ export async function saveCompanyStep1(
 ): Promise<CompanySetupState> {
   const trimmedName = input.name.trim();
   if (trimmedName !== state.companyName) {
+    await checkSetupRevision(state);
     const { error: companyError } = await supabase
       .from("companies")
       .update({ name: trimmedName })
@@ -479,20 +524,15 @@ export async function saveCompanyStep1(
     planned_branch_count: input.plannedBranchCount,
     use_regional_managers: input.useRegionalManagers,
     use_branch_managers: input.useBranchManagers,
-    other_capacity_label: state.otherCapacityLabel,
     branch_drafts: serializeBranchPlan(nextBranches, regions),
-    current_step: nextStep,
-    setup_completed: state.setupCompleted,
+    ...(!state.setupCompleted && { current_step: nextStep }),
   };
 
-  // A stale settings form must not silently overwrite a newer distribution or new site.
-  const setup = supabase.from("company_setup");
-  const write = state.setupCompleted && state.setupRevision
-    ? setup.update(values).eq("company_id", state.companyId).eq("updated_at", state.setupRevision)
-    : setup.upsert({ company_id: state.companyId, ...values }, { onConflict: "company_id" });
-  const { data, error } = await write.select("updated_at").maybeSingle();
-  if (error) throw new Error("Die Unternehmensdaten konnten nicht gespeichert werden.");
-  if (!data) throw new Error("Die Einstellungen wurden zwischenzeitlich geändert. Bitte laden Sie die Seite neu.");
+  const setupRevision = await writeSetup(
+    state,
+    values,
+    "Die Unternehmensdaten konnten nicht gespeichert werden.",
+  );
 
   return {
     ...state,
@@ -503,7 +543,7 @@ export async function saveCompanyStep1(
     useBranchManagers: input.useBranchManagers,
     branches: nextBranches,
     regions,
-    setupRevision: data.updated_at,
+    setupRevision,
     currentStep: nextStep,
     hasSavedSetupRow: true,
   };
@@ -515,24 +555,20 @@ export async function saveCompanyStep2Draft(
   otherCapacityLabel: string,
   plannedBranchCount: number,
 ): Promise<CompanySetupState> {
-  const { error } = await supabase.from("company_setup").upsert(
+  const setupRevision = await writeSetup(
+    state,
     {
-      company_id: state.companyId,
-      industry: state.industry,
       planned_branch_count: plannedBranchCount,
-      use_regional_managers: state.useRegionalManagers,
-      use_branch_managers: state.useBranchManagers,
       other_capacity_label: otherCapacityLabel.trim(),
       branch_drafts: serializeBranchPlan(branches, state.regions),
-      current_step: state.setupCompleted ? state.currentStep : 2,
-      setup_completed: state.setupCompleted,
+      ...(!state.setupCompleted && { current_step: 2 }),
     },
-    { onConflict: "company_id" },
+    "Der Standortentwurf konnte nicht gespeichert werden.",
   );
-  if (error) throw new Error("Der Standortentwurf konnte nicht gespeichert werden.");
 
   return {
     ...state,
+    setupRevision,
     plannedBranchCount,
     otherCapacityLabel: otherCapacityLabel.trim(),
     branches,
@@ -542,6 +578,14 @@ export async function saveCompanyStep2Draft(
 }
 
 export async function saveCompanyBranch(state: CompanySetupState, branch: CompanySetupBranch): Promise<CompanySetupBranch> {
+  await checkSetupRevision(state);
+  return persistBranch(state, branch);
+}
+
+async function persistBranch(
+  state: CompanySetupState,
+  branch: CompanySetupBranch,
+): Promise<CompanySetupBranch> {
   const postalCode = resolvedPostalCode(branch.city, branch.postalCode);
   if (!postalCode && (postalOptions(branch.city).length > 1 || branch.postalCode)) throw new Error(`Bitte die PLZ für „${branch.name}“ auswählen oder prüfen.`);
   const values = {
@@ -571,15 +615,12 @@ export async function saveBranchSettings(state: CompanySetupState, count: number
     ...(state.industry === "Sonstige Branche" && label.trim() !== state.otherCapacityLabel
       && { other_capacity_label: label.trim() }),
   };
-  if (!Object.keys(changes).length) return;
-  const { data, error } = await supabase.from("company_setup")
-    .update(changes)
-    .eq("company_id", state.companyId)
-    .select("company_id")
-    .maybeSingle();
-  if (error || !data) {
-    throw new Error("Der Standort wurde gespeichert. Bitte erneut speichern, um die Unternehmensangaben zu aktualisieren.");
-  }
+  if (!Object.keys(changes).length) return state.setupRevision;
+  return writeSetup(
+    state,
+    changes,
+    "Der Standort wurde gespeichert. Bitte erneut speichern, um die Unternehmensangaben zu aktualisieren.",
+  );
 }
 
 export async function saveCompanyStep2Complete(
@@ -594,29 +635,26 @@ export async function saveCompanyStep2Complete(
 
   const persistedBranches: CompanySetupBranch[] = [];
 
+  await checkSetupRevision(state);
   for (const branch of branches) {
-    persistedBranches.push(await saveCompanyBranch(state, branch));
+    persistedBranches.push(await persistBranch(state, branch));
   }
 
   const nextStep: 1 | 2 | 3 = 3;
-  const { error: setupError } = await supabase.from("company_setup").upsert(
+  const setupRevision = await writeSetup(
+    state,
     {
-      company_id: state.companyId,
-      industry: state.industry,
       planned_branch_count: persistedBranches.length,
-      use_regional_managers: state.useRegionalManagers,
-      use_branch_managers: state.useBranchManagers,
       other_capacity_label: otherCapacityLabel.trim(),
       branch_drafts: serializeBranchPlan(persistedBranches, state.regions),
       current_step: nextStep,
-      setup_completed: state.setupCompleted,
     },
-    { onConflict: "company_id" },
+    "Der Einrichtungsstand konnte nicht gespeichert werden.",
   );
-  if (setupError) throw new Error("Der Einrichtungsstand konnte nicht gespeichert werden.");
 
   return {
     ...state,
+    setupRevision,
     plannedBranchCount: persistedBranches.length,
     otherCapacityLabel: otherCapacityLabel.trim(),
     branches: persistedBranches,
@@ -658,23 +696,16 @@ export async function saveCompanyStep3Complete(
   const metricError = validateMetrics(selected);
   if (metricError) throw new Error(metricError);
 
-  let revision: string | undefined;
   if (section) {
-    // All sections share one JSON column. Keep changes from other editors and
-    // guard the read-modify-write against a concurrent update.
-    const { data, error } = await supabase.from("company_setup")
-      .select("metric_config,updated_at")
-      .eq("company_id", state.companyId).maybeSingle();
-    if (error || (!data && state.hasSavedSetupRow)) {
-      throw new Error("Die gespeicherten Kennzahlen konnten nicht geladen werden.");
-    }
-    revision = data?.updated_at;
-    const saved = parseStoredMetricConfig(data?.metric_config) ?? state.metrics ??
-      defaultMetrics(state.industry || industries[0]!);
+    const saved = state.metrics ?? defaultMetrics(state.industry || industries[0]!);
     config = withMetricSection(saved, selected, section);
   }
 
+  const savedItems = new Map(state.metrics?.items.map((item) => [item.materialId, item]));
   const updatedItems: CompanySetupMetricItem[] = [];
+  if (!section || section === "betriebsmittel" || section === "zusatz") {
+    await checkSetupRevision(state);
+  }
 
   for (const item of config.items) {
     if (section && item.group !== section) {
@@ -683,12 +714,15 @@ export async function saveCompanyStep3Complete(
     }
     const isEffectiveActive = Boolean(config.groups[item.group] && item.active);
     if (item.materialId) {
-      const { error } = await supabase
-        .from("materials")
-        .update({ active: isEffectiveActive })
-        .eq("id", item.materialId)
-        .eq("company_id", state.companyId);
-      if (error) throw new Error(`Der Artikel „${item.name}“ konnte nicht aktualisiert werden.`);
+      const groupChanged = state.metrics?.groups[item.group] !== config.groups[item.group];
+      if (groupChanged || savedItems.get(item.materialId)?.active !== isEffectiveActive) {
+        const { error } = await supabase
+          .from("materials")
+          .update({ active: isEffectiveActive })
+          .eq("id", item.materialId)
+          .eq("company_id", state.companyId);
+        if (error) throw new Error(`Der Artikel „${item.name}“ konnte nicht aktualisiert werden.`);
+      }
       updatedItems.push({ ...item, unit: item.unit.trim() });
     } else if (isEffectiveActive) {
       const { data, error } = await supabase
@@ -714,12 +748,11 @@ export async function saveCompanyStep3Complete(
     items: updatedItems,
   };
 
-  const savedUnits = new Map(state.metrics?.items.map(item => [item.materialId, item.unit]));
   const storedItems = updatedItems.map(item => {
     if (section && item.group !== section) {
       return item.materialId ? { ...item, expectedUnit: item.unit } : item;
     }
-    const expectedUnit = item.materialId && savedUnits.get(item.materialId);
+    const expectedUnit = item.materialId && savedItems.get(item.materialId)?.unit;
     if (!expectedUnit) return item;
     if (expectedUnit !== item.unit && !Object.hasOwn(item.pastPrices ?? {}, expectedUnit)) {
       item.pastPrices = { ...item.pastPrices, [expectedUnit]: { standard: "", branches: {} } };
@@ -727,39 +760,22 @@ export async function saveCompanyStep3Complete(
     return { ...item, expectedUnit };
   });
   const metricConfig = { ...nextConfig, items: storedItems } as unknown as Json;
-  if (section && revision) {
-    const { data, error } = await supabase.from("company_setup")
-      .update({ metric_config: metricConfig })
-      .eq("company_id", state.companyId)
-      .eq("updated_at", revision)
-      .select("company_id").maybeSingle();
-    if (error?.code === "40001" || (!error && !data)) {
-      throw new Error("Die Kennzahlen wurden zwischenzeitlich geändert. Bitte laden Sie die Seite neu.");
-    }
-    if (error) throw new Error("Die Änderungen konnten nicht gespeichert werden.");
-    return { ...state, metrics: nextConfig };
-  }
-  const { error: setupError } = await supabase.from("company_setup").upsert(
+  const setupRevision = await writeSetup(
+    state,
     {
-      company_id: state.companyId,
-      industry: state.industry,
-      planned_branch_count: state.plannedBranchCount ?? state.branches.length,
-      use_regional_managers: state.useRegionalManagers,
-      use_branch_managers: state.useBranchManagers,
-      other_capacity_label: state.otherCapacityLabel,
-      branch_drafts: serializeBranchPlan(state.branches, state.regions ?? []),
       metric_config: metricConfig,
-      current_step: 3,
-      setup_completed: true,
-      completed_at: new Date().toISOString(),
+      ...(!state.setupCompleted && {
+        current_step: 3,
+        setup_completed: true,
+        completed_at: new Date().toISOString(),
+      }),
     },
-    { onConflict: "company_id" },
+    "Die Kennzahlen konnten nicht gespeichert werden.",
   );
-  if (setupError?.code === "40001") throw new Error("Die Einheit wurde zwischenzeitlich geändert. Bitte laden Sie die Kennzahlen neu.");
-  if (setupError) throw new Error("Die Einrichtung konnte nicht abgeschlossen werden.");
 
   return {
     ...state,
+    setupRevision,
     metrics: nextConfig,
     currentStep: 3,
     setupCompleted: true,

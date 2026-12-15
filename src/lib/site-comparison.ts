@@ -89,12 +89,45 @@ type DatedSample = { sample: Sample; time: number; day: string };
 const byTime = (a: DatedSample, b: DatedSample) =>
   a.time - b.time || a.sample.id.localeCompare(b.sample.id);
 
-// Compare the same Berlin calendar dates and the same elapsed time at the
-// minute precision of the reading form. This includes changes of UTC offset.
-export function intervalKey(from: string, to: string, start: number, end: number) {
-  const first = Math.floor(start / 60000);
-  const last = Math.floor(end / 60000);
-  return from === to ? [from, first, last].join("/") : [from, to, last - first].join("/");
+export type ComparisonInterval<T> = {
+  from: string;
+  to: string;
+  start: number;
+  end: number;
+  value: T;
+};
+
+// Keep measured quantities intact. On the same pair of Berlin dates allow
+// small timing differences (1% of the shorter duration, at most one hour).
+// Within a single day the actual time of day still identifies the interval.
+export function comparableIntervals<T>(intervals: ComparisonInterval<T>[]) {
+  const dates = new Map<string, { minutes: number; value: T }[]>();
+  for (const { from, to, start, end, value } of intervals) {
+    const first = Math.floor(start / 60000);
+    const last = Math.floor(end / 60000);
+    const key = from === to ? [from, first, last].join("/") : [from, to].join("/");
+    const group = dates.get(key) ?? [];
+    group.push({ minutes: last - first, value });
+    dates.set(key, group);
+  }
+  return [...dates.values()].map((group) => {
+    // Find the largest window whose extremes still match. This avoids
+    // rounding boundaries and chains of individually similar intervals.
+    group.sort((a, b) => a.minutes - b.minutes);
+    let left = 0;
+    let bestStart = 0;
+    let length = 0;
+    for (const [right, entry] of group.entries()) {
+      while (entry.minutes - group[left]!.minutes > Math.min(60, group[left]!.minutes / 100)) {
+        left++;
+      }
+      if (right - left + 1 > length) {
+        bestStart = left;
+        length = right - left + 1;
+      }
+    }
+    return group.slice(bestStart, bestStart + length).map(({ value }) => value);
+  });
 }
 
 type PeriodResult = { measured: Measured | null; reason: string };
@@ -139,15 +172,13 @@ function meterPeriod(
   points: DatedSample[],
   metric: ComparisonMetric,
   whole: boolean,
+  closingDay: string,
 ): PeriodResult {
-  const first = points[0],
-    last = points.at(-1);
-  if (!first || !last || first.time === last.time) {
-    return {
-      measured: null,
-      reason: points.length ? "Zweiter Zählerstand fehlt" : "Ablesungen fehlen",
-    };
-  }
+  const first = points[0];
+  // Only the first balance closes this month. Validate the rest of that
+  // day too: a lower or conflicting reading casts doubt on that balance.
+  const last = points.find((p) => p.day === closingDay) ?? points.at(-1);
+  if (!first || !last) return { measured: null, reason: "Ablesungen fehlen" };
   let previous: DatedSample | undefined;
   for (const p of points) {
     if (
@@ -163,6 +194,9 @@ function meterPeriod(
     if (previous && p.sample.value < previous.sample.value)
       return { measured: null, reason: "Zählerwechsel oder Rückgang prüfen" };
     previous = p;
+  }
+  if (first.time === last.time) {
+    return { measured: null, reason: "Zweiter Zählerstand fehlt" };
   }
   return {
     measured: {
@@ -190,7 +224,6 @@ function measuredPeriod(
   const stock = metric.id !== "strom" && metric.id !== "wasser";
   const points = ordered.filter((p) => p.day >= from && p.day < to);
   const prior = ordered.filter((p) => p.day < from).at(-1);
-  const closing = ordered.filter((p) => p.day === to);
   if (
     points.length &&
     prior &&
@@ -199,16 +232,13 @@ function measuredPeriod(
     // Keep ties so contradictory readings are rejected by the normal checks.
     points.unshift(...ordered.filter((p) => p.time === prior.time));
   }
-  if (!stock && points.length && closing.length) {
-    if (closing.length > 1 || points.filter((p) => p.day === from).length > 1) {
-      return { measured: null, reason: "Mehrere Grenzablesungen prüfen" };
-    }
-    points.push(closing[0]!);
+  if (!stock && points.length) {
+    points.push(...ordered.filter((p) => p.day === to));
   }
   const whole =
     (points[0]?.day === from || (stock && points[0]?.day === monthDay(from.slice(0, 7), 0, 0))) &&
     (points.at(-1)?.day === to || points.at(-1)?.day === lastDay);
-  return stock ? stockPeriod(points, metric.unit, whole) : meterPeriod(points, metric, whole);
+  return stock ? stockPeriod(points, metric.unit, whole) : meterPeriod(points, metric, whole, to);
 }
 
 export const materialDifference = 0.15;
@@ -255,17 +285,19 @@ export function compareSites(
     };
   });
 
-  // Compare only sites with the same measured dates, not different lengths of data.
-  const cohorts = new Map<string, SiteResult[]>();
+  const intervals: ComparisonInterval<SiteResult>[] = [];
   for (const row of rows) {
     if (!row.measured || row.intensity === null) continue;
     const { from, to, first, last } = row.measured;
-    const key = intervalKey(from, to, Date.parse(first.recorded_at), Date.parse(last.recorded_at));
-    const group = cohorts.get(key) ?? [];
-    group.push(row);
-    cohorts.set(key, group);
+    intervals.push({
+      from,
+      to,
+      start: Date.parse(first.recorded_at),
+      end: Date.parse(last.recorded_at),
+      value: row,
+    });
   }
-  const ordered = [...cohorts.values()].sort(
+  const ordered = comparableIntervals(intervals).sort(
     (a, b) =>
       Number(b[0]!.measured!.whole && b.length >= 2) -
         Number(a[0]!.measured!.whole && a.length >= 2) ||

@@ -230,8 +230,9 @@ export function CompanySetupWizard({
       const savedCount = state.setupCompleted
         ? Math.max(next.filter(item => item.persisted).length, Math.min(planned, plannedCount))
         : plannedCount;
+      let setupRevision = state.setupRevision;
       if (state.setupCompleted) {
-        await saveBranchSettings(state, savedCount, otherLabel);
+        setupRevision = await saveBranchSettings(state, savedCount, otherLabel);
         addedCards.current.delete(branch.id);
       }
       void queryClient.invalidateQueries({
@@ -239,7 +240,14 @@ export function CompanySetupWizard({
         predicate: query => query.queryKey[2] === state.companyId,
       });
       void queryClient.invalidateQueries({ queryKey: ["reading-sites"] });
-      onStateChange({ ...state, branches: next, plannedBranchCount: savedCount, otherCapacityLabel: otherLabel.trim() });
+      onStateChange({
+        ...state,
+        setupRevision,
+        hasSavedSetupRow: Boolean(setupRevision) || state.hasSavedSetupRow,
+        branches: next,
+        plannedBranchCount: savedCount,
+        otherCapacityLabel: otherLabel.trim(),
+      });
       setBranchFeedback(null);
       showSaved();
     } catch (error) {

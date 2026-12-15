@@ -92,6 +92,57 @@ describe("Ablesungen der Unternehmensleitung", () => {
     expect(await screen.findByRole("heading", { name: "Ableseverlauf · Nord" })).toBeTruthy();
     expect(screen.queryByLabelText("Standort")).toBeNull();
   });
+  it("erklärt den Tausenderpunkt vor dem Speichern einer neuen Ablesung", async () => {
+    loadReadingSites.mockResolvedValue({ branches, materials: [] });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Neue Erfassung" }));
+    const field = screen.getByLabelText(/Zählerstand/);
+    fireEvent.change(field, { target: { value: "1.623" } });
+    expect(field).toHaveAccessibleDescription(/1623 kWh.*Komma/);
+    fireEvent.change(field, { target: { value: "1.623,22" } });
+    expect(screen.queryByText(/Der Punkt trennt Tausender/)).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Ablesung speichern" })).toBeEnabled(),
+    );
+  });
+
+  it.each([
+    [1.623, "1,623", "1.623", 1623],
+    ["1.623", "1,623", "1.623,22", 1623.22],
+    [0.125, "0,125", "0,125", 0.125],
+    [1.623, "1,623", "1,623", 1.623],
+  ] as const)(
+    "öffnet %s als %s und speichert %s als %s",
+    async (value, initial, edit, expected) => {
+      loadReadingSites.mockResolvedValue({ branches, materials: [] });
+      const row = {
+        id: "reading",
+        reading_type: "strom",
+        unit: "kWh",
+        value,
+        recorded_at: "2025-11-11T12:00:00Z",
+        note: null,
+        photo_path: null,
+        material_id: null,
+      };
+      loadSiteReadings.mockResolvedValue({ readings: [row], next: null });
+      renderPage();
+      fireEvent.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+      const field = screen.getByLabelText("Wert (kWh)");
+      expect(field).toHaveValue(initial);
+      if (edit !== initial) fireEvent.change(field, { target: { value: edit } });
+      if (edit === "1.623") expect(field).toHaveAccessibleDescription(/1623 kWh.*Komma/);
+      fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+      await waitFor(() =>
+        expect(manageReading).toHaveBeenCalledWith(
+          "nord",
+          row,
+          expect.objectContaining({ value: expected }),
+        ),
+      );
+    },
+  );
+
   it("filtert nach Jahr und Monat und öffnet Foto, Korrektur und Löschbestätigung", async () => {
     loadReadingSites.mockResolvedValue({ branches, materials: [] });
     const row = { id: "test", reading_type: "strom", unit: "kWh", value: 100,
