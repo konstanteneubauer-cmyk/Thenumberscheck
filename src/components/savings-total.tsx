@@ -1,18 +1,40 @@
 import { Link } from "@tanstack/react-router";
 import { CalendarDays, ChevronDown, Droplets, Package, Zap } from "lucide-react";
-import { monthName } from "@/lib/site-comparison";
+import { monthDay, monthName } from "@/lib/site-comparison";
 import { overview, sumKnown, type MonthlyReport } from "@/lib/savings-overview";
 import { Calculation, Stat, euro } from "./savings-ui";
 
 const titles = ["Strom", "Wasser", "Betriebsmittel"];
 const icons = [Zap, Droplets, Package] as const;
+function periodLabel(first: string, last: string) {
+  if (first === last) return monthName(first);
+  const start =
+    first.slice(0, 4) === last.slice(0, 4)
+      ? monthName(first).replace(" " + first.slice(0, 4), "")
+      : monthName(first);
+  return start + " bis " + monthName(last);
+}
+
+// Keep consecutive months together without implying that gaps were included.
+function annualPeriod(months: string[]) {
+  const ranges: { first: string; last: string }[] = [];
+  for (const month of months) {
+    const previous = ranges.at(-1);
+    if (previous && monthDay(previous.last, 1, 1).startsWith(month)) previous.last = month;
+    else ranges.push({ first: month, last: month });
+  }
+  return ranges.map(({ first, last }) => periodLabel(first, last)).join(", ");
+}
+
 function materialBreakdown(report: MonthlyReport) {
-  const articles = report.materials.flatMap(({ metric, total }) =>
-    total !== null && total > 0 ? [{ id: metric.id, label: metric.label, total }] : [],
-  );
-  const visible: { id?: string; label: string; total: number }[] = articles
-    .slice(0, 2)
-    .sort((a, b) => b.total - a.total);
+  const missingPrice = report.materials.some((article) => article.missingPrice);
+  const articles = missingPrice
+    ? []
+    : report.materials.flatMap(({ metric, total }) =>
+        total !== null && total > 0 ? [{ id: metric.id, label: metric.label, total }] : [],
+      );
+  articles.sort((a, b) => b.total - a.total);
+  const visible: { id?: string; label: string; total: number }[] = articles.slice(0, 2);
   const rest = articles.slice(2);
   if (rest.length === 1) visible.push(rest[0]!);
   if (rest.length > 1)
@@ -41,9 +63,11 @@ function materialBreakdown(report: MonthlyReport) {
       ))}
       {!visible.length && (
         <p>
-          {report.values[2] === null
-            ? "Keine berechenbaren Daten"
-            : "Kein Sparpotential ermittelt"}
+          {missingPrice
+            ? "Preis fehlt"
+            : report.values[2] === null
+              ? "Keine berechenbaren Daten"
+              : "Kein Sparpotential ermittelt"}
         </p>
       )}
     </div>
@@ -68,22 +92,15 @@ export function SavingsTotal({
   onRange: (from: string, to: string) => void;
   onMonth: (month: string, meter?: "strom" | "wasser") => void;
 }) {
-  const { totals, total, annual, annualCount, annualBase, annualTotals } = overview(reports);
+  const { totals, total, annual, annualCount, annualBase, annualTotals, annualMonths } =
+    overview(reports);
   const first = reports[0]!.month,
     last = reports.at(-1)!.month;
   const best = reports
     .filter((r) => r.total !== null && r.total > 0)
     .sort((a, b) => b.total! - a.total!)[0];
   const partial = reports.some((r) => !r.complete);
-  const period =
-    first === last
-      ? monthName(first)
-      : monthName(first).replace(
-          first.slice(0, 4) === last.slice(0, 4) ? " " + first.slice(0, 4) : "",
-          "",
-        ) +
-        " bis " +
-        monthName(last);
+  const period = periodLabel(first, last);
   const amountTable = (
     title: string,
     heading: string,
@@ -178,10 +195,10 @@ export function SavingsTotal({
           }
           formula={
             annualBase === null ? (
-              "Für den gewählten Zeitraum liegen keine berechenbaren Beträge vor."
+              "0 vollständige, berechenbare Monate"
             ) : (
               <>
-                <b>{period} · Alle Standorte</b>
+                <b>{annualPeriod(annualMonths)} · Alle Standorte</b>
                 {amountTable(
                   "Summe für die Hochrechnung",
                   "Bereich",
@@ -238,7 +255,14 @@ export function SavingsTotal({
                         <button
                           type="button"
                           onClick={() => onMonth(r.month, i === 0 ? "strom" : "wasser")}
-                          aria-label={titles[i] + " · " + monthName(r.month) + " · " + euro(v) + " für alle Standorte anzeigen"}
+                          aria-label={
+                            titles[i] +
+                            " · " +
+                            monthName(r.month) +
+                            " · " +
+                            euro(v) +
+                            " für alle Standorte anzeigen"
+                          }
                         >
                           {euro(v)}
                         </button>
@@ -247,7 +271,10 @@ export function SavingsTotal({
                   ))}
                   <td>
                     <b>
-                      <Calculation title={monthName(r.month)} formula={add(r.values)}>
+                      <Calculation
+                        title={monthName(r.month)}
+                        formula={r.missingPrice ? "Preis fehlt" : add(r.values)}
+                      >
                         {euro(r.total)}
                       </Calculation>
                     </b>

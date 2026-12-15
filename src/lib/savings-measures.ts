@@ -116,12 +116,23 @@ export function suggestBundles(orders: OrderPlan[], quotes: ShippingQuote[]) {
       if (missing) { results.push({ status: "incomplete" as const, orders: c, quantity, windowStart, windowEnd }); continue; }
       if (quantity > quote!.max_quantity!) continue;
       const separate = c.reduce((s, o) => s + o.separate_shipping_cost!, 0);
-      // The hub site receives the shared delivery; its own distribution cost does not apply.
-      const hub = c.reduce((a, b) => (b.distribution_cost! > a.distribution_cost! ? b : a));
-      const distribution = c.filter(o => o !== hub).reduce((s, o) => s + o.distribution_cost!, 0);
+      // The entire receiving site is exempt, including its other orders.
+      const bySite = new Map<string, number>();
+      for (const order of c) {
+        bySite.set(order.branch_id, (bySite.get(order.branch_id) ?? 0) + order.distribution_cost!);
+      }
+      const [hub] = [...bySite].reduce((a, b) => (b[1] > a[1] ? b : a));
+      const distribution = c
+        .filter((o) => o.branch_id !== hub)
+        .reduce((s, o) => s + o.distribution_cost!, 0);
       const saving = separate - (quote!.shared_shipping_cost! + distribution);
       if (saving > 0.005) results.push({ status: "saving" as const, orders: c, quantity, windowStart, windowEnd,
-        hub: hub.branch_id, separate, shared: quote!.shared_shipping_cost!, distribution, saving });
+          hub,
+          separate,
+          shared: quote!.shared_shipping_cost!,
+          distribution,
+          saving,
+        });
     }
   }
   return results;

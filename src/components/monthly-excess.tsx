@@ -1,17 +1,16 @@
 import { money } from "@/lib/savings-overview";
+import { operand } from "@/lib/calculation-format";
 import { countedUnit } from "@/lib/material-unit";
 import { priceNumber } from "@/lib/utility-prices";
 import { MouseHint } from "@/components/ui/tooltip";
 import { countedBasis, type ComparisonSite } from "@/lib/site-comparison";
 
 const euros = new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" });
-const quantity = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 2 });
 const intensityFormat = new Intl.NumberFormat("de-DE", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
 const percent = new Intl.NumberFormat("de-DE", { style: "percent", maximumFractionDigits: 1 });
-const precise = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 5 });
 
 export function MonthlyExcess({
   consumptionLabel,
@@ -39,27 +38,28 @@ export function MonthlyExcess({
   size: number;
 }) {
   const displayAmount = (value: number) =>
-    quantity.format(value) + " " + (isMaterial ? countedUnit(value, unit) : unit);
+    operand(value) + " " + (isMaterial ? countedUnit(value, unit) : unit);
   const rate = priceNumber(price);
   const ranked = peers
     .map((peer) => ({
       ...peer,
       usage: peer.amount / scale,
-      intensity: peer.amount / scale / peer.size,
+      intensity: peer.amount / peer.size / scale,
     }))
     .sort((a, b) => a.intensity - b.intensity);
   const best = ranked[0]!;
   const leaders = ranked.filter((peer) => peer.intensity === best.intensity);
   const isLeader = leaders.some((peer) => peer.id === site.id);
-  const own = actual / size;
+  const selected = ranked.find((peer) => peer.id === site.id);
+  const own = selected?.intensity ?? actual / size;
+  const expected = isLeader ? actual : best.intensity * size;
+  const excess = Math.max(0, actual - expected);
+  const monthly = excess < 1e-9 ? 0 : rate === null ? null : money(excess * rate);
   const difference =
-    best.intensity > 0
-      ? percent.format(own / best.intensity - 1)
-      : precise.format(own) + " " + countedUnit(own, unit);
+    expected > 0 ? percent.format(excess / expected) : operand(own) + " " + countedUnit(own, unit);
   const summary = isLeader
     ? "Niedrigster Verbrauch pro " + basis
     : site.name + " verbraucht " + difference + " mehr pro " + basis;
-  const selected = ranked.find((peer) => peer.id === site.id);
   const comparisonPair = selected && selected !== best ? [selected, best] : [best];
   const comparisonHint = (showPercentage: boolean) => (
     <div className="comparison-calculation">
@@ -70,8 +70,8 @@ export function MonthlyExcess({
             Verbrauch {peer.name} pro {basis}
           </b>
           <div>
-            {displayAmount(peer.usage)} ÷ {quantity.format(peer.size)}{" "}
-            {countedBasis(basis, peer.size)} ≈ {precise.format(peer.intensity)} {unit}/{basis}
+            {displayAmount(peer.usage)} ÷ {operand(peer.size)} {countedBasis(basis, peer.size)} ≈{" "}
+            {operand(peer.intensity)} {unit}/{basis}
           </div>
         </section>
       ))}
@@ -79,7 +79,7 @@ export function MonthlyExcess({
         <footer>
           {!isLeader && best.intensity > 0 && (
             <div>
-              {precise.format(own)} ÷ {precise.format(best.intensity)} × 100 % − 100 %
+              {operand(own)} ÷ {operand(best.intensity)} × 100 % − 100 %
             </div>
           )}
           <strong>{summary}</strong>
@@ -87,9 +87,6 @@ export function MonthlyExcess({
       )}
     </div>
   );
-  const expected = isLeader ? actual : best.intensity * size;
-  const excess = Math.max(0, actual - expected);
-  const monthly = excess === 0 ? 0 : rate === null ? null : money(excess * rate);
   return (
     <div className="monthly-excess">
       <div>
@@ -119,7 +116,7 @@ export function MonthlyExcess({
               </section>
               <section>
                 <b>
-                  Verbrauch {best.name} · auf {quantity.format(size)} {countedBasis(basis, size)}{" "}
+                  Verbrauch {best.name} · auf {operand(size)} {countedBasis(basis, size)}{" "}
                   umgerechnet
                 </b>
                 <div>{displayAmount(expected)}</div>
@@ -134,7 +131,7 @@ export function MonthlyExcess({
                 Mehrkosten
                 <strong>
                   {rate === null ? (
-                    excess === 0 ? (
+                    monthly === 0 ? (
                       euros.format(0)
                     ) : (
                       "Preis fehlt"
@@ -156,7 +153,7 @@ export function MonthlyExcess({
               {displayAmount(excess)}
               {rate !== null
                 ? " × " + price.replace(".", ",") + " €/" + countedUnit(1, unit)
-                : excess > 0
+                : monthly === null
                   ? " · Preis fehlt"
                   : ""}
             </small>
@@ -170,7 +167,7 @@ export function MonthlyExcess({
             {isLeader
               ? "Niedrigster Verbrauch"
               : best.intensity === 0
-                ? precise.format(own) + " " + countedUnit(own, unit) + " mehr"
+                ? operand(own) + " " + countedUnit(own, unit) + " mehr"
                 : difference + " höherer Verbrauch"}
           </strong>
         </MouseHint>

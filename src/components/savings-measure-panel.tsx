@@ -9,6 +9,8 @@ import {
   suggestBundles,
 } from "@/lib/savings-measures";
 import { savingsDay } from "@/lib/savings";
+import { operand, unitPrice } from "@/lib/calculation-format";
+import { money } from "@/lib/savings-overview";
 
 const number = (v: number) => v.toLocaleString("de-DE", { maximumFractionDigits: 4 });
 const euros = (v: number) => v.toLocaleString("de-DE", { style: "currency", currency: "EUR" });
@@ -62,7 +64,7 @@ export function SavingsMeasurePanel({ company }: { company: string }) {
           result={number(r.percent) + " % teurer"}
           caption={"je " + r.unit}
         >
-          ({number(r.after)} ÷ {number(r.before)} − 1) × 100 %. Vergleich vom {date(r.from)} bis{" "}
+          ({operand(r.after)} ÷ {operand(r.before)} − 1) × 100 %. Vergleich vom {date(r.from)} bis{" "}
           {date(r.to)}. Packungsgröße und Preis prüfen.
         </Advice>
       ))}
@@ -75,13 +77,13 @@ export function SavingsMeasurePanel({ company }: { company: string }) {
             Array.from(new Set(r.orders.map((o) => site(o.branch_id)))).join(" und ")
           }
           info={r.orders[0]?.supplier + " · " + date(r.windowStart) + " bis " + date(r.windowEnd)}
-          result={r.status === "saving" ? euros(r.saving!) : "Angebot fehlt"}
+          result={r.status === "saving" ? euros(money(r.saving)) : "Angebot fehlt"}
           caption="mögliche Ersparnis"
         >
           {r.status === "saving" ? (
             <>
-              Einzelversand {euros(r.separate!)} − Sammelversand {euros(r.shared!)} − Verteilung{" "}
-              {euros(r.distribution!)}. Lieferung an {site(r.hub!)} prüfen.
+              Einzelversand {unitPrice(r.separate)} − Sammelversand {unitPrice(r.shared)} −
+              Verteilung {unitPrice(r.distribution)}. Lieferung an {site(r.hub)} prüfen.
             </>
           ) : (
             "Versandangebot und Verteilkosten ergänzen."
@@ -107,10 +109,10 @@ export function SavingsMeasurePanel({ company }: { company: string }) {
             number(r.bestUnitPrice) +
             " € inkl. Versand."
           }
-          result={euros(r.lastSaving)}
+          result={euros(money(r.lastSaving))}
           caption="mögliche Ersparnis"
         >
-          {number(r.lastQuantity)} × ({number(r.unitPrice)} € − {number(r.bestUnitPrice)} €) bei
+          {operand(r.lastQuantity)} × ({operand(r.unitPrice)} € − {operand(r.bestUnitPrice)} €) bei
           gleicher Menge wie beim letzten Einkauf, netto inkl. Versand.
         </Advice>
       ))}
