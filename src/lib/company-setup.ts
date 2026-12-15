@@ -326,6 +326,9 @@ export function resolveInitialCompanySetup(
   const draftBranches = parseDraftBranches(plan ? plan["drafts"] : stored);
   const branches = mergePersistedAndDraftBranches(dbBranches, draftBranches, plannedBranchCount);
   const regions = setupRow.use_regional_managers ? normalizeRegions(plan?.["regions"], branches) : [];
+  // The old two-flag setup could show one region and "Ja" without a saved plan.
+  // A standalone "Ja" with zero regions is an independent choice and must survive.
+  const legacyPreset = setupRow.setup_completed && !plan && setupRow.use_regional_managers;
   const storedMetrics = parseStoredMetricConfig(setupRow.metric_config);
   const metrics =
     industry || storedMetrics || dbMaterials.length > 0
@@ -339,10 +342,10 @@ export function resolveInitialCompanySetup(
     companyName: company.name,
     industry,
     plannedBranchCount,
-    useRegionalManagers: Boolean(setupRow.use_regional_managers),
+    useRegionalManagers: setupRow.setup_completed ? regions.length > 0 : Boolean(setupRow.use_regional_managers),
     regions,
     setupRevision: setupRow.updated_at,
-    useBranchManagers: Boolean(setupRow.use_branch_managers),
+    useBranchManagers: !legacyPreset && Boolean(setupRow.use_branch_managers),
     otherCapacityLabel: typeof setupRow.other_capacity_label === "string" ? setupRow.other_capacity_label : "",
     branches,
     metrics,
@@ -417,7 +420,7 @@ export async function loadCompanySetup(companyId: string, fallbackName: string):
   );
 }
 
-function serializeBranchPlan(branches: CompanySetupBranch[], regions: CompanyRegion[] = []): NonNullable<Json> {
+function serializeBranchPlan(branches: CompanySetupBranch[], regions?: CompanyRegion[]): NonNullable<Json> {
   const drafts = branches
     .filter((b) => !b.persisted)
     .map((b) => ({
@@ -428,8 +431,8 @@ function serializeBranchPlan(branches: CompanySetupBranch[], regions: CompanyReg
       area: b.area,
       counts: b.counts,
     }));
-  // Keep the original format for companies without regions. Never duplicate saved branch data.
-  return regions.length ? { drafts, regions: normalizeRegions(regions, branches) } : drafts;
+  // An explicit empty plan distinguishes a saved zero from the old array-only format.
+  return regions ? { drafts, regions: normalizeRegions(regions, branches) } : drafts;
 }
 
 export async function saveCompanyStep1(
@@ -744,7 +747,7 @@ export async function saveCompanyStep3Complete(
       use_regional_managers: state.useRegionalManagers,
       use_branch_managers: state.useBranchManagers,
       other_capacity_label: state.otherCapacityLabel,
-      branch_drafts: serializeBranchPlan(state.branches, state.regions),
+      branch_drafts: serializeBranchPlan(state.branches, state.regions ?? []),
       metric_config: metricConfig,
       current_step: 3,
       setup_completed: true,
