@@ -1,10 +1,12 @@
 import { MetricItemEditor, useItemDrafts } from "@/components/metric-item-editor";
 import { useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { MaterialPriceFields, UtilityPriceFields } from "@/components/utility-price-fields";
 import { changeMaterialUnit, enableMetricGroups } from "@/lib/setup";
 import { postalOptions, resolvedPostalCode } from "@/lib/postal-codes";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SettingsHeader } from "@/components/settings-header";
+import { CompanyRegionFields, CountControl, useRegionPlan } from "@/components/company-region-fields";
 import { CompanyOrganizationPreview } from "@/components/company-organization-preview";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
@@ -19,6 +21,7 @@ import {
   Layers,
   LogOut,
   MapPin,
+  Network,
   Package,
   Plus,
   Sparkles,
@@ -79,15 +82,16 @@ export function CompanySetupWizard({
   // Step 1 local form state
   const [name, setName] = useState(state.companyName);
   const [industry, setIndustry] = useState(state.industry);
-  const [branchCountInput, setBranchCountInput] = useState(
-    state.plannedBranchCount ? String(state.plannedBranchCount) : "",
-  );
+  const plan = useRegionPlan(state);
+  const branchCountInput = plan.branchInput;
   const [useRegional, setUseRegional] = useState(state.useRegionalManagers);
   const [useBranchManagers, setUseBranchManagers] = useState(state.useBranchManagers);
   const [step1Errors, setStep1Errors] = useState<Partial<Record<"name" | "industry" | "branches", string>>>({});
 
   // Step 2 local form state
   const [branches, setBranches] = useState<CompanySetupBranch[]>(state.branches);
+  // An extra card is not one of the planned slots, even if some slots are still unnamed.
+  const addedCards = useRef(new Set<string>());
   const [otherLabel, setOtherLabel] = useState(state.otherCapacityLabel);
   const [plannedCount, setPlannedCount] = useState<number>(state.plannedBranchCount ?? Math.max(1, state.branches.length));
   const [step2Errors, setStep2Errors] = useState<Record<string, Record<string, string>>>({});
@@ -132,7 +136,6 @@ export function CompanySetupWizard({
     if (state === lastSectionSave.current) return;
     setName(state.companyName);
     setIndustry(state.industry);
-    setBranchCountInput(state.plannedBranchCount ? String(state.plannedBranchCount) : "");
     setUseRegional(state.useRegionalManagers);
     setUseBranchManagers(state.useBranchManagers);
     setBranches(state.branches);
@@ -151,6 +154,11 @@ export function CompanySetupWizard({
     setStep(target);
   };
 
+  const clearCompanyFeedback = () => {
+    setSaveError("");
+    setStatusMessage("");
+  };
+
   const submitStep1 = async (event: FormEvent) => {
     event.preventDefault();
     if (saving) return;
@@ -158,7 +166,7 @@ export function CompanySetupWizard({
     setStep1Errors(errs);
     setSaveError("");
     setStatusMessage("");
-    if (Object.keys(errs).length > 0) return;
+    if (Object.keys(errs).length > 0 || (state.setupCompleted && plan.error)) return;
 
     setSaving(true);
     try {
@@ -166,14 +174,19 @@ export function CompanySetupWizard({
         name: name.trim(),
         industry,
         plannedBranchCount: Number(branchCountInput.trim()),
-        useRegionalManagers: useRegional,
+        useRegionalManagers: state.setupCompleted ? plan.regions.length > 0 : useRegional,
+        ...(state.setupCompleted && { organization: { branches: plan.branches, regions: plan.regions } }),
         useBranchManagers,
       });
       onStateChange(next);
       setBranches(next.branches);
       setPlannedCount(next.plannedBranchCount ?? next.branches.length);
-      if (!next.metrics) setMetrics(enableMetricGroups(defaultMetrics(next.industry)));
-      setStep(2);
+      if (state.setupCompleted) {
+        setStatusMessage("Änderungen gespeichert.");
+      } else {
+        if (!next.metrics) setMetrics(enableMetricGroups(defaultMetrics(next.industry)));
+        setStep(2);
+      }
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : "Die Unternehmensdaten konnten nicht gespeichert werden.");
     } finally {
@@ -217,11 +230,13 @@ export function CompanySetupWizard({
       // Keep the new database ID even if the separate settings update needs a retry.
       setBranches(next);
       // A second new card can still be an unsaved draft. Don't count it as a new location.
+      const planned = (state.plannedBranchCount ?? 0) + (addedCards.current.has(branch.id) ? 1 : 0);
       const savedCount = state.setupCompleted
-        ? Math.max(next.filter(item => item.persisted).length, Math.min(state.plannedBranchCount ?? 0, plannedCount))
+        ? Math.max(next.filter(item => item.persisted).length, Math.min(planned, plannedCount))
         : plannedCount;
       if (state.setupCompleted) {
         await saveBranchSettings(state, savedCount, otherLabel);
+        addedCards.current.delete(branch.id);
       }
       void queryClient.invalidateQueries({
         queryKey: ["comparison-settings"],
@@ -238,7 +253,9 @@ export function CompanySetupWizard({
   };
 
   const addBranchCard = () => {
-    const nextBranches: CompanySetupBranch[] = [...branches, { ...emptyBranch(), persisted: false }];
+    const draft = { ...emptyBranch(), persisted: false };
+    if (state.setupCompleted) addedCards.current.add(draft.id);
+    const nextBranches: CompanySetupBranch[] = [...branches, draft];
     setBranches(nextBranches);
     setPlannedCount(nextBranches.length);
     setStatusMessage("");
@@ -248,6 +265,7 @@ export function CompanySetupWizard({
   const removeBranchCard = (id: string) => {
     const target = branches.find((b) => b.id === id);
     if (!target || target.persisted) return;
+    addedCards.current.delete(id);
     const nextBranches = branches.filter((b) => b.id !== id);
     setBranches(nextBranches);
     setPlannedCount(Math.min(plannedCount, nextBranches.length));
@@ -447,7 +465,10 @@ export function CompanySetupWizard({
             </header>
           )}
 
-          <form className="setup-form" onSubmit={submitStep1} noValidate>
+          <form className="setup-form" onSubmit={submitStep1} noValidate
+            onChange={clearCompanyFeedback} onClick={event => {
+              if ((event.target as Element).closest("button[type=button]")) clearCompanyFeedback();
+            }}>
             <div className="form-fields">
               <div className="form-row">
                 <Building2 className="field-icon" />
@@ -479,7 +500,7 @@ export function CompanySetupWizard({
               <div className="form-row">
                 <Layers className="field-icon" />
                 <label htmlFor="tnc-industry">
-                  Branche /<br />Unternehmensart <span className="required">*</span>
+                  Branche{!state.setupCompleted && <> /<br />Unternehmensart</>} <span className="required">*</span>
                 </label>
                 <div className="field-control">
                   <select
@@ -503,63 +524,90 @@ export function CompanySetupWizard({
                 </div>
               </div>
 
-              <div className="form-row">
-                <MapPin className="field-icon" />
-                <label htmlFor="tnc-branches">
-                  Anzahl Ihrer Standorte <span className="required">*</span>
-                </label>
-                <div className="field-control">
-                  <input
-                    id="tnc-branches"
-                    type="number"
-                    min="1"
-                    step="1"
-                    placeholder="z. B. 3"
-                    value={branchCountInput}
-                    disabled={saving}
-                    onChange={(e) => {
-                      setBranchCountInput(e.target.value);
-                      setStep1Errors((p) => ({ ...p, branches: "" }));
-                    }}
-                    aria-invalid={!!step1Errors.branches}
-                  />
-                  {step1Errors.branches && <p className="field-error">{step1Errors.branches}</p>}
-                </div>
-              </div>
+              {state.setupCompleted ? (
+                <>
+                  <div className="form-row">
+                    <MapPin className="field-icon" />
+                    <label htmlFor="tnc-branches">Anzahl der Standorte</label>
+                    <div className="field-control">
+                      <CountControl
+                        id="tnc-branches" label="Anzahl der Standorte" value={plan.branchInput}
+                        min={plan.minimum} max={plan.maximum} disabled={saving} onChange={plan.changeBranches}
+                      />
+                    </div>
+                  </div>
+                  <div className="form-row">
+                    <Network className="field-icon" />
+                    <label htmlFor="tnc-regions">Anzahl der Regionalleitungen</label>
+                    <div className="field-control">
+                      <CountControl
+                        id="tnc-regions" label="Anzahl der Regionalleitungen" value={plan.regionInput}
+                        min={0} max={plan.branches.length} disabled={saving} onChange={plan.changeRegions}
+                      />
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="form-row">
+                    <MapPin className="field-icon" />
+                    <label htmlFor="tnc-branches">
+                      Anzahl Ihrer Standorte <span className="required">*</span>
+                    </label>
+                    <div className="field-control">
+                      <input
+                        id="tnc-branches"
+                        type="number"
+                        min="1"
+                        step="1"
+                        placeholder="z. B. 3"
+                        value={branchCountInput}
+                        disabled={saving}
+                        onChange={(e) => {
+                          plan.changeBranches(e.target.value);
+                          setStep1Errors((p) => ({ ...p, branches: "" }));
+                        }}
+                        aria-invalid={!!step1Errors.branches}
+                      />
+                      {step1Errors.branches && <p className="field-error">{step1Errors.branches}</p>}
+                    </div>
+                  </div>
 
-              <div className="form-row">
-                <Users className="field-icon" />
-                <span className="field-label" id="tnc-regional-label">
-                  Möchten Sie<br />Regionalleitungen einsetzen?
-                </span>
-                <div className="segmented" role="group" aria-labelledby="tnc-regional-label">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    disabled={saving}
-                    aria-pressed={useRegional}
-                    className={useRegional ? "selected" : ""}
-                    onClick={() => setUseRegional(true)}
-                  >
-                    {useRegional ? <Check /> : <span className="radio-dot" />}Ja
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    disabled={saving}
-                    aria-pressed={!useRegional}
-                    className={!useRegional ? "selected" : ""}
-                    onClick={() => setUseRegional(false)}
-                  >
-                    {!useRegional ? <Check /> : <span className="radio-dot" />}Nein
-                  </Button>
-                </div>
-              </div>
+                  <div className="form-row">
+                    <Users className="field-icon" />
+                    <span className="field-label" id="tnc-regional-label">
+                      Möchten Sie<br />Regionalleitungen einsetzen?
+                    </span>
+                    <div className="segmented" role="group" aria-labelledby="tnc-regional-label">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        disabled={saving}
+                        aria-pressed={useRegional}
+                        className={useRegional ? "selected" : ""}
+                        onClick={() => setUseRegional(true)}
+                      >
+                        {useRegional ? <Check /> : <span className="radio-dot" />}Ja
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        disabled={saving}
+                        aria-pressed={!useRegional}
+                        className={!useRegional ? "selected" : ""}
+                        onClick={() => setUseRegional(false)}
+                      >
+                        {!useRegional ? <Check /> : <span className="radio-dot" />}Nein
+                      </Button>
+                    </div>
+                  </div>
+                </>
+              )}
 
               <div className="form-row">
                 <Users className="field-icon" />
                 <span className="field-label" id="tnc-branchmgr-label">
-                  Möchten Sie<br />Standortleitungen einsetzen?
+                  {!state.setupCompleted && <>Möchten Sie<br /></>}Standortleitungen einsetzen?
                 </span>
                 <div className="segmented" role="group" aria-labelledby="tnc-branchmgr-label">
                   <Button
@@ -586,6 +634,14 @@ export function CompanySetupWizard({
               </div>
             </div>
 
+            {state.setupCompleted && (
+              <CompanyRegionFields
+                disabled={saving}
+                plan={plan}
+                onEdit={clearCompanyFeedback}
+              />
+            )}
+
             {saveError && (
               <p className="field-error" role="alert">
                 {saveError}
@@ -593,10 +649,14 @@ export function CompanySetupWizard({
             )}
 
             {state.setupCompleted ? (
-              <div className="mt-8 flex justify-center">
+              <div className="org-save">
                 <Button variant="gold" type="submit" disabled={saving} aria-busy={saving}>
-                  Speichern
+                  {saving ? "Wird gespeichert …" : "Speichern"}
                 </Button>
+                {statusMessage && <p role="status">{statusMessage}</p>}
+                {statusMessage && state.branches.some(branch => !branch.persisted) && (
+                  <Link to="/filialen" className="underline">Geplante Standorte bearbeiten</Link>
+                )}
               </div>
             ) : (
               <Button variant="gold" className="setup-submit" type="submit" disabled={saving}>
@@ -611,11 +671,7 @@ export function CompanySetupWizard({
           </form>
 
           {state.setupCompleted ? (
-            <CompanyOrganizationPreview
-              branchCount={Number(branchCountInput)}
-              regional={useRegional}
-              branchManagers={useBranchManagers}
-            />
+            <CompanyOrganizationPreview plan={plan} branchManagers={useBranchManagers} />
           ) : (
             <div className="process-steps">
               {processSteps.map((ps, index) => (
