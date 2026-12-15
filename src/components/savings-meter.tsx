@@ -189,7 +189,14 @@ export function SavingsMeter({
                     }
                   >
                     <td>{p.site.name}</td>
-                    <td>{quantity(p.amount)}</td>
+                    <td>
+                      {quantity(p.amount)}
+                      {p.measured && p.reason && (
+                        <small>
+                          {dateLabel(p.measured.from)} bis {dateLabel(p.measured.to)}
+                        </small>
+                      )}
+                    </td>
                     <td>{p.size > 0 ? num(p.size) + (water ? "" : " m²") : "–"}</td>
                     <td>
                       <Calculation
@@ -234,6 +241,12 @@ export function SavingsMeter({
             <p className="sp-muted">
               * Außerhalb des Vergleichs.{" "}
               {peers.length ? "Ablesezeitraum oder Bezugsgröße prüfen." : compare}
+              {peers.length > 1 && report.period && !comparisonNote(report.period) && (
+                <>
+                  {" "}
+                  Vergleich vom {dateLabel(report.period.from)} bis {dateLabel(report.period.to)}.
+                </>
+              )}
             </p>
           )}
           <p>

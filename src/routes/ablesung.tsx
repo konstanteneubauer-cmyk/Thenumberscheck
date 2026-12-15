@@ -313,6 +313,7 @@ function ReaderPage() {
           <div hidden={tab !== "capture"}>
             <ReadingForm
               key={workspace.branch.id}
+              companyId={workspace.company.id}
               branchId={workspace.branch.id}
               materials={workspace.materials}
               draft={draft}

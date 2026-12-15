@@ -1,4 +1,5 @@
 import type { SavingsReading } from "./savings-overview";
+import { countedUnit } from "./material-unit";
 import { recordLevel, type StockLevel } from "./stock-levels";
 import { savingsDay, type Meter } from "./savings";
 
@@ -6,12 +7,12 @@ type ReadingPlan = {
   weekday: number;
   strom: boolean;
   wasser: boolean;
-  materials: readonly { id: string; label: string }[];
+  materials: readonly { id: string; label: string; unit: string }[];
 };
 
 type WeeklySource = {
   points: readonly SavingsReading[];
-  stocks: ReadonlyMap<string, ReadonlyMap<string, StockLevel<unknown>>>;
+  stocks: ReadonlyMap<string, ReadonlyMap<string, StockLevel<{ unit: string }>>>;
 };
 
 type MeterSeries = Map<number, Set<number>>;
@@ -105,6 +106,7 @@ export function weeklyReadings(
     const wasser = plan.wasser ? water.received : null;
     const stocks = source.stocks.get(id);
     const conflicts = new Map<string, string>();
+    const changedUnits = new Map<string, string>();
     const outstanding = plan.materials.filter((item) => {
       const level = stocks?.get(item.id);
       const day = level && savingsDay(new Date(level.time));
@@ -115,7 +117,12 @@ export function weeklyReadings(
         const issueDay = savingsDay(new Date(count.time));
         if (issueDay > (conflicts.get(item.id) ?? "")) conflicts.set(item.id, issueDay);
       }
-      return !day || day < due || day > today || level?.reading === null;
+      if (!day || day < due || day > today || !level?.reading) return true;
+      if (countedUnit(1, level.reading.unit) !== countedUnit(1, item.unit)) {
+        changedUnits.set(item.id, level.reading.unit);
+        return true;
+      }
+      return false;
     });
     const issues = { strom: electricity.issues, wasser: water.issues, stocks: conflicts };
     const review = {
@@ -126,9 +133,13 @@ export function weeklyReadings(
     const missing = [
       ...(strom === false ? ["Strom"] : []),
       ...(wasser === false ? ["Wasser"] : []),
-      ...outstanding.map((item) =>
-        (conflicts.get(item.id) ?? "") >= due ? item.label + " prüfen" : item.label,
-      ),
+      ...outstanding.map((item) => {
+        if ((conflicts.get(item.id) ?? "") >= due) return item.label + " prüfen";
+        const previous = changedUnits.get(item.id);
+        return previous
+          ? `${item.label} (bisher ${previous}, jetzt in ${item.unit} erneut zählen)`
+          : item.label;
+      }),
     ];
     return {
       id,

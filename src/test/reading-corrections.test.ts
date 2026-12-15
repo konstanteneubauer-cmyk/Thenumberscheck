@@ -21,7 +21,6 @@ vi.mock("@/integrations/supabase/client", () => ({
 }));
 vi.mock("@/lib/live-reading", () => ({
   latestReceived: db.latest,
-  nextReadingId: async () => "new",
 }));
 
 const original = {
@@ -81,6 +80,7 @@ it("rechecks the corrected previous value at submit time", async () => {
   db.latest.mockResolvedValue({ ...original, value: 150 });
   await expect(
     saveReaderReading({
+      nextVersion: "",
       previousId: original.id,
       previousVersion: readingVersion(original),
       branchId: "branch",
@@ -116,8 +116,13 @@ it.each([null, original])(
   "passes the verified baseline to the checked insert (%j)",
   async (prior) => {
     db.latest.mockResolvedValue(prior);
-    db.rpc.mockResolvedValueOnce({ data: "new", status: 200, error: null });
+    db.rpc.mockImplementationOnce(async (_name, args) => ({
+      data: args.p_reading.id,
+      status: 200,
+      error: null,
+    }));
     await saveReaderReading({
+      nextVersion: "",
       previousId: prior?.id ?? null,
       previousVersion: readingVersion(prior),
       branchId: "branch",
@@ -130,7 +135,9 @@ it.each([null, original])(
     });
     expect(db.rpc).toHaveBeenCalledExactlyOnceWith("tnc_insert_checked_reading", {
       p_reading: expect.objectContaining({
-        id: "new",
+        id: expect.any(String),
+        expected_next: null,
+        confirm_reset: false,
         value: 128,
         branch_id: "branch",
         recorded_at: "2026-12-14T05:00:00.000Z",

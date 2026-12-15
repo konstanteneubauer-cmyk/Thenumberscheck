@@ -3,7 +3,7 @@ import { postalOptions, resolvedPostalCode } from "./postal-codes";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database, Json, TablesUpdate } from "@/integrations/supabase/types";
 import { industries } from "./demo";
-import { normalizeRegions, type CompanyRegion } from "./company-regions";
+import { fitRegionPlan, normalizeRegions, type CompanyRegion } from "./company-regions";
 import {
   branchNumberInput,
   defaultMetrics,
@@ -280,6 +280,14 @@ function parseStoredMetricConfig(raw: unknown): CompanySetupMetricConfig | null 
   };
 }
 
+function materialKey(item: { name: string; unit: string }) {
+  return JSON.stringify([item.name.trim(), item.unit.trim()]).toLocaleLowerCase("de-DE");
+}
+
+function hasMaterialPrice({ tariff }: CompanySetupMetricItem) {
+  return Boolean(tariff && (tariff.standard || Object.values(tariff.branches).some(Boolean)));
+}
+
 export function mergeMaterialsIntoMetrics(
   industry: string,
   storedConfig: CompanySetupMetricConfig | null,
@@ -293,28 +301,40 @@ export function mergeMaterialsIntoMetrics(
       }
     : defaultMetrics(industry || industries[0]!);
 
-  const matchedMaterialIds = new Set<string>();
-
+  const byId = new Map(dbMaterials.map((m) => [m.id, m]));
+  const byKey = new Map(dbMaterials.map((m) => [materialKey(m), m]));
+  // An unbound suggestion may precede the actual saved article. Resolve identities
+  // before applying database activity, so a suggestion cannot take over its price.
+  const matched = new Map<string, CompanySetupMetricItem>();
   for (const item of base.items) {
-    const match =
-      (item.materialId ? dbMaterials.find((m) => m.id === item.materialId) : undefined) ??
-      dbMaterials.find(
-        (m) =>
-          !matchedMaterialIds.has(m.id) &&
-          m.name.trim().toLowerCase() === item.name.trim().toLowerCase() &&
-          m.unit.trim().toLowerCase() === item.unit.trim().toLowerCase(),
-      );
-    if (match) {
-      matchedMaterialIds.add(match.id);
-      item.materialId = match.id;
-      item.name = match.name;
-      item.unit = match.unit;
-      item.active = match.active;
+    const key = materialKey(item);
+    const match = byId.get(item.materialId ?? "") ?? byKey.get(key);
+    const identity = match?.id ?? (item.materialId || key);
+    const existing = matched.get(identity);
+    // Older configurations can even contain the same ID twice. For equally
+    // specific matches, prefer the row with the saved tariff.
+    if (!existing) {
+      matched.set(identity, item);
+      continue;
     }
+    const linked = item.materialId === identity;
+    const previousLinked = existing.materialId === identity;
+    const preferNew =
+      linked !== previousLinked ? linked : hasMaterialPrice(item) && !hasMaterialPrice(existing);
+    const keep = preferNew ? item : existing;
+    const other = preferNew ? existing : item;
+    if (other.pastPrices && linked && previousLinked)
+      keep.pastPrices = { ...other.pastPrices, ...keep.pastPrices };
+    matched.set(identity, keep);
   }
+  base.items = [...matched].map(([id, item]) => {
+    const match = byId.get(id);
+    if (!match) return item;
+    return { ...item, materialId: id, name: match.name, unit: match.unit, active: match.active };
+  });
 
   for (const material of dbMaterials) {
-    if (matchedMaterialIds.has(material.id)) continue;
+    if (matched.has(material.id)) continue;
     base.items.push({
       id: `mat-${material.id}`,
       group: "betriebsmittel",
@@ -728,14 +748,18 @@ export async function saveCompanyStep2Draft(
   };
 }
 
+export function previewBranchRemoval(state: CompanySetupState, id: string) {
+  const branches = state.branches.filter((item) => item.id !== id);
+  return { branches, ...fitRegionPlan(state.regions, branches, id) };
+}
+
 // A confirmed removal only changes the saved plan. Unsaved fields on other
 // cards stay in the form and existing locations cannot be removed here.
 export async function removePlannedBranch(state: CompanySetupState, id: string) {
   const removed = state.branches.find((item) => item.id === id);
   if (!removed || removed.persisted || state.branches.length <= 1) throw new Error(setupConflict);
-  const branches = state.branches.filter((item) => item.id !== id);
+  const { branches, regions } = previewBranchRemoval(state, id);
   await checkRemainingBranches(state, branches);
-  const regions = normalizeRegions(state.regions, branches);
   const setupRevision = await writeSetup(
     state,
     {
@@ -936,7 +960,13 @@ export function withMetricSection(
     ...base.items.filter((item) => item.group !== section),
     ...source.items.filter((item) => item.group === section),
   ];
-  return { ...base, groups, items };
+  // The industry-specific suggestions belong to the Zusatzartikel section.
+  return {
+    ...base,
+    groups,
+    items,
+    industry: section === "zusatz" ? source.industry : base.industry,
+  };
 }
 
 type MaterialChange = {
@@ -1035,13 +1065,15 @@ export async function saveCompanyStep3Complete(
 
   // Reject duplicate drafts even before sending. The server verifies again under lock.
   const seen = new Set<string>();
+  const ids = new Set<string>();
   for (const item of updatedItems) {
-    if (!item.materialId) continue;
-    const key = JSON.stringify([item.name.trim(), item.unit.trim()]).toLocaleLowerCase("de-DE");
-    if (seen.has(key)) {
+    // Inactive drafts can otherwise bind to an existing material on reload.
+    const key = materialKey(item);
+    if (seen.has(key) || (item.materialId && ids.has(item.materialId))) {
       throw new Error(`„${item.name}“ ist mit dieser Einheit bereits vorhanden.`);
     }
     seen.add(key);
+    if (item.materialId) ids.add(item.materialId);
   }
 
   const nextConfig = { ...config, groups: { ...config.groups }, items: updatedItems };

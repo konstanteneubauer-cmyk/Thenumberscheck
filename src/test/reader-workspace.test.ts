@@ -2,10 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const rpc = vi.hoisted(() => vi.fn());
 const insert = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/live-reading", () => ({ latestReceived: async () => null }));
 const updateUser = vi.hoisted(() => vi.fn());
 const getSession = vi.hoisted(() => vi.fn());
 vi.mock("@/integrations/supabase/client", () => ({
-  supabase: { rpc, auth: { updateUser, getSession }, from: () => ({ insert }) },
+  supabase: { rpc, auth: { updateUser, getSession } },
 }));
 
 import {
@@ -14,6 +15,7 @@ import {
   loadReaderWorkspace,
   ReaderRefreshError,
   saveReaderReading,
+  observedReadings,
   validateReaderPassword,
   validateReading,
 } from "@/lib/reader-workspace";
@@ -26,7 +28,13 @@ beforeEach(() => {
   vi.setSystemTime(new Date("2026-12-15T12:00:00Z"));
   vi.clearAllMocks();
   insert.mockResolvedValue({ error: null });
-  rpc.mockResolvedValue({ data: null, error: null });
+  rpc.mockImplementation(async (name, args) => {
+    if (name !== "tnc_insert_checked_reading") return { data: null, error: null };
+    expect(args.p_previous).toBeNull();
+    expect(args.p_reading).toMatchObject({ expected_next: null, confirm_reset: false });
+    const result = await insert(args.p_reading);
+    return { ...result, data: result.error ? null : args.p_reading.id };
+  });
   getSession.mockResolvedValue({ data: { session: { access_token: "reader-token" } } });
 });
 afterEach(() => {
@@ -54,10 +62,18 @@ describe("reader workspace rules", () => {
       note: "",
     };
     await expect(
-      saveReaderReading({ ...stock, recordedAt: "2025-10-31T22:59:59.999Z" }),
+      saveReaderReading({
+        ...observedReadings(),
+        ...stock,
+        recordedAt: "2025-10-31T22:59:59.999Z",
+      }),
     ).rejects.toThrow("14 Kalendermonate");
     expect(insert).not.toHaveBeenCalled();
-    await saveReaderReading({ ...stock, recordedAt: "2025-10-31T23:00:00Z" });
+    await saveReaderReading({
+      ...observedReadings(),
+      ...stock,
+      recordedAt: "2025-10-31T23:00:00Z",
+    });
     expect(insert).toHaveBeenCalledTimes(1);
   });
 
@@ -102,6 +118,7 @@ describe("reader workspace rules", () => {
 
   it("writes only the assigned branch with the fixed electricity unit", async () => {
     await saveReaderReading({
+      ...observedReadings(),
       branchId,
       readingType: "strom",
       materialId: null,
@@ -111,6 +128,8 @@ describe("reader workspace rules", () => {
       note: " Kontrolle ",
     });
     expect(insert).toHaveBeenCalledWith({
+      expected_next: null,
+      confirm_reset: false,
       id: expect.any(String),
       branch_id: branchId,
       material_id: null,
@@ -141,6 +160,7 @@ describe("reader workspace rules", () => {
         ["betriebsmittel", "kg"],
       ] as const) {
         await saveReaderReading({
+          ...observedReadings(),
           branchId,
           readingType,
           materialId: readingType === "betriebsmittel" ? materialId : null,
@@ -161,6 +181,7 @@ describe("reader workspace rules", () => {
     async (value) => {
       await expect(
         saveReaderReading({
+          ...observedReadings(),
           branchId,
           readingType: "strom",
           materialId: null,
@@ -176,6 +197,7 @@ describe("reader workspace rules", () => {
 
   it("uses the selected company material for material readings", async () => {
     await saveReaderReading({
+      ...observedReadings(),
       branchId,
       readingType: "betriebsmittel",
       materialId,
@@ -198,6 +220,7 @@ describe("reader workspace rules", () => {
     insert.mockResolvedValue({ error: { message: "row-level security" } });
     await expect(
       saveReaderReading({
+        ...observedReadings(),
         branchId,
         readingType: "wasser",
         materialId: null,
@@ -213,6 +236,7 @@ describe("reader workspace rules", () => {
     insert.mockResolvedValue({ error: { message: "new row violates row-level security policy" } });
     await expect(
       saveReaderReading({
+        ...observedReadings(),
         branchId: "99999999-9999-4999-8999-999999999999",
         readingType: "strom",
         materialId: null,

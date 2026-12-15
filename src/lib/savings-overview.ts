@@ -144,11 +144,15 @@ function materialReport(
     const { leader } = usage;
     const conflict = conflicts.has(price.site.id);
     const period = conflict ? null : row.measured;
-    const elapsed = period
-      ? (Date.parse(period.last.recorded_at) - Date.parse(period.first.recorded_at)) / 86400000
+    // A common comparison may end earlier than the site's latest count.
+    // Use this site's own full interval for stock reach, not its peers' cutoff.
+    const own = conflict ? null : (row.original ?? period);
+    const elapsed = own
+      ? (Date.parse(own.last.recorded_at) - Date.parse(own.first.recorded_at)) / 86400000
       : 0;
     const stock = stocks.get(price.site.id);
-    const amount = period && elapsed > 0 ? period.amount : null;
+    const amount = period?.amount ?? null;
+    const reachAmount = own && elapsed > 0 ? own.amount : null;
     // Only the units still needed at the benchmark can also benefit from a cheaper price.
     const excess =
       leader && usage.peers.includes(row) && amount !== null
@@ -156,15 +160,21 @@ function materialReport(
         : null;
     const expected = amount !== null && excess !== null ? decimalSum([amount, -excess]) : null;
     const remaining = expected ?? amount;
-    const consumption =
-      excess !== null && price.rate !== null ? money(decimalProduct(excess, price.rate)) : null;
+    // Round the combined difference once. Allocate any residual cent to the
+    // price component so that the two dashboard entries add up to this total.
+    const rawUsage =
+      excess !== null && price.rate !== null ? decimalProduct(excess, price.rate) : null;
+    const rawPrice =
+      remaining !== null && price.delta !== null ? decimalProduct(remaining, price.delta) : null;
+    const saving =
+      rawUsage === null && rawPrice === null
+        ? null
+        : money(decimalSum([rawUsage ?? 0, rawPrice ?? 0]));
+    const consumption = rawUsage === null ? null : money(rawUsage);
     const purchase =
-      remaining !== null && price.delta !== null
-        ? money(decimalProduct(remaining, price.delta))
-        : null;
-    const saving = sumKnown([consumption, purchase]);
+      rawPrice === null || saving === null ? null : decimalSum([saving, -(consumption ?? 0)]);
     const reach =
-      stock?.value === 0 ? 0 : stock && amount ? (stock.value * elapsed) / amount : null;
+      stock?.value === 0 ? 0 : stock && reachAmount ? (stock.value * elapsed) / reachAmount : null;
     return {
       ...price,
       unit,
@@ -180,7 +190,12 @@ function materialReport(
       excess,
       consumption,
       purchase,
+      unrounded:
+        rawUsage !== null && rawPrice !== null && purchase !== money(rawPrice)
+          ? { consumption: rawUsage, purchase: rawPrice }
+          : null,
       days: elapsed,
+      reachAmount,
       amount,
       saving,
       reach,

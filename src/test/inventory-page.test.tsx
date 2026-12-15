@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const conflictAt = vi.hoisted(() => vi.fn<(site: string) => boolean>());
 const stockTime = vi.hoisted(() => vi.fn<(site: string) => string>());
 const fractional = vi.hoisted(() => vi.fn<() => boolean>());
+const forecast = vi.hoisted(() => vi.fn<() => boolean>());
 
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, search }: { children: ReactNode; search: { artikel: string } }) => (
@@ -41,37 +42,52 @@ vi.mock("@/lib/company-readings", () => ({
     ],
   }),
   loadSiteReadings: async (site: string) => ({
-    readings: [
-      ...(conflictAt(site)
-        ? [
-            {
-              id: "other",
-              recorded_at: "2026-12-05T11:00:00+01:00",
-              material_id: "soap",
-              material_name: "Seife",
-              value: 99,
-              unit: "Flasche",
-            },
-          ]
-        : []),
-      ...[
-        ["bags", 9, "Paket"],
-        ["paper", 10, "Packung"],
-      ].map(([material_id, value, unit]) => ({
-        material_id,
-        value,
-        unit,
-        recorded_at: stockTime(site),
-      })),
-      ...["2026-12-05", "2026-11-05"].map((day, i) => ({
-        id: day,
-        recorded_at: day + "T10:00:00Z",
-        material_id: "soap",
-        material_name: "Seife",
-        value: fractional() ? 0.5 : i ? 7 : site === "nord" ? 4 : site === "ost" ? 2 : 0,
-        unit: fractional() ? "Liter" : "Flasche",
-      })),
-    ],
+    readings: forecast()
+      ? [
+          ["bags", "Paket", 80, 10],
+          ["soap", "Flasche", 10, 9],
+          ["paper", "Packung", 12, 4],
+        ]
+          .flatMap(([material_id, unit, start, end]) =>
+            ["2026-12-08", "2026-12-15"].map((day, i) => ({
+              material_id,
+              unit,
+              value: i ? end : start,
+              recorded_at: (site === "nord" ? day : "2025-11-03") + "T06:00:00Z",
+            })),
+          )
+          .filter((_, i) => site === "nord" || i % 2)
+      : [
+          ...(conflictAt(site)
+            ? [
+                {
+                  id: "other",
+                  recorded_at: "2026-12-05T11:00:00+01:00",
+                  material_id: "soap",
+                  material_name: "Seife",
+                  value: 99,
+                  unit: "Flasche",
+                },
+              ]
+            : []),
+          ...[
+            ["bags", 9, "Paket"],
+            ["paper", 10, "Packung"],
+          ].map(([material_id, value, unit]) => ({
+            material_id,
+            value,
+            unit,
+            recorded_at: stockTime(site),
+          })),
+          ...["2026-12-05", "2026-11-05"].map((day, i) => ({
+            id: day,
+            recorded_at: day + "T10:00:00Z",
+            material_id: "soap",
+            material_name: "Seife",
+            value: fractional() ? 0.5 : i ? 7 : site === "nord" ? 4 : site === "ost" ? 2 : 0,
+            unit: fractional() ? "Liter" : "Flasche",
+          })),
+        ],
     next: null,
   }),
 }));
@@ -82,6 +98,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date("2026-12-15T12:00:00Z"));
   conflictAt.mockReturnValue(false);
   fractional.mockReturnValue(false);
+  forecast.mockReturnValue(false);
   stockTime.mockReturnValue("2026-12-05T12:00:00Z");
   HTMLElement.prototype.scrollIntoView ??= () => {};
 });
@@ -124,6 +141,23 @@ it("zeigt für einen halben Liter zu 2,01 € denselben Warenwert wie das Sparpo
   expect(document.querySelector(".inventory-value")).toHaveTextContent("1,01 €");
 });
 
+it("sortiert nach Reichweite und schlägt keine veralteten Bestände zum Umlagern vor", async () => {
+  forecast.mockReturnValue(true);
+  const Page = Route.options.component!;
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Page />
+    </QueryClientProvider>,
+  );
+  const heading = await screen.findByRole("heading", { name: "Was wird als Nächstes knapp?" });
+  const low = heading.parentElement!;
+  expect(low).toHaveTextContent(/Müllbeutel · 10 Pakete.*1 Tag.*Papier · 4 Packungen.*4 Tage/);
+  expect(low).not.toHaveTextContent("Seife");
+  const unavailable = await screen.findByRole("heading", { name: "Ohne Umlagerungsmöglichkeit" });
+  expect(unavailable.parentElement).toHaveTextContent("Müllbeutel · Bestand veraltet · Neu zählen");
+  expect(screen.queryByRole("heading", { name: /Gesamtbestand Standort/ })).toBeNull();
+});
+
 it("bewertet die letzte Zählung je Standort und zeigt den Bedarf des gewählten Standorts", async () => {
   const Page = Route.options.component!;
   render(
@@ -142,6 +176,7 @@ it("bewertet die letzte Zählung je Standort und zeigt den Bedarf des gewählten
   const ost = (await screen.findByRole("heading", { name: "Gesamtbestand Standort Ost" }))
     .parentElement!;
   expect(ost).toHaveTextContent("Seife · 2 Flaschen");
+  expect(ost).toHaveTextContent("Seife · 2 Flaschen · Gezählt am 05.12.26");
   expect(ost).toHaveTextContent("Müllbeutel · 9 Pakete");
   expect(screen.getAllByRole("heading", { level: 4 }).map((h) => h.textContent)).toEqual([
     "Gesamtbestand Standort Ost",

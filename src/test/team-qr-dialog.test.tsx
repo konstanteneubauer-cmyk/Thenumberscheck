@@ -136,7 +136,10 @@ describe("team QR handover", () => {
     });
     renderTeam();
     const filter = await screen.findByRole("combobox", { name: "Nach Standort filtern" });
-    const names = () => screen.getAllByRole("article").map(row => within(row).getAllByRole("button")[0]!.textContent);
+    const names = () =>
+      screen
+        .getAllByRole("article")
+        .map((row) => within(row).getAllByRole("button")[0]!.textContent);
     expect(names()).toEqual(["Dirk Otto", "Andy Stachel", "Anna Abel"]);
     // jsdom does not implement scrolling focused listbox options into view.
     HTMLElement.prototype.scrollIntoView ??= () => {};
@@ -146,6 +149,46 @@ describe("team QR handover", () => {
     fireEvent.keyDown(filter, { key: "Enter" });
     fireEvent.click(await screen.findByRole("option", { name: "Alle Standorte" }));
     expect(names()).toHaveLength(3);
+  });
+
+  it("creates access for the filtered location, including its city in the alias", async () => {
+    const west = { id: revokedId, name: "West", city: "Quedlinburg", postal_code: "06484" };
+    loadTeamWorkspace.mockResolvedValue({ ...workspace, branches: [...workspace.branches, west] });
+    renderTeam();
+    const filter = await screen.findByRole("combobox", { name: "Nach Standort filtern" });
+    HTMLElement.prototype.scrollIntoView ??= () => {};
+    fireEvent.keyDown(filter, { key: "Enter" });
+    fireEvent.click(await screen.findByRole("option", { name: /West/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Ableser hinzufügen" }));
+    expect(screen.getByRole("combobox")).toHaveTextContent("West");
+    fireEvent.change(screen.getByLabelText("Vorname"), { target: { value: "Lena" } });
+    fireEvent.change(screen.getByLabelText("Nachname"), { target: { value: "Müller" } });
+    await screen.findByText("✓ Verfügbar");
+    fireEvent.click(screen.getByRole("button", { name: "Benutzername übernehmen" }));
+    expect(createReaderAccess).toHaveBeenCalledWith(
+      west.id,
+      "Lena.Mueller.QR-Testfirma.Quedlinburg",
+    );
+    expect(await screen.findByText("Standort West")).toBeVisible();
+  });
+
+  it("requires a fresh choice with several unfiltered locations, even after cancellation", async () => {
+    const west = { id: revokedId, name: "West", city: "Quedlinburg", postal_code: "06484" };
+    loadTeamWorkspace.mockResolvedValue({ ...workspace, branches: [...workspace.branches, west] });
+    renderTeam();
+    fireEvent.click(await screen.findByRole("button", { name: "Ableser hinzufügen" }));
+    const selector = screen.getByRole("combobox");
+    expect(selector).toHaveTextContent("Standort auswählen");
+    expect(screen.queryByText(/Bitte ergänzen Sie zuerst den Ort/)).toBeNull();
+    HTMLElement.prototype.scrollIntoView ??= () => {};
+    fireEvent.keyDown(selector, { key: "Enter" });
+    fireEvent.click(await screen.findByRole("option", { name: /West/ }));
+    expect(selector).toHaveTextContent("West");
+    fireEvent.click(screen.getByRole("button", { name: "Abbrechen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ableser hinzufügen" }));
+    expect(screen.getByRole("combobox")).toHaveTextContent("Standort auswählen");
+    expect(screen.getByRole("button", { name: "Benutzername übernehmen" })).toBeDisabled();
+    expect(createReaderAccess).not.toHaveBeenCalled();
   });
 
   it("omits sharing actions from existing readers and confirms deletion", async () => {

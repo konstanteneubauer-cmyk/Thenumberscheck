@@ -1,3 +1,4 @@
+import { PriceBasis } from "@/components/price-basis";
 import { formatReadingValue } from "@/lib/reading-value";
 import { PeriodDropdowns } from "@/components/period-dropdowns";
 import { RegionPicker, RegionalMeter, RegionalPrices } from "@/components/regional-comparison";
@@ -7,9 +8,9 @@ import { branchPrice, sitePrice, type UtilityPrices } from "@/lib/utility-prices
 import { MonthlyExcess } from "@/components/monthly-excess";
 import { MouseHint } from "@/components/ui/tooltip";
 import { CompanySignature } from "@/components/company-signature";
-import { listenForReadingChanges } from "@/lib/reading-changes";
+import { useReadingRefresh } from "@/hooks/use-reading-refresh";
 import { useEffect, useState } from "react";
-import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { Calendar, ChevronDown } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
@@ -204,16 +205,7 @@ function LoadError({ retry }: { retry: () => void }) {
 
 function Standortvergleich() {
   const { access } = Route.useRouteContext();
-  const queryClient = useQueryClient();
-  useEffect(
-    () =>
-      listenForReadingChanges(() => {
-        void queryClient.invalidateQueries({
-          queryKey: ["comparison-readings", access.userId, access.companyId],
-        });
-      }),
-    [queryClient, access.userId, access.companyId],
-  );
+  useReadingRefresh(access.userId, access.companyId);
   const current = useHistoryMonth();
   const floor = firstHistoryMonth(current);
   const openingMonth = monthDay(floor, -1, 1).slice(0, 7);
@@ -232,7 +224,7 @@ function Standortvergleich() {
   const settings = useQuery({
     queryKey: ["comparison-settings", ...scope],
     queryFn: () => loadComparisonSettings(access.companyId, access.companyName),
-    refetchInterval: 60_000,
+    refetchInterval: refreshMs,
   });
   const earliest = settings.data?.earliest;
   const firstOption = earliest && earliest < previous ? earliest : previous;
@@ -408,6 +400,7 @@ function Standortvergleich() {
               />
             )}
           </div>
+          {metric && !(regional && isStock) && <PriceBasis />}
           {regional && sites.length > regions.reduce((n, r) => n + r.sites.length, 0) && (
             <p className="regional-note">
               Standorte ohne Regionszuordnung sehen Sie nur unter „Alle Standorte“.

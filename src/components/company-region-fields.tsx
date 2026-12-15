@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CircleCheck, Minus, Plus } from "lucide-react";
 import { BranchMultiSelect } from "@/components/branch-select";
 import { canTrimBranch, trimBranchPlan, type CompanySetupState } from "@/lib/company-setup";
 import {
   assignBranch,
+  fitRegionPlan,
   normalizeRegions,
   regionNameError,
   regionSummary,
@@ -16,18 +17,21 @@ function initialCount(state: CompanySetupState) {
 }
 
 export function useRegionPlan(state: CompanySetupState) {
+  // Older saves can have more regions than sites. Show the empty excess rows
+  // in the existing removal notice, and keep them available for restoration.
+  const saved = useMemo(() => fitRegionPlan(state.regions, state.branches), [state]);
+  const initialRows = useMemo(() => [...saved.regions, ...saved.removed], [saved]);
   const [branchInput, setBranchInput] = useState(() => initialCount(state));
   const [pool, setPool] = useState(state.branches);
-  const [rows, setRows] = useState(() => state.regions ?? []);
-  const [regionInput, setRegionInput] = useState(() => String(rows.length));
+  const [rows, setRows] = useState(initialRows);
+  const [regionInput, setRegionInput] = useState(() => String(saved.regions.length));
 
   useEffect(() => {
-    const saved = state.regions ?? [];
     setBranchInput(initialCount(state));
     setPool(state.branches);
-    setRows(saved);
-    setRegionInput(String(saved.length));
-  }, [state]);
+    setRows(initialRows);
+    setRegionInput(String(saved.regions.length));
+  }, [state, saved, initialRows]);
 
   // Keep temporarily hidden drafts and regions until the form is saved, including
   // while the user clears a number to type its replacement.
@@ -104,7 +108,7 @@ export function useRegionPlan(state: CompanySetupState) {
     owners,
     unassigned,
     error,
-    removed: validRegions ? (state.regions?.slice(regionCount) ?? []) : [],
+    removed: validRegions ? initialRows.slice(regionCount) : [],
     rename: (index: number, name: string) => {
       setRows((current) =>
         current.map((region, i) => (i === index ? { ...region, name } : region)),
@@ -228,8 +232,8 @@ export function CompanyRegionFields({
       )}
       {removed.length > 0 && (
         <p className="region-notice" role="status">
-          Beim Speichern werden die Zuordnungen für {removed.map((r) => r.name).join(", ")}{" "}
-          aufgehoben. Die Standorte bleiben erhalten.
+          Beim Speichern entfallen folgende Regionen und ihre Zuordnungen (
+          {removed.map((r) => r.name).join(", ")}). Die Standorte bleiben erhalten.
         </p>
       )}
       {plan.error && (

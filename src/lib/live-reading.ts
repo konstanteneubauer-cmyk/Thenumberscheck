@@ -6,6 +6,7 @@ export async function latestReceived(
   branches: string[],
   type?: ReadingType,
   materialId?: string | null,
+  bound?: { atOrBefore: string } | { after: string },
 ) {
   if (!branches.length || (type === "betriebsmittel" && !materialId)) return null;
   let query = supabase
@@ -14,9 +15,16 @@ export async function latestReceived(
     .in("branch_id", branches);
   if (type) query = query.eq("reading_type", type);
   if (materialId) query = query.eq("material_id", materialId);
+  const ascending = Boolean(bound && "after" in bound);
+  if (bound) {
+    query =
+      "after" in bound
+        ? query.gt("recorded_at", bound.after)
+        : query.lte("recorded_at", bound.atOrBefore);
+  }
   const { data, error } = await query
-    .order("created_at", { ascending: false, nullsFirst: false })
-    .order("id", { ascending: false })
+    .order("recorded_at", { ascending, nullsFirst: false })
+    .order("id", { ascending })
     .limit(1)
     .maybeSingle();
   if (error) throw error;
@@ -35,29 +43,4 @@ export async function recentReceived(branches: string[]) {
     .limit(5);
   if (error) throw error;
   return data;
-}
-
-// Concurrent submissions based on the same entry compete for the same primary key.
-export async function nextReadingId(
-  branch: string,
-  type: ReadingType,
-  material: string | null,
-  previous: string | null,
-) {
-  const input = new TextEncoder().encode(JSON.stringify([branch, type, material, previous]));
-  const digest = await crypto.subtle.digest("SHA-256", input);
-  // Keep the existing UUID version and variant bits in the first 16 bytes.
-  const bytes = new Uint8Array(digest, 0, 16);
-  const hex = Array.from(bytes, (byte, index) => {
-    if (index === 6) byte = (byte & 0x0f) | 0x80;
-    if (index === 8) byte = (byte & 0x3f) | 0x80;
-    return byte.toString(16).padStart(2, "0");
-  }).join("");
-  return [
-    hex.slice(0, 8),
-    hex.slice(8, 12),
-    hex.slice(12, 16),
-    hex.slice(16, 20),
-    hex.slice(20),
-  ].join("-");
 }

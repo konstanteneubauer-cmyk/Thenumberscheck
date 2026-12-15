@@ -4,7 +4,7 @@ import { captureMinute, readingTime, type Occurrence } from "@/lib/reading-time"
 import { ReadingOccurrence } from "./reading-occurrence";
 import { Calendar } from "lucide-react";
 import { PeriodDropdowns } from "./period-dropdowns";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "./ui/button";
 import { formatDateDe } from "@/lib/account-auth";
@@ -14,9 +14,12 @@ import { savingsDay } from "@/lib/savings";
 import { recordLevel, type StockLevel } from "@/lib/stock-levels";
 import { countedUnit } from "@/lib/material-unit";
 import { formatReadingValue, validateReadingAmount } from "@/lib/reading-value";
-import { listenForReadingChanges, notifyReadingChange } from "@/lib/reading-changes";
+import { useReadingRefresh } from "@/hooks/use-reading-refresh";
+import { notifyReadingDevices, notifyReadingChange } from "@/lib/reading-changes";
 import {
   earliestReadingTime,
+  fallingMeter,
+  readingVersion,
   parseReadingValue,
   readingValueHint,
   validateReading,
@@ -47,6 +50,7 @@ type HistoryEdit = {
   when: string;
   occurrence: Occurrence;
   note: string;
+  resetAcknowledgement?: string;
   pending: UnconfirmedChange | null;
   busy: boolean;
   error: string;
@@ -108,13 +112,7 @@ export function CompanyHistory({
     },
     refetchInterval: 15000,
   });
-  useEffect(
-    () =>
-      listenForReadingChanges(() => {
-        void client.invalidateQueries({ queryKey: ["site-readings", userId, companyId, site.id] });
-      }),
-    [client, site.id, userId, companyId],
-  );
+  useReadingRefresh(userId, companyId);
 
   const levels = new Map<string, StockLevel<SiteReading>>();
   const keyOf = (r: SiteReading) =>
@@ -205,6 +203,7 @@ export function CompanyHistory({
                 )}
                 <HistoryEntry
                   edits={edits}
+                  series={history.data}
                   reading={reading}
                   branch={site.id}
                   earliest={earliest}
@@ -212,7 +211,10 @@ export function CompanyHistory({
                   conflict={conflict(reading)}
                   onChanged={() => {
                     notifyReadingChange();
-                    void client.invalidateQueries();
+                    notifyReadingDevices(companyId);
+                    void client.invalidateQueries({
+                      queryKey: ["site-readings", userId, companyId, site.id],
+                    });
                   }}
                 />
               </div>
@@ -228,6 +230,7 @@ export function CompanyHistory({
 }
 
 function HistoryEntry({
+  series,
   edits,
   reading,
   branch,
@@ -237,6 +240,7 @@ function HistoryEntry({
   onChanged,
 }: {
   edits: HistoryEdits;
+  series: SiteReading[];
   reading: SiteReading;
   branch: string;
   earliest: string;
@@ -256,13 +260,51 @@ function HistoryEntry({
   const locked = busy || !!pending;
   const time = readingTime(when, occurrence);
   function change(patch: Partial<HistoryEdit>) {
-    if (draft && edits.get(reading.id) === draft) edits.set(reading.id, { ...draft, ...patch });
+    if (draft && edits.get(reading.id) === draft) {
+      const changed = "value" in patch || "when" in patch || "occurrence" in patch;
+      edits.set(reading.id, { ...draft, ...(changed && { resetAcknowledgement: "" }), ...patch });
+    }
   }
   const amountError =
     action === "edit"
       ? validateReadingAmount({ value, readingType: original.reading_type, unit: original.unit })
       : null;
   const valueHint = amountError ?? readingValueHint(value, original.unit);
+  // Use the entire site history (including hidden and filtered months).
+  // Do not compare a moved entry with its original timestamp or with another item.
+  let resetKey = "";
+  if (
+    action === "edit" &&
+    !pending &&
+    !time.error &&
+    !amountError &&
+    original.reading_type !== "betriebsmittel"
+  ) {
+    const initial = captureMinute(new Date(original.recorded_at));
+    const at = Date.parse(
+      when === initial.recordedAt && occurrence === initial.occurrence
+        ? original.recorded_at
+        : time.iso,
+    );
+    const amount = parseReadingValue(value);
+    if (at !== Date.parse(original.recorded_at) || amount !== Number(original.value)) {
+      let previous: SiteReading | null = null;
+      let next: SiteReading | null = null;
+      for (const row of series) {
+        if (row.id === original.id || row.reading_type !== original.reading_type) continue;
+        const timestamp = Date.parse(row.recorded_at);
+        if (timestamp > at) next = row;
+        if (timestamp < at) {
+          previous = row;
+          break;
+        }
+      }
+      if (fallingMeter(original.reading_type, amount, { previous, next })) {
+        resetKey = JSON.stringify([at, amount, readingVersion(previous), readingVersion(next)]);
+      }
+    }
+  }
+  const needsConfirmation = Boolean(resetKey && resetKey !== draft?.resetAcknowledgement);
   function start(next: "edit" | "delete") {
     if (edits.get(reading.id)) return;
     const capture = captureMinute(new Date(reading.recorded_at));
@@ -284,7 +326,7 @@ function HistoryEntry({
     });
   }
   async function save() {
-    if (!draft || busy || edits.get(reading.id) !== draft) return;
+    if (!draft || busy || needsConfirmation || edits.get(reading.id) !== draft) return;
     clearSaveNotice();
     const initial = captureMinute(new Date(original.recorded_at));
     const timestamp =
@@ -445,6 +487,22 @@ function HistoryEntry({
           </label>
         </div>
       )}
+      {resetKey && (
+        <div role="alert">
+          <p>Durch diese Änderung fällt der Zählerstand. Bitte Wert und Ablesezeit prüfen.</p>
+          <label>
+            <input
+              type="checkbox"
+              disabled={locked}
+              checked={!needsConfirmation}
+              onChange={(event) =>
+                change({ resetAcknowledgement: event.target.checked ? resetKey : "" })
+              }
+            />{" "}
+            Ich bestätige den Rückgang durch Zählerwechsel oder Überlauf.
+          </label>
+        </div>
+      )}
       {action === "photo" && photo && (
         <img
           src={photo}
@@ -461,7 +519,9 @@ function HistoryEntry({
             <Button
               variant="gold"
               disabled={
-                busy || (!pending && action === "edit" && Boolean(amountError || time.error))
+                busy ||
+                needsConfirmation ||
+                (!pending && action === "edit" && Boolean(amountError || time.error))
               }
               onClick={save}
             >
