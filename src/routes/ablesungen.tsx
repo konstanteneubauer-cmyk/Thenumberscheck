@@ -16,7 +16,7 @@ import type { ReaderWorkspace } from "@/lib/reader-workspace";
 export const Route = createFileRoute("/ablesungen")({
   ssr: false,
   head: () => ({
-    meta: [{ title: "Zähler & Bestände · TheNumbersCheck" }, { name: "robots", content: "noindex" }],
+    meta: [{ title: "Verlauf & Erfassung · TheNumbersCheck" }, { name: "robots", content: "noindex" }],
   }),
   beforeLoad: async () => {
     const access = await checkAccountAccess();
@@ -46,7 +46,7 @@ function CompanyReadingsPage() {
     <AppShell>
       <header className="dashboard-header">
         <div className="page-heading">
-          <h1>Zähler &amp; Bestände</h1>
+          <h1>Verlauf &amp; Erfassung</h1>
           <CompanySignature name={access.companyName} />
         </div>
         <SignOutButton />
