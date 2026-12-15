@@ -1,3 +1,4 @@
+import { formatReadingValue } from "@/lib/reading-value";
 import { PeriodDropdowns } from "@/components/period-dropdowns";
 import { RegionPicker, RegionalMeter, RegionalPrices } from "@/components/regional-comparison";
 import { countedUnit } from "@/lib/material-unit";
@@ -739,7 +740,7 @@ function HistoryGrid({
                                     </td>
                                     <td>
                                       <span className="site-history-cell">
-                                        {number.format(entry.value)}
+                                        {formatReadingValue(entry.value)}
                                       </span>
                                     </td>
                                     <td>

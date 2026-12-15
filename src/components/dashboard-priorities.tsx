@@ -1,3 +1,4 @@
+import { formatReadingValue } from "@/lib/reading-value";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -510,7 +511,7 @@ export function DashboardPriorities({
                   peer={donor?.site.name ?? "Weitere Standorte"}
                   peerValue={
                     donor
-                      ? Number(donor.reading.value).toLocaleString("de-DE") +
+                      ? formatReadingValue(donor.reading.value) +
                         " " +
                         countedUnit(Number(donor.reading.value), donor.reading.unit)
                       : uncertainStock

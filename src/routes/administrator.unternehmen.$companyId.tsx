@@ -1,3 +1,4 @@
+import { formatReadingValue } from "@/lib/reading-value";
 import { clearSaveNotice, showSaved } from "@/lib/save-notice";
 import { useHistoryMonth } from "@/hooks/use-history-month";
 import { inHistoryWindow } from "@/lib/history-window";
@@ -59,7 +60,38 @@ function CompanyWorkspace({ companyId }: { companyId: string }) {
       <nav className="admin-company-tabs" aria-label="Unternehmensbereiche">{tabs.map(item => <Button key={item.key} variant={tab === item.key ? "gold" : "outline"} aria-pressed={tab === item.key} onClick={() => setTab(item.key)}><item.icon size={17} />{item.label}</Button>)}</nav>
       {tab === "overview" && <section className="admin-company-overview"><h2><Building2 size={22} />Unternehmensübersicht</h2><dl><div><dt>Gespeicherte Standorte</dt><dd>{workspace.branches.length}</dd></div><div><dt>Verbrauchsdatensätze im Auszug</dt><dd>{visibleReadings.length}</dd></div></dl><p>Verbrauchsauswertungen und vollständige Monatsberichte sind noch in Entwicklung.</p></section>}
       {tab === "branches" && <section className="branch-section"><h2>Standorte</h2><p className="form-footnote">Ort und Fläche können korrigiert werden. Standortnamen und IDs bleiben geschützt.</p>{workspace.branches.length === 0 ? <p className="admin-empty-state">Noch kein Standortn angelegt.</p> : <div className="branch-list">{workspace.branches.map(branch => <BranchCorrection key={branch.id} branch={branch} companyId={companyId} />)}</div>}</section>}
-      {tab === "readings" && <section className="branch-section"><h2>Gespeicherte Verbrauchsmeldungen</h2><p className="form-footnote">Die neuesten maximal 100 Verbrauchsdatensätze; keine vollständige Monatsauswertung. Die lokale Monatsmeldungs-Demo ist nicht mit diesen Unternehmensdaten verbunden.</p>{visibleReadings.length === 0 ? <p className="admin-empty-state">Noch keine Verbrauchsmeldungen gespeichert.</p> : <div className="branch-list">{visibleReadings.map(reading => <article className="branch-card p-4" key={reading.id}><strong>{workspace.branches.find(branch => branch.id === reading.branch_id)?.name}</strong><p>{reading.reading_type} · {reading.value.toLocaleString("de-DE")} {countedUnit(Number(reading.value), reading.unit)} · {formatDateDe(reading.recorded_at)}</p>{reading.note && <p>{reading.note}</p>}</article>)}</div>}</section>}
+            {tab === "readings" && (
+              <section className="branch-section">
+                <h2>Gespeicherte Verbrauchsmeldungen</h2>
+                <p className="form-footnote">
+                  Die neuesten maximal 100 Verbrauchsdatensätze; keine vollständige
+                  Monatsauswertung. Die lokale Monatsmeldungs-Demo ist nicht mit diesen
+                  Unternehmensdaten verbunden.
+                </p>
+                {visibleReadings.length === 0 ? (
+                  <p className="admin-empty-state">Noch keine Verbrauchsmeldungen gespeichert.</p>
+                ) : (
+                  <div className="branch-list">
+                    {visibleReadings.map((reading) => (
+                      <article className="branch-card p-4" key={reading.id}>
+                        <strong>
+                          {
+                            workspace.branches.find((branch) => branch.id === reading.branch_id)
+                              ?.name
+                          }
+                        </strong>
+                        <p>
+                          {reading.reading_type} · {formatReadingValue(reading.value)}{" "}
+                          {countedUnit(Number(reading.value), reading.unit)} ·{" "}
+                          {formatDateDe(reading.recorded_at)}
+                        </p>
+                        {reading.note && <p>{reading.note}</p>}
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
       {tab === "settings" && <CompanyCorrection workspace={workspace} />}
       {tab === "dashboard" && <><CompanyDashboard key={companyId} state={adminCompanyDashboardState(workspace)} onEdit={() => setTab("branches")} /><p className="form-footnote">Gespeicherte Verbrauchswerte insgesamt: {workspace.reading_total.toLocaleString("de-DE")} · Einzelwerte sind keine abgeschlossenen Monatsmeldungen. Monatsauswertung und Verbrauchsprüfung sind noch in Entwicklung.</p></>}
     </>}

@@ -111,6 +111,7 @@ describe("reader workspace rules", () => {
       note: " Kontrolle ",
     });
     expect(insert).toHaveBeenCalledWith({
+      id: expect.any(String),
       branch_id: branchId,
       material_id: null,
       reading_type: "strom",

@@ -1,6 +1,6 @@
 import { toast } from "sonner";
 import type { ComponentType, ReactNode } from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const loadReaderWorkspace = vi.hoisted(() => vi.fn());
@@ -77,6 +77,71 @@ afterEach(() => {
 });
 
 describe("simulated reader password and branch flow", () => {
+  it("updates idle capture time and freezes the first input across a failed save and retry", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-15T13:00:59"));
+    loadReaderWorkspace.mockResolvedValue(completedWorkspace);
+    await act(async () => {
+      renderReader();
+    });
+    const time = screen.getByLabelText(/Abgelesen am/);
+    const value = screen.getByLabelText(/Zählerstand/);
+    const save = screen.getByRole("button", { name: "Ablesung speichern" });
+    expect(time).toHaveValue("2026-12-15T13:00");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+    expect(time).toHaveValue("2026-12-15T13:01");
+    vi.setSystemTime(new Date("2026-12-15T13:15:00"));
+    await act(async () => {
+      fireEvent(document, new Event("visibilitychange"));
+    });
+    expect(time).toHaveValue("2026-12-15T13:15");
+
+    // Simulate a suspended timer. The first input must still use the real minute.
+    vi.setSystemTime(new Date("2026-12-15T13:30:00"));
+    fireEvent.change(value, { target: { value: "111" } });
+    expect(time).toHaveValue("2026-12-15T13:30");
+    vi.setSystemTime(new Date("2026-12-15T13:37:00"));
+    fireEvent.change(value, { target: { value: "111,25" } });
+    saveReaderReading.mockRejectedValueOnce(new Error("Verbindung unterbrochen"));
+    await act(async () => {
+      fireEvent.click(save);
+    });
+    expect(time).toHaveValue("2026-12-15T13:30");
+    vi.setSystemTime(new Date("2026-12-15T13:39:00"));
+    await act(async () => {
+      fireEvent.click(save);
+    });
+    expect(saveReaderReading).toHaveBeenCalledTimes(2);
+    for (const [payload] of saveReaderReading.mock.calls) {
+      expect(payload).toMatchObject({ recordedAt: "2026-12-15T13:30", value: "111,25" });
+    }
+    expect(value).toHaveValue("");
+    expect(time).toHaveValue("2026-12-15T13:39");
+  });
+
+  it("preserves a manually chosen date across tabs, categories and clock changes", async () => {
+    vi.setSystemTime(new Date("2026-12-15T14:00:00"));
+    loadReaderWorkspace.mockResolvedValue(completedWorkspace);
+    renderReader();
+    const time = await screen.findByLabelText(/Abgelesen am/);
+    fireEvent.change(time, { target: { value: "2026-12-14T06:00" } });
+    fireEvent.click(screen.getByRole("tab", { name: "Verlauf" }));
+    vi.setSystemTime(new Date("2026-12-15T14:15:00"));
+    fireEvent.click(screen.getByRole("tab", { name: "Erfassen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Wasser" }));
+    fireEvent.change(screen.getByLabelText(/Zählerstand/), { target: { value: "11,5" } });
+    expect(time).toHaveValue("2026-12-14T06:00");
+    const save = screen.getByRole("button", { name: "Ablesung speichern" });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+    await waitFor(() => expect(time).toHaveValue("2026-12-15T14:15"));
+    expect(saveReaderReading).toHaveBeenCalledWith(
+      expect.objectContaining({ recordedAt: "2026-12-14T06:00", readingType: "wasser" }),
+    );
+  });
+
   it("blocks further edits and duplicate saves while the request is pending", async () => {
     loadReaderWorkspace.mockResolvedValue(completedWorkspace);
     let finish!: () => void;
@@ -252,6 +317,9 @@ describe("simulated reader password and branch flow", () => {
     expect(screen.getByLabelText(/^Menge in Packungen/)).toBeVisible();
     fireEvent.change(material, { target: { value: "soap" } });
     expect(screen.getByLabelText(/^Menge in Flaschen/)).toBeVisible();
+    fireEvent.change(screen.getByLabelText(/^Menge in Flaschen/), { target: { value: "1,5" } });
+    expect(save).toBeDisabled();
+    expect(screen.getByLabelText(/^Menge in Flaschen/)).toHaveAccessibleDescription(/ganze/i);
     fireEvent.change(screen.getByLabelText(/^Menge in Flaschen/), { target: { value: "0" } });
     await waitFor(() => expect(save).toBeEnabled());
   });

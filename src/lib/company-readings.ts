@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { occupiedTime } from "./reading-write";
 import { readingSchema, type ReadingType } from "@/lib/reader-workspace";
 
 export async function loadReadingSites(companyId: string) {
@@ -80,6 +81,7 @@ export async function manageReading(
     p_note: update?.note ?? "",
   };
   const { data, error } = await supabase.rpc("tnc_manage_reading", args);
+  if (error?.code === "23505") throw new Error(occupiedTime);
   if (error)
     throw new Error(
       error.code === "22023"
