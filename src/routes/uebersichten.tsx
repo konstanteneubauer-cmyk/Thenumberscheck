@@ -22,7 +22,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { checkAccountAccess } from "@/lib/account-auth";
-import { savingsDay } from "@/lib/savings";
+import { useHistoryMonth } from "@/hooks/use-history-month";
+import { firstHistoryMonth } from "@/lib/history-window";
 import {
   countedBasis,
   materialDifference,
@@ -180,11 +181,13 @@ function Standortvergleich() {
       }),
     [queryClient, access.userId, access.companyId],
   );
-  const current = savingsDay(new Date()).slice(0, 7);
+  const current = useHistoryMonth();
+  const floor = firstHistoryMonth(current);
+  const openingMonth = monthDay(floor, -1, 1).slice(0, 7);
   const previous = monthDay(current, -1, 1).slice(0, 7);
   const target = Route.useSearch();
-  const [pickedMonth, setMonth] = useState(target.monat?.slice(5) ?? "all");
-  const [year, setYear] = useState(target.monat?.slice(0, 4) ?? "all");
+  const [requestedMonth, setMonth] = useState(target.monat?.slice(5) ?? "all");
+  const [requestedYear, setYear] = useState(target.monat?.slice(0, 4) ?? "all");
   const [category, setCategory] = useState<"strom" | "wasser" | "material">(target.artikel ? "material" : target.bereich ?? "strom");
   const [pickedMaterial, setMaterial] = useState(target.artikel ?? "");
   const [region, setRegion] = useState<string | null>(null);
@@ -196,10 +199,18 @@ function Standortvergleich() {
     queryFn: () => loadComparisonSettings(access.companyId, access.companyName),
     refetchInterval: 60_000,
   });
-  const allMonths = pickedMonth === "all";
   const earliest = settings.data?.earliest;
   const firstOption = earliest && earliest < previous ? earliest : previous;
-  const months = monthOptions(current, firstOption);
+  const months = monthOptions(current, firstOption < floor ? floor : firstOption);
+  // A deep link or a still-open filter may refer to a month which just expired.
+  const available = months.some(
+    ({ id }) =>
+      (requestedYear === "all" || id.startsWith(requestedYear + "-")) &&
+      (requestedMonth === "all" || id.slice(5) === requestedMonth),
+  );
+  const year = available ? requestedYear : "all";
+  const pickedMonth = available ? requestedMonth : "all";
+  const allMonths = pickedMonth === "all";
   const metrics = settings.data?.metrics ?? [];
   const materials = metrics.filter((m) => m.id !== "strom" && m.id !== "wasser");
   const isStock = category === "material";
@@ -210,10 +221,16 @@ function Standortvergleich() {
   const visibleMonths = periods.filter(p =>
     (year === "all" || p.startsWith(year + "-")) && (allMonths || p.slice(5) === pickedMonth)
   ).reverse();
-  // Include earlier readings for the interval comparisons in filtered months.
-  const baselineMonths = year === "all" && allMonths ? [] : visibleMonths.flatMap(p =>
-    [...historyMonths(p).slice(0, -1), ...historyMonths(monthDay(p, -3, 1).slice(0, 7))]
-  );
+  // Older readings supply opening values only, never an extra table or filter option.
+  const baselineMonths =
+    year === "all" && allMonths
+      ? [openingMonth]
+      : visibleMonths
+          .flatMap((p) => [
+            ...historyMonths(p).slice(0, -1),
+            ...historyMonths(monthDay(p, -3, 1).slice(0, 7)),
+          ])
+          .filter((p) => p >= openingMonth);
   const sites = settings.data?.sites ?? [];
   const regions = settings.data?.regions ?? [];
   const regional = regions.length > 0 && region !== null;

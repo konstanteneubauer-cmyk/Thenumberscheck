@@ -7,6 +7,7 @@ import { BranchSelect } from "@/components/branch-select";
 import { CompanySignature } from "@/components/company-signature";
 import { SignOutButton } from "@/components/sign-out-button";
 import { Button } from "@/components/ui/button";
+import { useHistoryMonth } from "@/hooks/use-history-month";
 import { checkAccountAccess } from "@/lib/account-auth";
 import {
   loadReadingSites,
@@ -14,6 +15,7 @@ import {
   type SiteReading,
   type HistoryCursor,
 } from "@/lib/company-readings";
+import { inHistoryWindow } from "@/lib/history-window";
 import { loadComparisonSettings } from "@/lib/site-comparison-data";
 import type { ComparisonMetric } from "@/lib/site-comparison";
 import { branchPrice, priceNumber } from "@/lib/utility-prices";
@@ -38,7 +40,11 @@ export const Route = createFileRoute("/betriebsmittel")({
 
 type Material = Awaited<ReturnType<typeof loadReadingSites>>["materials"][number];
 const money = new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" });
-const dateTime = new Intl.DateTimeFormat("de-DE", { dateStyle: "short", timeStyle: "short" });
+const dateTime = new Intl.DateTimeFormat("de-DE", {
+  dateStyle: "short",
+  timeStyle: "short",
+  timeZone: "Europe/Berlin",
+});
 function quantity(r: SiteReading) {
   const n = Number(r.value);
   return n.toLocaleString("de-DE", { maximumFractionDigits: 6 }) + " " + countedUnit(n, r.unit);
@@ -125,6 +131,7 @@ function Inventory({
   userId: string;
   companyId: string;
 }) {
+  const month = useHistoryMonth();
   const history = useQuery({
     queryKey: ["site-readings", userId, companyId, site.id, "betriebsmittel"],
     queryFn: async ({ signal }) => {
@@ -138,6 +145,8 @@ function Inventory({
       } while (cursor);
       return result;
     },
+    // Keep opening balances in the shared history cache, never as current inventory.
+    select: (rows) => rows.filter((r) => inHistoryWindow(r.recorded_at, month)),
     refetchInterval: 15000,
   });
   if (history.isError)
@@ -274,6 +283,7 @@ function Inventory({
           <div>
             <h3>Kann ich umlagern?</h3>
             <TransferStocks
+              month={month}
               sites={otherSites}
               needs={[...missing, ...low].map(({ item, reading }) => ({
                 id: item.id,
@@ -291,11 +301,13 @@ function Inventory({
 }
 
 function TransferStocks({
+  month,
   sites,
   needs,
   userId,
   companyId,
 }: {
+  month: string;
   sites: { id: string; name: string }[];
   needs: { id: string; name: string; unit: string }[];
   userId: string;
@@ -303,7 +315,7 @@ function TransferStocks({
 }) {
   const ids = needs.map((item) => item.id).sort();
   const stocks = useQuery({
-    queryKey: ["transfer-stocks", userId, companyId, sites.map((site) => site.id), ids],
+    queryKey: ["transfer-stocks", userId, companyId, sites.map((site) => site.id), ids, month],
     enabled: sites.length > 0 && ids.length > 0,
     refetchInterval: 15000,
     queryFn: ({ signal }) =>
@@ -316,7 +328,11 @@ function TransferStocks({
             signal.throwIfAborted();
             const page = await loadSiteReadings(site.id, cursor, "betriebsmittel");
             for (const reading of page.readings) {
-              if (reading.material_id && remaining.delete(reading.material_id))
+              if (
+                reading.material_id &&
+                inHistoryWindow(reading.recorded_at, month) &&
+                remaining.delete(reading.material_id)
+              )
                 readings[reading.material_id] = reading;
             }
             cursor = page.next;

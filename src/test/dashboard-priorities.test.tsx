@@ -5,14 +5,13 @@ import { afterEach, expect, it, vi } from "vitest";
 import { DashboardPriorities } from "@/components/dashboard-priorities";
 import type { SavingsReading } from "@/lib/savings-overview";
 
-const { loadComparisonSettings, loadReadingRange } = vi.hoisted(() => ({
+const { loadComparisonSettings, loadReadingRange, loadSiteReadings } = vi.hoisted(() => ({
   loadComparisonSettings: vi.fn(),
   loadReadingRange: vi.fn(),
+  loadSiteReadings: vi.fn().mockResolvedValue({ readings: [], next: null }),
 }));
 vi.mock("@/lib/site-comparison-data", () => ({ loadComparisonSettings, loadReadingRange }));
-vi.mock("@/lib/company-readings", () => ({
-  loadSiteReadings: async () => ({ readings: [], next: null }),
-}));
+vi.mock("@/lib/company-readings", () => ({ loadSiteReadings }));
 vi.mock("@/lib/reading-changes", () => ({ listenForReadingChanges: () => undefined }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, search }: { children: ReactNode; search: Record<string, string> }) => (
@@ -73,7 +72,36 @@ async function show(points: SavingsReading[], count = 3, tariff = "0,39", materi
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  loadSiteReadings.mockResolvedValue({ readings: [], next: null });
   vi.useRealTimers();
+});
+
+it("excludes expired counts from shortages and transfer recommendations", async () => {
+  loadSiteReadings.mockImplementation(async (site: string) => ({
+    readings: [
+      {
+        material_id: soap.id,
+        unit: soap.unit,
+        recorded_at: site === "Innenstadt" ? "2025-10-31T23:00:00Z" : "2025-10-31T22:59:59Z",
+        value: site === "West" ? 99 : 0,
+      },
+    ],
+    next: null,
+  }));
+  const list = await show([]);
+  expect(list).toHaveTextContent("Handseife fehlt");
+  expect(list).toHaveTextContent("01.11.2025");
+  expect(screen.getByText("Kein positiver Bestand")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Nord" }));
+  expect(screen.getByRole("list", { name: /Prüfreihenfolge für Nord/ })).toBeEmptyDOMElement();
+  fireEvent.click(screen.getByRole("button", { name: "Innenstadt" }));
+  vi.setSystemTime(new Date("2026-12-31T22:59:59Z"));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(15100);
+  });
+  expect(
+    screen.getByRole("list", { name: /Prüfreihenfolge für Innenstadt/ }),
+  ).toBeEmptyDOMElement();
 });
 
 it("flags a meter drop across months and clears it after a correction", async () => {

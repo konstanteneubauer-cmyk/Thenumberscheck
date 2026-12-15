@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const rpc = vi.hoisted(() => vi.fn());
 const insert = vi.hoisted(() => vi.fn());
@@ -22,13 +22,34 @@ const materialId = "22222222-2222-4222-8222-222222222222";
 const past = "2026-12-01T10:30";
 
 beforeEach(() => {
+  vi.setSystemTime(new Date("2026-12-15T12:00:00Z"));
   vi.clearAllMocks();
   insert.mockResolvedValue({ error: null });
   rpc.mockResolvedValue({ data: null, error: null });
   getSession.mockResolvedValue({ data: { session: { access_token: "reader-token" } } });
 });
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("reader workspace rules", () => {
+  it("rejects expired stock before writing and accepts the Berlin cutoff exactly", async () => {
+    const stock = {
+      branchId,
+      readingType: "betriebsmittel" as const,
+      materialId,
+      value: "2",
+      unit: "kg",
+      note: "",
+    };
+    await expect(
+      saveReaderReading({ ...stock, recordedAt: "2025-10-31T22:59:59.999Z" }),
+    ).rejects.toThrow("14 Kalendermonate");
+    expect(insert).not.toHaveBeenCalled();
+    await saveReaderReading({ ...stock, recordedAt: "2025-10-31T23:00:00Z" });
+    expect(insert).toHaveBeenCalledTimes(1);
+  });
+
   it("requires a strong own password and matching confirmation", () => {
     expect(validateReaderPassword("kurz", "kurz")).toContain("12");
     expect(validateReaderPassword("ohnegrossbuchstaben1", "ohnegrossbuchstaben1")).toContain(

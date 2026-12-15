@@ -8,6 +8,7 @@ import {
   detectHiddenIncreases,
   suggestBundles,
 } from "@/lib/savings-measures";
+import { useHistoryMonth } from "@/hooks/use-history-month";
 import { savingsDay } from "@/lib/savings";
 import { operand, unitPrice } from "@/lib/calculation-format";
 import { money } from "@/lib/savings-overview";
@@ -16,9 +17,10 @@ const number = (v: number) => v.toLocaleString("de-DE", { maximumFractionDigits:
 const euros = (v: number) => v.toLocaleString("de-DE", { style: "currency", currency: "EUR" });
 const date = (v: string) => v.slice(0, 10).split("-").reverse().join(".");
 export function SavingsMeasurePanel({ company }: { company: string }) {
+  const current = useHistoryMonth();
   const query = useQuery({
-    queryKey: ["savings-measures", company],
-    queryFn: () => loadMeasures(company),
+    queryKey: ["savings-measures", company, current],
+    queryFn: () => loadMeasures(company, current),
     refetchInterval: 60_000,
   });
   const data = query.data;

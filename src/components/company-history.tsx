@@ -6,9 +6,13 @@ import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "./ui/button";
 import { formatDateDe } from "@/lib/account-auth";
+import { useHistoryMonth } from "@/hooks/use-history-month";
+import { firstHistoryMonth } from "@/lib/history-window";
+import { savingsDay } from "@/lib/savings";
 import { countedUnit } from "@/lib/material-unit";
 import { listenForReadingChanges, notifyReadingChange } from "@/lib/reading-changes";
 import {
+  earliestReadingTime,
   localDateTimeValue,
   parseReadingValue,
   readingValueHint,
@@ -39,9 +43,12 @@ export function CompanyHistory({
   companyId: string;
 }) {
   const [type, setType] = useState<ReadingType>("strom");
-  const [year, setYear] = useState("");
-  const [month, setMonth] = useState("");
+  const [selectedYear, setYear] = useState("");
+  const [selectedMonth, setMonth] = useState("");
   const [limit, setLimit] = useState(30);
+  const current = useHistoryMonth();
+  const first = firstHistoryMonth(current);
+  const earliest = earliestReadingTime(current);
   const client = useQueryClient();
   const history = useQuery({
     queryKey: ["site-readings", userId, companyId, site.id, type],
@@ -66,12 +73,20 @@ export function CompanyHistory({
     [client, site.id, userId, companyId],
   );
 
-  const rows = (history.data ?? []).map((reading, index, list) => ({
-    older: list[index + 1],
-    reading,
-    period: localDateTimeValue(new Date(reading.recorded_at)).slice(0, 7),
-  }));
+  // Pair readings before filtering so the first visible delta keeps its opening value.
+  const rows = (history.data ?? [])
+    .map((reading, index, list) => ({
+      older: list[index + 1],
+      reading,
+      period: savingsDay(new Date(reading.recorded_at)).slice(0, 7),
+    }))
+    .filter(({ period }) => period >= first && period <= current);
+  const year = rows.some((r) => r.period.startsWith(selectedYear)) ? selectedYear : "";
   const inYear = rows.filter((r) => !year || r.period.startsWith(year));
+  const month =
+    year === selectedYear && inYear.some((r) => r.period.slice(5) === selectedMonth)
+      ? selectedMonth
+      : "";
   const filtered = inYear.filter((r) => !month || r.period.slice(5) === month);
   return (
     <section className="report-panel">
@@ -128,6 +143,7 @@ export function CompanyHistory({
                 <HistoryEntry
                   reading={reading}
                   branch={site.id}
+                  earliest={earliest}
                   delta={delta}
                   onChanged={() => {
                     notifyReadingChange();
@@ -149,11 +165,13 @@ export function CompanyHistory({
 function HistoryEntry({
   reading,
   branch,
+  earliest,
   delta,
   onChanged,
 }: {
   reading: SiteReading;
   branch: string;
+  earliest: string;
   delta: number | null;
   onChanged: () => void;
 }) {
@@ -279,7 +297,12 @@ function HistoryEntry({
           )}
           <label>
             Abgelesen am
-            <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
+            <input
+              type="datetime-local"
+              min={earliest}
+              value={when}
+              onChange={(e) => setWhen(e.target.value)}
+            />
           </label>
           <label className="report-field">
             Notiz

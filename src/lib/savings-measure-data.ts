@@ -1,3 +1,4 @@
+import { firstHistoryMonth } from "./history-window";
 import { supabase } from "@/integrations/supabase/client";
 
 async function pages<T>(read: (from: number, to: number) => PromiseLike<{data: T[] | null; error: unknown}>) {
@@ -10,10 +11,19 @@ async function pages<T>(read: (from: number, to: number) => PromiseLike<{data: T
   }
 }
 
-export async function loadMeasures(company: string) {
+export async function loadMeasures(company: string, current: string) {
   const [sites, purchases, plans, quotes, closures] = await Promise.all([
     pages((a,b) => supabase.from("branches").select("id,name").eq("company_id",company).order("id").range(a,b)),
-    pages((a,b) => supabase.from("purchases").select("*").eq("company_id",company).order("created_at",{ascending:false}).order("id").range(a,b)),
+    pages((a, b) =>
+      supabase
+        .from("purchases")
+        .select("*")
+        .eq("company_id", company)
+        .gte("purchased_on", firstHistoryMonth(current) + "-01")
+        .order("created_at", { ascending: false })
+        .order("id")
+        .range(a, b),
+    ),
     pages((a,b) => supabase.from("order_plans").select("*").eq("company_id",company).eq("status","offen").order("id").range(a,b)),
     pages((a,b) => supabase.from("supplier_shipping_quotes").select("*").eq("company_id",company).order("id").range(a,b)),
     pages((a,b) => supabase.from("closure_periods").select("*,closed:readings!closed_reading_id(id,branch_id,recorded_at,reading_type,value,unit),reopened:readings!reopened_reading_id(id,branch_id,recorded_at,reading_type,value,unit)").eq("company_id",company).order("created_at",{ascending:false}).order("id").range(a,b)),

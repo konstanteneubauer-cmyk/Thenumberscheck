@@ -12,7 +12,8 @@ const updateUser = vi.hoisted(() => vi.fn());
 const signOut = vi.hoisted(() => vi.fn());
 const navigate = vi.hoisted(() => vi.fn());
 
-vi.mock("@/lib/live-reading", () => ({ recentReceived: async () => [], latestReceived: async () => null }));
+const latestReceived = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/live-reading", () => ({ recentReceived: async () => [], latestReceived }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { auth: { updateUser, signOut } } }));
 vi.mock("@/lib/account-auth", async () => ({
   ...(await vi.importActual<typeof import("@/lib/account-auth")>("@/lib/account-auth")),
@@ -55,6 +56,7 @@ function renderReader() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  latestReceived.mockResolvedValue(null);
   checkAccountAccess.mockResolvedValue({
     kind: "company_member",
     userId: "22222222-2222-4222-8222-222222222222",
@@ -68,9 +70,42 @@ beforeEach(() => {
   updateUser.mockResolvedValue({ error: null });
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe("simulated reader password and branch flow", () => {
+  it("hides the opening reading but keeps its ID for concurrent saves", async () => {
+    vi.setSystemTime(new Date("2026-12-15T12:00:00Z"));
+    const opening = {
+      id: "opening",
+      reading_type: "strom",
+      value: 321,
+      unit: "kWh",
+      recorded_at: "2025-10-31T22:59:59Z",
+    };
+    latestReceived.mockResolvedValue(opening);
+    loadReaderWorkspace.mockResolvedValue({ ...completedWorkspace, readings: [opening] });
+    renderReader();
+    const date = await screen.findByLabelText(/Abgelesen am/);
+    const save = screen.getByRole("button", { name: "Ablesung speichern" });
+    await waitFor(() => expect(latestReceived).toHaveBeenCalled());
+    fireEvent.change(date, { target: { value: "2025-10-20T08:00" } });
+    fireEvent.change(screen.getByLabelText(/Zählerstand/), { target: { value: "400" } });
+    expect(save).toBeDisabled();
+    expect(screen.getByRole("alert")).toHaveTextContent("14 Kalendermonate");
+    fireEvent.change(date, { target: { value: "2026-12-14T08:00" } });
+    await waitFor(() => expect(save).toBeEnabled());
+    expect(screen.queryByText(/Zuletzt eingegangen/)).toBeNull();
+    fireEvent.click(save);
+    expect(saveReaderReading).toHaveBeenCalledWith(
+      expect.objectContaining({ previousId: opening.id }),
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "Verlauf" }));
+    expect(await screen.findByText(/keine Ablesungen gespeichert/)).toBeVisible();
+  });
+
   it("verifies session, changes password and records only the assigned branch", async () => {
     const success = vi.spyOn(toast, "success");
     loadReaderWorkspace.mockResolvedValueOnce(workspace).mockResolvedValue(completedWorkspace);
