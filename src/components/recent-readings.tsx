@@ -3,7 +3,7 @@ import { countedUnit } from "@/lib/material-unit";
 import { notifyReadingChange } from "@/lib/reading-changes";
 import { useRecentReadings } from "./use-latest-reading";
 
-export function RecentReadings({ branches }: { branches: { id: string; name: string }[] }) {
+function useReadingUpdates(branches: { id: string }[]) {
   const snapshot = useRecentReadings(branches.map(branch => branch.id));
   const last = useRef<{ key: string; signature: string } | null>(null);
   useEffect(() => {
@@ -16,6 +16,17 @@ export function RecentReadings({ branches }: { branches: { id: string; name: str
     }
     last.current = { key: snapshot.key, signature };
   }, [snapshot]);
+  return snapshot;
+}
+
+// Keep the fast cross-device refresh independent of the visible reader history.
+export function ReadingChangeListener({ branches }: { branches: { id: string }[] }) {
+  useReadingUpdates(branches);
+  return null;
+}
+
+export function RecentReadings({ branches }: { branches: { id: string; name: string }[] }) {
+  const snapshot = useReadingUpdates(branches);
   if (snapshot?.failed) return <p>Letzte Ablesungen momentan nicht abrufbar.</p>;
   if (!snapshot?.row?.length) return null;
   return <section className="my-4" aria-label="Zuletzt eingegangen">

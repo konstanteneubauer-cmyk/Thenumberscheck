@@ -4,8 +4,8 @@ import { createFileRoute, Link, Navigate, useNavigate } from "@tanstack/react-ro
 import { useEffect, useState } from "react";
 import {
   Building2, ChevronDown, Bell, UserRound, MapPin, FileCheck2, Hourglass,
-  TriangleAlert, Megaphone, Info, ArrowRight, Check, CircleCheck, ArrowLeft,
-  CalendarDays, Pencil, Store,
+  TriangleAlert, Megaphone, Info, ArrowRight, CircleCheck, ArrowLeft,
+  CalendarDays, Pencil,
 } from "lucide-react";
 import { AppShell, DemoNote } from "@/components/app-shell";
 import { AccessStatusCard } from "@/components/cloud-workspace";
@@ -17,8 +17,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { checkAccountAccess, type AccountAccess } from "@/lib/account-auth";
 import { loadCompanySetup, type CompanySetupState } from "@/lib/company-setup";
 import { demoBranches, getSummary } from "@/lib/demo";
-import { denominatorsFor, getSetupSummary, loadSetup, type SetupState } from "@/lib/setup";
-import studioImage from "@/assets/fitness-studio.jpg";
+import { getSetupSummary, loadSetup, type SetupState } from "@/lib/setup";
 
 const demoSearch = { demo: 1 } as const;
 
@@ -36,17 +35,6 @@ export const Route = createFileRoute("/dashboard")({
   component: Dashboard,
 });
 
-type DisplayBranch = {
-  id: string;
-  name: string;
-  city: string;
-  area: number;
-  numbers: Array<{ label: string; value: string }>;
-  complete: boolean;
-  flagged: boolean;
-  demo: boolean;
-};
-
 function Dashboard() {
   const navigate = useNavigate();
   const { demo } = Route.useSearch();
@@ -58,7 +46,6 @@ function Dashboard() {
   const [editingStep, setEditingStep] = useState<1 | 2 | 3 | null>(null);
   const [signingOut, setSigningOut] = useState(false);
   const [setup, setSetup] = useState<SetupState | null>(null);
-  const [expanded, setExpanded] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
   const [notice, setNotice] = useState(false);
   const [profile, setProfile] = useState(false);
@@ -190,20 +177,6 @@ function Dashboard() {
   }
 
   const real = !isDemo && setup?.status === "complete" ? setup : null;
-  const branches: DisplayBranch[] = isDemo
-    ? demoBranches.map(b => ({
-      id: b.id, name: b.name, city: b.city, area: b.area,
-      numbers: [{ label: "Mitglieder", value: String(b.members) }],
-      complete: b.complete, flagged: b.flagged, demo: true,
-    }))
-    : real ? real.branches.branches.map(b => ({
-      id: b.id, name: b.name, city: b.city, area: Number(b.area.replace(",", ".")),
-      numbers: denominatorsFor(real.company.industry, real.branches.otherLabel)
-        .filter(d => !d.optional || !!b.counts[d.key])
-        .map(d => ({ label: d.label, value: b.counts[d.key] || "0" })),
-      complete: false, flagged: false, demo: false,
-    })) : [];
-
   const summary = isDemo ? getSummary(demoBranches) : real ? getSetupSummary(real.branches) : { total: 0, complete: 0, missing: 0, flagged: 0 };
   const companyName = isDemo ? "FitLife Studios GmbH – Demo" : real?.company.name || "Ihr Unternehmen";
   const stats = [
@@ -243,36 +216,13 @@ function Dashboard() {
     <section className="important-section">
       <h2><Megaphone/>Heute wichtig</h2>
       {isDemo ? <>
-        <div className="important-alert"><TriangleAlert/><span>1 Standort hat noch keine Monatsmeldung gesendet.</span><Button variant="ghost" size="icon" aria-label="Fehlende Monatsmeldung ansehen" onClick={() => setExpanded("halberstadt")}><ArrowRight/></Button></div>
-        <div className="important-info"><Info/><span>Studio Thale zeigt eine Auffälligkeit beim Wasserverbrauch.</span><Button variant="ghost" size="icon" aria-label="Auffälligkeit in Thale ansehen" onClick={() => setExpanded("thale")}><ArrowRight/></Button></div>
+        {demoBranches.filter(branch => !branch.complete).map(branch => (
+          <div className="important-alert" key={branch.id}><TriangleAlert/><span>{branch.name} hat noch keine Monatsmeldung gesendet.</span></div>
+        ))}
+        {demoBranches.filter(branch => branch.complete && branch.flagged).map(branch => (
+          <div className="important-info" key={branch.id}><Info/><span>{branch.name} zeigt eine Auffälligkeit beim Wasserverbrauch.</span></div>
+        ))}
       </> : <div className="important-info"><Info/><span>Ihre Standorte sind angelegt. Die Monatsmeldungen und Verbrauchsauswertungen werden als Nächstes ergänzt – bislang liegen keine Verbrauchsdaten vor.</span></div>}
-    </section>
-    <section className="branch-section">
-      <div className="section-heading"><h2>Standortstatus</h2><span>{branches.length} {branches.length === 1 ? "Standort" : "Standorte"}</span></div>
-      <div className="branch-list">{branches.map(branch => <article key={branch.id} className={"branch-card" + (branch.flagged ? " flagged" : "")}>
-        <div className="branch-main">
-          <div className="branch-identity">
-            {branch.demo ? <img src={studioImage} alt="Fitnessstudio – Beispielbild" width={1024} height={640} loading="lazy"/> :
-              <span className="branch-placeholder" aria-hidden="true"><Store size={29}/></span>}
-            <div><h3>{branch.name}</h3><p><MapPin/>{branch.city}</p></div>
-          </div>
-          <div className="branch-report"><FileCheck2/><div><span className="status-label">Monatsmeldung</span><span className={"status-pill " + (branch.complete ? "success" : "pending")}>{branch.complete ? "Fertig" : "Offen"}</span></div></div>
-          <div className="branch-review"><span className="status-label">Verbrauchsprüfung</span><span className={"status-pill " + (!branch.complete ? "unknown" : branch.flagged ? "danger" : "success")}>
-            {!branch.complete ? <Hourglass/> : branch.flagged ? <TriangleAlert/> : <CircleCheck/>}
-            {!branch.complete ? "Noch nicht möglich" : branch.flagged ? "Auffällig" : "Unauffällig"}
-          </span></div>
-          <Button variant="branch" aria-expanded={expanded === branch.id} onClick={() => setExpanded(expanded === branch.id ? null : branch.id)}>
-            {expanded === branch.id ? "Schließen" : "Details"}{expanded === branch.id && <ChevronDown/>}
-          </Button>
-        </div>
-        {expanded === branch.id && <div className="branch-details">
-          <div><span>Fläche</span><strong>{branch.area.toLocaleString("de-DE")} m²</strong></div>
-          {branch.numbers.map(v => <div key={v.label}><span>{v.label}</span><strong>{v.value}</strong></div>)}
-          <p>{branch.demo ? branch.complete ? branch.flagged ? "Wasserverbrauch: Abweichung festgestellt. Bitte prüfen." : "Fiktive Monatsmeldung vollständig." : "Die fiktive Monatsmeldung steht noch aus." : "Noch keine Verbrauchsdaten gemeldet. Eine Verbrauchsprüfung ist daher nicht möglich."}</p>
-          {branch.demo ? <span className="detail-note"><Check size={14}/>Fiktiver Beispielstandort</span> :
-            <Button variant="link" asChild><Link to="/filialen"><Pencil/>Standortdaten bearbeiten</Link></Button>}
-        </div>}
-      </article>)}</div>
     </section>
     <footer className="dashboard-footer">
       {isDemo ? <Button variant="link" asChild><Link to="/einrichtung"><ArrowLeft/>Demo verlassen</Link></Button> :
