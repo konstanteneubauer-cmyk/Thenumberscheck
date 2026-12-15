@@ -1,0 +1,140 @@
+import { expect, it } from "vitest";
+import { comparisonRegions, regionalMeter, regionalPrices } from "@/lib/regional-comparison";
+import type { ComparisonMetric, Sample } from "@/lib/site-comparison";
+
+const sites = [
+  { id: "a", name: "Innenstadt", area: "100", counts: { seats: "20" } },
+  { id: "b", name: "Nord", area: "250", counts: { seats: "60" } },
+  { id: "c", name: "West", area: "200", counts: { seats: "40" } },
+];
+const plan = [
+  { name: "Harz 1", branchIds: ["a", "b"] },
+  { name: "Harz 2", branchIds: ["c"] },
+];
+const regions = comparisonRegions(plan, sites);
+const power = { id: "strom", label: "Strom", unit: "kWh", basis: { key: "area", label: "m²" } };
+const water = {
+  id: "wasser",
+  label: "Wasser",
+  unit: "Liter",
+  basis: { key: "seats", label: "Sitzplatz" },
+};
+const prices = {
+  strom: { standard: "0,39", branches: { b: "0,24" } },
+  wasser: { standard: "1,3", branches: {} },
+};
+const month = "2026-11";
+const soap: ComparisonMetric = {
+  id: "soap",
+  label: "Handseife",
+  unit: "Flaschen",
+  basis: water.basis,
+  tariff: { standard: "4,99", branches: { a: "9,99", c: "6,49" } },
+};
+
+function samples(amounts: number[], unit = "kWh"): Sample[] {
+  return amounts.flatMap((amount, i) =>
+    [100, 100 + amount].map((value, j) => ({
+      id: sites[i]!.id + j,
+      branch_id: sites[i]!.id,
+      value,
+      unit,
+      recorded_at: month + (j ? "-30" : "-01") + "T06:00:00Z",
+    })),
+  );
+}
+
+it("uses the saved plan once per persisted site and never invents regions", () => {
+  expect(comparisonRegions(undefined, sites)).toEqual([]);
+  expect(
+    comparisonRegions([...plan, { name: "Leer", branchIds: ["b", "unknown"] }], sites)[2]?.sites,
+  ).toEqual([]);
+  expect(comparisonRegions(plan, sites.slice(0, 2))[1]?.sites).toEqual([]);
+});
+
+it("weights by floor area and attributes the extra cost to its source", () => {
+  const values = samples([3200, 4500, 3600]);
+  const result = regionalMeter(regions, "", power, month, values, prices);
+  expect(result.selected).toMatchObject({ name: "Harz 1", rate: 22, amount: 7700, size: 350 });
+  expect(result.reference).toBe(18);
+  expect(result.difference).toBeCloseTo(0.22222);
+  expect(result.potential).toBe(546);
+  expect(result.details.map((row) => row.excess)).toEqual([1400, 0]);
+  const west = regionalMeter(regions, "Harz 2", power, month, values, prices);
+  expect(west.reference).toBe(22);
+  expect(west.details.map((row) => row.site.name)).toEqual(["West"]);
+  expect(west.potential).toBe(0);
+});
+
+it("converts litres back to cubic metres before applying capacity and the tariff", () => {
+  const result = regionalMeter(regions, "", water, month, samples([50, 60, 40], "m³"), prices);
+  expect(result.selected).toMatchObject({ rate: 1.375, size: 80, amount: 110 });
+  expect(result.difference).toBe(0.375);
+  expect(result.potential).toBe(39);
+});
+
+it("applies each site's tariff and does not present a missing price as zero savings", () => {
+  const values = samples([3200, 5500, 3600]);
+  expect(regionalMeter(regions, "", power, month, values, prices).potential).toBe(786);
+  const partial = { strom: { standard: "", branches: { a: "0,39" } } };
+  expect(regionalMeter(regions, "", power, month, values, partial)).toMatchObject({
+    missingPrice: true,
+    potential: null,
+  });
+});
+
+it("excludes other time intervals, invalid measurements and missing denominators", () => {
+  const values = samples([3200, 4500, 3600]);
+  values[3]!.recorded_at = month + "-13T06:00:00Z";
+  const result = regionalMeter(regions, "", power, month, values, prices);
+  expect(result.selected).toMatchObject({ count: 1, size: 100, rate: 32 });
+  expect(result.details[1]?.reason).toBe("Anderer Ablesezeitraum");
+  const noSize = comparisonRegions(
+    plan,
+    sites.map((s) => (s.id === "b" ? { ...s, area: "" } : s)),
+  );
+  expect(
+    regionalMeter(noSize, "", power, month, samples([3200, 4500, 3600]), prices).selected?.size,
+  ).toBe(100);
+  expect(
+    regionalMeter(regions, "", power, month, samples([-5, 4500, 3600]), prices).selected?.count,
+  ).toBe(1);
+});
+
+it("does not claim savings with no readings, no second region or a zero reference", () => {
+  for (const data of [[], samples([3200, 4500]), samples([3200, 4500, 0])]) {
+    const result = regionalMeter(regions, "", power, month, data, prices);
+    expect(result.difference).toBeNull();
+    expect(result.potential).toBeNull();
+  }
+});
+
+it("compares the same item at current prices and keeps the reference for a one-site region", () => {
+  const all = regionalPrices(regions, "", soap, 10);
+  expect(all.groups.map((r) => r.saving)).toEqual([50, 15]);
+  expect(all).toMatchObject({ current: 214.7, target: 149.7, saving: 65, known: 3 });
+  const west = regionalPrices(regions, "Harz 2", soap, 20);
+  expect(west).toMatchObject({
+    best: { site: { id: "b" } },
+    current: 129.8,
+    target: 99.8,
+    saving: 30,
+    known: 1,
+  });
+  expect(west.groups).toHaveLength(1);
+});
+
+it("ignores unpriced sites in both baskets and requires at least two known prices", () => {
+  const partial = { ...soap, tariff: { standard: "", branches: { a: "9,99", b: "4,99" } } };
+  expect(regionalPrices(regions, "", partial, 10)).toMatchObject({
+    missing: 1,
+    current: 149.8,
+    target: 99.8,
+    saving: 50,
+  });
+  expect(regionalPrices(regions, "Harz 2", partial, 10).saving).toBeNull();
+  expect(
+    regionalPrices(regions, "", { ...soap, tariff: { standard: "", branches: { a: "4" } } }, 10)
+      .saving,
+  ).toBeNull();
+});

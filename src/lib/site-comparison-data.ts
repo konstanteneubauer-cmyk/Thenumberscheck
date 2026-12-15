@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { loadCompanySetup } from "./company-setup";
+import { comparisonRegions } from "./regional-comparison";
 import { capacityBasis, materialBasis, type ComparisonMetric, type Sample } from "./site-comparison";
 import { savingsDay, savingsMonthWindow } from "./savings";
 
@@ -30,6 +31,7 @@ export async function loadComparisonSettings(companyId: string, companyName: str
       .map((item) => item.materialId),
   );
   const first = earliest.data[0]?.recorded_at;
+  const sites = setup.branches.filter((site) => site.persisted);
   return {
     readingPlan: {
       weekday: setup.metrics?.readingWeekday ?? 1,
@@ -38,7 +40,8 @@ export async function loadComparisonSettings(companyId: string, companyName: str
       materials: metrics.filter((metric) => activeIds.has(metric.id)),
     },
     prices: setup.metrics?.prices,
-    sites: setup.branches.filter((site) => site.persisted),
+    sites,
+    regions: comparisonRegions(setup.regions, sites),
     metrics,
     earliest: first ? savingsDay(new Date(first)).slice(0, 7) : null,
   };

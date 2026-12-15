@@ -172,6 +172,10 @@ export function CompanySetupWizard({
       setBranches(next.branches);
       setPlannedCount(next.plannedBranchCount ?? next.branches.length);
       if (state.setupCompleted) {
+        void queryClient.invalidateQueries({
+          queryKey: ["comparison-settings"],
+          predicate: query => query.queryKey[2] === state.companyId,
+        });
         setCompanySaved(true);
         showSaved();
       } else {

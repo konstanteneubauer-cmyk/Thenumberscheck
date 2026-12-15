@@ -1,4 +1,5 @@
 import { PeriodDropdowns } from "@/components/period-dropdowns";
+import { RegionPicker, RegionalMeter, RegionalPrices } from "@/components/regional-comparison";
 import { countedUnit } from "@/lib/material-unit";
 import { branchPrice, sitePrice, type UtilityPrices } from "@/lib/utility-prices";
 import { MonthlyExcess } from "@/components/monthly-excess";
@@ -177,6 +178,9 @@ function Standortvergleich() {
   const [year, setYear] = useState(target.monat?.slice(0, 4) ?? "all");
   const [category, setCategory] = useState<"strom" | "wasser" | "material">(target.artikel ? "material" : target.bereich ?? "strom");
   const [pickedMaterial, setMaterial] = useState(target.artikel ?? "");
+  const [region, setRegion] = useState<string | null>(null);
+  const [regionMonth, setRegionMonth] = useState("");
+  const [drill, setDrill] = useState<{ site: string; month: string; metric: string } | null>(null);
   const scope = [access.userId, access.companyId];
   const settings = useQuery({
     queryKey: ["comparison-settings", ...scope],
@@ -201,8 +205,17 @@ function Standortvergleich() {
   const baselineMonths = year === "all" && allMonths ? [] : visibleMonths.flatMap(p =>
     [...historyMonths(p).slice(0, -1), ...historyMonths(monthDay(p, -3, 1).slice(0, 7))]
   );
-  const queryMonths = [...new Set([...visibleMonths, ...baselineMonths])];
   const sites = settings.data?.sites ?? [];
+  const regions = settings.data?.regions ?? [];
+  const regional = regions.length > 0 && region !== null;
+  const focus = regions.find(r => r.name === region)?.name ?? "";
+  // Keep the original site filters independent. Compare one month at a time in regions.
+  const defaultMonth = allMonths && visibleMonths.includes(previous) && earliest !== current
+    ? previous : visibleMonths.at(-1) ?? current;
+  const period = periods.includes(regionMonth) ? regionMonth : defaultMonth;
+  const queryMonths = regional
+    ? isStock ? [] : [period]
+    : [...new Set([...visibleMonths, ...baselineMonths])];
   const readings = useQueries({
     queries: queryMonths.map((period) => ({
       queryKey: ["comparison-readings", ...scope, period, metric?.id],
@@ -271,22 +284,52 @@ function Standortvergleich() {
                 </button>
               )}
             </div>
-            <PeriodDropdowns periods={periods} month={pickedMonth} year={year} allowAll
-              onChange={(m, y) => { setMonth(m); setYear(y); }} />
+            {regional ? !isStock && (
+              <PeriodDropdowns periods={periods} month={period.slice(5)} year={period.slice(0, 4)}
+                onChange={(m, y) => setRegionMonth(y + "-" + m)} />
+            ) : (
+              <PeriodDropdowns periods={periods} month={pickedMonth} year={year} allowAll
+                onChange={(m, y) => { setMonth(m); setYear(y); }} />
+            )}
+            {regions.length > 0 && (
+              <RegionPicker regions={regions} value={regional ? focus : null}
+                onChange={name => {
+                  if (!regional) setRegionMonth(defaultMonth);
+                  setDrill(null);
+                  setRegion(name);
+                }} />
+            )}
           </div>
+          {regional && sites.length > regions.reduce((n, r) => n + r.sites.length, 0) && (
+            <p className="regional-note">Standorte ohne Regionszuordnung sehen Sie nur unter „Alle Standorte“.</p>
+          )}
           {!metric ? (
             <p>Keine Betriebsmittel hinterlegt.</p>
-          ) : !visibleMonths.length ? (
+          ) : regional && isStock ? (
+            <RegionalPrices key={metric.id} regions={regions} focus={focus} metric={metric} />
+          ) : !regional && !visibleMonths.length ? (
             <p>Für diese Auswahl sind keine Monate vorhanden.</p>
           ) : active.some((query) => query.isError) ? (
             <LoadError retry={() => active.forEach((query) => void query.refetch())} />
           ) : active.some((query) => query.isPending) ? (
             <p role="status">Ablesungen werden verglichen …</p>
+          ) : regional ? (
+            <RegionalMeter regions={regions} focus={focus} month={period} metric={metric}
+              samples={readings[0]?.data ?? []} prices={settings.data.prices}
+              onFocus={setRegion}
+              onHistory={site => {
+                setDrill({ site, month: period, metric: metric.id });
+                setMonth(period.slice(5));
+                setYear(period.slice(0, 4));
+                setRegion(null);
+              }} />
           ) : (
             <HistoryGrid
               key={access.companyId + ":" + metric.id}
               targetSite={
-                year + "-" + pickedMonth === target.monat &&
+                drill?.month === year + "-" + pickedMonth && drill.metric === metric.id
+                  ? drill.site
+                  : year + "-" + pickedMonth === target.monat &&
                 (isStock ? metric.id === target.artikel : category === target.bereich)
                   ? target.standort
                   : undefined

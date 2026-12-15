@@ -162,3 +162,59 @@ it("updates the open comparison and its open details after a remote correction w
   expect(picker).toHaveTextContent("Alle Monate");
   client.clear();
 });
+
+it("adds an optional region picker and keeps the original site comparison as the default", async () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  HTMLElement.prototype.scrollIntoView ??= () => {};
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-15T08:00:00Z"));
+  const sites = [
+    { id: "a", name: "Innenstadt", area: "100", counts: {} },
+    { id: "b", name: "West", area: "100", counts: {} },
+  ];
+  const settings = {
+    sites,
+    metrics: [{ id: "strom", label: "Strom", unit: "kWh", basis: { key: "area", label: "m²" } }],
+    earliest: "2026-11",
+    prices: { strom: { standard: "0,39", branches: {} } },
+    regions: sites.map((site, i) => ({ name: "Harz " + (i + 1), sites: [site] })),
+  };
+  loadComparisonSettings.mockResolvedValue(settings);
+  let high = 200;
+  loadComparisonReadings.mockImplementation(async (_company, month) =>
+    sites.flatMap((site, i) => [0, i ? 100 : high].map((value, j) => ({
+      id: month + site.id + j,
+      branch_id: site.id,
+      value,
+      unit: "kWh",
+      recorded_at: month + (j ? "-12" : "-01") + "T06:00:00Z",
+    }))),
+  );
+  const Page = Route.options.component!;
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const page = render(<QueryClientProvider client={client}><Page /></QueryClientProvider>);
+  const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  await advance(100);
+  expect(document.querySelectorAll(".site-history-card")).toHaveLength(2);
+  expect(page.getByRole("combobox", { name: "Monat" })).toHaveTextContent("Alle Monate");
+  const open = () => fireEvent.keyDown(page.getByRole("combobox", { name: "Alle Regionen" }), { key: "Enter" });
+  open();
+  fireEvent.click(page.getByRole("option", { name: /Alle Regionen/ }));
+  expect(page.getByRole("combobox", { name: "Monat" })).toHaveTextContent("November");
+  expect(page.getByRole("complementary")).toHaveTextContent("39,00 €");
+  high = 300;
+  await advance(15_100);
+  expect(page.getByRole("complementary")).toHaveTextContent("78,00 €");
+  open();
+  fireEvent.click(page.getByRole("option", { name: /Harz 2/ }));
+  expect(page.getByRole("table", { name: "Verbrauch in Harz 2" })).toHaveTextContent("West");
+  fireEvent.click(page.getByRole("button", { name: "Alle Standorte" }));
+  await advance(100);
+  expect(page.getByRole("combobox", { name: "Monat" })).toHaveTextContent("Alle Monate");
+  expect(document.querySelectorAll(".site-history-card")).toHaveLength(2);
+  loadComparisonSettings.mockResolvedValue({ ...settings, regions: [] });
+  await advance(60_100);
+  expect(page.queryByRole("combobox", { name: "Alle Regionen" })).toBeNull();
+  expect(document.querySelectorAll(".site-history-card")).toHaveLength(2);
+  client.clear();
+});
