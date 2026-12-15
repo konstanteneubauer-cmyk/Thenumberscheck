@@ -11,8 +11,8 @@ import type { ReactNode } from "react";
 const navigation = [
   { name: "Startseite", to: "/dashboard", icon: House },
   { name: "Standorte", to: "/filialen", icon: MapPin },
-  { name: "Standortvergleich", to: "/uebersichten", icon: ChartNoAxesColumnIncreasing },
   { name: "Sparpotential", to: "/sparpotential", icon: Coins },
+  { name: "Standortvergleich", to: "/uebersichten", icon: ChartNoAxesColumnIncreasing },
   { name: "Betriebsmittel", to: "/betriebsmittel", icon: Package },
   { name: "Meldungen", to: "/monatsmeldung", icon: ClipboardList },
   { name: "Team", to: "/team", icon: UsersRound },
@@ -102,7 +102,10 @@ export function AppShell({
                 asChild
                 className={item.to === "/administrator/unternehmen" && location.pathname.startsWith(item.to) ? "active-admin" : sectionPath === item.to ? "active" : ""}
               >
-                <Link to={item.to} className={item.to === "/uebersichten" ? "nav-comparison" : undefined}>
+                <Link
+                  to={item.to}
+                  className={item.to === "/sparpotential" ? "nav-savings" : item.to === "/uebersichten" ? "nav-comparison" : undefined}
+                >
                   <item.icon aria-hidden="true" />
                   <span>{item.name}</span>
                 </Link>
