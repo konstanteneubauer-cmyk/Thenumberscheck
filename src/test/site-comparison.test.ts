@@ -111,9 +111,9 @@ describe("Standortvergleich aus Ablesungen", () => {
       point(s.id, "2026-11-30T14:00:00Z", 200),
     ]);
     expect(compare(readings).period).toMatchObject({
-      amount: 60,
+      amount: 100,
       whole: false,
-      from: "2026-11-09",
+      from: "2026-10-31",
       to: "2026-11-30",
     });
   });

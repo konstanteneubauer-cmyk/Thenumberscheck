@@ -68,7 +68,7 @@ export function SavingsTotal({
   onRange: (from: string, to: string) => void;
   onMonth: (month: string, meter?: "strom" | "wasser") => void;
 }) {
-  const { totals, total, annual } = overview(reports);
+  const { totals, total, annual, annualCount, annualBase, annualTotals } = overview(reports);
   const first = reports[0]!.month,
     last = reports.at(-1)!.month;
   const best = reports
@@ -172,12 +172,12 @@ export function SavingsTotal({
           title="Auf ein Jahr gerechnet"
           value={euro(annual)}
           note={
-            total === null
+            annualBase === null
               ? "Keine berechenbaren Werte"
-              : "Basis: " + reports.length + (reports.length === 1 ? " Monat" : " Monate")
+              : "Basis: " + annualCount + (annualCount === 1 ? " Monat" : " Monate")
           }
           formula={
-            total === null ? (
+            annualBase === null ? (
               "Für den gewählten Zeitraum liegen keine berechenbaren Beträge vor."
             ) : (
               <>
@@ -185,15 +185,15 @@ export function SavingsTotal({
                 {amountTable(
                   "Summe für die Hochrechnung",
                   "Bereich",
-                  titles.map((label, i) => ({ label, amount: totals[i]! })),
+                  titles.map((label, i) => ({ label, amount: annualTotals[i]! })),
                 )}
                 <div className="sp-period-sum">
                   <b>Summe</b>
-                  <b>{euro(total)}</b>
+                  <b>{euro(annualBase)}</b>
                 </div>
                 <b>Hochrechnung auf 12 Monate</b>
                 <p>
-                  {euro(total)} ÷ {reports.length} × 12
+                  {euro(annualBase)} ÷ {annualCount} × 12
                 </p>
               </>
             )

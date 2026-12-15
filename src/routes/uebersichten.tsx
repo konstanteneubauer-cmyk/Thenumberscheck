@@ -214,7 +214,9 @@ function Standortvergleich() {
     ? previous : visibleMonths.at(-1) ?? current;
   const period = periods.includes(regionMonth) ? regionMonth : defaultMonth;
   const queryMonths = regional
-    ? isStock ? [] : [period]
+    ? isStock
+      ? []
+      : [period, monthDay(period, -1, 1).slice(0, 7)]
     : [...new Set([...visibleMonths, ...baselineMonths])];
   const readings = useQueries({
     queries: queryMonths.map((period) => ({
@@ -227,6 +229,20 @@ function Standortvergleich() {
       refetchOnReconnect: "always" as const,
     })),
   });
+  // Reuse the already loaded preceding month to open a period when a
+  // reading on the first is missing. Adjacent requests overlap by design.
+  const windows = new Map(queryMonths.map((month, i) => [month, readings[i]?.data ?? []]));
+  const samplesFor = (month: string) => {
+    const previous = monthDay(month, -1, 1).slice(0, 7);
+    return [
+      ...new Map(
+        [...(windows.get(previous) ?? []), ...(windows.get(month) ?? [])].map((point) => [
+          point.id,
+          point,
+        ]),
+      ).values(),
+    ];
+  };
   const active = readings.filter((_, i) => earliest && queryMonths[i]! >= earliest);
   return (
     <AppShell>
@@ -315,7 +331,8 @@ function Standortvergleich() {
             <p role="status">Ablesungen werden verglichen …</p>
           ) : regional ? (
             <RegionalMeter regions={regions} focus={focus} month={period} metric={metric}
-              samples={readings[0]?.data ?? []} prices={settings.data.prices}
+              samples={samplesFor(period)}
+              prices={settings.data.prices}
               onFocus={setRegion}
               onHistory={site => {
                 setDrill({ site, month: period, metric: metric.id });
@@ -340,7 +357,7 @@ function Standortvergleich() {
               isStock={isStock}
               allMonths={allMonths && year === "all"}
               periods={visibleMonths}
-              samples={readings.map((query) => query.data ?? [])}
+              samples={queryMonths.map(samplesFor)}
             />
           )}
         </>
@@ -537,7 +554,7 @@ function HistoryGrid({
                             <col />
                           </colgroup>
                           <thead>
-                            {comparison?.reference != null && comparison.measured && comparison.referenceTotals && (
+                            {comparison?.costPeers && comparison.measured && (
                               <tr><td colSpan={5}>
                                 <MonthlyExcess
                                   consumptionLabel={isStock ? "Verbrauch " + metric.label + " ·" : metric.id === "wasser" ? "Wasserverbrauch" : "Stromverbrauch"}
@@ -548,7 +565,7 @@ function HistoryGrid({
                                   actual={comparison.measured.amount / scale}
                                   basis={basis}
                                   site={site}
-                                  peers={comparison.referenceTotals.contributors}
+                                    peers={comparison.costPeers}
                                   scale={scale}
                                   size={comparison.size}
                                 />

@@ -46,25 +46,22 @@ it("updates the open comparison and its open details after a remote correction w
   });
   let consumption = 1400;
   loadComparisonReadings.mockImplementation(async (_company, month) =>
-    month === "2026-12"
-      ? sites.flatMap(s => [2000, 2160].map((value, i) => ({
-          id: s.id + (i + 2),
-          branch_id: s.id,
-          value,
-          unit: "kWh",
-          recorded_at: i ? "2026-12-03T08:00:00Z" : "2026-12-01T08:00:00Z",
-        })))
-      : sites.flatMap((s, i) =>
-          [0, [1000, consumption, 1600][i]!, 2000].map((value, k) => ({
-            id: s.id + k,
-            branch_id: s.id,
-            value,
-            unit: "kWh",
-            recorded_at: ["2026-11-05T08:00:00Z", "2026-11-26T08:00:00Z", "2026-12-01T08:00:00Z"][
-              k
-            ]!,
-          })),
-        ),
+    sites.flatMap((s, i) => {
+      // The corrected Dec 1 reading closes November and opens December.
+      const closing = [1000, consumption, 1600][i]!;
+      const entries = [
+        ["2026-11-05", 0],
+        ["2026-11-26", 700],
+        ["2026-12-01", closing],
+        ["2026-12-03", closing + 160],
+      ] as const;
+      return entries.flatMap(([day, value]) => {
+        if (!day.startsWith(month) && !(month === "2026-11" && day === "2026-12-01")) return [];
+        return [
+          { id: s.id + day, branch_id: s.id, value, unit: "kWh", recorded_at: day + "T08:00:00Z" },
+        ];
+      });
+    }),
   );
   const Page = Route.options.component!;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -107,7 +104,7 @@ it("updates the open comparison and its open details after a remote correction w
     "Einheit",
     "Verbrauch zur letzten Ablesung",
   ]);
-  expect(within(table).getByText("1.400 kWh")).toBeTruthy();
+  expect(within(december).getByText("1.400")).toBeTruthy();
   expect(table).toHaveTextContent("144,00 €");
   const excess = within(table).getByText("144,00 €").parentElement!;
   fireEvent.focus(excess);
@@ -139,7 +136,7 @@ it("updates the open comparison and its open details after a remote correction w
   const a = document.querySelector<HTMLDetailsElement>('details[aria-label="A"]')!;
   expect(within(a).getByText("+17,6 %", { normalizer: (t) => t.replace(/\s/g, " ") })).toBeTruthy();
   expect(b.open).toBe(true);
-  expect(within(table).getByText("800 kWh")).toBeTruthy();
+  expect(within(december).getByText("800")).toBeTruthy();
   expect(table).toHaveTextContent("0,00 €");
   expect(table).toHaveTextContent("gleichauf mit C");
   expect(loadComparisonReadings.mock.calls.length).toBeGreaterThan(1);

@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { loadCompanySetup } from "./company-setup";
 import { comparisonRegions } from "./regional-comparison";
+import type { SavingsReading } from "./savings-overview";
 import { capacityBasis, materialBasis, type ComparisonMetric, type Sample } from "./site-comparison";
 import { savingsDay, savingsMonthWindow } from "./savings";
 
@@ -72,7 +73,40 @@ export async function loadComparisonReadings(
     const { data, error } = await query.abortSignal(signal);
     if (error) throw error;
     points.push(...data);
-    if (data.length < 500) return points;
+    if (data.length < 500) {
+      const today = savingsDay(new Date());
+      return points.filter((p) => savingsDay(new Date(p.recorded_at)) <= today);
+    }
+    after = data[data.length - 1]!.id;
+  }
+}
+
+export async function loadReadingRange(
+  company: string,
+  from: string,
+  to: string,
+  signal: AbortSignal,
+) {
+  const readings: SavingsReading[] = [];
+  let after = "";
+  const start = savingsMonthWindow(from).queryFrom;
+  const end = savingsMonthWindow(to).queryUntil;
+  for (;;) {
+    let query = supabase
+      .from("readings")
+      .select(
+        "id,branch_id,recorded_at,reading_type,material_id,value,unit,branches!inner(company_id)",
+      )
+      .eq("branches.company_id", company)
+      .gte("recorded_at", start)
+      .lt("recorded_at", end)
+      .order("id")
+      .limit(500);
+    if (after) query = query.gt("id", after);
+    const { data, error } = await query.abortSignal(signal);
+    if (error) throw error;
+    readings.push(...data);
+    if (data.length < 500) return readings;
     after = data[data.length - 1]!.id;
   }
 }
