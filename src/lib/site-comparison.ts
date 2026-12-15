@@ -173,14 +173,17 @@ function meterPeriod(
   metric: ComparisonMetric,
   whole: boolean,
   closingDay: string,
+  previousBalances: DatedSample[],
 ): PeriodResult {
   const first = points[0];
   // Only the first balance closes this month. Validate the rest of that
   // day too: a lower or conflicting reading casts doubt on that balance.
   const last = points.find((p) => p.day === closingDay) ?? points.at(-1);
   if (!first || !last) return { measured: null, reason: "Ablesungen fehlen" };
+  // A reading on day one opens the month but must still be plausible relative
+  // to the preceding meter balance. Never include that extra interval in usage.
   let previous: DatedSample | undefined;
-  for (const p of points) {
+  for (const p of [...previousBalances, ...points]) {
     if (
       p.sample.unit !== meterUnit[metric.id as "strom" | "wasser"] ||
       !Number.isFinite(p.sample.value) ||
@@ -212,7 +215,8 @@ function meterPeriod(
 }
 
 // A meter reading on the first closes the preceding month. Without that
-// reading, book the gap at the next actual reading. No interpolation.
+// reading, bridge to the previous month only. A more distant balance
+// can reveal a rollback but must never add multiple months of consumption.
 // A stock count is an end balance, so the prior balance opens the next period.
 function measuredPeriod(
   ordered: DatedSample[],
@@ -224,21 +228,27 @@ function measuredPeriod(
   const stock = metric.id !== "strom" && metric.id !== "wasser";
   const points = ordered.filter((p) => p.day >= from && p.day < to);
   const prior = ordered.filter((p) => p.day < from).at(-1);
-  if (
-    points.length &&
-    prior &&
-    (stock ? prior.sample.unit === metric.unit : points[0]!.day !== from)
-  ) {
-    // Keep ties so contradictory readings are rejected by the normal checks.
-    points.unshift(...ordered.filter((p) => p.time === prior.time));
+  // Keep ties so contradictory readings are rejected by the normal checks.
+  const priorBalances = prior && points.length ? ordered.filter((p) => p.time === prior.time) : [];
+  const validateOpening =
+    !stock && (points[0]?.day === from || (prior && prior.day < monthDay(from.slice(0, 7), -1, 1)));
+  if (!validateOpening && (!stock || prior?.sample.unit === metric.unit)) {
+    points.unshift(...priorBalances);
   }
+  // With no reading on the first, the opening balance itself may have
+  // dropped at the end of the previous month. Validate that boundary too.
+  const beforeOpening =
+    !stock && points.length ? ordered.filter((p) => p.time < points[0]!.time).at(-1) : undefined;
+  const checks = beforeOpening ? ordered.filter((p) => p.time === beforeOpening.time) : [];
   if (!stock && points.length) {
     points.push(...ordered.filter((p) => p.day === to));
   }
   const whole =
     (points[0]?.day === from || (stock && points[0]?.day === monthDay(from.slice(0, 7), 0, 0))) &&
     (points.at(-1)?.day === to || points.at(-1)?.day === lastDay);
-  return stock ? stockPeriod(points, metric.unit, whole) : meterPeriod(points, metric, whole, to);
+  return stock
+    ? stockPeriod(points, metric.unit, whole)
+    : meterPeriod(points, metric, whole, to, checks);
 }
 
 export const materialDifference = 0.15;
@@ -254,13 +264,14 @@ export function compareSites(
 ) {
   const groups = new Map<string, DatedSample[]>();
   const { from, to } = savingsMonthWindow(month);
+  const stock = metric.id !== "strom" && metric.id !== "wasser";
   const previousMonth = monthDay(month, -1, 1);
   const lastDay = monthDay(month, 1, 0);
   for (const sample of samples) {
     const time = Date.parse(sample.recorded_at);
     if (!Number.isFinite(time)) continue;
     const day = savingsDay(new Date(time));
-    if (day < previousMonth || day > to) continue;
+    if ((stock && day < previousMonth) || day > to) continue;
     const list = groups.get(sample.branch_id) ?? [];
     list.push({ sample, time, day });
     groups.set(sample.branch_id, list);

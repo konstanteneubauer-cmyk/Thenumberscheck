@@ -93,8 +93,11 @@ export function validateReaderPassword(password: string, confirmation: string): 
   return null;
 }
 
+// Only temporary transport errors allow an in-memory draft to survive until revalidation.
+export class ReaderRefreshError extends Error {}
+
 export async function loadReaderWorkspace(): Promise<ReaderWorkspace> {
-  const { data, error } = await supabase.rpc("tnc_reader_workspace");
+  const { data, error, status } = await supabase.rpc("tnc_reader_workspace");
   if (error) {
     const message = error.message.toLowerCase();
     if (message.includes("revoked") || message.includes("forbidden")) {
@@ -105,6 +108,11 @@ export async function loadReaderWorkspace(): Promise<ReaderWorkspace> {
     if (message.includes("ambiguous")) {
       throw new Error(
         "Ihre Standortzuordnung ist nicht eindeutig. Bitte wenden Sie sich an Ihre Unternehmensleitung.",
+      );
+    }
+    if (status === 0 || status === 408 || status === 429 || status >= 500) {
+      throw new ReaderRefreshError(
+        "Ihre Standortdaten konnten vorübergehend nicht geladen werden.",
       );
     }
     throw new Error("Ihre Standortdaten konnten nicht geladen werden.");

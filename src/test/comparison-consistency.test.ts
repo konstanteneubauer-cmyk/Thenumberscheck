@@ -310,3 +310,123 @@ it("still rejects contradictory boundary values in both months and marks the aff
     readingDetails(sites, decrease, power, false).get("Innenstadt")![1]!.meterWarning,
   ).toContain("gesunken");
 });
+
+it.each([power, water])(
+  "excludes a $id rollback on day one from both months, then resumes with plausible readings",
+  (metric) => {
+    const readings = [
+      ...record("2026-11-01", [500, 20], metric),
+      ...record("2026-11-30", [1000, 90], metric),
+      ...record("2026-12-01", [10, 100], metric),
+      ...record("2026-12-31", [1140, 400], metric),
+      ...record("2027-01-01", [1200, 500], metric),
+      ...record("2027-01-15", [1240, 550], metric),
+    ].reverse();
+    const id = metric.id === "strom" ? "strom" : "wasser";
+    for (const period of [month, next]) {
+      const row = meterMonth(sites, readings, period, metric).get("Innenstadt");
+      expect(row).toMatchObject({
+        measured: null,
+        reason: "Zählerwechsel oder Rückgang prüfen",
+        difference: null,
+        costPeers: null,
+      });
+      const region = regionalMeter(regions, "A", metric, period, readings, prices);
+      expect(region.potential).toBeNull();
+      expect(region.details.find((r) => r.site.id === "Innenstadt")?.cost).toBeNull();
+    }
+    const reports = savingsReports(settings, readings, [month, next, "2027-01"], "2027-02-01");
+    for (const report of reports.slice(0, 2)) {
+      expect(report[id].rows[0]).toMatchObject({ amount: null, saving: null, whole: false });
+    }
+    expect(overview(reports.slice(0, 2))).toMatchObject({ annualCount: 0, annual: null });
+    expect(reports[2]![id].rows[0]).toMatchObject({ amount: 40, comparable: true });
+    expect(overview(reports).annualMonths).toEqual(["2027-01"]);
+  },
+);
+
+it("uses the last available balance across missing months only for plausibility", () => {
+  const prior = record("2026-09-10", [800, 900]);
+  const current = [...record("2026-12-03", [1000, 1000]), ...record("2026-12-15", [1100, 1100])];
+  const valid = [...prior, ...current];
+  const conflict = { ...prior[0]!, id: "conflict", value: 850 };
+  const broken = [...valid, conflict];
+  const rollback = [...record("2026-09-10", [1500, 900]), ...current];
+  const own = (data: SavingsReading[]) => meterMonth(sites, data, next, power).get("Innenstadt");
+  expect(own(valid)?.measured).toMatchObject({ from: "2026-12-03", amount: 100 });
+  expect(own(broken)).toMatchObject({ measured: null, reason: "Widersprüchliche Zählerstände" });
+  expect(own(rollback)).toMatchObject({
+    measured: null,
+    reason: "Zählerwechsel oder Rückgang prüfen",
+  });
+  for (const data of [broken, rollback]) {
+    const report = savingsReports(settings, data, [next], today)[0]!;
+    expect(report.strom.rows[0]).toMatchObject({ amount: null, saving: null });
+  }
+});
+
+it.each([power, water])(
+  "never uses a mixed region containing a stationary $id meter to justify savings",
+  (metric) => {
+    const readings = [
+      ...record("2026-11-01", [100, 100, 100], metric),
+      ...record("2026-11-30", metric === water ? [120, 100, 140] : [1100, 100, 2100], metric),
+    ];
+    for (const focus of ["", "A", "B"]) {
+      const result = regionalMeter(regions, focus, metric, month, readings, prices);
+      expect(result).toMatchObject({
+        reference: null,
+        stationary: ["Nord"],
+        difference: null,
+        potential: null,
+      });
+      expect(result.groups.every((group) => group.amount > 0)).toBe(true);
+      expect(result.groups.find((group) => group.name === "A")).toMatchObject({
+        count: 1,
+        rate: metric === water ? 1 : 10,
+      });
+      for (const row of result.details) expect(row).toMatchObject({ excess: null, cost: null });
+    }
+    const measured = meterMonth(sites, readings, month, metric);
+    expect(measured.get("Nord")?.measured?.amount).toBe(0);
+    expect(measured.get("West")?.costPeers).toBeNull();
+  },
+);
+
+it("keeps a stationary meter in another interval out of the selected cohort", () => {
+  const readings = [
+    ...record("2026-11-01", [100, 100, 100]),
+    ...record("2026-11-30", [1100, 100, 3100], power, [6, 18, 6]),
+  ];
+  const result = regionalMeter(regions, "B", power, month, readings, prices);
+  expect(result).toMatchObject({ stationary: [], potential: 390, reference: 10 });
+});
+
+it("does not compare an interval starting at a suspicious opening, then resumes", () => {
+  const values = [
+    ...record("2026-11-30", [1000, 90, 90]),
+    ...record("2026-12-01", [10, 100, 100]),
+    ...record("2026-12-14", [1140, 400, 340]),
+    ...record("2026-12-21", [1210, 575, 480]),
+  ];
+  const details = readingDetails(sites, values, power, false);
+  const own = details.get("Innenstadt")!;
+  expect(own[1]!.meterWarning).toContain("gesunken");
+  expect(own[2]!.meterWarning).toContain("Anfangsstand");
+  expect(own[2]).toMatchObject({ amount: null, reference: null, highUsageDays: null });
+  expect(details.get("West")![2]!.reference).toBeNull();
+  expect(own[3]).toMatchObject({ amount: 70, reference: 0.7 });
+});
+
+it("checks a declining carried balance even without a reading on the first", () => {
+  const values = [
+    ...record("2026-10-28", [1000, 10, 10]),
+    ...record("2026-11-30", [10, 100, 100]),
+    ...record("2026-12-14", [1140, 400, 340]),
+  ];
+  expect(readingDetails(sites, values, power, false).get("Innenstadt")![2]!.amount).toBeNull();
+  const report = savingsReports(settings, values, [next], today)[0]!;
+  expect(report.strom.rows[0]).toMatchObject({ amount: null, saving: null });
+  expect(report.strom.rows[1]).toMatchObject({ amount: 300, saving: 0 });
+  expect(report.strom.total).toBe(0);
+});

@@ -34,12 +34,14 @@ async function loadStockAdvice(companyId: string, today: string) {
         .range(offset, offset + 499);
       if (error) throw error;
       for (const row of data) {
-        if (row.material_id && row.materials?.active && row.unit === row.materials.unit)
+        if (row.material_id && row.materials?.active)
           counts.push({
             site: site.id,
             material: row.material_id,
             name: row.materials.name,
             unit: row.unit,
+            currentUnit: row.materials.unit,
+            recorded_at: row.recorded_at,
             value: Number(row.value),
             day: savingsDay(new Date(row.recorded_at)),
           });
@@ -64,8 +66,10 @@ export function StockAdvicePanel({
   const query = useQuery({
     queryKey: ["stock-advice", companyId, today],
     queryFn: () => loadStockAdvice(companyId, today),
+    enabled: metrics.length > 0,
     refetchInterval: 60000,
   });
+  if (!metrics.length) return null;
   const data = query.data;
   if (query.isError)
     return (
@@ -78,10 +82,9 @@ export function StockAdvicePanel({
   return (
     <>
       {data.rows.map(({ last, duration, destinations }) => {
-        if (!last) return null;
-        const rate = priceNumber(
-          branchPrice(metrics.find((m) => m.id === last.material)?.tariff, last.site),
-        );
+        const metric = metrics.find((m) => m.id === last.material);
+        if (!metric || metric.unit !== last.unit) return null;
+        const rate = priceNumber(branchPrice(metric.tariff, last.site));
         const count = operand(last.value) + " " + countedUnit(last.value, last.unit);
         const transfer = destinations.length
           ? " Nullbestand in " +

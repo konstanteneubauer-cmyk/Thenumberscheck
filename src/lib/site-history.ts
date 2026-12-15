@@ -1,3 +1,4 @@
+import { recordLevel, type StockLevel } from "./stock-levels";
 import { meterUnit, savingsDay } from "./savings";
 import { toNumber } from "./setup";
 import {
@@ -62,27 +63,25 @@ export function meterMonth(
   );
 }
 
-export function stockMonth(samples: Sample[], month: string, unit: string) {
-  const latest = new Map<string, { sample: Sample; time: number; conflict: boolean }>();
+export function stockMonthLevels(samples: Sample[], month: string, unit: string) {
+  const latest = new Map<string, StockLevel<Sample>>();
   for (const sample of samples) {
     const time = Date.parse(sample.recorded_at);
     if (!Number.isFinite(time) || savingsDay(new Date(time)).slice(0, 7) !== month) continue;
-    const before = latest.get(sample.branch_id);
-    if (!before || time > before.time)
-      latest.set(sample.branch_id, { sample, time, conflict: false });
-    else if (
-      time === before.time &&
-      (sample.value !== before.sample.value || sample.unit !== before.sample.unit)
-    )
-      before.conflict = true;
+    recordLevel(latest, sample.branch_id, sample);
   }
-  return new Map(
-    [...latest].flatMap(([id, { sample, conflict }]) =>
-      !conflict && sample.unit === unit && Number.isFinite(sample.value) && sample.value >= 0
-        ? [[id, sample] as const]
-        : [],
-    ),
-  );
+  const stocks = new Map<string, Sample>();
+  const conflicts = new Set<string>();
+  for (const [id, { reading }] of latest) {
+    if (!reading) conflicts.add(id);
+    else if (reading.unit === unit && Number.isFinite(reading.value) && reading.value >= 0)
+      stocks.set(id, reading);
+  }
+  return { stocks, conflicts };
+}
+
+export function stockMonth(samples: Sample[], month: string, unit: string) {
+  return stockMonthLevels(samples, month, unit).stocks;
 }
 
 export function observedMean(values: (number | null)[]) {
@@ -94,6 +93,7 @@ export function observedMean(values: (number | null)[]) {
 }
 
 export type StockWarning =
+  | { kind: "conflict" }
   | { kind: "empty" }
   | { kind: "rapid-drop"; days: number; quantity: number; referenceDaily: number };
 
@@ -144,6 +144,7 @@ export function readingDetails(
       atTime.set(time, entries);
     }
     let previous: ReadingDetail | undefined;
+    let monthBeforeDrop: string | undefined;
     const usualRates: number[] = [];
     // Stock counts can reflect deliveries and transfers, so compare only net declines.
     let stockRates: { endDay: string; daily: number }[] = [];
@@ -164,9 +165,12 @@ export function readingDetails(
             referenceTotals: null,
             highUsageDays: null,
             highUsageDifference: null,
-            ...(!isStock && { meterWarning: "Widersprüchliche Zählerstände zur selben Uhrzeit" }),
+            ...(isStock
+              ? { stockWarning: { kind: "conflict" as const } }
+              : { meterWarning: "Widersprüchliche Zählerstände zur selben Uhrzeit" }),
           });
         previous = undefined;
+        monthBeforeDrop = undefined;
         stockRates = [];
         continue;
       }
@@ -174,10 +178,11 @@ export function readingDetails(
         previous = undefined;
         stockRates = [];
       }
+      const priorMeter = !isStock && valid(entry) ? previous : undefined;
+      const declined = priorMeter && entry.value < priorMeter.entry.value;
+      const reviewOpening = monthBeforeDrop && monthBeforeDrop !== day.slice(0, 7);
       const amount =
-        !isStock && valid(entry) && previous && entry.value >= previous.entry.value
-          ? entry.value - previous.entry.value
-          : null;
+        priorMeter && !declined && !reviewOpening ? entry.value - priorMeter.entry.value : null;
       const row: ReadingDetail = {
         entry,
         day,
@@ -187,9 +192,14 @@ export function readingDetails(
         highUsageDays: null,
         highUsageDifference: null,
       };
-      if (!isStock && previous && valid(entry) && entry.value < previous.entry.value) {
+      if (declined) {
         row.meterWarning = "Zählerstand gesunken. Eingabe oder Zählerwechsel prüfen.";
+      } else if (reviewOpening) {
+        row.meterWarning = "Anfangsstand nach einem Zählerrückgang prüfen.";
       }
+      // A suspicious opening can manufacture a spike at the next reading.
+      // Resume interval comparisons once there are two fresh readings.
+      monthBeforeDrop = declined ? priorMeter.day.slice(0, 7) : undefined;
       if (amount !== null && previous && day !== previous.day) {
         const days = (Date.parse(day) - Date.parse(previous.day)) / 86_400_000;
         const elapsed = (time - Date.parse(previous.entry.recorded_at)) / 86_400_000;

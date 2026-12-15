@@ -127,6 +127,7 @@ export function RegionalMeter({
 }) {
   const {
     period,
+    stationary,
     groups,
     selected,
     other,
@@ -173,8 +174,11 @@ export function RegionalMeter({
                 )}
                 {metric.label} {percent === "0" ? "wie" : "als"} {other.name}.
               </>
-            ) : other?.rate === 0 ? (
-              "Vergleichswert ist null. Bitte Zählerstände prüfen."
+            ) : stationary.length ? (
+              <>
+                Zählerstand unverändert · {stationary.join(", ")}. Beim Regionswert ausgenommen.
+                Bitte prüfen.
+              </>
             ) : (
               "Für den Vergleich brauchen zwei Regionen Ablesungen im gleichen Zeitraum."
             )}

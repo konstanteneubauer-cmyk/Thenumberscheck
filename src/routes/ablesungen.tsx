@@ -4,12 +4,12 @@ import { BranchSelect } from "@/components/branch-select";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ClipboardList, History, MapPin } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { CompanyHistory } from "@/components/company-history";
-import { ReadingForm } from "@/components/reading-form";
+import { ReadingForm, type DraftProps, type ReadingDraft } from "@/components/reading-form";
 import { Button } from "@/components/ui/button";
-import { checkAccountAccess } from "@/lib/account-auth";
+import { checkAccountAccess, type AccountAccess } from "@/lib/account-auth";
 import { loadReadingSites } from "@/lib/company-readings";
 import type { ReaderWorkspace } from "@/lib/reader-workspace";
 
@@ -31,6 +31,15 @@ export const Route = createFileRoute("/ablesungen")({
 
 function CompanyReadingsPage() {
   const { access } = Route.useRouteContext();
+  return <CompanyReadings key={access.userId + ":" + access.companyId} access={access} />;
+}
+
+function CompanyReadings({
+  access,
+}: {
+  access: Extract<AccountAccess, { kind: "company_member" }>;
+}) {
+  const [draft, setDraft] = useState<ReadingDraft | null>(null);
   const [selectedId, setSelectedId] = useState("");
   const [view, setView] = useState<"capture" | "history">("history");
   const sites = useQuery({
@@ -40,7 +49,13 @@ function CompanyReadingsPage() {
   });
   const branches = sites.data?.branches ?? [];
   const selected =
-    branches.find((site) => site.id === selectedId) ?? branches[0];
+    branches.find((site) => site.id === (selectedId || draft?.branchId)) ?? branches[0];
+  useEffect(() => {
+    if (!sites.isSuccess) return;
+    // Drop the former site's draft if it is no longer in the authorised list.
+    setSelectedId(selected?.id ?? "");
+    setDraft((current) => (current?.branchId === selected?.id ? current : null));
+  }, [selected?.id, sites.isSuccess]);
 
   return (
     <AppShell>
@@ -82,8 +97,16 @@ function CompanyReadingsPage() {
           ) : (
             <div className="setup-field company-reading-site">
               <label htmlFor="reading-site">Standort</label>
-              <BranchSelect id="reading-site" branches={branches} value={selected?.id ?? ""}
-                onValueChange={setSelectedId} />
+              <BranchSelect
+                id="reading-site"
+                branches={branches}
+                value={selected?.id ?? ""}
+                disabled={draft?.busy ?? false}
+                onValueChange={(id) => {
+                  if (id !== selected?.id) setDraft(null);
+                  setSelectedId(id);
+                }}
+              />
             </div>
           )}
           {selected && (
@@ -92,6 +115,7 @@ function CompanyReadingsPage() {
                 <Button
                   variant={view === "history" ? "gold" : "outline"}
                   aria-pressed={view === "history"}
+                  disabled={draft?.busy ?? false}
                   onClick={() => setView("history")}
                 >
                   <History /> Verlauf
@@ -110,6 +134,8 @@ function CompanyReadingsPage() {
                 companyId={access.companyId}
                 site={selected}
                 materials={sites.data.materials}
+                draft={draft}
+                setDraft={setDraft}
                 historyVisible={view === "history"}
               />
             </>
@@ -126,7 +152,9 @@ function SiteReadings({
   userId,
   companyId,
   historyVisible,
-}: {
+  draft,
+  setDraft,
+}: DraftProps & {
   site: { id: string; name: string };
   materials: ReaderWorkspace["materials"];
   userId: string;
@@ -141,6 +169,8 @@ function SiteReadings({
         <ReadingForm
           title="Neue Erfassung"
           segmentedCategories
+          draft={draft}
+          setDraft={setDraft}
           branchId={site.id}
           materials={materials}
           onSaved={() => {

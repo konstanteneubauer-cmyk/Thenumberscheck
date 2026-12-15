@@ -15,12 +15,16 @@ function Meter({ label, read, review }: { label: string; read: boolean | null; r
   const state = read === null ? "Nicht erforderlich" : read ? "Erfasst" : "Offen";
   return (
     <td className="weekly-meter">
-      <span className="weekly-caption" aria-hidden="true">{label}</span>
+      <span className="weekly-caption" aria-hidden="true">
+        {label}
+      </span>
       <span className="sr-only">{review ? label + " prüfen" : state}</span>
       {review ? (
         <StatusIcon status="Prüfen" />
       ) : read ? (
-        <span className="weekly-dot weekly-done" aria-hidden="true"><Check /></span>
+        <span className="weekly-dot weekly-done" aria-hidden="true">
+          <Check />
+        </span>
       ) : (
         <Minus aria-hidden="true" className="weekly-dash" />
       )}
@@ -30,16 +34,31 @@ function Meter({ label, read, review }: { label: string; read: boolean | null; r
 
 function StatusIcon({ status }: { status: Summary["rows"][number]["status"] }) {
   if (status === "Vollständig")
-    return <span aria-hidden="true" className="weekly-dot weekly-done"><Check /></span>;
+    return (
+      <span aria-hidden="true" className="weekly-dot weekly-done">
+        <Check />
+      </span>
+    );
   if (status === "Teilweise")
-    return <span aria-hidden="true" className="weekly-dot weekly-partial"><Minus /></span>;
+    return (
+      <span aria-hidden="true" className="weekly-dot weekly-partial">
+        <Minus />
+      </span>
+    );
   if (status === "Überfällig" || status === "Prüfen")
-    return <span aria-hidden="true" className="weekly-dot weekly-late">!</span>;
+    return (
+      <span aria-hidden="true" className="weekly-dot weekly-late">
+        !
+      </span>
+    );
   return <Clock3 aria-hidden="true" className="weekly-clock" />;
 }
 
 export function WeeklyReadingStatus({
-  summary: { due, total, rows }, today, selected, onSelect,
+  summary: { due, total, rows },
+  today,
+  selected,
+  onSelect,
 }: {
   summary: Summary;
   today: string;
@@ -53,8 +72,12 @@ export function WeeklyReadingStatus({
         <CalendarCheck aria-hidden="true" />
         <h2 id="weekly-title">Ablesungen und Bestände</h2>
         <span className="weekly-period">
-          <span>Ablesetag <time dateTime={due}>{displayDay(due)}</time></span>
-          <span>Stand <time dateTime={today}>{displayDay(today)}</time></span>
+          <span>
+            Ablesetag <time dateTime={due}>{displayDay(due)}</time>
+          </span>
+          <span>
+            Stand <time dateTime={today}>{displayDay(today)}</time>
+          </span>
         </span>
       </div>
       <div className="weekly-scroll">
@@ -91,7 +114,10 @@ export function WeeklyReadingStatus({
                     <Meter label="Strom" read={row.strom} review={row.review.strom} />
                     <Meter label="Wasser" read={row.wasser} review={row.review.wasser} />
                     <td className="weekly-count">
-                      <span className="weekly-caption" aria-hidden="true">Betriebsmittel</span>
+                      <span className="weekly-caption" aria-hidden="true">
+                        Betriebsmittel
+                      </span>
+                      {row.review.stocks && <span className="sr-only">Betriebsmittel prüfen</span>}
                       {total ? row.counted + " von " + total : "–"}
                     </td>
                     <td className="weekly-status">
@@ -104,7 +130,9 @@ export function WeeklyReadingStatus({
                   </tr>
                   {open && (
                     <tr className="weekly-missing">
-                      <td colSpan={5}><strong>Noch offen für {row.name}</strong> · {row.missing.join(", ")}</td>
+                      <td colSpan={5}>
+                        <strong>Noch offen für {row.name}</strong> · {row.missing.join(", ")}
+                      </td>
                     </tr>
                   )}
                 </Fragment>

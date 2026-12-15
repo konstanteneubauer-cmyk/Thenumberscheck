@@ -1,6 +1,6 @@
 import { Toaster } from "@/components/ui/sonner";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ComponentType, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -36,9 +36,8 @@ const branches = [
   { id: "nord", name: "Nord" },
   { id: "west", name: "West" },
 ];
-function renderPage() {
+function renderPage(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   const Page = Route.options.component!;
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
       <Toaster />
@@ -58,6 +57,74 @@ afterEach(() => {
 });
 
 describe("Ablesungen der Unternehmensleitung", () => {
+  it("holt den Entwurf nach einem Ladefehler nur am ursprünglichen Standort zurück", async () => {
+    loadReadingSites.mockResolvedValue({ branches, materials: [] });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderPage(client);
+    fireEvent.click(await screen.findByRole("button", { name: "Neue Erfassung" }));
+    fireEvent.change(screen.getByLabelText(/Zählerstand/), { target: { value: "543" } });
+    fireEvent.change(screen.getByLabelText(/Notiz/), { target: { value: "Strom Nord" } });
+    loadReadingSites.mockRejectedValueOnce(new Error("Verbindung unterbrochen"));
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ["reading-sites"] });
+    });
+    const retry = await screen.findByRole("button", { name: "Erneut versuchen" });
+    expect(screen.queryByLabelText(/Zählerstand/)).toBeNull();
+    fireEvent.click(retry);
+    expect(await screen.findByLabelText(/Zählerstand/)).toHaveValue("543");
+    expect(screen.getByLabelText(/Notiz/)).toHaveValue("Strom Nord");
+    HTMLElement.prototype.scrollIntoView ??= () => {};
+    fireEvent.keyDown(screen.getByLabelText("Standort"), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("option", { name: "West" }));
+    expect(screen.getByLabelText(/Zählerstand/)).toHaveValue("");
+    expect(screen.getByLabelText(/Notiz/)).toHaveValue("");
+    expect(saveReaderReading).not.toHaveBeenCalled();
+  });
+
+  it("sperrt den Standort während des Speicherns und erhält den Entwurf bei Fehlern", async () => {
+    loadReadingSites.mockResolvedValue({ branches, materials: [] });
+    let rejectSave!: (error: Error) => void;
+    saveReaderReading.mockReturnValueOnce(
+      new Promise<void>((_, reject) => {
+        rejectSave = reject;
+      }),
+    );
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Neue Erfassung" }));
+    fireEvent.change(screen.getByLabelText(/Zählerstand/), { target: { value: "456" } });
+    fireEvent.change(screen.getByLabelText(/Notiz/), { target: { value: "Strom" } });
+    const save = screen.getByRole("button", { name: "Ablesung speichern" });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+    expect(screen.getByLabelText("Standort")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Verlauf" })).toBeDisabled();
+    rejectSave(new Error("Speichern fehlgeschlagen"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Speichern fehlgeschlagen");
+    expect(screen.getByLabelText("Standort")).toBeEnabled();
+    expect(screen.getByLabelText(/Zählerstand/)).toHaveValue("456");
+    expect(screen.getByLabelText(/Notiz/)).toHaveValue("Strom");
+    expect(save).toBeEnabled();
+  });
+
+  it("verwirft den Entwurf eines nicht mehr verfügbaren Standorts", async () => {
+    loadReadingSites.mockResolvedValue({ branches, materials: [] });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderPage(client);
+    fireEvent.click(await screen.findByRole("button", { name: "Neue Erfassung" }));
+    fireEvent.change(screen.getByLabelText(/Zählerstand/), { target: { value: "500" } });
+    loadReadingSites.mockResolvedValueOnce({ branches: [branches[1]], materials: [] });
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ["reading-sites"] });
+    });
+    expect(await screen.findByText("West")).toBeVisible();
+    expect(screen.getByLabelText(/Zählerstand/)).toHaveValue("");
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ["reading-sites"] });
+    });
+    expect(await screen.findByLabelText("Standort")).toHaveTextContent("West");
+    expect(screen.getByLabelText(/Zählerstand/)).toHaveValue("");
+  });
+
   it("verwendet den älteren Anfangsstand ausschließlich für die erste Differenz", async () => {
     loadReadingSites.mockResolvedValue({ branches, materials: [] });
     const meter = { reading_type: "strom", unit: "kWh", material_id: null, photo_path: null };
@@ -224,4 +291,29 @@ describe("Ablesungen der Unternehmensleitung", () => {
     await waitFor(() => expect(manageReading).toHaveBeenCalledWith("nord", row, null));
   });
 
+});
+
+it("kennzeichnet gleichzeitige widersprüchliche Zählungen nur beim betroffenen Artikel", async () => {
+  loadReadingSites.mockResolvedValue({ branches, materials: [] });
+  const count = {
+    reading_type: "betriebsmittel",
+    unit: "Flaschen",
+    material_id: "soap",
+    material_name: "Seife",
+    recorded_at: "2026-12-14T05:00:00Z",
+    note: null,
+    photo_path: null,
+  };
+  loadSiteReadings.mockResolvedValue({
+    readings: [
+      { ...count, id: "a", value: 0 },
+      { ...count, id: "b", value: 5, recorded_at: "2026-12-14T06:00:00+01:00" },
+      { ...count, id: "c", value: 8, material_id: "oil", material_name: "Öl" },
+    ],
+    next: null,
+  });
+  renderPage();
+  fireEvent.click(await screen.findByRole("button", { name: "Betriebsmittel" }));
+  expect(await screen.findAllByText(/Widersprüchliche Zählungen/)).toHaveLength(2);
+  expect(screen.getByText(/Öl · 8/).closest("article")).not.toHaveTextContent("prüfen");
 });

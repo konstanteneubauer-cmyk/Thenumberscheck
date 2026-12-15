@@ -216,10 +216,12 @@ it("uses the actual stock price in the warehouse advice", () => {
       names: new Map([["Nord", "Nord"]]),
     },
   });
-  render(<StockAdvicePanel companyId="test" metrics={[soap]} />);
+  const view = render(<StockAdvicePanel companyId="test" metrics={[soap]} />);
   const stock = hint(0);
   expect(stock).toContain("100 Flaschen × 0,055 € je Flasche");
   expect(stock).toContain("5,50 €");
+  view.rerender(<StockAdvicePanel companyId="test" metrics={[{ ...soap, id: "other" }]} />);
+  expect(view.container).toBeEmptyDOMElement();
 });
 
 it("does not multiply four-decimal prices for large purchases", () => {
@@ -249,11 +251,17 @@ it("does not multiply four-decimal prices for large purchases", () => {
       ],
     },
   });
-  render(<SavingsMeasurePanel company="test" />);
+  const view = render(<SavingsMeasurePanel company="test" />);
   expect(hint(0)).toContain("(0,0133333333333 ÷ 0,01 − 1) × 100 %");
   const order = hint(1);
   expect(order).toContain("3.000 × (0,0133333333333 € − 0,01 €)");
   expect(order).toContain("10,00 €");
+  view.rerender(<SavingsMeasurePanel company="test" articles={["  SEIFE "]} />);
+  expect(view.container.querySelector(".sp-value")).toBeNull();
+  view.rerender(
+    <SavingsMeasurePanel company="test" articles={["Seife"]} activeArticles={["seife"]} />,
+  );
+  expect(hint(1)).toContain("10,00 €");
 });
 
 it.each([
@@ -318,4 +326,37 @@ it("retains a one-cent difference before scaling with the quantity", () => {
   const row = data[0]!.materials[0]!.rows[0]!;
   expect(row.delta).toBe(0.01);
   expect(row.purchase).toBe(1);
+});
+
+it("marks simultaneous conflicting stock counts and never prices either arbitrary value", () => {
+  const points = series("soap", [30, 30], [0, 25]);
+  const duplicate = { ...points[1]!, id: "another", value: 20 };
+  for (const readings of [
+    [...points, duplicate],
+    [duplicate, ...points],
+  ]) {
+    const report = reports(readings)[0]!.materials[0]!;
+    expect(report.rows[0]).toMatchObject({
+      conflict: true,
+      stock: undefined,
+      amount: null,
+      reach: null,
+      saving: null,
+    });
+    const view = render(<MaterialSavings report={report} siteId="Innenstadt" month={month} />);
+    expect(view.container).not.toHaveTextContent("Kein Bestand erfasst");
+    expect(view.container).not.toHaveTextContent("Zuerst prüfen");
+    for (const index of [0, 1, 3]) expect(hint(index)).toContain("Widersprüchliche Zählungen");
+    view.unmount();
+  }
+});
+
+it("keeps historical prices but removes purchase advice for a retired material", () => {
+  const report = reports(series("soap", [30, 30], [20, 25]))[0]!.materials[0]!;
+  const view = render(
+    <MaterialSavings report={report} siteId="Innenstadt" month={month} active={false} />,
+  );
+  expect(view.container).toHaveTextContent("Dieser Artikel ist deaktiviert");
+  expect(view.container).toHaveTextContent("0,075 €");
+  expect(view.container).not.toHaveTextContent("Zuerst prüfen");
 });

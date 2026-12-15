@@ -53,6 +53,7 @@ export async function loadComparisonReadings(
   month: string,
   metricId: string,
   signal: AbortSignal,
+  includeEarlier = false,
 ) {
   const { queryFrom, queryUntil } = savingsMonthWindow(month);
   const isMeter = metricId === "strom" || metricId === "wasser";
@@ -64,10 +65,11 @@ export async function loadComparisonReadings(
       .select("id,branch_id,value,unit,recorded_at,branches!inner(company_id)")
       .eq("branches.company_id", companyId)
       .eq("reading_type", isMeter ? metricId : "betriebsmittel")
-      .gte("recorded_at", queryFrom)
       .lt("recorded_at", queryUntil)
       .order("id")
       .limit(500);
+    // Only the oldest meter request includes earlier readings for plausibility checks.
+    if (!isMeter || !includeEarlier) query = query.gte("recorded_at", queryFrom);
     if (!isMeter) query = query.eq("material_id", metricId);
     if (after) query = query.gt("id", after);
     const { data, error } = await query.abortSignal(signal);
@@ -98,7 +100,9 @@ export async function loadReadingRange(
         "id,branch_id,recorded_at,reading_type,material_id,value,unit,branches!inner(company_id)",
       )
       .eq("branches.company_id", company)
-      .gte("recorded_at", start)
+      // Historical meter readings also validate the opening after a skipped month.
+      // Keep stock history bounded to the selected analysis and warning window.
+      .or(`recorded_at.gte.${start},reading_type.in.(strom,wasser)`)
       .lt("recorded_at", end)
       .order("id")
       .limit(500);

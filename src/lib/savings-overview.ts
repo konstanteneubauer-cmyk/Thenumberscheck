@@ -6,7 +6,8 @@ import {
   type ComparisonSite,
   type Sample,
 } from "./site-comparison";
-import { stockMonth, stockUnitForMonth } from "./site-history";
+import { stockMonthLevels, stockUnitForMonth } from "./site-history";
+import { priorMeterReadings } from "./meter-baseline";
 import { savingsDay } from "./savings";
 import { branchPrice, priceNumber, sitePrice, type UtilityPrices } from "./utility-prices";
 import { isMeterMetric } from "./meter-savings";
@@ -119,10 +120,11 @@ function materialReport(
   const tariff = unit === metric.unit ? metric.tariff : metric.pastPrices?.[unit];
   const usage = compareSites(sites, points, month, { ...metric, unit });
   const { leader } = usage;
-  const stocks = stockMonth(points, month, unit);
+  const { stocks, conflicts } = stockMonthLevels(points, month, unit);
   const rows = pricedSites(sites, (id) => branchPrice(tariff, id)).map((price) => {
     const row = usage.rows.find((r) => r.site.id === price.site.id)!;
-    const period = row.measured;
+    const conflict = conflicts.has(price.site.id);
+    const period = conflict ? null : row.measured;
     const elapsed = period
       ? (Date.parse(period.last.recorded_at) - Date.parse(period.first.recorded_at)) / 86400000
       : 0;
@@ -144,6 +146,7 @@ function materialReport(
     return {
       ...price,
       stock,
+      conflict,
       measured: period,
       flaggedDifference: isAboveCompanyReference(row) ? row.difference : null,
       size: row.size,
@@ -194,6 +197,7 @@ export function savingsReports(
     if (day > today) continue;
     const month = day.slice(0, 7);
     const id = point.material_id ?? point.reading_type;
+    if (!point.material_id) add(id, point);
     add(month + id, point);
     // Keep the preceding month's readings available for a missed boundary.
     add(monthDay(month, 1, 1).slice(0, 7) + id, point);
@@ -203,14 +207,18 @@ export function savingsReports(
   const articles = settings.metrics.filter((m) => !isMeterMetric(m));
   return months.map((month) => {
     const closed = month < today.slice(0, 7);
-    const meter = (id: string) =>
-      meterReport(
+    const meter = (id: string) => {
+      // Check the opening value even after a gap, without charging the gap to this month.
+      const window = groups.get(month + id) ?? [];
+      const prior = priorMeterReadings(groups.get(id) ?? [], month);
+      return meterReport(
         settings,
         settings.metrics.find((m) => m.id === id)!,
-        groups.get(month + id) ?? [],
+        [...new Set([...prior, ...window])],
         month,
         closed,
       );
+    };
     const strom = meter("strom"),
       wasser = meter("wasser");
     const materials = articles.map((metric) =>
@@ -230,7 +238,7 @@ export function savingsReports(
       closed &&
       total !== null &&
       [strom, wasser].every((m) => m.complete || m.rows.every((r) => !r.measured)) &&
-      materials.every((m) => m.complete || m.rows.every((r) => !r.stock));
+      materials.every((m) => m.complete || m.rows.every((r) => !r.stock && !r.conflict));
     return { month, strom, wasser, materials, values, total, closed, complete, missingPrice };
   });
 }

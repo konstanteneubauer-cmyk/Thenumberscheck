@@ -3,6 +3,7 @@ import { render, screen, within, fireEvent } from "@testing-library/react";
 import type { ComponentType, ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+const conflictAt = vi.hoisted(() => vi.fn<(site: string) => boolean>());
 const stockTime = vi.hoisted(() => vi.fn<(site: string) => string>());
 
 vi.mock("@tanstack/react-router", () => ({
@@ -38,6 +39,18 @@ vi.mock("@/lib/company-readings", () => ({
   }),
   loadSiteReadings: async (site: string) => ({
     readings: [
+      ...(conflictAt(site)
+        ? [
+            {
+              id: "other",
+              recorded_at: "2026-12-05T11:00:00+01:00",
+              material_id: "soap",
+              material_name: "Seife",
+              value: 99,
+              unit: "Flasche",
+            },
+          ]
+        : []),
       ...[
         ["bags", 9, "Paket"],
         ["paper", 10, "Packung"],
@@ -64,6 +77,7 @@ import { Route } from "@/routes/betriebsmittel";
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-15T12:00:00Z"));
+  conflictAt.mockReturnValue(false);
   stockTime.mockReturnValue("2026-12-05T12:00:00Z");
   HTMLElement.prototype.scrollIntoView ??= () => {};
 });
@@ -126,4 +140,27 @@ it("bewertet die letzte Zählung je Standort und zeigt den Bedarf des gewählten
     (await screen.findByRole("heading", { name: "Gesamtbestand Standort Nord" })).parentElement,
   ).toHaveTextContent("Seife · 4 Flaschen");
   expect(screen.queryByRole("link")).toBeNull();
+});
+
+it("bewertet widersprüchliche Bestände nicht und lässt sie bei Umlagerungen aus", async () => {
+  conflictAt.mockImplementation((site) => site === "nord");
+  const Page = Route.options.component!;
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Page />
+    </QueryClientProvider>,
+  );
+  const table = await screen.findByRole("table");
+  expect(table).toHaveTextContent("Widersprüchliche Zählungen");
+  expect(table).not.toHaveTextContent(/Flaschen|12,00 €|297,00 €/);
+  expect(screen.getByText("Was wird als Nächstes knapp?").parentElement).not.toHaveTextContent(
+    "Seife",
+  );
+  fireEvent.keyDown(screen.getByLabelText("Standort"), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("option", { name: "West" }));
+  const east = await screen.findByRole("heading", { name: "Gesamtbestand Standort Ost" });
+  expect(east.parentElement).toHaveTextContent("Seife · 2 Flaschen");
+  expect(screen.getByText("Gesamtbestand Standort Nord").parentElement).not.toHaveTextContent(
+    "Seife",
+  );
 });

@@ -59,18 +59,40 @@ export function prepareBranches(stored: BranchStore | null, count: number): Bran
   return { ...base, branches };
 }
 
-const isNumber = (value: string) => value.trim() !== "" && Number.isFinite(Number(value.replace(",", ".")));
-export const toNumber = (value: string) => Number(value.replace(",", "."));
+// Location inputs use German grouping. Ungrouped decimal points still work, e.g. 25.5.
+const germanGrouping = /^[1-9]\d{0,2}(?:\.\d{3})+(?:,\d+)?$/;
+export function toNumber(input: string): number {
+  const raw = input.trim();
+  if (germanGrouping.test(raw)) return Number(raw.replaceAll(".", "").replace(",", "."));
+  if (!/^(?:\d+|\d*[.,]\d+)$/.test(raw)) return Number.NaN;
+  return Number(raw.replace(",", "."));
+}
+
+// A stored numeric 1.234 m² must re-open as "1,234", never as 1234 m².
+const branchFormat = new Intl.NumberFormat("de-DE", {
+  useGrouping: false,
+  maximumSignificantDigits: 21,
+});
+export function branchNumberInput(value: number | null): string {
+  return value === null ? "" : branchFormat.format(value);
+}
 
 export function validateBranch(branch: BranchDraft, industry: string): Record<string, string> {
   const errors: Record<string, string> = {};
   if (branch.name.trim().length < 2) errors["name"] = "Bitte geben Sie einen Standortnamen ein.";
   if (branch.city.trim().length < 2) errors["city"] = "Bitte geben Sie einen Ort ein.";
-  if (!isNumber(branch.area) || toNumber(branch.area) <= 0) errors["area"] = "Bitte geben Sie eine Fläche größer als 0 an.";
+  const area = toNumber(branch.area);
+  if (!Number.isFinite(area) || area <= 0)
+    errors["area"] = "Bitte geben Sie eine Fläche größer als 0 an.";
   for (const d of denominatorsFor(industry)) {
     const value = branch.counts[d.key] ?? "";
     if (d.optional && value.trim() === "") continue;
-    if (!isNumber(value) || !Number.isInteger(toNumber(value)) || toNumber(value) < d.min) errors[d.key] = d.min === 1 ? "Bitte geben Sie eine ganze Zahl ab 1 an." : "Bitte geben Sie eine ganze Zahl ab 0 an.";
+    const count = toNumber(value);
+    if (!Number.isSafeInteger(count) || count < d.min)
+      errors[d.key] =
+        d.min === 1
+          ? "Bitte geben Sie eine ganze Zahl ab 1 an."
+          : "Bitte geben Sie eine ganze Zahl ab 0 an.";
   }
   return errors;
 }

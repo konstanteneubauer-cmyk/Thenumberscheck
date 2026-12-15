@@ -12,6 +12,7 @@ import {
   completeReaderPasswordChange,
   ensureReaderPasswordChangeSession,
   loadReaderWorkspace,
+  ReaderRefreshError,
   saveReaderReading,
   validateReaderPassword,
   validateReading,
@@ -33,6 +34,16 @@ afterEach(() => {
 });
 
 describe("reader workspace rules", () => {
+  it.each([0, 408, 429, 503])("recognizes temporary refresh failures (%i)", async (status) => {
+    rpc.mockResolvedValue({ status, error: { message: "Unavailable" } });
+    await expect(loadReaderWorkspace()).rejects.toBeInstanceOf(ReaderRefreshError);
+  });
+
+  it.each([401, 403])("never treats refused access as temporary (%i)", async (status) => {
+    rpc.mockResolvedValue({ status, error: { message: "Unauthorized" } });
+    await expect(loadReaderWorkspace()).rejects.not.toBeInstanceOf(ReaderRefreshError);
+  });
+
   it("rejects expired stock before writing and accepts the Berlin cutoff exactly", async () => {
     const stock = {
       branchId,

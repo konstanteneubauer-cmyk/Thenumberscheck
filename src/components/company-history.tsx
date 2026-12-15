@@ -9,6 +9,7 @@ import { formatDateDe } from "@/lib/account-auth";
 import { useHistoryMonth } from "@/hooks/use-history-month";
 import { firstHistoryMonth } from "@/lib/history-window";
 import { savingsDay } from "@/lib/savings";
+import { recordLevel, type StockLevel } from "@/lib/stock-levels";
 import { countedUnit } from "@/lib/material-unit";
 import { listenForReadingChanges, notifyReadingChange } from "@/lib/reading-changes";
 import {
@@ -73,6 +74,12 @@ export function CompanyHistory({
     [client, site.id, userId, companyId],
   );
 
+  const levels = new Map<string, StockLevel<SiteReading>>();
+  const keyOf = (r: SiteReading) =>
+    (r.material_id ?? r.reading_type) + ":" + Date.parse(r.recorded_at);
+  for (const reading of history.data ?? []) recordLevel(levels, keyOf(reading), reading);
+  const conflict = (reading: SiteReading) => levels.get(keyOf(reading))?.reading === null;
+
   // Pair readings before filtering so the first visible delta keeps its opening value.
   const rows = (history.data ?? [])
     .map((reading, index, list) => ({
@@ -90,11 +97,15 @@ export function CompanyHistory({
   const filtered = inYear.filter((r) => !month || r.period.slice(5) === month);
   return (
     <section className="report-panel">
-      <h2>{type === "betriebsmittel" ? "Erfassungsverlauf" : "Ableseverlauf"} · {site.name}</h2>
+      <h2>
+        {type === "betriebsmittel" ? "Erfassungsverlauf" : "Ableseverlauf"} · {site.name}
+      </h2>
       <div className="my-3 flex flex-wrap items-center gap-3">
         <div className="sp-tabs w-fit" role="group" aria-label="Bereich">
           {(Object.keys(categories) as ReadingType[]).map((key) => (
-            <button type="button" className="cursor-pointer"
+            <button
+              type="button"
+              className="cursor-pointer"
               key={key}
               aria-pressed={type === key}
               onClick={() => {
@@ -109,12 +120,17 @@ export function CompanyHistory({
           ))}
         </div>
         {history.isSuccess && (
-          <PeriodDropdowns periods={rows.map(r => r.period)} month={month || "all"} year={year || "all"} allowAll
+          <PeriodDropdowns
+            periods={rows.map((r) => r.period)}
+            month={month || "all"}
+            year={year || "all"}
+            allowAll
             onChange={(m, y) => {
               setMonth(m === "all" ? "" : m);
               setYear(y === "all" ? "" : y);
               setLimit(30);
-            }} />
+            }}
+          />
         )}
       </div>
       {history.isError ? (
@@ -129,7 +145,12 @@ export function CompanyHistory({
           {!filtered.length && <p>Für diese Auswahl sind keine Ablesungen vorhanden.</p>}
           {filtered.slice(0, limit).map(({ reading, period, older }, index) => {
             const delta =
-              older && older.unit === reading.unit && type !== "betriebsmittel"
+              older &&
+              type !== "betriebsmittel" &&
+              older.unit === reading.unit &&
+              !conflict(reading) &&
+              !conflict(older) &&
+              Date.parse(reading.recorded_at) > Date.parse(older.recorded_at)
                 ? Number(reading.value) - Number(older.value)
                 : null;
             return (
@@ -145,6 +166,7 @@ export function CompanyHistory({
                   branch={site.id}
                   earliest={earliest}
                   delta={delta}
+                  conflict={conflict(reading)}
                   onChanged={() => {
                     notifyReadingChange();
                     void client.invalidateQueries();
@@ -167,12 +189,14 @@ function HistoryEntry({
   branch,
   earliest,
   delta,
+  conflict,
   onChanged,
 }: {
   reading: SiteReading;
   branch: string;
   earliest: string;
   delta: number | null;
+  conflict: boolean;
   onChanged: () => void;
 }) {
   const [action, setAction] = useState<"edit" | "delete" | "photo" | null>(null);
@@ -262,6 +286,13 @@ function HistoryEntry({
           {amount(Number(reading.value), reading.unit)}
         </strong>
       </div>
+      {conflict && (
+        <p>
+          {reading.material_id
+            ? "Widersprüchliche Zählungen zur selben Uhrzeit. Angaben prüfen."
+            : "Widersprüchliche Zählerstände zur selben Uhrzeit. Angaben prüfen."}
+        </p>
+      )}
       {delta !== null && delta >= 0 && (
         <p>{amount(delta, reading.unit)} seit der vorherigen Ablesung</p>
       )}
@@ -284,6 +315,7 @@ function HistoryEntry({
           <label>
             Wert ({reading.unit})
             <input
+              disabled={busy}
               inputMode="decimal"
               value={value}
               onChange={(e) => setValue(e.target.value)}
@@ -298,6 +330,7 @@ function HistoryEntry({
           <label>
             Abgelesen am
             <input
+              disabled={busy}
               type="datetime-local"
               min={earliest}
               value={when}
@@ -306,7 +339,12 @@ function HistoryEntry({
           </label>
           <label className="report-field">
             Notiz
-            <textarea maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />
+            <textarea
+              disabled={busy}
+              maxLength={2000}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+            />
           </label>
         </div>
       )}

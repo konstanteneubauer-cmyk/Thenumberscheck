@@ -85,6 +85,19 @@ beforeEach(() => {
   request.mockImplementation(async (url, init) => {
     const { pathname, searchParams } = new URL(String(url));
     const body = JSON.parse(String(init?.body ?? "{}"));
+    if (pathname.endsWith("/rpc/tnc_save_metrics")) {
+      if (concurrentUpdate || (row?.updated_at ?? null) !== body.p_expected_updated_at) {
+        return Response.json({ code: "40001" }, { status: 409 });
+      }
+      writes.push("metric_config");
+      row = {
+        ...row,
+        company_id: body.p_company_id,
+        metric_config: body.p_config,
+        updated_at: String(++revision),
+      } as DbCompanySetupRow;
+      return Response.json(row.updated_at);
+    }
     if (!pathname.endsWith("/company_setup")) {
       otherWrites.push(pathname);
       return Response.json({ id: "new", ...body });
@@ -162,9 +175,13 @@ it("updates the material when a group is disabled and then re-enabled in the sam
   });
   await saveCompanyStep3Complete(disabled, metrics, "betriebsmittel");
   const materialUpdates = request.mock.calls
-    .filter(([url]) => String(url).includes("/materials?"))
-    .map(([, init]) => JSON.parse(String(init?.body)));
-  expect(materialUpdates).toEqual([{ active: false }, { active: true }]);
+    .filter(([url]) => String(url).endsWith("/rpc/tnc_save_metrics"))
+    .flatMap(([, init]) => JSON.parse(String(init?.body)).p_materials);
+  expect(materialUpdates).toMatchObject([
+    { id: "m", active: false, isNew: false },
+    { id: "m", active: true, isNew: false },
+  ]);
+  expect(otherWrites).toEqual([]);
 });
 
 it("protects the same plan when saving stale company and location settings", async () => {
@@ -204,4 +221,74 @@ it("creates the setup once and carries its revision through drafts, branches and
     current_step: 3,
     updated_at: done.setupRevision,
   });
+});
+
+it("commits new articles, price and activation together and can retry a rejected transaction", async () => {
+  const snapshot = open();
+  const config = {
+    ...metrics,
+    items: [
+      { ...metrics.items[0]!, active: false },
+      {
+        id: "cup",
+        name: "Kaffeebecher",
+        unit: "Stück",
+        group: "betriebsmittel" as const,
+        active: true,
+        tariff: { standard: "0,35", branches: {} },
+      },
+    ],
+  };
+  concurrentUpdate = true;
+  await expect(saveCompanyStep3Complete(snapshot, config)).rejects.toThrow(conflict);
+  expect(row?.metric_config).toEqual(metrics);
+  expect(otherWrites).toEqual([]);
+  expect(writes).toEqual([]);
+
+  concurrentUpdate = false;
+  const saved = await saveCompanyStep3Complete(snapshot, config, "betriebsmittel");
+  const calls = request.mock.calls;
+  expect(calls).toHaveLength(2);
+  expect(calls.every(([url]) => String(url).endsWith("/rpc/tnc_save_metrics"))).toBe(true);
+  const payload = JSON.parse(String(calls[1]![1]?.body));
+  const cup = saved.metrics!.items[1]!;
+  expect(cup.materialId).toMatch(/^[a-f0-9-]{36}$/);
+  expect(payload).toMatchObject({
+    p_company_id: "c",
+    p_expected_updated_at: "1",
+    p_complete: false,
+    p_materials: [
+      { id: "m", isNew: false, active: false },
+      { id: cup.materialId, isNew: true, active: true, unit: "Stück" },
+    ],
+  });
+  expect(payload.p_config.items[1]).toMatchObject({
+    materialId: cup.materialId,
+    tariff: { standard: "0,35" },
+  });
+  expect(saved.setupRevision).toEqual(row?.updated_at);
+  expect(config.items[1]).not.toHaveProperty("materialId");
+  expect(writes).toEqual(["metric_config"]);
+});
+
+it("does not fall back to separate writes after a failed material transaction", async () => {
+  request.mockResolvedValueOnce(Response.json({ code: "42501" }, { status: 403 }));
+  const items = [{ ...metrics.items[0]!, active: false }];
+  await expect(saveCompanyStep3Complete(open(), { ...metrics, items })).rejects.toThrow(
+    "Die Kennzahlen konnten nicht gespeichert werden.",
+  );
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(String(request.mock.calls[0]![0])).toContain("/rpc/tnc_save_metrics");
+  expect(row?.metric_config).toEqual(metrics);
+});
+
+it("rejects duplicate material drafts irrespective of spaces and case", async () => {
+  const items = [
+    ...metrics.items,
+    { ...metrics.items[0]!, id: "other", name: " SEIFE ", materialId: "" },
+  ];
+  await expect(saveCompanyStep3Complete(open(), { ...metrics, items })).rejects.toThrow(
+    "bereits vorhanden",
+  );
+  expect(request).not.toHaveBeenCalled();
 });

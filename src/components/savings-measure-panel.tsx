@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { loadMeasures } from "@/lib/savings-measure-data";
 import {
   comparePurchasePrices,
+  currentArticles,
   detectHiddenIncreases,
   suggestBundles,
 } from "@/lib/savings-measures";
@@ -16,7 +17,15 @@ import { money } from "@/lib/savings-overview";
 const number = (v: number) => v.toLocaleString("de-DE", { maximumFractionDigits: 4 });
 const euros = (v: number) => v.toLocaleString("de-DE", { style: "currency", currency: "EUR" });
 const date = (v: string) => v.slice(0, 10).split("-").reverse().join(".");
-export function SavingsMeasurePanel({ company }: { company: string }) {
+export function SavingsMeasurePanel({
+  company,
+  articles = [],
+  activeArticles = [],
+}: {
+  company: string;
+  articles?: string[];
+  activeArticles?: string[];
+}) {
   const current = useHistoryMonth();
   const query = useQuery({
     queryKey: ["savings-measures", company, current],
@@ -39,12 +48,14 @@ export function SavingsMeasurePanel({ company }: { company: string }) {
     );
   const site = (id: string) => data.sites.find((s) => s.id === id)?.name ?? "Standort";
   const today = savingsDay(new Date());
+  const currentArticle = currentArticles(articles, activeArticles);
+  const purchases = data.purchases.filter(currentArticle);
   const bundles = suggestBundles(
-    data.plans.filter((p) => p.window_end >= today),
+    data.plans.filter((p) => p.window_end >= today && currentArticle(p)),
     data.quotes,
   );
-  const hikes = detectHiddenIncreases(data.purchases);
-  const comparisons = comparePurchasePrices(data.purchases);
+  const hikes = detectHiddenIncreases(purchases);
+  const comparisons = comparePurchasePrices(purchases);
   return (
     <section>
       {hikes.map((r, i) => (

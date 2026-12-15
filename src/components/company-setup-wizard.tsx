@@ -313,14 +313,16 @@ export function CompanySetupWizard({
 
     setSaving(true);
     try {
-      const next = await saveCompanyStep2Complete(state, branches, otherLabel);
+      const next = await saveCompanyStep2Complete(state, branches, otherLabel, setBranches);
       onStateChange(next);
       setBranches(next.branches);
       setPlannedCount(next.branches.length);
       if (!next.metrics) setMetrics(enableMetricGroups(defaultMetrics(next.industry)));
       setStep(3);
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : "Der Standortn konnten nicht gespeichert werden.");
+      setSaveError(
+        err instanceof Error ? err.message : "Die Standorte konnten nicht gespeichert werden.",
+      );
     } finally {
       setSaving(false);
     }
@@ -376,6 +378,11 @@ export function CompanySetupWizard({
         predicate: query => query.queryKey[2] === state.companyId,
       });
       void queryClient.invalidateQueries({ queryKey: ["reading-sites"] });
+      void queryClient.invalidateQueries({ queryKey: ["stock-advice", state.companyId] });
+      void queryClient.invalidateQueries({
+        queryKey: ["dashboard-priorities"],
+        predicate: (query) => query.queryKey[2] === state.companyId,
+      });
       if (section) {
         lastSectionSave.current = next;
         const saved = next.metrics;
