@@ -41,7 +41,9 @@ export function regionalMeter(
   const groups = regions
     .map((region) => {
       const rows = region.sites.map((site) => byId.get(site.id)!);
-      const valid = rows.filter((row) => !row.reason);
+      // Keep zero consumption in the site's details, but exclude the
+      // stationary meter and its floor area/capacity from the regional rate.
+      const valid = rows.filter((row) => !row.reason && row.intensity !== 0);
       const size = valid.reduce((sum, row) => sum + row.size, 0);
       const amount = valid.reduce((sum, row) => sum + row.measured!.amount / scale, 0);
       return {
@@ -57,8 +59,10 @@ export function regionalMeter(
 
   const selected = groups.find((group) => group.name === focus) ?? groups[0];
   const other = groups.filter((group) => group !== selected && group.rate !== null).at(-1);
-  // A zero denominator must not turn a flat meter into a 100% savings recommendation.
-  const reference = other?.rate && other.rate > 0 ? other.rate : null;
+  // Even a single stationary meter can dilute a non-zero regional average.
+  // Show observations but require the same usable cohort as the site benchmark.
+  const stationary = result.peers.filter((row) => row.intensity === 0).map((row) => row.site.name);
+  const reference = result.leader && other?.rate && other.rate > 0 ? other.rate : null;
   const difference =
     reference !== null && selected?.rate != null ? selected.rate / reference - 1 : null;
   const details = (selected?.rows ?? [])
@@ -77,6 +81,7 @@ export function regionalMeter(
   const missingPrice = details.some((row) => row.excess !== null && row.cost === null);
   return {
     period: result.period,
+    stationary,
     groups,
     selected,
     other,

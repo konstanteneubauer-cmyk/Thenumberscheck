@@ -1,3 +1,5 @@
+import { recordLevel, type StockLevel } from "./stock-levels";
+
 export type StockCount = {
   site: string;
   material: string;
@@ -5,23 +7,30 @@ export type StockCount = {
   unit: string;
   value: number;
   day: string;
+  recorded_at: string;
+  currentUnit: string;
 };
 
 const dayNumber = (day: string) => Date.parse(day + "T00:00:00Z") / 86_400_000;
 
 export function stockAdvice(counts: StockCount[], today: string) {
-  const groups = new Map<string, StockCount[]>();
+  const groups = new Map<string, Map<string, StockLevel<StockCount>>>();
   for (const count of counts) {
     if (count.day > today) continue;
     const key = JSON.stringify([count.site, count.material]);
-    const series = groups.get(key) ?? [];
-    series.push(count);
+    const series = groups.get(key) ?? new Map<string, StockLevel<StockCount>>();
+    recordLevel(series, String(Date.parse(count.recorded_at)), count);
     groups.set(key, series);
   }
   const sources: { last: StockCount; duration: number }[] = [];
   const empty: StockCount[] = [];
-  for (const series of groups.values()) {
-    // Input is in measurement order, including multiple counts on a single day.
+  for (const levels of groups.values()) {
+    // A conflicting reading or a unit switch breaks the continuous stock history.
+    const series: StockCount[] = [];
+    for (const { reading } of [...levels.values()].sort((a, b) => a.time - b.time)) {
+      if (!reading || reading.unit !== reading.currentUnit) series.length = 0;
+      else series.push(reading);
+    }
     const last = series.at(-1);
     if (!last || dayNumber(today) - dayNumber(last.day) > 35) continue;
     if (

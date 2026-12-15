@@ -7,8 +7,7 @@ import { weeklyReadings } from "@/lib/weekly-readings";
 import { Button } from "./ui/button";
 import { euro, dateLabel } from "./savings-ui";
 import { loadComparisonSettings, loadReadingRange } from "@/lib/site-comparison-data";
-import { loadSiteReadings, type HistoryCursor, type SiteReading } from "@/lib/company-readings";
-import { firstHistoryMonth } from "@/lib/history-window";
+import { latestStock } from "@/lib/latest-stock";
 import { countedUnit } from "@/lib/material-unit";
 import { meterUnit, savingsDay, savingsMonthWindow } from "@/lib/savings";
 import { savingsReports, type SavingsReading } from "@/lib/savings-overview";
@@ -92,35 +91,19 @@ function periodLabel(month: string, period: Measured | null) {
 
 function extraUsage(excess: number | null, unit: string) {
   if (excess === null) return "";
-  return " · " + excess.toLocaleString("de-DE", { maximumFractionDigits: 2 }) +
-    " " + countedUnit(excess, unit) + " Mehrverbrauch";
+  return (
+    " · " +
+    excess.toLocaleString("de-DE", { maximumFractionDigits: 2 }) +
+    " " +
+    countedUnit(excess, unit) +
+    " Mehrverbrauch"
+  );
 }
 
 // Use period totals only. Missing prices and counts are not zero-cost estimates.
 function byAmount(a: { amount: number | null }, b: { amount: number | null }) {
   if (a.amount === null) return b.amount === null ? 0 : 1;
   return b.amount === null ? -1 : b.amount - a.amount;
-}
-
-async function latestStock(site: string, ids: string[], today: string, signal: AbortSignal) {
-  const earliest = firstHistoryMonth(today.slice(0, 7)) + "-01";
-  const remaining = new Set(ids);
-  const items = new Map<string, SiteReading>();
-  let cursor: HistoryCursor | null = null;
-  while (remaining.size) {
-    signal.throwIfAborted();
-    const page = await loadSiteReadings(site, cursor, "betriebsmittel");
-    for (const r of page.readings) {
-      const day = savingsDay(new Date(r.recorded_at));
-      // Pages are newest first. An opening balance is no evidence of a current shortage.
-      if (day < earliest) return items;
-      if (r.material_id && day <= today && remaining.delete(r.material_id))
-        items.set(r.material_id, r);
-    }
-    cursor = page.next;
-    if (!cursor) break;
-  }
-  return items;
 }
 
 export function DashboardPriorities({
@@ -165,7 +148,8 @@ export function DashboardPriorities({
   const data = settings.data;
   const sites = data?.sites ?? [];
   const site = sites.find((s) => s.id === picked) ?? sites[0];
-  const materials = (data?.metrics ?? []).filter((m) => m.id !== "strom" && m.id !== "wasser");
+  const materials = data?.readingPlan.materials ?? [];
+  const activeMaterials = new Set(materials.map((m) => m.id));
   const readings = useQuery({
     queryKey: [
       "dashboard-priorities",
@@ -302,12 +286,17 @@ export function DashboardPriorities({
       });
     }
     for (const article of report.materials) {
+      if (
+        !activeMaterials.has(article.metric.id) ||
+        issues?.stocks.get(article.metric.id)?.startsWith(report.month)
+      )
+        continue;
       const row = article.rows.find((entry) => entry.site.id === site.id);
       if (!row) continue;
       const warning = localWarning(site, article.metric, ownPoints, report.month);
       const priced = row.consumption !== null && row.consumption > 0;
       const missingPrice = row.rate === null && (row.excess ?? 0) > 1e-9;
-      const flagged = row.flaggedDifference !== null || missingPrice || (!prior && priced);
+      const flagged = row.flaggedDifference !== null || missingPrice || priced;
       if (!warning && !flagged) continue;
       const comparison =
         row.flaggedDifference !== null
@@ -330,26 +319,40 @@ export function DashboardPriorities({
     }
   }
 
+  for (const metric of materials) {
+    const day = issues?.stocks.get(metric.id);
+    if (!day) continue;
+    candidates.push({
+      key: "stock-conflict:" + metric.id,
+      title: metric.label + " · Bestand prüfen",
+      detail: site.name + " · " + dateLabel(day),
+      amount: null,
+      fallback: "Widersprüchliche Zählungen",
+      note: "Angaben zur selben Uhrzeit unter „Verlauf & Erfassung“ prüfen.",
+      target: { standort: site.id, monat: day.slice(0, 7), artikel: metric.id },
+    });
+  }
+
   const missingItems = snapshot
     ? sites.flatMap((branch) =>
         materials.flatMap((metric) => {
-          const reading = snapshot.stocks.get(branch.id)?.get(metric.id);
-          return reading && Number(reading.value) === 0
-            ? [{ branch, metric, reading }]
-            : [];
+          const reading = snapshot.stocks.get(branch.id)?.get(metric.id)?.reading;
+          return reading && Number(reading.value) === 0 ? [{ branch, metric, reading }] : [];
         }),
       )
     : [];
   const missing = materials.find(
-    (m) => Number(snapshot?.stocks.get(site.id)?.get(m.id)?.value) === 0,
+    (m) => Number(snapshot?.stocks.get(site.id)?.get(m.id)?.reading?.value) === 0,
   );
-  const last = missing && snapshot?.stocks.get(site.id)?.get(missing.id);
+  const last = missing && snapshot?.stocks.get(site.id)?.get(missing.id)?.reading;
+  const uncertainStock =
+    missing && sites.some((s) => snapshot?.stocks.get(s.id)?.get(missing.id)?.reading === null);
   const donor =
     missing &&
     sites
       .filter((s) => s.id !== site.id)
       .flatMap((s) => {
-        const r = snapshot?.stocks.get(s.id)?.get(missing.id);
+        const r = snapshot?.stocks.get(s.id)?.get(missing.id)?.reading;
         return r &&
           last &&
           countedUnit(1, r.unit) === countedUnit(1, last.unit) &&
@@ -374,12 +377,26 @@ export function DashboardPriorities({
   // The purchase estimate is based on the units left after reducing consumption.
   const purchases = (current?.materials ?? [])
     .flatMap(({ metric, unit, rows }) => {
+      if (
+        !activeMaterials.has(metric.id) ||
+        snapshot?.stocks.get(site.id)?.get(metric.id)?.reading === null ||
+        issues?.stocks.get(metric.id)?.startsWith(month)
+      )
+        return [];
       const row = rows.find((entry) => entry.site.id === site.id);
       if (!row?.best || row.rate === null || row.delta === null || row.delta <= 0) return [];
-      return [{
-        metric, unit, own: row.rate, other: row.best.site, price: row.best.rate,
-        delta: row.delta, amount: row.purchase, period: row.measured,
-      }];
+      return [
+        {
+          metric,
+          unit,
+          own: row.rate,
+          other: row.best.site,
+          price: row.best.rate,
+          delta: row.delta,
+          amount: row.purchase,
+          period: row.measured,
+        },
+      ];
     })
     .sort(byAmount);
   const purchase = purchases[0];
@@ -388,12 +405,18 @@ export function DashboardPriorities({
     candidates.push({
       key: "purchase:" + offer.metric.id + ":" + site.id,
       title: offer.metric.label + " günstiger einkaufen",
-      detail: site.name + " · " + periodLabel(month, offer.period) +
-        " · Konditionen von " + offer.other.name + " prüfen.",
+      detail:
+        site.name +
+        " · " +
+        periodLabel(month, offer.period) +
+        " · Konditionen von " +
+        offer.other.name +
+        " prüfen.",
       amount: offer.amount,
-      note: offer.amount === null
-        ? perUnit + " günstiger · Menge fehlt"
-        : "Einkaufsvorteil · " + perUnit,
+      note:
+        offer.amount === null
+          ? perUnit + " günstiger · Menge fehlt"
+          : "Einkaufsvorteil · " + perUnit,
       target: { standort: site.id, monat: month, artikel: offer.metric.id },
     });
   }
@@ -421,14 +444,29 @@ export function DashboardPriorities({
               <h2>{site.name} · Prüfreihenfolge</h2>
               {tasks.length > 1 && tasks[0]?.amount != null && <span>Höchster Betrag zuerst</span>}
             </div>
-            <ol className="px-4" aria-label={"Prüfreihenfolge für " + site.name + " · " + tasks.length + (tasks.length === 1 ? " Prüfpunkt" : " Prüfpunkte")}>
+            <ol
+              className="px-4"
+              aria-label={
+                "Prüfreihenfolge für " +
+                site.name +
+                " · " +
+                tasks.length +
+                (tasks.length === 1 ? " Prüfpunkt" : " Prüfpunkte")
+              }
+            >
               {tasks.map((task, i) => (
                 <li
                   className="grid grid-cols-[auto_minmax(0,1fr)] sm:grid-cols-[auto_minmax(0,1.3fr)_minmax(0,1fr)] items-start gap-2 sm:gap-4 border-b border-border py-4 last:border-0 [overflow-wrap:anywhere]"
                   key={task.key}
                 >
-                  <b className={"rounded-full border border-gold px-2" +
-                    (i === 0 && task.amount !== null ? " bg-gold/25" : "")}>{i + 1}</b>
+                  <b
+                    className={
+                      "rounded-full border border-gold px-2" +
+                      (i === 0 && task.amount !== null ? " bg-gold/25" : "")
+                    }
+                  >
+                    {i + 1}
+                  </b>
                   <div>
                     <h3>
                       <Link to="/uebersichten" search={task.target} className="hover:underline">
@@ -439,7 +477,7 @@ export function DashboardPriorities({
                   </div>
                   <div className="col-start-2 sm:col-start-3 border-l border-gold pl-2 sm:pl-4">
                     <strong className="text-base tabular-nums">
-                      {task.amount !== null ? euro(task.amount) : task.fallback ?? "Betrag offen"}
+                      {task.amount !== null ? euro(task.amount) : (task.fallback ?? "Betrag offen")}
                     </strong>
                     <p>{task.note}</p>
                     {task.annual && <p>Jahreshochrechnung · {task.annual}</p>}
@@ -449,7 +487,8 @@ export function DashboardPriorities({
             </ol>
             {!tasks.length && (
               <p className="p-4">
-                Für {site.name} ergibt sich aus den vorliegenden Daten aktuell kein konkreter Prüfpunkt.
+                Für {site.name} ergibt sich aus den vorliegenden Daten aktuell kein konkreter
+                Prüfpunkt.
               </p>
             )}
           </section>
@@ -474,7 +513,9 @@ export function DashboardPriorities({
                       ? Number(donor.reading.value).toLocaleString("de-DE") +
                         " " +
                         countedUnit(Number(donor.reading.value), donor.reading.unit)
-                      : "Kein positiver Bestand"
+                      : uncertainStock
+                        ? "Zählungen prüfen"
+                        : "Kein positiver Bestand"
                   }
                   note={donor ? "Gesamtbestand · Eigenbedarf prüfen." : undefined}
                 />
@@ -486,16 +527,13 @@ export function DashboardPriorities({
                   value={euro(purchase.own) + " netto"}
                   peer={purchase.other.name}
                   peerValue={euro(purchase.price) + " netto"}
-                  note={
-                    euro(purchase.delta) +
-                    " je " +
-                    countedUnit(1, purchase.unit) +
-                    " möglich"
-                  }
+                  note={euro(purchase.delta) + " je " + countedUnit(1, purchase.unit) + " möglich"}
                 />
               )}
               {primary && !missing && !purchase && (
-                <p>{primary.title} · {primary.detail}</p>
+                <p>
+                  {primary.title} · {primary.detail}
+                </p>
               )}
               <Button variant="outline" asChild>
                 <Link to="/uebersichten" search={primary?.target ?? { standort: site.id }}>

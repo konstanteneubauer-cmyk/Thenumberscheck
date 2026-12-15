@@ -7,8 +7,8 @@ import { CompanySetupWizard } from "@/components/company-setup-wizard";
 import { resolveInitialCompanySetup } from "@/lib/company-setup";
 import { loadComparisonSettings } from "@/lib/site-comparison-data";
 
-const { from } = vi.hoisted(() => ({ from: vi.fn() }));
-vi.mock("@/integrations/supabase/client", () => ({ supabase: { from } }));
+const { from, rpc } = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn() }));
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { from, rpc } }));
 vi.mock("@/components/app-shell", () => ({
   AppShell: ({ children }: { children: ReactNode }) => children,
   SetupProgress: () => null,
@@ -31,6 +31,22 @@ it("saves pending and confirmed materials with their chosen units and loads them
   const materials: Record<string, unknown>[] = [];
   let setup: Record<string, unknown> = {};
   let revision = 0;
+  rpc.mockImplementation((name, args) => {
+    expect(name).toBe("tnc_save_metrics");
+    expect(args.p_expected_updated_at).toBeNull();
+    expect(args.p_company_id).toBe(company.id);
+    for (const change of args.p_materials) {
+      expect(change).toMatchObject({ isNew: true, active: true });
+      expect(change.id).toMatch(/^[a-f0-9-]{36}$/);
+      materials.push({ ...change, company_id: company.id });
+    }
+    setup = {
+      company_id: company.id,
+      metric_config: args.p_config,
+      updated_at: String(++revision),
+    };
+    return { data: setup["updated_at"], error: null };
+  });
   from.mockImplementation((table: string) => {
     const query = {
       select: () => query,
@@ -42,7 +58,7 @@ it("saves pending and confirmed materials with their chosen units and loads them
       },
       insert(item: Record<string, unknown>) {
         if (table === "company_setup") setup = { ...item, updated_at: String(++revision) };
-        else materials.push({ ...item, id: "m" + materials.length });
+        else throw new Error("Individual material writes must never be attempted");
         return query;
       },
       single: () => ({ data: table === "companies" ? company : materials.at(-1) }),
@@ -102,7 +118,7 @@ it("saves pending and confirmed materials with their chosen units and loads them
   expect(names[0]).toHaveValue("");
   expect(names[1]).toHaveValue("");
 
-  // A second save must reuse the IDs returned by the first write.
+  // A second save must reuse the IDs persisted by the transaction.
   fireEvent.click(page.getByRole("button", { name: "Alle Änderungen speichern" }));
   await waitFor(() => expect(changed).toHaveBeenCalledTimes(2));
   expect(complete).not.toHaveBeenCalled();
@@ -110,6 +126,7 @@ it("saves pending and confirmed materials with their chosen units and loads them
     items: materials.map((m) => ({ materialId: m["id"] })),
   });
   expect(materials).toHaveLength(3);
+  expect(rpc).toHaveBeenCalledOnce();
   const settings = await loadComparisonSettings(company.id, company.name);
   expect(settings.metrics.slice(2).map((m) => [m.label, m.unit])).toEqual([
     ["Papp-Untersetzer", "Stück"],

@@ -1,3 +1,5 @@
+import type { SavingsReading } from "./savings-overview";
+import { recordLevel, type StockLevel } from "./stock-levels";
 import { savingsDay, type Meter } from "./savings";
 
 type ReadingPlan = {
@@ -7,10 +9,9 @@ type ReadingPlan = {
   materials: readonly { id: string; label: string }[];
 };
 
-type Dated = { recorded_at: string };
 type WeeklySource = {
-  points: readonly (Dated & { branch_id: string; reading_type: string; value: number })[];
-  stocks: ReadonlyMap<string, ReadonlyMap<string, Dated>>;
+  points: readonly SavingsReading[];
+  stocks: ReadonlyMap<string, ReadonlyMap<string, StockLevel<unknown>>>;
 };
 
 type MeterSeries = Map<number, Set<number>>;
@@ -67,18 +68,23 @@ export function weeklyReadings(
   today: string,
 ) {
   const due = lastReadingDay(today, plan.weekday);
-  function inPeriod(reading: Dated | undefined) {
-    if (!reading) return false;
-    const day = savingsDay(new Date(reading.recorded_at));
-    return day >= due && day <= today;
-  }
-
+  const stockCounts = new Map<string, Map<string, StockLevel<SavingsReading>>>();
+  const active = new Set(plan.materials.map((item) => item.id));
   const meters = new Map<string, Record<Meter, MeterSeries>>();
   for (const point of source.points) {
     const type = point.reading_type;
-    if (type !== "strom" && type !== "wasser") continue;
     const time = Date.parse(point.recorded_at);
     if (!Number.isFinite(time)) continue;
+    if (type === "betriebsmittel" && point.material_id && active.has(point.material_id)) {
+      const day = savingsDay(new Date(time));
+      if (day < due || day > today) continue;
+      const key = point.branch_id + ":" + point.material_id;
+      const series = stockCounts.get(key) ?? new Map<string, StockLevel<SavingsReading>>();
+      recordLevel(series, String(time), point);
+      stockCounts.set(key, series);
+      continue;
+    }
+    if (type !== "strom" && type !== "wasser") continue;
     const site: Record<Meter, MeterSeries> = meters.get(point.branch_id) ?? {
       strom: new Map(),
       wasser: new Map(),
@@ -97,18 +103,32 @@ export function weeklyReadings(
     const water = checkMeter(site?.wasser ?? new Map(), due, today);
     const strom = plan.strom ? electricity.received : null;
     const wasser = plan.wasser ? water.received : null;
-    const issues = { strom: electricity.issues, wasser: water.issues };
+    const stocks = source.stocks.get(id);
+    const conflicts = new Map<string, string>();
+    const outstanding = plan.materials.filter((item) => {
+      const level = stocks?.get(item.id);
+      const day = level && savingsDay(new Date(level.time));
+      if (day && day <= today && level?.reading === null) conflicts.set(item.id, day);
+      // A newer reading resolves the current balance, not a conflict earlier in this week.
+      for (const count of stockCounts.get(id + ":" + item.id)?.values() ?? []) {
+        if (count.reading !== null) continue;
+        const issueDay = savingsDay(new Date(count.time));
+        if (issueDay > (conflicts.get(item.id) ?? "")) conflicts.set(item.id, issueDay);
+      }
+      return !day || day < due || day > today || level?.reading === null;
+    });
+    const issues = { strom: electricity.issues, wasser: water.issues, stocks: conflicts };
     const review = {
       strom: plan.strom && issues.strom.some((issue) => issue.day >= due),
       wasser: plan.wasser && issues.wasser.some((issue) => issue.day >= due),
+      stocks: [...conflicts.values()].some((day) => day >= due),
     };
-    const stocks = source.stocks.get(id);
-    // Zero is a valid count. Multiple readings of the same article count once.
-    const outstanding = plan.materials.filter((item) => !inPeriod(stocks?.get(item.id)));
     const missing = [
       ...(strom === false ? ["Strom"] : []),
       ...(wasser === false ? ["Wasser"] : []),
-      ...outstanding.map((item) => item.label),
+      ...outstanding.map((item) =>
+        (conflicts.get(item.id) ?? "") >= due ? item.label + " prüfen" : item.label,
+      ),
     ];
     return {
       id,
@@ -119,7 +139,12 @@ export function weeklyReadings(
       issues,
       review,
       counted: total - outstanding.length,
-      status: statusFor(required, missing.length, today > due, review.strom || review.wasser),
+      status: statusFor(
+        required,
+        missing.length,
+        today > due,
+        review.strom || review.wasser || review.stocks,
+      ),
     };
   });
   return { due, total, rows };

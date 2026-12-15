@@ -11,6 +11,7 @@ import { CompanyDashboard } from "@/components/company-dashboard";
 import { Button } from "@/components/ui/button";
 import { adminCompanyDashboardState, correctBranch, correctCompany, loadAdminCompany, type AdminBranch, type AdminCompanyWorkspace } from "@/lib/admin-companies";
 import { formatDateDe } from "@/lib/account-auth";
+import { branchNumberInput } from "@/lib/setup";
 
 export const Route = createFileRoute("/administrator/unternehmen/$companyId")({
   ssr: false,
@@ -92,7 +93,61 @@ function CompanyCorrection({ workspace }: { workspace: AdminCompanyWorkspace }) 
 
 function BranchCorrection({ branch, companyId }: { branch: AdminBranch; companyId: string }) {
   const [city, setCity] = useState(branch.city ?? "");
-  const [area, setArea] = useState(branch.area_sqm?.toString() ?? "");
+  const [area, setArea] = useState(branchNumberInput(branch.area_sqm));
+  const [original, setOriginal] = useState(branch);
+  const saveBranch = async () => {
+    const saved = await correctBranch(companyId, original, city, area);
+    setOriginal(saved);
+    setCity(saved.city ?? "");
+    setArea(branchNumberInput(saved.area_sqm));
+  };
   const correction = useCorrection(companyId);
-  return <article className="branch-card admin-branch-correction"><h3>{branch.name}</h3><form className="admin-correction-form" onSubmit={event => { event.preventDefault(); void correction.save(() => correctBranch(companyId, branch.id, city, area)); }}><div className="setup-field"><label htmlFor={`${branch.id}-city`}>Ort</label><input id={`${branch.id}-city`} value={city} maxLength={80} disabled={correction.saving} onChange={event => { setCity(event.target.value); correction.clear(); }} /></div><div className="setup-field"><label htmlFor={`${branch.id}-area`}>Fläche in m²</label><input id={`${branch.id}-area`} inputMode="decimal" value={area} disabled={correction.saving} onChange={event => { setArea(event.target.value); correction.clear(); }} /></div><Button type="submit" variant="gold" disabled={correction.saving}><Save size={17} />{correction.saving ? "Wird gespeichert …" : "Korrektur speichern"}</Button></form>{correction.error && <p role="alert" className="field-error">{correction.error}</p>}</article>;
+  return (
+    <article className="branch-card admin-branch-correction">
+      <h3>{branch.name}</h3>
+      <form
+        className="admin-correction-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void correction.save(saveBranch);
+        }}
+      >
+        <div className="setup-field">
+          <label htmlFor={`${branch.id}-city`}>Ort</label>
+          <input
+            id={`${branch.id}-city`}
+            value={city}
+            maxLength={80}
+            disabled={correction.saving}
+            onChange={(event) => {
+              setCity(event.target.value);
+              correction.clear();
+            }}
+          />
+        </div>
+        <div className="setup-field">
+          <label htmlFor={`${branch.id}-area`}>Fläche in m²</label>
+          <input
+            id={`${branch.id}-area`}
+            inputMode="decimal"
+            value={area}
+            disabled={correction.saving}
+            onChange={(event) => {
+              setArea(event.target.value);
+              correction.clear();
+            }}
+          />
+        </div>
+        <Button type="submit" variant="gold" disabled={correction.saving}>
+          <Save size={17} />
+          {correction.saving ? "Wird gespeichert …" : "Korrektur speichern"}
+        </Button>
+      </form>
+      {correction.error && (
+        <p role="alert" className="field-error">
+          {correction.error}
+        </p>
+      )}
+    </article>
+  );
 }

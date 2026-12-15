@@ -14,6 +14,14 @@ export type ClosureReading = { id: string; branch_id: string; reading_type: stri
 export type Closure = { id: string; branch_id: string; reading_type: string; closed: ClosureReading | undefined; reopened: ClosureReading | undefined };
 
 const key = (text: string) => text.trim().toLocaleLowerCase("de-DE").replace(/\s+/g, " ");
+// Purchases and order plans reference a name, not a material ID. Retain
+// unlinked items and names still in use by another active packaging unit.
+export function currentArticles(articles: string[], active: string[]) {
+  const retired = new Set(articles.map(key));
+  for (const name of active) retired.delete(key(name));
+  return (entry: { article: string }) => !retired.has(key(entry.article));
+}
+
 const finite = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
 
 /** Net price incl. delivery per base unit; null when inputs are missing or invalid. */

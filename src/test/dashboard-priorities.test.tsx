@@ -44,7 +44,13 @@ function series(
   }));
 }
 const december = ["12-01", "12-02", "12-03", "12-04", "12-05"];
-async function show(points: SavingsReading[], count = 3, tariff = "0,39", materials = [soap]) {
+async function show(
+  points: SavingsReading[],
+  count = 3,
+  tariff = "0,39",
+  materials = [soap],
+  soapPrice?: { standard: string; branches: Record<string, string> },
+) {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-12-15T12:00:00Z"));
   loadReadingRange.mockResolvedValue(points);
@@ -54,7 +60,7 @@ async function show(points: SavingsReading[], count = 3, tariff = "0,39", materi
     metrics: [
       { id: "strom", label: "Strom", unit: "kWh", basis },
       { id: "wasser", label: "Wasser", unit: "Liter", basis },
-      soap,
+      { ...soap, tariff: soapPrice },
     ],
     readingPlan: { weekday: 1, strom: true, wasser: true, materials },
   });
@@ -266,4 +272,76 @@ it("keeps a previous unpriced month visible without calculating a fictitious cos
   expect(list).toHaveTextContent("November 2026");
   expect(list).toHaveTextContent("Tarif fehlt · 100 kWh Mehrverbrauch");
   expect(list).not.toHaveTextContent("0,00 €");
+});
+
+it("flags a conflicting count across page boundaries instead of a shortage or price alert", async () => {
+  const [zero, positive] = series("Innenstadt", ["12-14", "12-14"], [0, 9], "betriebsmittel");
+  const second = { ...positive!, id: "second", recorded_at: "2026-12-14T05:00:00Z" };
+  loadSiteReadings.mockImplementation(async (site: string, cursor: unknown) => {
+    if (site !== "Innenstadt") return { readings: [], next: null };
+    return cursor
+      ? { readings: [second], next: null }
+      : { readings: [zero], next: { recorded_at: zero!.recorded_at, id: zero!.id } };
+  });
+  const points = [
+    ...series("Innenstadt", ["12-14"], [100]),
+    ...series("Innenstadt", ["12-14"], [50], "wasser"),
+    zero!,
+    second,
+  ];
+  const list = await show(points, 2, "0,39", [soap], {
+    standard: "9,99",
+    branches: { Nord: "4,99" },
+  });
+  const row = screen.getByRole("row", { name: /Innenstadt/ });
+  expect(row).toHaveTextContent("0 von 1");
+  expect(row).toHaveTextContent("Prüfen");
+  expect(list).toHaveTextContent("Handseife · Bestand prüfen");
+  expect(list).toHaveTextContent("Widersprüchliche Zählungen");
+  expect(list).not.toHaveTextContent(/fehlt|günstiger einkaufen|€/);
+  expect(screen.queryByText("Preis Handseife")).toBeNull();
+  const fixed = { ...second, value: 0 };
+  loadSiteReadings.mockResolvedValue({ readings: [zero, fixed], next: null });
+  loadReadingRange.mockResolvedValue([...points.slice(0, -1), fixed]);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(15100);
+  });
+  expect(row).toHaveTextContent("1 von 1");
+  expect(row).toHaveTextContent("Vollständig");
+  expect(list).toHaveTextContent("Handseife fehlt");
+  expect(list).not.toHaveTextContent("Widersprüchliche Zählungen");
+});
+
+it("shows a priced material excess for the previous month with two comparable sites", async () => {
+  const days = ["11-01", "11-30"];
+  const list = await show(
+    [
+      ...series("Innenstadt", days, [100, 40], "betriebsmittel"),
+      ...series("Nord", days, [100, 99], "betriebsmittel"),
+    ],
+    2,
+    "0,39",
+    [soap],
+    { standard: "9,99", branches: {} },
+  );
+  expect(list).toHaveTextContent("Handseife · Verbrauch prüfen");
+  expect(list).toHaveTextContent("November 2026");
+  expect(list).toHaveTextContent("589,41 €");
+  expect(list).not.toHaveTextContent("Standortdurchschnitt");
+});
+
+it("ignores an inactive article in weekly checks, shortages, consumption and price alerts", async () => {
+  const days = ["12-01", "12-14"];
+  const points = [
+    ...series("Innenstadt", days, [100, 0], "betriebsmittel"),
+    ...series("Nord", days, [100, 99], "betriebsmittel"),
+  ];
+  loadSiteReadings.mockResolvedValue({ readings: [points[1]], next: null });
+  const list = await show(points, 2, "0,39", [], {
+    standard: "9,99",
+    branches: { Nord: "4,99" },
+  });
+  expect(loadSiteReadings).not.toHaveBeenCalled();
+  expect(list).toBeEmptyDOMElement();
+  expect(screen.queryByText(/Handseife/)).toBeNull();
 });

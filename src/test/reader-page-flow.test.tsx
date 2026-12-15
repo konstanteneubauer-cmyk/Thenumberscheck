@@ -36,6 +36,7 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 import { Route } from "@/routes/ablesung";
+import { ReaderRefreshError } from "@/lib/reader-workspace";
 
 const branchId = "11111111-1111-4111-8111-111111111111";
 const workspace = {
@@ -76,6 +77,83 @@ afterEach(() => {
 });
 
 describe("simulated reader password and branch flow", () => {
+  it("blocks further edits and duplicate saves while the request is pending", async () => {
+    loadReaderWorkspace.mockResolvedValue(completedWorkspace);
+    let finish!: () => void;
+    saveReaderReading.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    renderReader();
+    const value = await screen.findByLabelText(/Zählerstand/);
+    const note = screen.getByLabelText(/Notiz/);
+    const save = screen.getByRole("button", { name: "Ablesung speichern" });
+    fireEvent.change(value, { target: { value: "111" } });
+    fireEvent.change(note, { target: { value: "Strom" } });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+    fireEvent.submit(save.closest("form")!);
+    expect(saveReaderReading).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Wasser" })).toBeDisabled();
+    expect(value).toBeDisabled();
+    expect(note).toBeDisabled();
+    expect(screen.getByLabelText(/Abgelesen am/)).toBeDisabled();
+    finish();
+    await waitFor(() => expect(value).toBeEnabled());
+    expect(value).toHaveValue("");
+    expect(note).toHaveValue("");
+    fireEvent.change(note, { target: { value: "Stromzähler" } });
+    fireEvent.click(screen.getByRole("button", { name: "Wasser" }));
+    expect(note).toHaveValue("");
+  });
+
+  it("keeps a reader's draft through a failed refresh but rechecks the previous ID", async () => {
+    loadReaderWorkspace.mockResolvedValue(completedWorkspace);
+    const first = { id: "original", value: 120, unit: "kWh", recorded_at: "2026-12-01T10:00:00Z" };
+    latestReceived.mockResolvedValue(first);
+    renderReader();
+    const value = await screen.findByLabelText(/Zählerstand/);
+    await waitFor(() => expect(latestReceived).toHaveBeenCalled());
+    fireEvent.change(value, { target: { value: "777" } });
+    fireEvent.change(screen.getByLabelText(/Notiz/), { target: { value: "Testentwurf" } });
+    const date = screen.getByLabelText<HTMLInputElement>(/Abgelesen am/).value;
+    loadReaderWorkspace.mockRejectedValueOnce(new ReaderRefreshError("Verbindung unterbrochen"));
+    fireEvent(window, new Event("focus"));
+    const retry = await screen.findByRole("button", { name: "Erneut prüfen" });
+    expect(screen.queryByLabelText(/Zählerstand/)).toBeNull();
+    latestReceived.mockResolvedValue({ ...first, id: "other", value: 250 });
+    fireEvent.click(retry);
+    expect(await screen.findByLabelText(/Zählerstand/)).toHaveValue("777");
+    expect(screen.getByLabelText(/Notiz/)).toHaveValue("Testentwurf");
+    expect(screen.getByLabelText(/Abgelesen am/)).toHaveValue(date);
+    expect(await screen.findByRole("button", { name: "Stand geprüft" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Ablesung speichern" })).toBeDisabled();
+    expect(saveReaderReading).not.toHaveBeenCalled();
+  });
+
+  it("drops a draft after revocation or reassignment", async () => {
+    loadReaderWorkspace.mockResolvedValue(completedWorkspace);
+    renderReader();
+    const value = await screen.findByLabelText(/Zählerstand/);
+    fireEvent.change(value, { target: { value: "999" } });
+    loadReaderWorkspace.mockRejectedValueOnce(new Error("Zugang gesperrt"));
+    fireEvent(window, new Event("focus"));
+    const retry = await screen.findByRole("button", { name: "Erneut prüfen" });
+    expect(screen.queryByLabelText(/Zählerstand/)).toBeNull();
+    fireEvent.click(retry);
+    const reset = await screen.findByLabelText(/Zählerstand/);
+    expect(reset).toHaveValue("");
+    fireEvent.change(reset, { target: { value: "123" } });
+    loadReaderWorkspace.mockResolvedValue({
+      ...completedWorkspace,
+      branch: { id: "west", name: "West", city: null },
+    });
+    fireEvent(window, new Event("focus"));
+    await screen.findByText("West", { exact: true });
+    expect(screen.getByLabelText(/Zählerstand/)).toHaveValue("");
+  });
+
   it("hides the opening reading but keeps its ID for concurrent saves", async () => {
     vi.setSystemTime(new Date("2026-12-15T12:00:00Z"));
     const opening = {

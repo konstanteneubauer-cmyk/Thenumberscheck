@@ -12,6 +12,7 @@ import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { checkAccountAccess } from "@/lib/account-auth";
 import { savingsDay } from "@/lib/savings";
+import { isMeterMetric } from "@/lib/meter-savings";
 import { firstHistoryMonth } from "@/lib/history-window";
 import { listenForReadingChanges } from "@/lib/reading-changes";
 import { monthDay, monthOptions } from "@/lib/site-comparison";
@@ -62,6 +63,7 @@ function SavingsPage() {
     refetchInterval: 60000,
   });
   const data = settings.data;
+  const activeMaterials = data?.readingPlan?.materials ?? [];
   const floor = firstHistoryMonth(current);
   const first = data?.earliest && data.earliest < current ? data.earliest : current;
   const earliest = first < floor ? floor : first;
@@ -230,7 +232,13 @@ function SavingsPage() {
             {(matchingReports.length ? matchingReports : [report]).map(period => {
               const item = period.materials.find(m => m.metric.id === metric.id);
               return item ? (
-                <MaterialSavings key={period.month} report={item} siteId={site.id} month={period.month} />
+                <MaterialSavings
+                  key={period.month}
+                  report={item}
+                  siteId={site.id}
+                  month={period.month}
+                  active={activeMaterials.some((entry) => entry.id === item.metric.id)}
+                />
               ) : (
                 <SavingsMeter
                   key={period.month}
@@ -246,8 +254,15 @@ function SavingsPage() {
         {data && (
           <div hidden={!material && data.metrics.length > 2} className="sp-list">
             <h2>Einkauf und Lager · Alle Artikel und Standorte</h2>
-            <StockAdvicePanel companyId={companyId} metrics={data.metrics} />
-            <SavingsMeasurePanel company={companyId} key={companyId} />
+            <StockAdvicePanel companyId={companyId} metrics={activeMaterials} />
+            <SavingsMeasurePanel
+              company={companyId}
+              key={companyId}
+              articles={data.metrics
+                .filter((item) => !isMeterMetric(item))
+                .map((item) => item.label)}
+              activeArticles={activeMaterials.map((item) => item.label)}
+            />
           </div>
         )}
       </div>

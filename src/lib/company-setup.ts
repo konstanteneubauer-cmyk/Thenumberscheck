@@ -1,14 +1,16 @@
 import { tariffSchema, utilityPricesSchema, type UtilityPrices } from "./utility-prices";
 import { postalOptions, resolvedPostalCode } from "./postal-codes";
 import { supabase } from "@/integrations/supabase/client";
-import type { Json, TablesUpdate } from "@/integrations/supabase/types";
+import type { Database, Json, TablesUpdate } from "@/integrations/supabase/types";
 import { industries } from "./demo";
 import { normalizeRegions, type CompanyRegion } from "./company-regions";
 import {
+  branchNumberInput,
   defaultMetrics,
   denominatorsFor,
   emptyBranch,
   toNumber,
+  validateBranch,
   validateBranches,
   validateMetrics,
   type BranchDraft,
@@ -19,6 +21,8 @@ import {
 export type CompanySetupBranch = BranchDraft & {
   persisted: boolean;
   postalCode?: string;
+  // Preserve the exact stored values independently of edits and automatic PLZ suggestions.
+  original?: Pick<DbBranchRow, "city" | "postal_code" | "area_sqm" | "capacity_counts">;
 };
 
 export type CompanySetupMetricItem = MetricItem & {
@@ -93,7 +97,7 @@ export function parseCapacityCounts(raw: unknown): Record<string, string> {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
   const result: Record<string, string> = {};
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
-    if (typeof value === "number" && Number.isFinite(value)) result[key] = String(value);
+    if (typeof value === "number" && Number.isFinite(value)) result[key] = branchNumberInput(value);
     else if (typeof value === "string" && value.trim() !== "") result[key] = value.trim();
   }
   return result;
@@ -105,7 +109,7 @@ export function serializeCapacityCounts(counts: Record<string, string>, industry
     const raw = counts[denom.key] ?? "";
     if (raw.trim() === "") continue;
     const num = toNumber(raw);
-    if (Number.isFinite(num) && Number.isInteger(num) && num >= denom.min) {
+    if (Number.isSafeInteger(num) && num >= denom.min) {
       result[denom.key] = num;
     }
   }
@@ -148,21 +152,39 @@ export function trimBranchPlan(branches: CompanySetupBranch[], count: number) {
   }).reverse();
 }
 
-export function mergePersistedAndDraftBranches(
-  dbBranches: DbBranchRow[],
-  draftBranches: CompanySetupBranch[],
-  plannedCount: number | null,
-): CompanySetupBranch[] {
-  const persistedIds = new Set(dbBranches.map((b) => b.id));
-  let merged: CompanySetupBranch[] = dbBranches.map((b) => ({
+function persistedBranch(b: Omit<DbBranchRow, "company_id">): CompanySetupBranch {
+  return {
     id: b.id,
     persisted: true,
     name: b.name,
     city: b.city ?? "",
     postalCode: resolvedPostalCode(b.city ?? "", b.postal_code),
-    area: b.area_sqm != null ? String(b.area_sqm) : "",
+    area: branchNumberInput(b.area_sqm),
     counts: parseCapacityCounts(b.capacity_counts),
-  }));
+    original: {
+      city: b.city,
+      postal_code: b.postal_code ?? null,
+      area_sqm: b.area_sqm,
+      capacity_counts: b.capacity_counts ?? {},
+    },
+  };
+}
+
+export function mergePersistedAndDraftBranches(
+  dbBranches: DbBranchRow[],
+  draftBranches: CompanySetupBranch[],
+  plannedCount: number | null,
+): CompanySetupBranch[] {
+  return mergeDrafts(dbBranches.map(persistedBranch), draftBranches, plannedCount);
+}
+
+function mergeDrafts(
+  persisted: CompanySetupBranch[],
+  draftBranches: CompanySetupBranch[],
+  plannedCount: number | null,
+): CompanySetupBranch[] {
+  const persistedIds = new Set(persisted.map((b) => b.id));
+  let merged = [...persisted];
 
   for (const draft of draftBranches) {
     if (!persistedIds.has(draft.id)) {
@@ -500,19 +522,9 @@ export async function saveCompanyStep1(
     if (companyError) throw new Error("Der Unternehmensname konnte nicht gespeichert werden.");
   }
 
-  const persistedRows: DbBranchRow[] = state.branches
-    .filter((b) => b.persisted)
-    .map((b) => ({
-      id: b.id,
-      company_id: state.companyId,
-      name: b.name,
-      city: b.city || null,
-      postal_code: b.postalCode ?? null,
-      area_sqm: b.area.trim() ? toNumber(b.area) : null,
-      capacity_counts: b.counts,
-    }));
+  const persisted = state.branches.filter((b) => b.persisted);
   const unsavedDrafts = (input.organization?.branches ?? state.branches).filter((b) => !b.persisted);
-  const nextBranches = mergePersistedAndDraftBranches(persistedRows, unsavedDrafts, input.plannedBranchCount);
+  const nextBranches = mergeDrafts(persisted, unsavedDrafts, input.plannedBranchCount);
   const nextStep: 1 | 2 | 3 = state.setupCompleted ? state.currentStep : 2;
 
   const regions = input.useRegionalManagers
@@ -586,6 +598,9 @@ async function persistBranch(
   state: CompanySetupState,
   branch: CompanySetupBranch,
 ): Promise<CompanySetupBranch> {
+  if (Object.keys(validateBranch(branch, state.industry)).length > 0) {
+    throw new Error("Bitte prüfen Sie die Standortangaben.");
+  }
   const postalCode = resolvedPostalCode(branch.city, branch.postalCode);
   if (!postalCode && (postalOptions(branch.city).length > 1 || branch.postalCode)) throw new Error(`Bitte die PLZ für „${branch.name}“ auswählen oder prüfen.`);
   const values = {
@@ -594,18 +609,42 @@ async function persistBranch(
     area_sqm: toNumber(branch.area),
     capacity_counts: serializeCapacityCounts(branch.counts, state.industry),
   };
-  const query = branch.persisted
-    ? supabase.from("branches").update(values).eq("id", branch.id).eq("company_id", state.companyId)
-    : supabase.from("branches").insert({
-        ...values, company_id: state.companyId, name: branch.name.trim(),
-        ...(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(branch.id) ? { id: branch.id } : {}),
+  const table = supabase.from("branches");
+  const columns = "id,name,city,postal_code,area_sqm,capacity_counts";
+  const write = () => {
+    if (!branch.persisted) {
+      return table.insert({
+        ...values,
+        company_id: state.companyId,
+        name: branch.name.trim(),
+        ...(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(branch.id) && { id: branch.id }),
       });
-  const { data, error } = await query.select("id,name,city,postal_code,area_sqm,capacity_counts").single();
-  if (error || !data) throw new Error(`Standort „${branch.name}“ konnte nicht gespeichert werden.`);
-  return {
-    id: data.id, name: data.name, city: data.city ?? "", postalCode: data.postal_code ?? "", area: String(data.area_sqm ?? ""),
-    counts: parseCapacityCounts(data.capacity_counts), persisted: true,
+    }
+    // A branch save does not necessarily change company_setup.updated_at. Check
+    // all stored fields in the UPDATE itself, including nulls and the full JSONB.
+    const before = branch.original;
+    if (!before) throw new Error(setupConflict);
+    const update = table
+      .update(values)
+      .eq("id", branch.id)
+      .eq("company_id", state.companyId)
+      .eq("name", branch.name)
+      .eq("capacity_counts", JSON.stringify(before.capacity_counts));
+    for (const column of ["city", "postal_code", "area_sqm"] as const) {
+      const expected = before[column];
+      if (expected == null) update.is(column, null);
+      else update.eq(column, expected);
+    }
+    return update;
   };
+  const { data, error } = await write().select(columns).maybeSingle();
+  if (branch.persisted && !error && !data) {
+    throw new Error(
+      `Standort „${branch.name}“ wurde zwischenzeitlich geändert. Bitte laden Sie die Seite neu.`,
+    );
+  }
+  if (error || !data) throw new Error(`Standort „${branch.name}“ konnte nicht gespeichert werden.`);
+  return persistedBranch(data);
 }
 
 // The settings page saves one card at a time. Leave all other card drafts untouched.
@@ -627,6 +666,7 @@ export async function saveCompanyStep2Complete(
   state: CompanySetupState,
   branches: CompanySetupBranch[],
   otherCapacityLabel: string,
+  onPartialSave?: (branches: CompanySetupBranch[]) => void,
 ): Promise<CompanySetupState> {
   const validation = validateBranches({ branches, otherLabel: otherCapacityLabel }, state.industry);
   if (Object.keys(validation).length > 0) {
@@ -634,23 +674,30 @@ export async function saveCompanyStep2Complete(
   }
 
   const persistedBranches: CompanySetupBranch[] = [];
-
-  await checkSetupRevision(state);
-  for (const branch of branches) {
-    persistedBranches.push(await persistBranch(state, branch));
-  }
-
   const nextStep: 1 | 2 | 3 = 3;
-  const setupRevision = await writeSetup(
-    state,
-    {
-      planned_branch_count: persistedBranches.length,
-      other_capacity_label: otherCapacityLabel.trim(),
-      branch_drafts: serializeBranchPlan(persistedBranches, state.regions),
-      current_step: nextStep,
-    },
-    "Der Einrichtungsstand konnte nicht gespeichert werden.",
-  );
+  let setupRevision: string;
+  await checkSetupRevision(state);
+  try {
+    for (const branch of branches) {
+      persistedBranches.push(await persistBranch(state, branch));
+    }
+    setupRevision = await writeSetup(
+      state,
+      {
+        planned_branch_count: persistedBranches.length,
+        other_capacity_label: otherCapacityLabel.trim(),
+        branch_drafts: serializeBranchPlan(persistedBranches, state.regions),
+        current_step: nextStep,
+      },
+      "Der Einrichtungsstand konnte nicht gespeichert werden.",
+    );
+  } catch (error) {
+    // Keep acknowledged IDs and snapshots on retry, plus all still-unsaved edits.
+    if (persistedBranches.length > 0) {
+      onPartialSave?.([...persistedBranches, ...branches.slice(persistedBranches.length)]);
+    }
+    throw error;
+  }
 
   return {
     ...state,
@@ -685,6 +732,58 @@ export function withMetricSection(
   return { ...base, groups, items };
 }
 
+type MaterialChange = {
+  id: string;
+  name: string;
+  unit: string;
+  active: boolean;
+  isNew: boolean;
+};
+
+async function writeMetrics(
+  state: CompanySetupState,
+  metricConfig: Json,
+  changes: MaterialChange[],
+): Promise<string> {
+  const failed = "Die Kennzahlen konnten nicht gespeichert werden.";
+  if (!changes.length) {
+    // Unit changes already run in the same transaction via sync_counting_units.
+    return writeSetup(
+      state,
+      {
+        metric_config: metricConfig,
+        ...(!state.setupCompleted && {
+          current_step: 3,
+          setup_completed: true,
+          completed_at: new Date().toISOString(),
+        }),
+      },
+      failed,
+    );
+  }
+  if (state.hasSavedSetupRow && !state.setupRevision) throw new Error(setupConflict);
+  // One transaction locks this company's revision before touching any articles.
+  // Never retry with individual table writes if the server rejects the transaction.
+  const args = {
+    p_company_id: state.companyId,
+    p_expected_updated_at: state.setupRevision ?? null,
+    p_config: metricConfig,
+    p_materials: changes,
+    p_complete: !state.setupCompleted,
+  };
+  // PostgreSQL accepts a null revision for first setup. The generated RPC type omits null.
+  const { data, error } = await supabase.rpc(
+    "tnc_save_metrics",
+    args as Database["public"]["Functions"]["tnc_save_metrics"]["Args"],
+  );
+  if (error?.code === "40001") throw new Error(setupConflict);
+  if (error?.code === "23505") {
+    throw new Error("Ein Artikel existiert bereits. Bitte die Liste neu laden und prüfen.");
+  }
+  if (error || typeof data !== "string" || !data) throw new Error(failed);
+  return data;
+}
+
 export async function saveCompanyStep3Complete(
   state: CompanySetupState,
   config: CompanySetupMetricConfig,
@@ -702,76 +801,45 @@ export async function saveCompanyStep3Complete(
   }
 
   const savedItems = new Map(state.metrics?.items.map((item) => [item.materialId, item]));
-  const updatedItems: CompanySetupMetricItem[] = [];
-  if (!section || section === "betriebsmittel" || section === "zusatz") {
-    await checkSetupRevision(state);
+  const changes: MaterialChange[] = [];
+  const updatedItems = config.items.map((item): CompanySetupMetricItem => {
+    if (section && item.group !== section) return item;
+    const active = Boolean(config.groups[item.group] && item.active);
+    const isNew = !item.materialId;
+    if (isNew && !active) return item;
+    const id = item.materialId || crypto.randomUUID();
+    const name = isNew ? item.name.trim() : item.name;
+    const unit = item.unit.trim();
+    const groupChanged = state.metrics?.groups[item.group] !== config.groups[item.group];
+    if (isNew || groupChanged || savedItems.get(id)?.active !== active) {
+      changes.push({ id, name, unit, active, isNew });
+    }
+    const previous = savedItems.get(id)?.unit;
+    const updated = { ...item, name, unit, materialId: id };
+    if (previous && previous !== unit && !Object.hasOwn(item.pastPrices ?? {}, previous)) {
+      updated.pastPrices = { ...item.pastPrices, [previous]: { standard: "", branches: {} } };
+    }
+    return updated;
+  });
+
+  // Reject duplicate drafts even before sending. The server verifies again under lock.
+  const seen = new Set<string>();
+  for (const item of updatedItems) {
+    if (!item.materialId) continue;
+    const key = JSON.stringify([item.name.trim(), item.unit.trim()]).toLocaleLowerCase("de-DE");
+    if (seen.has(key)) {
+      throw new Error(`„${item.name}“ ist mit dieser Einheit bereits vorhanden.`);
+    }
+    seen.add(key);
   }
 
-  for (const item of config.items) {
-    if (section && item.group !== section) {
-      updatedItems.push(item);
-      continue;
-    }
-    const isEffectiveActive = Boolean(config.groups[item.group] && item.active);
-    if (item.materialId) {
-      const groupChanged = state.metrics?.groups[item.group] !== config.groups[item.group];
-      if (groupChanged || savedItems.get(item.materialId)?.active !== isEffectiveActive) {
-        const { error } = await supabase
-          .from("materials")
-          .update({ active: isEffectiveActive })
-          .eq("id", item.materialId)
-          .eq("company_id", state.companyId);
-        if (error) throw new Error(`Der Artikel „${item.name}“ konnte nicht aktualisiert werden.`);
-      }
-      updatedItems.push({ ...item, unit: item.unit.trim() });
-    } else if (isEffectiveActive) {
-      const { data, error } = await supabase
-        .from("materials")
-        .insert({
-          company_id: state.companyId,
-          name: item.name.trim(),
-          unit: item.unit.trim(),
-          active: true,
-        })
-        .select("id")
-        .single();
-      if (error || !data) throw new Error(`Der Artikel „${item.name}“ konnte nicht gespeichert werden.`);
-      updatedItems.push({ ...item, name: item.name.trim(), unit: item.unit.trim(), materialId: data.id });
-    } else {
-      updatedItems.push({ ...item });
-    }
-  }
-
-  const nextConfig: CompanySetupMetricConfig = {
-    ...config,
-    groups: { ...config.groups },
-    items: updatedItems,
-  };
-
-  const storedItems = updatedItems.map(item => {
-    if (section && item.group !== section) {
-      return item.materialId ? { ...item, expectedUnit: item.unit } : item;
-    }
+  const nextConfig = { ...config, groups: { ...config.groups }, items: updatedItems };
+  const storedItems = updatedItems.map((item) => {
     const expectedUnit = item.materialId && savedItems.get(item.materialId)?.unit;
-    if (!expectedUnit) return item;
-    if (expectedUnit !== item.unit && !Object.hasOwn(item.pastPrices ?? {}, expectedUnit)) {
-      item.pastPrices = { ...item.pastPrices, [expectedUnit]: { standard: "", branches: {} } };
-    }
-    return { ...item, expectedUnit };
+    return expectedUnit ? { ...item, expectedUnit } : item;
   });
   const metricConfig = { ...nextConfig, items: storedItems } as unknown as Json;
-  const setupRevision = await writeSetup(
-    state,
-    {
-      metric_config: metricConfig,
-      ...(!state.setupCompleted && {
-        current_step: 3,
-        setup_completed: true,
-        completed_at: new Date().toISOString(),
-      }),
-    },
-    "Die Kennzahlen konnten nicht gespeichert werden.",
-  );
+  const setupRevision = await writeMetrics(state, metricConfig, changes);
 
   return {
     ...state,

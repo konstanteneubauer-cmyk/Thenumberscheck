@@ -11,7 +11,7 @@ import {
   LogOut,
   ShieldX,
 } from "lucide-react";
-import { ReadingForm, ReadingHistory } from "@/components/reading-form";
+import { ReadingForm, ReadingHistory, type ReadingDraft } from "@/components/reading-form";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -20,6 +20,7 @@ import {
   completeReaderPasswordChange,
   ensureReaderPasswordChangeSession,
   loadReaderWorkspace,
+  ReaderRefreshError,
   validateReaderPassword,
   type ReaderWorkspace,
 } from "@/lib/reader-workspace";
@@ -50,6 +51,7 @@ function ReaderPage() {
   const navigate = useNavigate();
   const [access, setAccess] = useState<AccountAccess | null>(null);
   const [workspace, setWorkspace] = useState<ReaderWorkspace | null>(null);
+  const [draft, setDraft] = useState<ReadingDraft | null>(null);
   const [loadError, setLoadError] = useState("");
   const [tab, setTab] = useState<"capture" | "history">("capture");
   const [password, setPassword] = useState("");
@@ -64,9 +66,14 @@ function ReaderPage() {
     setLoadError("");
     try {
       const next = await loadReaderWorkspace();
-      if (sequence === loadSequence.current) setWorkspace(next);
+      if (sequence !== loadSequence.current) return;
+      setDraft((current) =>
+        !next.must_change_password && current?.branchId === next.branch.id ? current : null,
+      );
+      setWorkspace(next);
     } catch (error) {
       if (sequence !== loadSequence.current) return;
+      if (!(error instanceof ReaderRefreshError)) setDraft(null);
       setWorkspace(null);
       setLoadError(
         error instanceof Error ? error.message : "Ihre Standortdaten konnten nicht geladen werden.",
@@ -313,7 +320,8 @@ function ReaderPage() {
               key={workspace.branch.id}
               branchId={workspace.branch.id}
               materials={workspace.materials}
-              onStart={() => setLoadError("")}
+              draft={draft}
+              setDraft={setDraft}
               onSaved={() => void load()}
             />
           </div>

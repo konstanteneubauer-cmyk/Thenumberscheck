@@ -10,15 +10,18 @@ export function MaterialSavings({
   report,
   siteId,
   month,
+  active = true,
 }: {
   report: MaterialReport;
   siteId: string;
   month: string;
+  active?: boolean;
 }) {
   const { metric, unit, rows, leader } = report;
   const {
     site,
     stock,
+    conflict,
     rate,
     amount,
     delta,
@@ -49,10 +52,13 @@ export function MaterialSavings({
         " je " +
         single
       : "Mindestens zwei vergleichbare Standortpreise erforderlich.";
+  const issue = "Widersprüchliche Zählungen";
   const period =
     amount !== null
       ? qty(amount) + " in " + num(days) + (days === 1 ? " Tag" : " Tagen")
-      : "Zählungen fehlen";
+      : conflict
+        ? issue
+        : "Zählungen fehlen";
   return (
     <section className="sp-panel">
       <div className="sp-bar">
@@ -68,14 +74,18 @@ export function MaterialSavings({
           value={stock && rate !== null ? euro(money(stock.value * rate)) : "–"}
           note={
             !stock
-              ? "Kein Bestand erfasst"
+              ? conflict
+                ? issue
+                : "Kein Bestand erfasst"
               : rate === null
                 ? "Preis fehlt"
                 : qty(stock.value) + " zu je " + unitPrice(rate)
           }
           formula={
             !stock
-              ? "Keine Zählung mit passender Einheit"
+              ? conflict
+                ? issue
+                : "Keine Zählung mit passender Einheit"
               : rate === null
                 ? "Preis fehlt"
                 : "Bestand am " +
@@ -113,7 +123,9 @@ export function MaterialSavings({
                 " Tage"
               : stock?.value === 0
                 ? "Bestand aufgebraucht"
-                : "Kein messbarer Bestandsrückgang im Zeitraum."
+                : conflict
+                  ? issue
+                  : "Kein messbarer Bestandsrückgang im Zeitraum."
           }
         />
         <Stat
@@ -143,39 +155,43 @@ export function MaterialSavings({
                   : "Vergleichspreis fehlt"
           }
           formula={
-            <>
-              {leader && expected !== null && excess !== null && amount !== null && (
-                <>
-                  <b>
-                    Niedrigster Verbrauch pro {metric.basis.label} · {leader.site.name}
-                  </b>
+            conflict ? (
+              issue
+            ) : (
+              <>
+                {leader && expected !== null && excess !== null && amount !== null && (
+                  <>
+                    <b>
+                      Niedrigster Verbrauch pro {metric.basis.label} · {leader.site.name}
+                    </b>
+                    <p>
+                      {qty(leader.measured!.amount)} ÷ {operand(leader.size)}{" "}
+                      {countedBasis(metric.basis.label, leader.size)} × {operand(size)}{" "}
+                      {countedBasis(metric.basis.label, size)} ≈ {qty(expected)}
+                    </p>
+                    <b>Geschätzter Mehrverbrauch</b>
+                    <p>
+                      {rate === null
+                        ? "Preis fehlt"
+                        : `(${qty(amount)} − ${qty(expected)}) × ${unitPrice(rate)} je ${single} ≈ ${euro(consumption)}`}
+                    </p>
+                  </>
+                )}
+                <b>Preisvorteil für den verbleibenden Bedarf</b>
+                <p>{difference}</p>
+                {remaining !== null && purchase !== null && (
                   <p>
-                    {qty(leader.measured!.amount)} ÷ {operand(leader.size)}{" "}
-                    {countedBasis(metric.basis.label, leader.size)} × {operand(size)}{" "}
-                    {countedBasis(metric.basis.label, size)} ≈ {qty(expected)}
+                    {qty(remaining)} × {unitPrice(delta)} ≈ {euro(purchase)}
                   </p>
-                  <b>Geschätzter Mehrverbrauch</b>
+                )}
+                {consumption !== null && purchase !== null && (
                   <p>
-                    {rate === null
-                      ? "Preis fehlt"
-                      : `(${qty(amount)} − ${qty(expected)}) × ${unitPrice(rate)} je ${single} ≈ ${euro(consumption)}`}
+                    {euro(consumption)} + {euro(purchase)} = {euro(saving)}
                   </p>
-                </>
-              )}
-              <b>Preisvorteil für den verbleibenden Bedarf</b>
-              <p>{difference}</p>
-              {remaining !== null && purchase !== null && (
-                <p>
-                  {qty(remaining)} × {unitPrice(delta)} ≈ {euro(purchase)}
-                </p>
-              )}
-              {consumption !== null && purchase !== null && (
-                <p>
-                  {euro(consumption)} + {euro(purchase)} = {euro(saving)}
-                </p>
-              )}
-              {whole && saving !== null && <p>{euro(saving)} × 12 Monate</p>}
-            </>
+                )}
+                {whole && saving !== null && <p>{euro(saving)} × 12 Monate</p>}
+              </>
+            )
           }
         />
       </div>
@@ -217,18 +233,24 @@ export function MaterialSavings({
             </tbody>
           </table>
         </div>
-        <p>
-          <b>{delta ? "Zuerst prüfen" : "Einkaufspreise"}</b> ·{" "}
-          {delta && best
-            ? "Lassen sich die Konditionen von " +
-              best.site.name +
-              " auf " +
-              site.name +
-              " übertragen? Füllmenge, Qualität und Lieferkosten abgleichen."
-            : delta === 0
-              ? "Dieser Standort hat bereits den günstigsten hinterlegten Preis."
-              : "Bitte Preise unter Einstellungen → Kennzahlen hinterlegen."}
-        </p>
+        {!active ? (
+          <p>Dieser Artikel ist deaktiviert. Die Angaben zeigen den bisherigen Verlauf.</p>
+        ) : conflict ? (
+          <p>Bitte die unterschiedlichen Bestände zum selben Zeitpunkt im Verlauf prüfen.</p>
+        ) : (
+          <p>
+            <b>{delta ? "Zuerst prüfen" : "Einkaufspreise"}</b> ·{" "}
+            {delta && best
+              ? "Lassen sich die Konditionen von " +
+                best.site.name +
+                " auf " +
+                site.name +
+                " übertragen? Füllmenge, Qualität und Lieferkosten abgleichen."
+              : delta === 0
+                ? "Dieser Standort hat bereits den günstigsten hinterlegten Preis."
+                : "Bitte Preise unter Einstellungen → Kennzahlen hinterlegen."}
+          </p>
+        )}
       </div>
     </section>
   );

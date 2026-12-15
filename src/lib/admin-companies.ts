@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { toNumber } from "./setup";
 import { supabase } from "@/integrations/supabase/client";
 import { resolveInitialCompanySetup } from "@/lib/company-setup";
 
@@ -50,9 +51,41 @@ export async function correctCompany(companyId: string, name: string, client: Rp
   if (error) throw new Error("Die Korrektur wurde nicht gespeichert. Bitte Berechtigung und Verbindung prüfen.");
 }
 
-export async function correctBranch(companyId: string, branchId: string, city: string, area: string, client: RpcClient = defaultClient) {
-  const areaValue = area.trim() ? Number(area.trim().replace(",", ".")) : null;
-  if (city.trim().length > 80 || (areaValue !== null && (!Number.isFinite(areaValue) || areaValue <= 0 || areaValue > 1_000_000))) throw new Error("Bitte Ort und eine gültige Fläche größer als 0 prüfen.");
-  const { error } = await client.rpc("tnc_admin_correct_branch", { p_company_id: companyId, p_branch_id: branchId, p_city: city.trim() || null, p_area_sqm: areaValue });
-  if (error) throw new Error("Die Standortkorrektur wurde nicht gespeichert. Bitte Berechtigung und Zuordnung prüfen.");
+export async function correctBranch(
+  companyId: string,
+  original: AdminBranch,
+  city: string,
+  area: string,
+  client: RpcClient = defaultClient,
+): Promise<AdminBranch> {
+  const areaValue = area.trim() ? toNumber(area) : null;
+  if (
+    city.trim().length > 80 ||
+    (areaValue !== null && (!Number.isFinite(areaValue) || areaValue <= 0 || areaValue > 1_000_000))
+  )
+    throw new Error("Bitte Ort und eine gültige Fläche größer als 0 prüfen.");
+
+  z.string().uuid().parse(companyId);
+  if (original.company_id !== companyId)
+    throw new Error("Die Unternehmenszuordnung konnte nicht bestätigt werden.");
+
+  // The checked RPC compares and audits the edit in one transaction. Never
+  // retry against the old endpoint if the checked procedure isn't available.
+  const next = { ...original, city: city.trim() || null, area_sqm: areaValue };
+  const { error } = await client.rpc("tnc_admin_correct_branch_checked", {
+    p_company_id: companyId,
+    p_branch_id: next.id,
+    p_city: next.city,
+    p_area_sqm: next.area_sqm,
+    p_expected_name: original.name,
+    p_expected_city: original.city,
+    p_expected_area_sqm: original.area_sqm,
+  });
+  if (error && typeof error === "object" && "code" in error && error.code === "40001")
+    throw new Error("Der Standort wurde zwischenzeitlich geändert. Bitte laden Sie die Seite neu.");
+  if (error)
+    throw new Error(
+      "Die Standortkorrektur wurde nicht gespeichert. Bitte Berechtigung und Zuordnung prüfen.",
+    );
+  return next;
 }

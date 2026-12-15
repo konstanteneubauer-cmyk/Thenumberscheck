@@ -15,6 +15,9 @@ import {
   type SiteReading,
   type HistoryCursor,
 } from "@/lib/company-readings";
+import { latestStock } from "@/lib/latest-stock";
+import { recordLevel, type StockLevel } from "@/lib/stock-levels";
+import { savingsDay } from "@/lib/savings";
 import { inHistoryWindow } from "@/lib/history-window";
 import { loadComparisonSettings } from "@/lib/site-comparison-data";
 import type { ComparisonMetric } from "@/lib/site-comparison";
@@ -132,6 +135,7 @@ function Inventory({
   companyId: string;
 }) {
   const month = useHistoryMonth();
+  const today = savingsDay(new Date());
   const history = useQuery({
     queryKey: ["site-readings", userId, companyId, site.id, "betriebsmittel"],
     queryFn: async ({ signal }) => {
@@ -146,7 +150,11 @@ function Inventory({
       return result;
     },
     // Keep opening balances in the shared history cache, never as current inventory.
-    select: (rows) => rows.filter((r) => inHistoryWindow(r.recorded_at, month)),
+    select: (rows) =>
+      rows.filter(
+        (r) =>
+          inHistoryWindow(r.recorded_at, month) && savingsDay(new Date(r.recorded_at)) <= today,
+      ),
     refetchInterval: 15000,
   });
   if (history.isError)
@@ -157,13 +165,13 @@ function Inventory({
       </p>
     );
   if (!history.data) return <p role="status">Bestände werden geladen …</p>;
-  const latest = new Map<string, SiteReading>();
+  const latest = new Map<string, StockLevel<SiteReading>>();
   for (const reading of history.data) {
     if (!reading.material_id) continue;
-    if (!latest.has(reading.material_id)) latest.set(reading.material_id, reading);
+    recordLevel(latest, reading.material_id, reading);
   }
   const rows = materials.map((item) => {
-    const reading = latest.get(item.id);
+    const reading = latest.get(item.id)?.reading;
     const metric = metrics.find((m) => m.id === item.id);
     const tariff =
       reading?.unit === metric?.unit ? metric?.tariff : metric?.pastPrices?.[reading?.unit ?? ""];
@@ -177,6 +185,7 @@ function Inventory({
           : Math.round(Number(reading.value) * price * 100);
     return { item, reading, cents };
   });
+  const needsReview = rows.some((row) => row.reading === null);
   const valued = rows.filter((row) => row.cents !== null);
   const total = valued.reduce((sum, row) => sum + (row.cents ?? 0), 0);
   const missing = rows.filter((row) => row.reading && Number(row.reading.value) === 0);
@@ -222,7 +231,13 @@ function Inventory({
                       <small>Gezählt am {dateTime.format(new Date(reading.recorded_at))}</small>
                     )}
                   </th>
-                  <td>{reading ? quantity(reading) : "Noch nicht gezählt"}</td>
+                  <td>
+                    {reading === null
+                      ? "Widersprüchliche Zählungen · Bitte prüfen"
+                      : reading
+                        ? quantity(reading)
+                        : "Noch nicht gezählt"}
+                  </td>
                   <td>
                     {cents !== null ? money.format(cents / 100) : reading ? "Preis fehlt" : "–"}
                   </td>
@@ -250,9 +265,11 @@ function Inventory({
               ))
             ) : (
               <p>
-                {latest.size
-                  ? "Kein Nullbestand bei den zuletzt gezählten Artikeln."
-                  : "Noch keine Zählung vorhanden."}
+                {needsReview
+                  ? "Widersprüchliche Zählungen prüfen."
+                  : latest.size
+                    ? "Kein Nullbestand bei den zuletzt gezählten Artikeln."
+                    : "Noch keine Zählung vorhanden."}
               </p>
             )}
           </div>
@@ -271,9 +288,11 @@ function Inventory({
               ))
             ) : (
               <p>
-                {latest.size
-                  ? "Kein gezählter Restbestand unter 10 Einheiten."
-                  : "Noch keine Zählung vorhanden."}
+                {needsReview
+                  ? "Widersprüchliche Zählungen prüfen."
+                  : latest.size
+                    ? "Kein gezählter Restbestand unter 10 Einheiten."
+                    : "Noch keine Zählung vorhanden."}
               </p>
             )}
           </div>
@@ -283,7 +302,8 @@ function Inventory({
           <div>
             <h3>Kann ich umlagern?</h3>
             <TransferStocks
-              month={month}
+              today={today}
+              needsReview={needsReview}
               sites={otherSites}
               needs={[...missing, ...low].map(({ item, reading }) => ({
                 id: item.id,
@@ -301,13 +321,15 @@ function Inventory({
 }
 
 function TransferStocks({
-  month,
+  today,
+  needsReview,
   sites,
   needs,
   userId,
   companyId,
 }: {
-  month: string;
+  today: string;
+  needsReview: boolean;
   sites: { id: string; name: string }[];
   needs: { id: string; name: string; unit: string }[];
   userId: string;
@@ -315,34 +337,24 @@ function TransferStocks({
 }) {
   const ids = needs.map((item) => item.id).sort();
   const stocks = useQuery({
-    queryKey: ["transfer-stocks", userId, companyId, sites.map((site) => site.id), ids, month],
+    queryKey: ["transfer-stocks", userId, companyId, sites.map((site) => site.id), ids, today],
     enabled: sites.length > 0 && ids.length > 0,
     refetchInterval: 15000,
     queryFn: ({ signal }) =>
       Promise.all(
-        sites.map(async (site) => {
-          const remaining = new Set(ids);
-          const readings: Record<string, SiteReading> = {};
-          let cursor: HistoryCursor | null = null;
-          do {
-            signal.throwIfAborted();
-            const page = await loadSiteReadings(site.id, cursor, "betriebsmittel");
-            for (const reading of page.readings) {
-              if (
-                reading.material_id &&
-                inHistoryWindow(reading.recorded_at, month) &&
-                remaining.delete(reading.material_id)
-              )
-                readings[reading.material_id] = reading;
-            }
-            cursor = page.next;
-          } while (cursor && remaining.size);
-          return { id: site.id, readings };
-        }),
+        sites.map(async (site) => ({
+          id: site.id,
+          readings: await latestStock(site.id, ids, today, signal),
+        })),
       ),
   });
   if (!sites.length) return <p>Kein weiterer Standort vorhanden.</p>;
-  if (!ids.length) return <p>Kein Umlagerungsbedarf ermittelt.</p>;
+  if (!ids.length)
+    return (
+      <p>
+        {needsReview ? "Widersprüchliche Zählungen prüfen." : "Kein Umlagerungsbedarf ermittelt."}
+      </p>
+    );
   if (stocks.isError)
     return (
       <p role="alert">
@@ -355,7 +367,7 @@ function TransferStocks({
   const unavailable: { id: string; name: string; detail: string }[] = [];
   for (const item of [...needs].sort((a, b) => a.name.localeCompare(b.name, "de"))) {
     const matches = stocks.data.flatMap(({ id, readings }) => {
-      const reading = readings[item.id];
+      const reading = readings.get(item.id)?.reading;
       return reading && countedUnit(1, reading.unit) === countedUnit(1, item.unit)
         ? [{ id, reading }]
         : [];
@@ -364,7 +376,11 @@ function TransferStocks({
     if (!(highest > 0)) {
       unavailable.push({
         ...item,
-        detail: matches.length ? "Kein positiver Bestand" : "Kein vergleichbarer Bestand erfasst",
+        detail: stocks.data.some(({ readings }) => readings.get(item.id)?.reading === null)
+          ? "Widersprüchliche Zählungen prüfen"
+          : matches.length
+            ? "Kein positiver Bestand"
+            : "Kein vergleichbarer Bestand erfasst",
       });
       continue;
     }

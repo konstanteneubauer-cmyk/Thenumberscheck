@@ -24,6 +24,7 @@ import {
 import { checkAccountAccess } from "@/lib/account-auth";
 import { useHistoryMonth } from "@/hooks/use-history-month";
 import { firstHistoryMonth } from "@/lib/history-window";
+import { priorMeterReadings } from "@/lib/meter-baseline";
 import {
   countedBasis,
   materialDifference,
@@ -34,7 +35,14 @@ import {
   type ComparisonSite,
   type Sample,
 } from "@/lib/site-comparison";
-import { type ReadingDetail, historyMonths, meterMonth, readingDetails, stockMonth, stockUnitForMonth } from "@/lib/site-history";
+import {
+  type ReadingDetail,
+  historyMonths,
+  meterMonth,
+  readingDetails,
+  stockMonthLevels,
+  stockUnitForMonth,
+} from "@/lib/site-history";
 import { loadComparisonSettings, loadComparisonReadings } from "@/lib/site-comparison-data";
 
 export const Route = createFileRoute("/uebersichten")({
@@ -87,6 +95,16 @@ function stockHint(detail?: ReadingDetail) {
   if (!detail?.stockWarning) return undefined;
   const { entry, stockWarning: warning } = detail;
   const date = readingDate.format(new Date(entry.recorded_at));
+  if (warning.kind === "conflict") {
+    return (
+      <div className="comparison-calculation">
+        <h3>Widersprüchliche Zählungen</h3>
+        <section>
+          Bitte die unterschiedlichen Bestände vom {date} zur selben Uhrzeit prüfen.
+        </section>
+      </div>
+    );
+  }
   if (warning.kind === "empty") {
     return (
       <div className="comparison-calculation">
@@ -222,15 +240,19 @@ function Standortvergleich() {
     (year === "all" || p.startsWith(year + "-")) && (allMonths || p.slice(5) === pickedMonth)
   ).reverse();
   // Older readings supply opening values only, never an extra table or filter option.
+  // The same calendar month can be selected in two years. Include any
+  // intervening readings so we never validate against an outdated balance.
   const baselineMonths =
     year === "all" && allMonths
       ? [openingMonth]
-      : visibleMonths
-          .flatMap((p) => [
-            ...historyMonths(p).slice(0, -1),
-            ...historyMonths(monthDay(p, -3, 1).slice(0, 7)),
-          ])
-          .filter((p) => p >= openingMonth);
+      : !isStock
+        ? periods.filter((p) => p >= visibleMonths[0]! && p <= visibleMonths.at(-1)!)
+        : visibleMonths
+            .flatMap((p) => [
+              ...historyMonths(p).slice(0, -1),
+              ...historyMonths(monthDay(p, -3, 1).slice(0, 7)),
+            ])
+            .filter((p) => p >= openingMonth);
   const sites = settings.data?.sites ?? [];
   const regions = settings.data?.regions ?? [];
   const regional = regions.length > 0 && region !== null;
@@ -244,30 +266,31 @@ function Standortvergleich() {
       ? []
       : [period, monthDay(period, -1, 1).slice(0, 7)]
     : [...new Set([...visibleMonths, ...baselineMonths])];
+  const oldest = queryMonths.filter((p) => earliest && p >= earliest).sort()[0];
   const readings = useQueries({
-    queries: queryMonths.map((period) => ({
-      queryKey: ["comparison-readings", ...scope, period, metric?.id],
-      queryFn: ({ signal }: { signal: AbortSignal }) =>
-        loadComparisonReadings(access.companyId, period, metric!.id, signal),
-      enabled: !!metric && sites.length > 0 && !!earliest && period >= earliest,
-      refetchInterval: refreshMs,
-      refetchOnWindowFocus: "always" as const,
-      refetchOnReconnect: "always" as const,
-    })),
+    queries: queryMonths.map((period) => {
+      const includeEarlier = !isStock && period === oldest;
+      return {
+        queryKey: ["comparison-readings", ...scope, period, metric?.id, includeEarlier],
+        queryFn: ({ signal }: { signal: AbortSignal }) =>
+          loadComparisonReadings(access.companyId, period, metric!.id, signal, includeEarlier),
+        enabled: !!metric && sites.length > 0 && !!earliest && period >= earliest,
+        refetchInterval: refreshMs,
+        refetchOnWindowFocus: "always" as const,
+        refetchOnReconnect: "always" as const,
+      };
+    }),
   });
-  // Reuse the already loaded preceding month to open a period when a
-  // reading on the first is missing. Adjacent requests overlap by design.
+  // Keep the latest prior reading per meter even across gaps. Adjacent
+  // queries can contain the same opening/closing reading.
   const windows = new Map(queryMonths.map((month, i) => [month, readings[i]?.data ?? []]));
+  const meterSamples = isStock ? [] : [...windows.values()].flat();
   const samplesFor = (month: string) => {
-    const previous = monthDay(month, -1, 1).slice(0, 7);
-    return [
-      ...new Map(
-        [...(windows.get(previous) ?? []), ...(windows.get(month) ?? [])].map((point) => [
-          point.id,
-          point,
-        ]),
-      ).values(),
-    ];
+    const opening = isStock
+      ? (windows.get(monthDay(month, -1, 1).slice(0, 7)) ?? [])
+      : priorMeterReadings(meterSamples, month);
+    const points = [...opening, ...(windows.get(month) ?? [])];
+    return [...new Map(points.map((point) => [point.id, point])).values()];
   };
   const active = readings.filter((_, i) => earliest && queryMonths[i]! >= earliest);
   return (
@@ -348,7 +371,13 @@ function Standortvergleich() {
           {!metric ? (
             <p>Keine Betriebsmittel hinterlegt.</p>
           ) : regional && isStock ? (
-            <RegionalPrices key={metric.id} regions={regions} focus={focus} metric={metric} />
+            settings.data.readingPlan?.materials.some((item) => item.id === metric.id) ? (
+              <RegionalPrices key={metric.id} regions={regions} focus={focus} metric={metric} />
+            ) : (
+              <p className="regional-note">
+                {metric.label} ist deaktiviert. Frühere Zählungen finden Sie unter „Alle Standorte“.
+              </p>
+            )
           ) : !regional && !visibleMonths.length ? (
             <p>Für diese Auswahl sind keine Monate vorhanden.</p>
           ) : active.some((query) => query.isError) ? (
@@ -428,7 +457,9 @@ function HistoryGrid({
   };
   const meter = periods.map((month, i) => compareMonth(month, samples[i]!));
   const stock = isStock
-    ? periods.map((month, i) => stockMonth(samples[i]!, month, stockUnitForMonth(samples[i]!, month, metric)))
+    ? periods.map((month, i) =>
+        stockMonthLevels(samples[i]!, month, stockUnitForMonth(samples[i]!, month, metric)),
+      )
     : [];
   const details = readingDetails(sites, samples.flat(), metric, isStock);
   const lastPeriod = periods.at(-1)!;
@@ -530,12 +561,20 @@ function HistoryGrid({
                 {periods.map((month, i) => {
                   const row = rows[i];
                   const value = row?.difference;
-                  const balance = stock[i]?.get(site.id)?.value;
+                  const balance = stock[i]?.stocks.get(site.id)?.value;
+                  const conflict = stock[i]?.conflicts.has(site.id);
+                  const warningKind = conflict
+                    ? "conflict"
+                    : balance === 0
+                      ? "empty"
+                      : "rapid-drop";
                   const warning = isStock
-                    ? siteDetails.filter(({ day, stockWarning }) =>
-                        day.slice(0, 7) === month &&
-                        stockWarning?.kind === (balance === 0 ? "empty" : "rapid-drop"),
-                      ).at(-1)
+                    ? siteDetails
+                        .filter(
+                          ({ day, stockWarning }) =>
+                            day.slice(0, 7) === month && stockWarning?.kind === warningKind,
+                        )
+                        .at(-1)
                     : undefined;
                   const formula = explainPercent(month, site, row);
                   const calculation = isStock ? (
@@ -554,13 +593,25 @@ function HistoryGrid({
                   const flagged = value != null && value >= materialDifference - 1e-12;
                   return (
                     <span key={month}>
-                      <span>{periods[0]?.slice(0, 4) === lastPeriod.slice(0, 4) ? fullMonth(month) : monthName(month)}</span>
-                      <MouseHint content={calculation}><strong
-                        className={flagged || warning ? "is-high" : ""}
-                        aria-label={value == null ? "Nicht vergleichbar" : undefined}
-                      >
-                        {value == null ? "–" : percent.format(value)}
-                      </strong></MouseHint>
+                      <span>
+                        {periods[0]?.slice(0, 4) === lastPeriod.slice(0, 4)
+                          ? fullMonth(month)
+                          : monthName(month)}
+                      </span>
+                      <MouseHint content={calculation}>
+                        <strong
+                          className={flagged || warning ? "is-high" : ""}
+                          aria-label={
+                            conflict
+                              ? "Widersprüchliche Zählungen prüfen"
+                              : value == null
+                                ? "Nicht vergleichbar"
+                                : undefined
+                          }
+                        >
+                          {conflict ? "Prüfen" : value == null ? "–" : percent.format(value)}
+                        </strong>
+                      </MouseHint>
                     </span>
                   );
                 })}
@@ -704,7 +755,9 @@ function HistoryGrid({
                                       >
                                         <span className="site-history-cell">
                                           {stockChange == null
-                                            ? "–"
+                                            ? stockWarning?.kind === "conflict"
+                                              ? "Prüfen"
+                                              : "–"
                                             : stockChange > 0
                                               ? "Zugang +" + valueWithUnit(stockChange, entry.unit)
                                               : valueWithUnit(Math.abs(stockChange), entry.unit)}

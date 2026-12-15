@@ -1,3 +1,4 @@
+import { toNumber } from "./setup";
 import { supabase } from "@/integrations/supabase/client";
 
 export type RegistrationStatus = "pending" | "approved" | "rejected";
@@ -138,7 +139,7 @@ export function validateBranchInput(
 ): { name?: string; city?: string; area?: string; areaValue: number | null } {
   const trimmedName = name.trim();
   const trimmedCity = city.trim();
-  const trimmedArea = areaRaw.trim().replace(",", ".");
+  const trimmedArea = areaRaw.trim();
   const result: { name?: string; city?: string; area?: string; areaValue: number | null } = { areaValue: null };
 
   if (trimmedName.length < 2) result.name = "Bitte einen Standortnamen (mindestens 2 Zeichen) eingeben.";
@@ -147,7 +148,7 @@ export function validateBranchInput(
   if (trimmedCity.length > 80) result.city = "Der Ort darf höchstens 80 Zeichen lang sein.";
 
   if (trimmedArea) {
-    const num = Number(trimmedArea);
+    const num = toNumber(trimmedArea);
     if (!Number.isFinite(num) || num <= 0 || num > 1_000_000) {
       result.area = "Bitte eine gültige Fläche größer als 0 eingeben.";
     } else {

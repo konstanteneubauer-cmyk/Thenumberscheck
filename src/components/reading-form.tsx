@@ -1,7 +1,14 @@
 import { clearSaveNotice, showSaved } from "@/lib/save-notice";
 import { countedUnit } from "@/lib/material-unit";
 import { useLatestReading } from "./use-latest-reading";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type FormEvent,
+  type SetStateAction,
+} from "react";
 import { Droplets, History, Package, Save, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatDateDe } from "@/lib/account-auth";
@@ -14,89 +21,132 @@ import {
   saveReaderReading,
   validateReading,
   type ReaderWorkspace,
-  type ReadingType,
+  type ReadingInput,
 } from "@/lib/reader-workspace";
 
-type ReadingFormProps = {
+// Keep only the current page's draft in memory during a failed background refresh.
+// The page can then hide all protected content until access has been verified again.
+export type ReadingDraft = ReadingInput & {
+  busy: boolean;
+  error: string;
+};
+
+export type DraftProps = {
+  draft: ReadingDraft | null;
+  setDraft: Dispatch<SetStateAction<ReadingDraft | null>>;
+};
+
+type ReadingFormProps = DraftProps & {
   title?: string;
   segmentedCategories?: boolean;
   branchId: string;
   materials: ReaderWorkspace["materials"];
-  onStart?: () => void;
   onSaved: () => void;
 };
 
-export function ReadingForm({ branchId, materials, onStart, onSaved, title = "Neue Ablesung", segmentedCategories = false }: ReadingFormProps) {
-  const [readingType, setReadingType] = useState<ReadingType>("strom");
-  const [materialId, setMaterialId] = useState("");
-  const [value, setValue] = useState("");
-  const [recordedAt, setRecordedAt] = useState(localDateTimeValue());
-  const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+export function ReadingForm({
+  branchId,
+  materials,
+  draft,
+  setDraft,
+  onSaved,
+  title = "Neue Ablesung",
+  segmentedCategories = false,
+}: ReadingFormProps) {
+  const [initial] = useState<ReadingDraft>(() => ({
+    branchId,
+    readingType: "strom",
+    materialId: null,
+    unit: "kWh",
+    value: "",
+    recordedAt: localDateTimeValue(),
+    note: "",
+    error: "",
+    busy: false,
+  }));
+  const entry = draft?.branchId === branchId ? draft : initial;
+  const { busy, error, previousId, ...reading } = entry;
+  const { readingType, value, recordedAt, note, materialId } = reading;
   const inFlight = useRef(false);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const material = materials.find((item) => item.id === materialId);
-
   const isMaterial = readingType === "betriebsmittel";
   const current = useHistoryMonth();
   const earliest = earliestReadingTime(current);
-  const snapshot = useLatestReading([branchId], readingType, isMaterial ? materialId : null);
-  const [baseline, setBaseline] = useState<string | null | undefined>();
+  const snapshot = useLatestReading([branchId], readingType, materialId);
   // An opening reading still participates in duplicate submission protection.
   const currentId = snapshot?.row?.id ?? null;
   const visibleLatest =
     snapshot?.row && inHistoryWindow(snapshot.row.recorded_at, current) ? snapshot.row : null;
-  const changed = Boolean(value) && baseline !== undefined && baseline !== currentId;
-  const resetDraft = () => { setValue(""); setBaseline(undefined); setError(""); };
+  const changed = Boolean(value) && previousId !== undefined && previousId !== currentId;
   const unit =
     readingType === "strom" ? "kWh" : readingType === "wasser" ? "m³" : (material?.unit ?? "");
   const valueHint = unit && readingValueHint(value, unit);
-  const previousUnit = useRef(unit);
   useEffect(() => {
-    if (isMaterial && previousUnit.current !== unit && value) {
-      setValue("");
-      setBaseline(undefined);
-      setError("Die Einheit hat sich geändert. Bitte geben Sie den Bestand erneut ein.");
+    if (!busy && isMaterial && materialId && (!material || entry.unit !== unit)) {
+      setDraft({
+        ...initial,
+        readingType,
+        recordedAt,
+        materialId: material?.id ?? null,
+        unit,
+        error: "Artikel oder Einheit geändert. Bitte prüfen Sie den Bestand erneut.",
+      });
     }
-    previousUnit.current = unit;
-  }, [unit, isMaterial, value]);
-  const reading = {
-    branchId,
+  }, [
+    busy,
+    entry.unit,
+    initial,
+    isMaterial,
+    material,
+    materialId,
     readingType,
-    materialId: isMaterial ? (material?.id ?? null) : null,
-    value,
-    unit,
     recordedAt,
-    note,
-  };
+    setDraft,
+    unit,
+  ]);
   const validation = validateReading(reading);
 
   const submitReading = async (event: FormEvent) => {
     event.preventDefault();
-    if (inFlight.current || !snapshot || snapshot.failed || changed) return;
+    if (
+      busy ||
+      inFlight.current ||
+      !snapshot ||
+      snapshot.failed ||
+      changed ||
+      reading.unit !== unit
+    )
+      return;
     clearSaveNotice();
     if (validation) {
-      setError(validation);
+      setDraft({ ...entry, error: validation });
       return;
     }
+    const pending = { ...entry, busy: true, error: "" };
     inFlight.current = true;
-    setBusy(true);
-    setError("");
-    onStart?.();
+    setDraft(pending);
     try {
       await saveReaderReading({ ...reading, previousId: currentId });
-      setValue("");
-      setNote("");
-      setRecordedAt(localDateTimeValue());
-      showSaved();
-      onSaved();
+      const blank = { ...initial, readingType, unit, materialId, recordedAt: localDateTimeValue() };
+      // A late response may only change the exact draft it submitted.
+      setDraft((current) => (current === pending ? blank : current));
+      if (mounted.current) {
+        showSaved();
+        onSaved();
+      }
     } catch (error) {
-      setError(
-        error instanceof Error ? error.message : "Die Ablesung konnte nicht gespeichert werden.",
-      );
+      const message =
+        error instanceof Error ? error.message : "Die Ablesung konnte nicht gespeichert werden.";
+      setDraft((current) => (current === pending ? { ...entry, error: message } : current));
     } finally {
       inFlight.current = false;
-      setBusy(false);
     }
   };
 
@@ -123,10 +173,16 @@ export function ReadingForm({ branchId, materials, onStart, onSaved, title = "Ne
               type="button"
               aria-pressed={readingType === type}
               className={segmentedCategories ? "cursor-pointer disabled:cursor-not-allowed disabled:opacity-50" : readingType === type ? "is-active" : ""}
-              disabled={type === "betriebsmittel" && !materials.length}
+              disabled={busy || (type === "betriebsmittel" && !materials.length)}
               onClick={() => {
-                if (readingType !== type) resetDraft();
-                setReadingType(type);
+                if (busy || readingType === type) return;
+                clearSaveNotice();
+                setDraft({
+                  ...initial,
+                  readingType: type,
+                  recordedAt,
+                  unit: type === "strom" ? "kWh" : type === "wasser" ? "m³" : "",
+                });
               }}
             >
               {!segmentedCategories && <Icon size={18} />}
@@ -142,8 +198,20 @@ export function ReadingForm({ branchId, materials, onStart, onSaved, title = "Ne
               </label>
               <select
                 id="reading-material"
-                value={materialId}
-                onChange={(event) => { resetDraft(); setMaterialId(event.target.value); }}
+                disabled={busy}
+                value={materialId ?? ""}
+                onChange={(event) => {
+                  if (busy) return;
+                  clearSaveNotice();
+                  const item = materials.find((m) => m.id === event.target.value);
+                  setDraft({
+                    ...initial,
+                    readingType,
+                    recordedAt,
+                    materialId: item?.id ?? null,
+                    unit: item?.unit ?? "",
+                  });
+                }}
               >
                 <option value="">Bitte auswählen</option>
                 {materials.map((item) => (
@@ -163,7 +231,16 @@ export function ReadingForm({ branchId, materials, onStart, onSaved, title = "Ne
               id="reading-value"
               inputMode="decimal"
               value={value}
-              onChange={(event) => { if (!value) setBaseline(currentId); setValue(event.target.value); }}
+              disabled={busy}
+              onChange={(event) => {
+                if (busy) return;
+                setDraft({
+                  ...entry,
+                  value: event.target.value,
+                  previousId: value && previousId !== undefined ? previousId : currentId,
+                  error: "",
+                });
+              }}
               placeholder={isMaterial ? "Menge eingeben" : "Aktueller Stand"}
               aria-describedby={isMaterial || valueHint ? "reading-unit-hint" : undefined}
             />
@@ -184,7 +261,8 @@ export function ReadingForm({ branchId, materials, onStart, onSaved, title = "Ne
               value={recordedAt}
               min={earliest}
               max={localDateTimeValue()}
-              onChange={(event) => setRecordedAt(event.target.value)}
+              disabled={busy}
+              onChange={(event) => !busy && setDraft({ ...entry, recordedAt: event.target.value })}
             />
             {recordedAt && recordedAt < earliest && (
               <small role="alert">
@@ -199,7 +277,8 @@ export function ReadingForm({ branchId, materials, onStart, onSaved, title = "Ne
             rows={3}
             maxLength={2000}
             value={note}
-            onChange={(event) => setNote(event.target.value)}
+            disabled={busy}
+            onChange={(event) => !busy && setDraft({ ...entry, note: event.target.value })}
             placeholder="Besonderheiten zur Ablesung"
           />
         </label>
@@ -217,9 +296,18 @@ export function ReadingForm({ branchId, materials, onStart, onSaved, title = "Ne
             </p>
           )
         )}
-        {changed && !snapshot?.failed && <div role="alert">Neue Ablesung vorhanden. Bitte Ihre Eingabe prüfen.
-          <Button type="button" variant="outline" onClick={() => { setBaseline(currentId); setError(""); }}>Stand geprüft</Button>
-        </div>}
+        {changed && !busy && snapshot && !snapshot.failed && (
+          <div role="alert">
+            Neue Ablesung vorhanden. Bitte Ihre Eingabe prüfen.
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setDraft({ ...entry, previousId: currentId, error: "" })}
+            >
+              Stand geprüft
+            </Button>
+          </div>
+        )}
         <Button type="submit" variant="gold" disabled={busy || !snapshot || snapshot.failed || changed || Boolean(validation)}>
           <Save size={17} />
           {busy ? "Wird gespeichert …" : "Ablesung speichern"}

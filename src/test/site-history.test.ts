@@ -5,6 +5,7 @@ import {
   observedMean,
   readingDetails,
   stockMonth,
+  stockMonthLevels,
   stockUnitForMonth,
 } from "../lib/site-history";
 import type { ComparisonMetric, Sample } from "../lib/site-comparison";
@@ -243,10 +244,9 @@ it("requires a real local baseline and guards short reading gaps and single pack
   ];
   const details = readingDetails(sites, samples, soap, true);
   expect([...details.values()].flat().every((row) => !row.stockWarning)).toBe(true);
-  expect(readingDetails(sites, [
-    soapPoint("i", "2026-10-12", 0),
-    soapPoint("i", "2026-10-12", 2),
-  ], soap, true).get("i")!.every((row) => !row.stockWarning)).toBe(true);
+  const counts = [soapPoint("i", "2026-10-12", 0), soapPoint("i", "2026-10-12", 2)];
+  const warnings = readingDetails(sites, counts, soap, true).get("i")!;
+  expect(warnings.map((row) => row.stockWarning?.kind)).toEqual(["conflict", "conflict"]);
 });
 
 it("compares visible declines per seat and excludes restocks and mismatched periods", () => {
@@ -283,4 +283,23 @@ it("keeps historical units and starts a fresh interval after changing the counti
   expect(stockUnitForMonth(samples, "2026-10", metric)).toBe("Kartons");
   const rows = readingDetails(sites, samples, metric, true).get("i")!;
   expect(rows.map(row => row.stockChange)).toEqual([undefined, -2, undefined, -1]);
+});
+
+it("distinguishes a conflicting latest count from zero, missing data and a later valid count", () => {
+  const zero = soapPoint("i", "2026-11-15", 0);
+  const old = soapPoint("i", "2026-11-10", 2);
+  const next = soapPoint("i", "2026-11-16", 4);
+  for (const other of [
+    { ...zero, value: 2 },
+    { ...zero, unit: "Kisten" },
+  ]) {
+    const samples = [other, old, zero];
+    const latest = stockMonthLevels(samples, "2026-11", soap.unit);
+    expect(latest.stocks.size).toBe(0);
+    expect([...latest.conflicts]).toEqual(["i"]);
+    const resolved = stockMonthLevels([next, ...samples], "2026-11", soap.unit);
+    expect(resolved.conflicts.size).toBe(0);
+    expect(resolved.stocks.get("i")?.value).toBe(4);
+  }
+  expect(stockMonth([old, zero, { ...zero }], "2026-11", soap.unit).get("i")?.value).toBe(0);
 });
