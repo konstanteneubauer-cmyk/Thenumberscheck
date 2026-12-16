@@ -40,3 +40,22 @@ begin
   end if;
 end
 $test$;
+
+-- The same one-unit increase over seven days must survive a connection
+-- that would otherwise round a double to fifteen significant digits.
+do $test$
+declare
+  orig text := current_setting('extra_float_digits');
+  result jsonb;
+begin
+  perform set_config('extra_float_digits','0',true);
+  result := tnc_private.advance_rates('[]','[
+    {"branch_id":"a","reading_type":"strom","unit":"kWh","recorded_at":"2027-01-01T10:00Z","value":2},
+    {"branch_id":"a","reading_type":"strom","unit":"kWh","recorded_at":"2027-01-08T10:00Z","value":3}
+  ]');
+  if (result#>>'{0,rates,0}')::float8 is distinct from 1::float8/7 then
+    raise exception 'Lost baseline precision';
+  end if;
+  perform set_config('extra_float_digits',orig,true);
+end
+$test$;
