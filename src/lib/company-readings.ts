@@ -216,10 +216,4 @@ export async function manageReading(branch: string, original: SiteReading, updat
     );
 }
 
-export async function readingPhoto(path: string) {
-  const { data, error } = await supabase.storage
-    .from("tnc-reading-photos")
-    .createSignedUrl(path, 300);
-  if (error) throw error;
-  return data.signedUrl;
-}
+export { readingPhoto } from "./reading-photo";

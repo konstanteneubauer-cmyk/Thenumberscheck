@@ -20,6 +20,7 @@ export const readingSchema = z.object({
   recorded_at: z.string(),
   note: z.string().nullable(),
   material_name: z.string().nullable(),
+  photo_path: z.string().nullish(),
 });
 
 const workspaceSchema = z.object({
@@ -172,7 +173,7 @@ export function fallingMeter(
 }
 
 export async function saveReaderReading(
-  input: ReadingInput & ReadingBaseline & { confirmReset?: boolean },
+  input: ReadingInput & ReadingBaseline & { confirmReset?: boolean; photo?: File | null },
 ): Promise<void> {
   const validation = validateReading(input);
   if (validation) throw new Error(validation);
@@ -211,6 +212,7 @@ export async function saveReaderReading(
     rows.previous,
     rows.next,
     reset,
+    input.photo,
   );
 }
 

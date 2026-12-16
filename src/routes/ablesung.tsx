@@ -247,14 +247,16 @@ function ReaderPage() {
 
   return (
     <AppShell>
-      <header className="dashboard-header">
+      <header className="dashboard-header reader-page-header">
         <div className="page-heading">
           <h1>Zählerstände</h1>
           <p>
-            {access.companyName} · {workspace?.branch.name ?? "Zugewiesener Standort"}
+            {access.companyName} ·{" "}
+            <strong>{workspace?.branch.name ?? "Zugewiesener Standort"}</strong>
+            {workspace?.branch.city ? ` · ${workspace.branch.city}` : ""}
           </p>
         </div>
-        <Button variant="outline" onClick={signOut} disabled={signingOut}>
+        <Button variant="gold" onClick={signOut} disabled={signingOut}>
           <LogOut size={16} />
           Abmelden
         </Button>
@@ -272,19 +274,6 @@ function ReaderPage() {
         <p className="loading-note">Ihr Standort wird geladen …</p>
       ) : (
         <>
-          <div className="reader-branch-note">
-            <ClipboardList size={20} />
-            <div>
-              <strong>
-                {workspace.branch.name}
-                {workspace.branch.city ? ` · ${workspace.branch.city}` : ""}
-              </strong>
-              <span>
-                Sie können ausschließlich diesen Ihnen persönlich zugewiesenen Standort sehen und
-                bearbeiten.
-              </span>
-            </div>
-          </div>
           <div className="reader-tabs" role="tablist" aria-label="Ableserbereich">
             <button
               role="tab"
@@ -312,6 +301,7 @@ function ReaderPage() {
           )}
           <div hidden={tab !== "capture"}>
             <ReadingForm
+              readerSteps
               key={workspace.branch.id}
               companyId={workspace.company.id}
               branchId={workspace.branch.id}

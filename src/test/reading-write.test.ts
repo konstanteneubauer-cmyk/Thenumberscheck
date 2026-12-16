@@ -43,6 +43,39 @@ beforeEach(() => {
 
 afterEach(() => vi.useRealTimers());
 
+it("sends a confirmed photo with the checked reading and verifies its reference after a lost reply", async () => {
+  const file = new File(["picture"], "local.jpg", { type: "image/jpeg" });
+  db.maybeSingle.mockResolvedValueOnce({
+    data: { ...stored, photo_path: "meter/reading.jpg" },
+    error: null,
+  });
+  await insertReading(sent, null, null, false, file);
+  expect(db.rpc).toHaveBeenCalledExactlyOnceWith("tnc_insert_reading_with_photo", {
+    ...payload,
+    p_photo: btoa("picture"),
+  });
+  expect(db.notify).toHaveBeenCalledOnce();
+});
+
+it("never marks an unconfirmed save successful when only the number was found", async () => {
+  const file = new File(["picture"], "local.jpg", { type: "image/jpeg" });
+  await expect(insertReading(sent, null, null, false, file)).rejects.toThrow(
+    "abweichender Eintrag",
+  );
+  expect(db.rpc).toHaveBeenCalledOnce();
+  expect(db.notify).not.toHaveBeenCalled();
+});
+
+it("does not silently drop a rejected photo or attach it to a stock count", async () => {
+  const file = new File(["picture"], "local.jpg", { type: "image/jpeg" });
+  await expect(
+    insertReading({ ...sent, reading_type: "betriebsmittel" }, null, null, false, file),
+  ).rejects.toThrow("Strom oder Wasser");
+  const large = new File([new Uint8Array(512 * 1024 + 1)], "large.jpg", { type: "image/jpeg" });
+  await expect(insertReading(sent, null, null, false, large)).rejects.toThrow("Foto entfernen");
+  expect(db.rpc).not.toHaveBeenCalled();
+});
+
 it.each([0, 408, 503])(
   "checks a lost reply (%i) by branch and ID without resubmitting",
   async (status) => {
