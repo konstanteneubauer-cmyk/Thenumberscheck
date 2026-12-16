@@ -49,15 +49,19 @@ it("transfers only the confirmed suggestion, and never shows it on a replacement
   const file = new File(["jpeg"], "meter.jpg");
   scanMeter.mockResolvedValue("18,004");
   const { rerender } = render(<PhotoSuggestion file={file} type="wasser" onAccept={onAccept} />);
-  fireEvent.click(screen.getByText("Stand aus Foto lesen"));
-  const confirm = await screen.findByText("18,004 m³ übernehmen");
+  const scan = screen.getByRole("button", { name: "Stand aus Foto lesen" });
+  expect(scan).toHaveClass("button-gold", "reader-photo-action");
+  fireEvent.click(scan);
+  const confirm = await screen.findByRole("button", { name: "18,004 m³ übernehmen" });
+  expect(confirm).toHaveClass("button-gold", "reader-photo-action");
+  expect(screen.getByText("18,004 m³")).toHaveClass("reader-photo-value");
   expect(onAccept).not.toHaveBeenCalled();
   fireEvent.click(confirm);
   expect(onAccept).toHaveBeenCalledExactlyOnceWith("18,004");
   rerender(
     <PhotoSuggestion file={new File(["other"], "meter.jpg")} type="wasser" onAccept={onAccept} />,
   );
-  expect(screen.queryByText("18,004 m³ übernehmen")).toBeNull();
+  expect(screen.queryByRole("button", { name: "18,004 m³ übernehmen" })).toBeNull();
 });
 
 it("loads private photos only on demand by reading ID", async () => {
