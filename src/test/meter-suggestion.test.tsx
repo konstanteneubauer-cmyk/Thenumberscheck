@@ -29,10 +29,25 @@ it("does not select between two registers on the same display", () => {
   expect(meterSuggestion([line("1234 kWh"), line("1562 kWh")], "strom")).toBeNull();
 });
 
+it("uses the color-verified reading with the matching unit on a separate line", () => {
+  const plate = [line("65473180", 55), line("230V 500 imp/kWh 10(40) A"), line("50 Hz")];
+  expect(meterSuggestion(plate, "strom", "654731,8")).toBe("654.731,8");
+  expect(meterSuggestion(plate, "wasser", "654731,8")).toBeNull();
+  expect(meterSuggestion([line("m³")], "wasser", "00084,123")).toBe("84,123");
+  expect(meterSuggestion([line("6547318 kWh")], "strom", "654731,8")).toBe("654.731,8");
+});
+
+it("declines missing or conflicting units and conflicting readings even with a roller value", () => {
+  expect(meterSuggestion([line("Nr. 401782")], "strom", "40178,2")).toBeNull();
+  expect(meterSuggestion([line("kWh"), line("m3")], "strom", "40178,2")).toBeNull();
+  expect(meterSuggestion([line("mm3")], "wasser", "40178,2")).toBeNull();
+  expect(meterSuggestion([line("55555 kWh")], "strom", "40178,2")).toBeNull();
+});
+
 it("transfers only the confirmed suggestion, and never shows it on a replacement photo", async () => {
   const onAccept = vi.fn();
   const file = new File(["jpeg"], "meter.jpg");
-  scanMeter.mockResolvedValue([line("18,004 m³")]);
+  scanMeter.mockResolvedValue("18,004");
   const { rerender } = render(<PhotoSuggestion file={file} type="wasser" onAccept={onAccept} />);
   fireEvent.click(screen.getByText("Stand aus Foto lesen"));
   const confirm = await screen.findByText("18,004 m³ übernehmen");

@@ -2,10 +2,29 @@ import { createWorker, OEM, PSM } from "tesseract.js";
 import workerPath from "tesseract.js/dist/worker.min.js?url";
 import corePath from "tesseract.js-core/tesseract-core-lstm.wasm.js?url";
 import model from "@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz?url";
+import { findRollers, rollerCanvas, rollerValue } from "./meter-rollers";
+import { meterSuggestion, meterUnits } from "./reading-photo";
+
+async function photoPixels(file: File) {
+  const image = new Image();
+  const url = URL.createObjectURL(file);
+  try {
+    image.src = url;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    return context.getImageData(0, 0, canvas.width, canvas.height);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 
 // Lazy, on-device OCR. Only static TNC assets are fetched. Do not send images
 // to an AI gateway or to the application from which the capture UI was adapted.
-export async function scanMeter(file: File, signal: AbortSignal) {
+export async function scanMeter(file: File, signal: AbortSignal, type: "strom" | "wasser") {
   signal.throwIfAborted();
   const worker = await createWorker("eng", OEM.LSTM_ONLY, {
     langPath: new URL(".", new URL(model, window.location.href)).href,
@@ -27,7 +46,7 @@ export async function scanMeter(file: File, signal: AbortSignal) {
       result.data.blocks?.flatMap((block) =>
         block.paragraphs.flatMap((paragraph) => paragraph.lines),
       ) ?? [];
-    return lines.map(({ text, bbox, words }) => ({
+    const textLines = lines.map(({ text, bbox, words }) => ({
       text,
       height: bbox.y1 - bbox.y0,
       display: words
@@ -35,6 +54,34 @@ export async function scanMeter(file: File, signal: AbortSignal) {
         .map((w) => w.text)
         .join(" "),
     }));
+    signal.throwIfAborted();
+    const image = await photoPixels(file);
+    signal.throwIfAborted();
+    const strips = findRollers(image);
+    if (strips === undefined) return meterSuggestion(textLines, type);
+    if (strips === null) return null;
+
+    // A unit printed below the window is often skipped in sparse-text mode.
+    // Read the plate as a block, using this pass for unit evidence only.
+    if (!textLines.some((line) => meterUnits(line.text).length)) {
+      await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_BLOCK });
+      signal.throwIfAborted();
+      const { data } = await worker.recognize(file);
+      textLines.push({ text: meterUnits(data.text).join(" "), height: 0, display: "" });
+    }
+
+    await worker.setParameters({
+      tessedit_pageseg_mode: PSM.SINGLE_WORD,
+      tessedit_char_whitelist: "0123456789",
+    });
+    const scans = [];
+    for (const strip of strips) {
+      signal.throwIfAborted();
+      const { data } = await worker.recognize(rollerCanvas(image, strip));
+      scans.push({ text: data.text, confidence: data.confidence });
+    }
+    const value = rollerValue(strips[0], scans);
+    return value ? meterSuggestion(textLines, type, value) : null;
   } finally {
     signal.removeEventListener("abort", terminate);
     terminate();

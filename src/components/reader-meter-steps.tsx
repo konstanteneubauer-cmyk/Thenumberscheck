@@ -3,7 +3,7 @@ import { ImageIcon, ScanLine } from "lucide-react";
 import { formatDateDe } from "@/lib/account-auth";
 import { decimalSum } from "@/lib/decimal-quantity";
 import { formatReadingValue } from "@/lib/reading-value";
-import { meterSuggestion, readingPhoto } from "@/lib/reading-photo";
+import { readingPhoto } from "@/lib/reading-photo";
 import { Button } from "./ui/button";
 import { MeterPhotoPreview } from "./reader-meter-photo";
 
@@ -85,8 +85,7 @@ export function PhotoSuggestion({
       setScan({ file, value: null, failed: true });
     }, 30_000);
     void import("@/lib/meter-photo-ocr")
-      .then(({ scanMeter }) => scanMeter(file, signal))
-      .then((lines) => meterSuggestion(lines, type))
+      .then(({ scanMeter }) => scanMeter(file, signal, type))
       .then((value) => {
         if (!signal.aborted) setScan({ file, value });
       })
@@ -116,7 +115,10 @@ export function PhotoSuggestion({
       ) : current?.failed ? (
         <p>Fotoerkennung nicht verfügbar. Bitte den Wert von Hand eingeben.</p>
       ) : current?.value === null ? (
-        <p>Kein eindeutiger Stand erkannt. Bitte den Wert von Hand eingeben.</p>
+        <p>
+          Kein eindeutiger Stand erkannt. Bitte die ganze Ziffernreihe mit Einheit fotografieren
+          oder den Wert von Hand eingeben.
+        </p>
       ) : (
         <Button
           type="button"
