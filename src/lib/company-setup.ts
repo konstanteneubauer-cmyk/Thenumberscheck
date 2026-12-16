@@ -570,6 +570,9 @@ async function checkSetupRevision(state: CompanySetupState) {
   }
 }
 
+const incompleteSetup =
+  "Einrichtung nicht abgeschlossen. Bitte laden Sie die Seite neu und prüfen Sie Standorte und Kennzahlen.";
+
 // Compare again in the write itself. A concurrent first setup must never be
 // overwritten by an upsert. Keep the revision returned by the database trigger.
 async function writeSetup(
@@ -593,6 +596,8 @@ async function writeSetup(
   if (error?.code === "23505" || error?.code === "40001" || (!error && !data)) {
     throw new Error(setupConflict);
   }
+  if (changes.setup_completed && !state.setupCompleted && error?.code === "23514")
+    throw new Error(incompleteSetup);
   if (error || !data?.updated_at) throw new Error(failure);
   return data.updated_at;
 }
@@ -1097,6 +1102,7 @@ async function writeMetrics(
     "tnc_save_metrics",
     args as Database["public"]["Functions"]["tnc_save_metrics"]["Args"],
   );
+  if (!state.setupCompleted && error?.code === "23514") throw new Error(incompleteSetup);
   if (error?.code === "40001") throw new Error(setupConflict);
   if (error?.code === "23505") {
     throw new Error("Ein Artikel existiert bereits. Bitte die Liste neu laden und prüfen.");

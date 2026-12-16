@@ -287,3 +287,22 @@ it("drops a stale duplicate price for the active unit on reload without losing o
   expect(validateMetrics(config)).toBeNull();
   expect(changeMaterialUnit(config.items[0]!, "Kartons").tariff).toEqual(carton);
 });
+
+it.each([false, true])(
+  "reports an incomplete setup if a site changes before the server commits (materials: %s)",
+  async (materials) => {
+    sites.push(branch);
+    const metrics = defaultMetrics(restaurant);
+    if (!materials) metrics.items = [];
+    request.mockResolvedValueOnce(Response.json({ code: "23514" }, { status: 400 }));
+    await expect(saveCompanyStep3Complete(load(), metrics)).rejects.toThrow(
+      "Einrichtung nicht abgeschlossen",
+    );
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(String(request.mock.calls[0]![0])).toContain(
+      materials ? "/rpc/tnc_save_metrics" : "/company_setup",
+    );
+    expect(setup.setup_completed).toBe(false);
+    expect(saved).not.toHaveBeenCalled();
+  },
+);
