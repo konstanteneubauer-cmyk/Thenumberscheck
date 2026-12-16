@@ -28,7 +28,7 @@ create policy reading_photos_visible on tnc_private.reading_photos
   );
 
 -- The checked RPC only inserts a fixed set of fields. Pass the image through
--- a function-scoped setting tied to that single ID. Assign the marker BEFORE
+-- a transaction-local setting tied to that single ID. Assign the marker BEFORE
 -- insert, store bytes AFTER RLS has accepted the row, no UPDATE rights needed.
 create function tnc_private.meter_photo_change()
 returns trigger language plpgsql security definer set search_path = ''
@@ -88,18 +88,20 @@ create function public.tnc_insert_reading_with_photo(
   p_reading jsonb, p_previous jsonb, p_photo text
 ) returns uuid language plpgsql security invoker
 set search_path = ''
-set tnc.pending_meter_photo = ''
 as $$
 declare
   new_id uuid := (p_reading->>'id')::uuid;
+  previous_photo text := coalesce(current_setting('tnc.pending_meter_photo', true), '');
 begin
   if new_id is null or p_photo is null or octet_length(p_photo) not between 44 and 699052
      or (p_reading->>'reading_type') not in ('strom', 'wasser') then
     raise exception 'Zählerfoto prüfen' using errcode = '22023';
   end if;
-  -- SET on this function restores the prior value on success and failure.
+  -- Restore immediately after the checked write. A raised exception instead
+  -- rolls back the transaction-local setting along with the reading.
   perform set_config('tnc.pending_meter_photo', new_id::text || ':' || p_photo, true);
   new_id := public.tnc_insert_checked_reading(p_reading, p_previous);
+  perform set_config('tnc.pending_meter_photo', previous_photo, true);
   if not exists (
     select 1 from tnc_private.reading_photos p where p.reading_id = new_id
   ) then
