@@ -57,9 +57,29 @@ export async function scanMeter(file: File, signal: AbortSignal, type: "strom" |
     signal.throwIfAborted();
     const { image, canvas } = await photoPixels(file);
     signal.throwIfAborted();
-    const strips = findRollers(image);
+    const strips = findRollers(image, type);
     if (strips === undefined) return meterSuggestion(textLines, type);
     if (strips === null) return null;
+
+    // On light water registers the exponent is often on another OCR line.
+    // Read each character separately, allowing other letters and powers to compete.
+    const register = strips[0];
+    if (register.unit) {
+      await worker.setParameters({
+        tessedit_pageseg_mode: PSM.SINGLE_CHAR,
+        tessedit_char_whitelist: "0123456789abcdefghijklmnopqrstuvwxyz",
+      });
+      let label = "";
+      for (const glyph of register.unit) {
+        signal.throwIfAborted();
+        const symbol = rollerCanvas(image, { ...register, glyphs: [glyph] });
+        const { data } = await worker.recognize(symbol);
+        if (data.confidence < 80) return null;
+        label += data.text.trim();
+      }
+      if (label !== "m3") return null;
+      textLines.push({ text: label, height: 0, display: "" });
+    }
 
     // A unit printed below the window is often skipped in sparse-text mode.
     // Read the plate as a block, using this pass for unit evidence only.
@@ -94,10 +114,10 @@ export async function scanMeter(file: File, signal: AbortSignal, type: "strom" |
       const { data } = await worker.recognize(rollerCanvas(image, strips[index], compact));
       return { text: data.text, confidence: data.confidence };
     };
-    const scans = [await readStrip(0), await readStrip(1)];
-    const retry = extraDigitPass(strips[0], scans);
+    const scans = [await readStrip(0), await readStrip(1, !!register.unit)];
+    const retry = register.unit ? null : extraDigitPass(register, scans);
     if (retry !== null) scans[retry] = await readStrip(retry, true);
-    const value = rollerValue(strips[0], scans);
+    const value = rollerValue(register, scans);
     return value ? meterSuggestion(textLines, type, value) : null;
   } finally {
     signal.removeEventListener("abort", terminate);

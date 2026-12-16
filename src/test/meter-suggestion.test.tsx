@@ -44,6 +44,25 @@ it("declines missing or conflicting units and conflicting readings even with a r
   expect(meterSuggestion([line("55555 kWh")], "strom", "40178,2")).toBeNull();
 });
 
+it("requires a verified scale and unit before accepting a separate whole water register", () => {
+  const plate = [line("PN 16 bar"), line("00297"), line("m3")];
+  expect(meterSuggestion(plate, "wasser")).toBeNull();
+  expect(meterSuggestion(plate, "wasser", "00297")).toBe("297");
+  expect(meterSuggestion([line("m³")], "wasser", "01256")).toBe("1.256");
+  expect(meterSuggestion([line("00297")], "wasser", "00297")).toBeNull();
+  expect(meterSuggestion([line("m²")], "wasser", "00297")).toBeNull();
+  expect(meterSuggestion([...plate, line("002,97")], "wasser", "00297")).toBeNull();
+  expect(meterSuggestion([...plate, line("002.97")], "wasser", "00297")).toBeNull();
+  expect(meterSuggestion([...plate, line("2,97")], "wasser", "00297")).toBeNull();
+});
+
+it("checks units on separate lines even for a large digital display", () => {
+  const display = [line("1248,6", 80), line("m³")];
+  expect(meterSuggestion(display, "wasser")).toBe("1.248,6");
+  expect(meterSuggestion(display, "strom")).toBeNull();
+  expect(meterSuggestion([line("1248,6", 80), line("kWh")], "wasser")).toBeNull();
+});
+
 it("transfers only the confirmed suggestion, and never shows it on a replacement photo", async () => {
   const onAccept = vi.fn();
   const file = new File(["jpeg"], "meter.jpg");

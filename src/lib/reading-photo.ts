@@ -9,8 +9,8 @@ export function meterUnits(text: string) {
 
 // Prefer a single reading with the correct unit. When small print is
 // illegible, consider only a clearly larger display with a decimal comma.
-// Mechanical roller readings supply a separate, visually verified decimal
-// boundary. The unit may be printed below the register on the rating plate.
+// Mechanical registers supply a visually verified scale. The unit may be
+// printed below the register on the rating plate.
 export function meterSuggestion(
   lines: { text: string; display: string; height: number }[],
   type: "strom" | "wasser",
@@ -18,21 +18,22 @@ export function meterSuggestion(
 ): string | null {
   const candidates = new Set<string>();
   const unit = type === "strom" ? /^kwh$/i : /^m[3³]$/i;
+  const units = lines.flatMap((line) => meterUnits(line.text));
+  if (units.some((label) => !unit.test(label))) return null;
   if (roller) {
-    const text = lines.map((line) => line.text).join(" ");
-    const units = meterUnits(text);
-    if (
-      !units.length ||
-      !units.every((label) => unit.test(label)) ||
-      validateReadingAmount({ value: roller, readingType: type })
-    )
-      return null;
+    if (!units.length || validateReadingAmount({ value: roller, readingType: type })) return null;
     candidates.add(formatReadingValue(parseReadingValue(roller)));
   }
   const normalize = (s: string) => s.trim().replace(/([.,])\s+(?=\d)/g, "$1");
   const [biggest, second] = [...lines].sort((a, b) => b.height - a.height);
   for (const line of lines) {
     const text = normalize(line.text);
+    // Never strip a possible decimal mark from a whole-register suggestion.
+    if (roller && !roller.includes(",")) {
+      for (const [number] of text.matchAll(/\d+[.,]\d+/g)) {
+        if (Number(number.replace(/[.,]/, "")) === Number(roller)) return null;
+      }
+    }
     const match = text.match(/^(\d[\d.,]*)\s*(kwh|m[3³])$/i);
     let value = match?.[1];
     if (match?.[2]) {

@@ -1,16 +1,25 @@
-// Mechanical meters with light digits on dark rollers and a red fractional
-// section. Keep this separate from OCR of digital displays and printed units.
+// Mechanical registers with a red fractional section, or black digits on
+// light rollers followed by a raised cubic-metre unit.
 type Pixels = Pick<ImageData, "data" | "width" | "height">;
 type Glyph = { left: number; top: number; width: number; height: number; x: number; y: number };
-type Strip = { glyphs: Glyph[]; places: number; threshold: number };
+type Strip = { glyphs: Glyph[]; places: number; threshold: number; unit?: [Glyph, Glyph] };
 type RollerScan = { text: string; confidence: number };
 const minConfidence = 65;
 
-// Find connected light shapes. The green channel suppresses the red frame
+// Find connected shapes. The green channel suppresses the red frame
 // which otherwise looks like an extra digit to a general-purpose OCR engine.
-function glyphsAt(image: Pixels, threshold: number, queue: Uint32Array, mask: Uint8Array) {
+function glyphsAt(
+  image: Pixels,
+  threshold: number,
+  queue: Uint32Array,
+  mask: Uint8Array,
+  dark = false,
+) {
   const { width, height, data } = image;
-  for (let i = 0; i < mask.length; i++) mask[i] = Number(data[4 * i + 1]! > threshold);
+  for (let i = 0; i < mask.length; i++) {
+    const green = data[4 * i + 1]!;
+    mask[i] = Number(dark ? green < threshold : green > threshold);
+  }
   const glyphs: Glyph[] = [];
   for (let start = 0; start < mask.length; start++) {
     if (!mask[start]) continue;
@@ -40,7 +49,9 @@ function glyphsAt(image: Pixels, threshold: number, queue: Uint32Array, mask: Ui
     }
     const w = right - left + 1,
       h = bottom - top + 1;
-    if (h < 12 || w < h * 0.15 || w > h * 0.95 || end < w * h * 0.13) continue;
+    // Include the wider m and its smaller exponent on light water meters.
+    if (h < (dark ? 8 : 12) || w < h * 0.15 || w > h * (dark ? 1.8 : 0.95) || end < w * h * 0.13)
+      continue;
     glyphs.push({ left, top, width: w, height: h, x: (left + right) / 2, y: (top + bottom) / 2 });
     if (glyphs.length > 500) return []; // Skip very noisy images.
   }
@@ -79,11 +90,7 @@ function plateVisible(image: Pixels, edge: Glyph, step: number, threshold: numbe
   return light > (2 * radius + 1) * edge.height * 0.3;
 }
 
-function stripsAt(image: Pixels, threshold: number, queue: Uint32Array, mask: Uint8Array) {
-  const shapes = glyphsAt(image, threshold, queue, mask);
-  const strips: Strip[] = [];
-  let otherHeight = 0;
-  let incomplete = false;
+function* alignedRows(shapes: Glyph[]) {
   const used = new Set<Glyph>();
   for (const first of shapes) {
     if (used.has(first)) continue;
@@ -105,6 +112,16 @@ function stripsAt(image: Pixels, threshold: number, queue: Uint32Array, mask: Ui
     if (glyphs.length < 4 || glyphs.length > 12) continue;
     const pitch = (last.x - first.x) / (glyphs.length - 1);
     if (glyphs.some((g, i) => Math.abs(g.x - first.x - i * pitch) > pitch * 0.26)) continue;
+    yield { glyphs, first, last, pitch };
+  }
+}
+
+function stripsAt(image: Pixels, threshold: number, queue: Uint32Array, mask: Uint8Array) {
+  const shapes = glyphsAt(image, threshold, queue, mask);
+  const strips: Strip[] = [];
+  let otherHeight = 0;
+  let incomplete = false;
+  for (const { glyphs, first, last, pitch } of alignedRows(shapes)) {
     const colors = glyphs.map((g) => redFraction(image, g, pitch));
     const split = colors.findIndex((f) => f >= 0.24);
     const bounded =
@@ -122,14 +139,79 @@ function stripsAt(image: Pixels, threshold: number, queue: Uint32Array, mask: Ui
   return otherHeight >= strips[0]!.glyphs[0]!.height * 0.55 ? null : strips;
 }
 
-// undefined = not a red roller meter. null = ambiguous register(s) or scale.
-export function findRollers(image: Pixels): [Strip, Strip] | null | undefined {
-  const size = image.width * image.height;
-  const queue = new Uint32Array(size),
-    mask = new Uint8Array(size);
+// Before closing the gaps between rollers, look for a decimal point/comma
+// or red divider there. Ignore dark vertical edges that run through the gap.
+function possibleSeparator(image: Pixels, left: Glyph, right: Glyph, threshold: number) {
+  const h = Math.min(left.height, right.height);
+  const base = Math.round((left.top + left.height + right.top + right.height) / 2);
+  let marks = 0;
+  for (let x = left.left + left.width; x < right.left; x++) {
+    let mid = 0;
+    let low = 0;
+    for (let y = base - Math.round(h * 0.6); y < base; y++) {
+      const i = 4 * (y * image.width + x);
+      const green = image.data[i + 1]!;
+      if (image.data[i]! > green + 45 && image.data[i]! > image.data[i + 2]! + 30) return true;
+      if (green >= threshold) continue;
+      if (y < base - h * 0.3) mid++;
+      else low++;
+    }
+    if (!mid) marks += low;
+  }
+  return marks >= Math.max(2, h * h * 0.01);
+}
+
+// The small pointer dials below this type of register are not decimal
+// rollers. Require a separate m and raised character right beside the row.
+// Their actual text must still be confirmed by OCR.
+function waterStripsAt(image: Pixels, threshold: number, queue: Uint32Array, mask: Uint8Array) {
+  const shapes = glyphsAt(image, threshold, queue, mask, true);
+  const digits = shapes.filter((g) => g.height >= 12 && g.width <= g.height * 0.95);
+  const strips: Strip[] = [];
+  for (const { glyphs, first, last, pitch } of alignedRows(digits)) {
+    const h = last.height;
+    if (glyphs.length < 5 || glyphs.length > 8 || pitch < h * 0.9) continue;
+    const m = shapes.find(
+      (g) =>
+        g.width > g.height &&
+        g.height >= h * 0.55 &&
+        g.height <= h * 1.35 &&
+        g.left > last.left + last.width &&
+        g.left - last.x <= pitch * 1.55 &&
+        Math.abs(g.y - last.y) < h * 0.7,
+    );
+    if (!m) continue;
+    const exponent = shapes.find(
+      (g) =>
+        g.left >= m.left + m.width - 1 &&
+        g.left - m.left - m.width < h * 0.45 &&
+        g.width < g.height * 0.9 &&
+        g.height >= m.height * 0.4 &&
+        g.height <= m.height * 1.15 &&
+        m.y - g.y > m.height * 0.45 &&
+        m.y - g.y < m.height * 1.55,
+    );
+    if (!exponent) continue;
+    if (
+      !plateVisible(image, first, -pitch, threshold) ||
+      !plateVisible(image, last, pitch, threshold) ||
+      !glyphs.every((g) => redFraction(image, g, pitch) < 0.04) ||
+      glyphs.some((g, i) => i > 0 && possibleSeparator(image, glyphs[i - 1]!, g, threshold))
+    )
+      return null;
+    strips.push({ glyphs, places: 0, threshold, unit: [m, exponent] });
+  }
+  return strips;
+}
+
+// undefined = no matching register. null = ambiguous register(s) or scale.
+function matchingRows(
+  thresholds: number[],
+  locate: (threshold: number) => Strip[] | null,
+): [Strip, Strip] | null | undefined {
   let prior: Strip | undefined;
-  for (const threshold of [70, 90, 115]) {
-    const rows = stripsAt(image, threshold, queue, mask);
+  for (const threshold of thresholds) {
+    const rows = locate(threshold);
     if (!rows || rows.length > 1) return null;
     const row = rows[0];
     if (!row) continue;
@@ -151,17 +233,28 @@ export function findRollers(image: Pixels): [Strip, Strip] | null | undefined {
   return prior ? null : undefined;
 }
 
+export function findRollers(image: Pixels, type: "strom" | "wasser" = "strom") {
+  const size = image.width * image.height;
+  const queue = new Uint32Array(size),
+    mask = new Uint8Array(size);
+  const rollers = matchingRows([70, 90, 115], (t) => stripsAt(image, t, queue, mask));
+  if (rollers !== undefined || type !== "wasser") return rollers;
+  return matchingRows([110, 135], (t) => waterStripsAt(image, t, queue, mask));
+}
+
 // Align a slightly tilted row and remove the bezel, unit, and rating plate.
 export function rollerCanvas(image: Pixels, strip: Strip, compact = false) {
   const { glyphs, threshold } = strip;
   const height = Math.max(...glyphs.map((g) => g.height));
-  const margin = Math.ceil(height / 3);
-  // Wide gaps between rollers can split a digit in word recognition. On a
-  // retry, change only the spacing, preserving each glyph pixel for pixel.
-  const gap = Math.round(height / 5);
+  const dark = !!strip.unit;
+  const margin = dark ? Math.round(height * 0.4) : Math.ceil(height / 3);
+  // Wide gaps between rollers can split a digit in word recognition. For
+  // dark numerals, vary both spacing and contrast between the two passes.
+  const gap = Math.round(height * (dark ? (compact ? 0.18 : 0.23) : 0.2));
+  const grayscale = dark && (compact || glyphs.length === 1);
   let end = 0;
   const offsets = glyphs.map((g, i) => {
-    const x = compact && i > 0 ? end + gap : g.left - glyphs[0]!.left;
+    const x = (dark || compact) && i > 0 ? end + gap : g.left - glyphs[0]!.left;
     end = x + g.width;
     return margin + x;
   });
@@ -176,14 +269,23 @@ export function rollerCanvas(image: Pixels, strip: Strip, compact = false) {
     for (let y = 0; y < g.height; y++) {
       for (let x = 0; x < g.width; x++) {
         const source = (g.top + y) * image.width + g.left + x;
-        if (image.data[4 * source + 1]! <= threshold) continue;
+        const green = image.data[4 * source + 1]!;
         const dest = 4 * ((top + y) * canvas.width + offsets[i]! + x);
-        output.data.fill(0, dest, dest + 3);
+        // Check a binary reading against one with antialiased edges. Hard
+        // thresholding alone can close the gap in a 9 and turn it into an 8.
+        if (grayscale) output.data.fill(green * 1.45 - 48, dest, dest + 3);
+        else if (dark ? green < threshold : green > threshold) output.data.fill(0, dest, dest + 3);
       }
     }
   }
   ctx.putImageData(output, 0, 0);
-  return canvas;
+  if (!dark || glyphs.length === 1) return canvas;
+  const scaled = document.createElement("canvas");
+  const target = grayscale ? 24 : 36;
+  scaled.width = Math.round((canvas.width * target) / height);
+  scaled.height = Math.round((canvas.height * target) / height);
+  scaled.getContext("2d")!.drawImage(canvas, 0, 0, scaled.width, scaled.height);
+  return scaled;
 }
 
 // Retry only a single overlong pass. Never choose between two full readings
@@ -209,12 +311,14 @@ export function extraDigitPass(strip: Strip, scans: RollerScan[]): 0 | 1 | null 
 
 export function rollerValue(strip: Strip, scans: RollerScan[]) {
   const digits = scans[0]?.text.trim() ?? "";
+  const required = strip.unit ? 80 : minConfidence;
   if (
     !/^\d+$/.test(digits) ||
     digits.length !== strip.glyphs.length ||
     scans.length !== 2 ||
-    !scans.every((s) => s.confidence >= minConfidence && s.text.trim() === digits)
+    !scans.every((s) => s.confidence >= required && s.text.trim() === digits)
   )
     return null;
+  if (strip.places === 0) return digits;
   return digits.slice(0, -strip.places) + "," + digits.slice(-strip.places);
 }
