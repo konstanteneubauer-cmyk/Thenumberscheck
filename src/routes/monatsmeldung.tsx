@@ -46,7 +46,7 @@ function Monatsmeldung() {
   }, [branchId,month]);
 
   const previous = useMemo(() => branchId ? previousReadings(loadReports(),branchId,month) :
-    {water:null,electricity:null},[branchId,month,submitted]);
+    {water:null,electricity:null},[branchId,month]);
 
   if (!ready || !setup) return <ReportsLayout><p className="loading-note">Monatsmeldung wird geladen …</p></ReportsLayout>;
   if (setup.status !== "complete") return <ReportsLayout><section className="setup-card dashboard-empty">

@@ -1,3 +1,4 @@
+import { setupRows } from "@/lib/company-rows";
 import { clearSaveNotice, showSaved } from "@/lib/save-notice";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Building2, Clock3, LogOut, MapPin, Plus, ShieldX, Store } from "lucide-react";
@@ -113,30 +114,39 @@ export function CompanyBranchesView({
     let active = true;
     setLoading(true);
     setLoadError("");
-    supabase
-      .from("branches")
-      .select("id, company_id, name, city, area_sqm, created_at")
-      .eq("company_id", access.companyId)
-      .order("name")
-      .then(({ data, error }) => {
+    setBranches([]);
+    const failure = "Die Standorte konnten nicht geladen werden.";
+    setupRows<CloudBranch>(
+      (start, end) =>
+        supabase
+          .from("branches")
+          .select("id, company_id, name, city, area_sqm, created_at")
+          .eq("company_id", access.companyId)
+          .order("name")
+          .order("id")
+          .range(start, end),
+      failure,
+    ).then(
+      (rows) => {
         if (!active) return;
         setLoading(false);
-        if (error) {
-          setLoadError("Der Standortn konnten nicht geladen werden.");
-          return;
-        }
-        const rows = (data ?? []) as CloudBranch[];
         setBranches(rows);
         onBranchesLoaded?.(rows);
-      });
+      },
+      () => {
+        if (!active) return;
+        setLoading(false);
+        setLoadError(failure);
+      },
+    );
     return () => {
       active = false;
     };
-  }, [access.companyId]);
+  }, [access.companyId, onBranchesLoaded]);
 
   async function handleAddBranch(event: FormEvent) {
     event.preventDefault();
-    if (!isManager || saving) return;
+    if (!isManager || saving || loading || loadError) return;
     const checked = validateBranchInput(name, city, area);
     const errs: { name?: string; city?: string; area?: string } = {};
     if (checked.name) errs.name = checked.name;
@@ -196,7 +206,11 @@ export function CompanyBranchesView({
       <section className="branch-section">
         <div className="section-heading">
           <h2>{isManager ? "Gespeicherte Standorte" : "Zugewiesene Standorte"}</h2>
-          <span>{branches.length} {branches.length === 1 ? "Standort" : "Standorte"}</span>
+          {!loading && !loadError && (
+            <span>
+              {branches.length} {branches.length === 1 ? "Standort" : "Standorte"}
+            </span>
+          )}
         </div>
 
         {loading ? (
@@ -276,7 +290,7 @@ export function CompanyBranchesView({
               {fieldErrors.area && <p className="field-error" role="alert">{fieldErrors.area}</p>}
             </div>
             <div className="cloud-branch-submit">
-              <Button type="submit" variant="gold" disabled={saving}>
+              <Button type="submit" variant="gold" disabled={saving || loading || !!loadError}>
                 <Plus size={16} aria-hidden="true" />
                 {saving ? "Wird gespeichert …" : "Standort anlegen"}
               </Button>
