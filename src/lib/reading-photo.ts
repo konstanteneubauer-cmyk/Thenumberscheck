@@ -1,15 +1,34 @@
 import { supabase } from "@/integrations/supabase/client";
 import { formatReadingValue, parseReadingValue, validateReadingAmount } from "./reading-value";
 
+export function meterUnits(text: string) {
+  // The text pass can merge the pulse rating and unit (e.g. "impkWh").
+  // Keep longer metric units intact so "mm3" cannot be read as "m3".
+  return text.match(/(?:kwh|[a-z]*m[3³])(?=\W|$)/gi) ?? [];
+}
+
 // Prefer a single reading with the correct unit. When small print is
 // illegible, consider only a clearly larger display with a decimal comma.
-// Never infer decimal places, silently round or submit an OCR result.
+// Mechanical roller readings supply a separate, visually verified decimal
+// boundary. The unit may be printed below the register on the rating plate.
 export function meterSuggestion(
   lines: { text: string; display: string; height: number }[],
   type: "strom" | "wasser",
+  roller?: string,
 ): string | null {
   const candidates = new Set<string>();
   const unit = type === "strom" ? /^kwh$/i : /^m[3³]$/i;
+  if (roller) {
+    const text = lines.map((line) => line.text).join(" ");
+    const units = meterUnits(text);
+    if (
+      !units.length ||
+      !units.every((label) => unit.test(label)) ||
+      validateReadingAmount({ value: roller, readingType: type })
+    )
+      return null;
+    candidates.add(formatReadingValue(parseReadingValue(roller)));
+  }
   const normalize = (s: string) => s.trim().replace(/([.,])\s+(?=\d)/g, "$1");
   const [biggest, second] = [...lines].sort((a, b) => b.height - a.height);
   for (const line of lines) {
@@ -18,6 +37,8 @@ export function meterSuggestion(
     let value = match?.[1];
     if (match?.[2]) {
       if (!unit.test(match[2])) return null;
+      // Text OCR loses the color boundary when it reads the very same digits.
+      if (roller && value === roller.replace(",", "")) continue;
     } else if (line === biggest && line.height > 1.5 * (second?.height ?? 0)) {
       const display = normalize(line.display);
       if (
