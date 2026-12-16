@@ -78,3 +78,51 @@ it("never retries two plausible readings, multiple errors or a missing digit", (
   expect(extraDigitPass(strip, [extra, extra])).toBeNull();
   expect(extraDigitPass(strip, [extra, reading("7084452", 64)])).toBeNull();
 });
+
+function lightRegister(rows = 1, unit = true) {
+  const width = 240;
+  const height = rows * 76;
+  const data = new Uint8ClampedArray(width * height * 4).fill(220);
+  const ink = (x: number, y: number, w: number, h: number, red = false) => {
+    for (let j = y; j < y + h; j++) {
+      for (let i = x; i < x + w; i++) {
+        data.set([red ? 200 : 20, 20, 20, 255], (j * width + i) * 4);
+      }
+    }
+  };
+  for (let y = 20; y < height; y += 76) {
+    for (let i = 0; i < 5; i++) ink(32 + 24 * i, y, 10, 18);
+    if (unit) {
+      ink(162, y + 6, 21, 16); // m
+      ink(186, y - 9, 8, 14); // superscript
+    }
+    ink(68, y + 30, 15, 15, true); // pointer below the row
+  }
+  return { data, width, height, ink };
+}
+
+it("keeps the complete dark water register as whole cubic metres", () => {
+  const image = lightRegister();
+  const [first, second] = findRollers(image, "wasser")!;
+  expect(first.unit).toHaveLength(2);
+  expect(first.threshold).not.toBe(second.threshold);
+  expect(rollerValue(first, [reading("00297"), reading("00297")])).toBe("00297");
+  expect(rollerValue(first, [reading("14086"), reading("14086")])).toBe("14086");
+  expect(rollerValue(first, [reading("00297"), reading("00287")])).toBeNull();
+  expect(rollerValue(first, [reading("00297"), reading("00297", 74)])).toBeNull();
+  expect(rollerValue(first, [reading("297"), reading("297")])).toBeNull();
+  expect(findRollers(image, "strom")).toBeUndefined();
+});
+
+it("does not turn a serial number, competing row or a decimal into whole cubic metres", () => {
+  expect(findRollers(lightRegister(1, false), "wasser")).toBeUndefined();
+  expect(findRollers(lightRegister(2), "wasser")).toBeNull();
+  for (const red of [false, true]) {
+    const decimal = lightRegister();
+    decimal.ink(95, 35, 3, 5, red);
+    expect(findRollers(decimal, "wasser")).toBeNull();
+  }
+  const colored = lightRegister();
+  colored.ink(128, 20, 10, 18, true);
+  expect(findRollers(colored, "wasser")).toBeNull();
+});
