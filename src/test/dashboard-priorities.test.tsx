@@ -771,3 +771,68 @@ it("only shows a later reading once its actual instant arrives", async () => {
   expect(screen.getByRole("row", { name: /Innenstadt/ })).toHaveTextContent("Vollständig");
   expect(list).toHaveTextContent("156,00 €");
 });
+
+it.each([
+  { unit: "Kisten", own: "120", best: "20", peer: "Nord", tip: "100,00 € je Kiste" },
+  { unit: "Kisten", own: "5", best: "3", peer: "Nord", tip: "2,00 € je Kiste" },
+  { unit: "Flaschen", own: "6", best: "4", peer: "Nord", tip: "2,00 € je Flasche" },
+  { unit: "Flaschen", own: "5", best: "2", peer: "Nord", tip: "3,00 € je Flasche" },
+  { unit: "Flaschen", own: "5", best: "3", peer: "West", tip: "2,00 € je Flasche" },
+  { unit: "Flasche", own: "5,00", best: "3,00", peer: "Nord", tip: null },
+])(
+  "compares the current $unit quote ($own vs $best at $peer) with the archived purchase",
+  async ({ unit, own, best, peer, tip }) => {
+    const period = (unit: string, standard: string, price: string, other: string) => {
+      const item = { ...soap, unit, tariff: { standard, branches: { [other]: price } } };
+      return {
+        sites,
+        metrics: [
+          { id: "strom", label: "Strom", unit: "kWh", basis },
+          { id: "wasser", label: "Wasser", unit: "Liter", basis },
+          item,
+        ],
+        readingPlan: { weekday: 1, strom: true, wasser: true, materials: [item] },
+      };
+    };
+    const old = sites.flatMap(({ id }) =>
+      series(id, ["11-01", "11-30"], [100, id === "Innenstadt" ? 80 : 90], "betriebsmittel"),
+    );
+    loadComparisonSettings.mockResolvedValueOnce({
+      ...period(unit, own, best, peer),
+      currentMonth: "2026-12",
+      closedMonths: {
+        "2026-11": { settings: period("Flaschen", "5", "3", "Nord"), readings: old },
+      },
+    });
+    const current = sites.flatMap(({ id }) =>
+      series(id, ["12-14"], [40], "betriebsmittel").map((row) => ({ ...row, unit })),
+    );
+    const list = await show(current);
+    const items = within(list).getAllByRole("listitem");
+    expect(items[0]).toHaveTextContent("50,00 €");
+    expect(items[1]).toHaveTextContent("20,00 €");
+    expect(items[1]).toHaveTextContent("November 2026");
+    expect(items[1]).toHaveTextContent("2,00 € je Flasche");
+    const priceLink = screen.getByRole("link", { name: "Preis Handseife" });
+    if (tip === null) {
+      expect(items).toHaveLength(2);
+      expect(list).not.toHaveTextContent("Menge fehlt");
+      expect(priceLink).toHaveAttribute(
+        "href",
+        "/uebersichten?standort=Innenstadt&monat=2026-11&artikel=soap",
+      );
+      return;
+    }
+    expect(items).toHaveLength(3);
+    const live = items[2]!;
+    expect(live).toHaveTextContent("Dezember 2026");
+    expect(live).toHaveTextContent("Konditionen von " + peer);
+    expect(live.querySelector("strong")).toHaveTextContent("Betrag offen");
+    expect(live).toHaveTextContent(tip + " günstiger · Menge fehlt");
+    expect(priceLink).toHaveAttribute(
+      "href",
+      "/uebersichten?standort=Innenstadt&monat=2026-12&artikel=soap",
+    );
+    expect(screen.getByText(tip + " möglich")).toBeVisible();
+  },
+);

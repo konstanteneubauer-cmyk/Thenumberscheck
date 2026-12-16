@@ -424,7 +424,7 @@ export function DashboardPriorities({
   }
 
   // Keep the purchase estimate for each measured month, just like usage.
-  // Show an unpriced recommendation only once, if neither month has a quantity.
+  // A new price comparison can be useful before we know the quantity.
   const offers = periods.flatMap(({ report, location, activeMaterials, periodIssues, frozen }) =>
     report.materials.flatMap(({ metric, rows }) => {
       if (
@@ -463,17 +463,32 @@ export function DashboardPriorities({
       ];
     }),
   );
-  const pricedIds = new Set(
-    offers.filter((offer) => (offer.amount ?? 0) > 0).map((offer) => offer.metric.id),
+  const measuredPrior = new Map(
+    offers
+      .filter((offer) => offer.target.monat === previousMonth && (offer.amount ?? 0) > 0)
+      .map((offer) => [offer.metric.id, offer]),
   );
+  function newTerms(offer: (typeof offers)[number]) {
+    const prior = measuredPrior.get(offer.metric.id);
+    return (
+      !prior ||
+      countedUnit(1, prior.unit) !== countedUnit(1, offer.unit) ||
+      prior.own !== offer.own ||
+      prior.price !== offer.price ||
+      prior.other.id !== offer.other.id
+    );
+  }
   const purchases = offers
-    .filter(
-      (offer) =>
-        (offer.amount ?? 0) > 0 ||
-        (offer.target.monat === month && !pricedIds.has(offer.metric.id)),
-    )
+    .filter((offer) => (offer.amount ?? 0) > 0 || (offer.target.monat === month && newTerms(offer)))
     .sort(byAmount);
-  const purchase = purchases[0];
+  // Keep the list ranked by measured savings. For its leading article the
+  // comparison on the right should show changed purchasing terms immediately.
+  const leading = purchases[0];
+  const purchase =
+    purchases.find(
+      (offer) =>
+        offer.target.monat === month && offer.metric.id === leading?.metric.id && newTerms(offer),
+    ) ?? leading;
   for (const offer of purchases) {
     const perUnit = unitPrice(offer.delta) + " je " + countedUnit(1, offer.unit);
     candidates.push({
