@@ -30,6 +30,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
@@ -276,6 +277,7 @@ it("uses the actual stock price in the warehouse advice", () => {
 });
 
 it("does not multiply four-decimal prices for large purchases", () => {
+  vi.setSystemTime(new Date("2026-12-16T08:00:00Z"));
   const purchase = {
     article: "Seife",
     supplier: "A",
@@ -524,4 +526,57 @@ it("explains why changing a current rate also revalues a past month", () => {
   expect(revised[0]!.strom.total).toBe(390);
   total(revised);
   expect(screen.getByText(/frühere Monate.*aktuell hinterlegten Preise/)).toBeVisible();
+});
+
+it("never displays a positive normalized meter gap or small volume as zero", () => {
+  const data = reports(series("strom", [0, 0], [1.0001, 1]))[0]!.strom;
+  const view = render(
+    <SavingsMeter report={data} siteId="Innenstadt" month={month} details={[]} />,
+  );
+  expect(view.container.querySelector(".sp-stats > div:nth-child(3) strong")).toHaveTextContent(
+    "0,0001 kWh",
+  );
+  const waterData = reports(series("wasser", [0, 0], [0.0002, 0.0001]))[0]!.wasser;
+  view.rerender(<SavingsMeter report={waterData} siteId="Innenstadt" month={month} details={[]} />);
+  expect(view.container.querySelector(".sp-stats > div:first-child strong")).toHaveTextContent(
+    "0,0002 m³",
+  );
+  expect(view.container.querySelector("tbody tr:first-child td:nth-child(4)")).toHaveTextContent(
+    "0,00001",
+  );
+});
+
+it("keeps precise unit prices visible and excludes future purchases from savings", () => {
+  vi.setSystemTime(new Date("2026-03-01T23:10:00Z")); // 02.03. in Berlin
+  const purchase = {
+    article: "Papier",
+    supplier: "Büro",
+    purchased_on: "2026-03-02",
+    pack_count: 1,
+    units_per_pack: 100000,
+    base_unit: "Blatt",
+    price_total: 1000,
+    delivery_cost: 0,
+    price_basis: "netto",
+    vat_rate: 0,
+    branch_id: "Nord",
+    id: "a",
+  };
+  const more = { ...purchase, branch_id: "Innenstadt", id: "b", price_total: 1003 };
+  query.mockReturnValue({
+    data: {
+      sites,
+      plans: [],
+      quotes: [],
+      purchases: [
+        purchase,
+        more,
+        { ...more, id: "c", price_total: 2050, purchased_on: "2026-03-03" },
+      ],
+    },
+  });
+  const view = render(<SavingsMeasurePanel company="test" />);
+  expect(view.container).toHaveTextContent("0,01003 € je Blatt");
+  expect(view.container).toHaveTextContent("3,00 €");
+  expect(view.container).not.toHaveTextContent("Versteckte Preiserhöhung");
 });

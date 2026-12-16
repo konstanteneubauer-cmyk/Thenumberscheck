@@ -1,10 +1,14 @@
 import { useEffect, useState } from "react";
-import { currentHistoryMonth } from "@/lib/history-window";
+import { savingsDay } from "@/lib/savings";
 
-export function useHistoryMonth() {
-  const [month, setMonth] = useState(currentHistoryMonth);
+function today() {
+  return savingsDay(new Date());
+}
+
+export function useBerlinDay() {
+  const [day, setDay] = useState(today);
   useEffect(() => {
-    const update = () => setMonth(currentHistoryMonth());
+    const update = () => setDay(today());
     const timer = window.setInterval(update, 15_000);
     document.addEventListener("visibilitychange", update);
     return () => {
@@ -12,5 +16,9 @@ export function useHistoryMonth() {
       document.removeEventListener("visibilitychange", update);
     };
   }, []);
-  return month;
+  return day;
+}
+
+export function useHistoryMonth() {
+  return useBerlinDay().slice(0, 7);
 }

@@ -80,12 +80,20 @@ export const Route = createFileRoute("/uebersichten")({
   component: Standortvergleich,
 });
 
-const number = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 2 });
+// Even a single litre and a small signed deviation must remain distinguishable from zero.
+const smallPercent = new Intl.NumberFormat("de-DE", {
+  style: "percent",
+  maximumSignificantDigits: 1,
+  signDisplay: "exceptZero",
+});
 const percent = new Intl.NumberFormat("de-DE", {
   style: "percent",
   maximumFractionDigits: 1,
   signDisplay: "exceptZero",
 });
+function deviation(value: number) {
+  return (Math.abs(value) < 0.0005 ? smallPercent : percent).format(value);
+}
 const unsignedPercent = new Intl.NumberFormat("de-DE", {
   style: "percent",
   maximumFractionDigits: 1,
@@ -98,7 +106,8 @@ const readingTime = new Intl.DateTimeFormat("de-DE", {
   timeStyle: "short",
   timeZone: "Europe/Berlin",
 });
-const valueWithUnit = (n: number, unit: string) => number.format(n) + " " + countedUnit(n, unit);
+const valueWithUnit = (n: number, unit: string) =>
+  formatReadingValue(n) + " " + countedUnit(n, unit);
 const refreshMs = 15_000;
 const highUsageHint = "hoher Verbrauch, bitte prüfen";
 
@@ -566,7 +575,7 @@ function HistoryGrid({
         <footer>
           Abweichung vom Durchschnitt
           <strong>
-            {indexText} − 100 % {deviationSign} {percent.format(difference)}
+            {indexText} − 100 % {deviationSign} {deviation(difference)}
           </strong>
         </footer>
       </div>
@@ -663,7 +672,7 @@ function HistoryGrid({
                                 : undefined
                           }
                         >
-                          {conflict ? "Prüfen" : value == null ? "–" : percent.format(value)}
+                          {conflict ? "Prüfen" : value == null ? "–" : deviation(value)}
                         </strong>
                       </MouseHint>
                     </span>

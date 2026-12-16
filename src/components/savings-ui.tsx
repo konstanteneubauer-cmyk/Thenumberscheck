@@ -1,11 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import { ChevronRight, type LucideIcon } from "lucide-react";
+import { operand } from "@/lib/calculation-format";
 import { MouseHint } from "@/components/ui/tooltip";
 export const euro = (n: number | null) =>
   n === null ? "–" : n.toLocaleString("de-DE", { style: "currency", currency: "EUR" });
 export const num = (n: number | null, digits = 2) =>
-  n === null ? "–" : n.toLocaleString("de-DE", { maximumFractionDigits: digits });
+  n === null
+    ? "–"
+    : n !== 0 && Math.abs(n) < 10 ** -digits
+      ? operand(n)
+      : n.toLocaleString("de-DE", { maximumFractionDigits: digits });
 export { dateLabel } from "@/lib/calculation-format";
 function LinkedHint({
   title,

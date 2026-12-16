@@ -175,3 +175,19 @@ it("opens the largest category amount even when another month's combined total i
   expect(peakSavingsDetail(reports)).toEqual({ month: "2026-10", metricId: "wasser" });
   expect(peakSavingsDetail([nov!])).toBeUndefined();
 });
+
+it("uses all fourteen priced months across New Year, including a zero and the current month", () => {
+  const months = Array.from({ length: 14 }, (_, i) =>
+    new Date(Date.UTC(2025, 10 + i, 1)).toISOString().slice(0, 7),
+  );
+  const data = savingsReports(settings, [], months, "2026-12-16").map((report, i) => {
+    const total = i === 0 ? 0 : i === 13 ? 20.03 : 10;
+    return { ...report, total, values: [total, null, null] };
+  });
+  expect(overview(data)).toMatchObject({
+    annualBase: 140.03,
+    annualMonths: months,
+    annualCount: 14,
+    annual: 120.03,
+  });
+});

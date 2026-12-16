@@ -1,4 +1,4 @@
-import { decimalSum } from "./decimal-quantity";
+import { decimalProduct, decimalSum } from "./decimal-quantity";
 import { countedUnit } from "./material-unit";
 import { savingsDay } from "./savings";
 import { recordLevel, type StockLevel } from "./stock-levels";
@@ -36,14 +36,21 @@ type StockSnapshot<T> = StockLevel<T> & { coverage: number | null };
 // As in readingDetails, only use declines separated by 4–28 calendar days.
 // Never bridge a delivery, ambiguous count or change of packaging.
 function coverage(last: StockLevel<Count>, before: StockLevel<Count> | undefined, today: string) {
-  if (!last.reading || !before?.reading || last.reading.unit !== before.reading.unit) return null;
+  if (
+    !last.reading ||
+    !before?.reading ||
+    countedUnit(1, last.reading.unit) !== countedUnit(1, before.reading.unit)
+  )
+    return null;
   const day = savingsDay(new Date(last.time));
   const days = dayNumber(day) - dayNumber(savingsDay(new Date(before.time)));
   if (!isRecentCount(day, today) || !comparableCountDays(days)) return null;
   const amount = Number(last.reading.value);
   const used = decimalSum([Number(before.reading.value), -amount]);
   if (!(used > 0) || !(amount > 0)) return null;
-  const reach = (amount * ((last.time - before.time) / 86_400_000)) / used;
+  // Keep the inclusive seven-day boundary exact for decimal stock quantities.
+  // For example, 0.6 * 7 / 0.6 would make the site a donor at 7.000000000000001 days.
+  const reach = decimalProduct(amount, last.time - before.time) / decimalProduct(used, 86_400_000);
   return Math.max(0, reach - (dayNumber(today) - dayNumber(day)));
 }
 
@@ -84,6 +91,13 @@ export function stockSummary<T extends Count>(today: string) {
 }
 
 export const reviewDays = 7;
+
+export function coverageLabel(coverage: number) {
+  if (coverage === 0) return "Rechnerisch aufgebraucht · Bestand prüfen";
+  if (coverage < 1) return "Voraussichtlich weniger als ein Tag";
+  const days = Math.round(coverage);
+  return `Noch ca. ${days} ${days === 1 ? "Tag" : "Tage"}`;
+}
 
 export function transferOptions<S, T extends Count>(
   peers: { site: S; readings: ReadonlyMap<string, StockSnapshot<T>> | undefined }[],

@@ -1,3 +1,4 @@
+import { setupRows, setupConflict } from "./company-rows";
 import { tariffSchema, utilityPricesSchema, type UtilityPrices } from "./utility-prices";
 import { postalOptions, resolvedPostalCode } from "./postal-codes";
 import { supabase } from "@/integrations/supabase/client";
@@ -6,6 +7,7 @@ import { industries } from "./demo";
 import { fitRegionPlan, normalizeRegions, type CompanyRegion } from "./company-regions";
 import {
   branchNumberInput,
+  changeMaterialUnit,
   defaultMetrics,
   denominatorsFor,
   emptyBranch,
@@ -280,7 +282,7 @@ function parseStoredMetricConfig(raw: unknown): CompanySetupMetricConfig | null 
   };
 }
 
-function materialKey(item: { name: string; unit: string }) {
+export function materialKey(item: { name: string; unit: string }) {
   return JSON.stringify([item.name.trim(), item.unit.trim()]).toLocaleLowerCase("de-DE");
 }
 
@@ -330,7 +332,14 @@ export function mergeMaterialsIntoMetrics(
   base.items = [...matched].map(([id, item]) => {
     const match = byId.get(id);
     if (!match) return item;
-    return { ...item, materialId: id, name: match.name, unit: match.unit, active: match.active };
+    // An older configuration or overlapping reads can still have another unit.
+    // Keep its price attached to that unit, just as in an explicit unit change.
+    return {
+      ...changeMaterialUnit(item, match.unit),
+      materialId: id,
+      name: match.name,
+      active: match.active,
+    };
   });
 
   for (const material of dbMaterials) {
@@ -480,21 +489,33 @@ export async function loadCompanySetup(
   companyId: string,
   fallbackName: string,
 ): Promise<CompanySetupState> {
-  const [companyRes, setupRes, branchesRes, materialsRes] = await Promise.all([
+  const [companyRes, setupRes, branches, materials] = await Promise.all([
     supabase.from("companies").select("id, name").eq("id", companyId).single(),
     supabase.from("company_setup").select("*").eq("company_id", companyId).maybeSingle(),
-    supabase
-      .from("branches")
-      .select("id, company_id, name, city, postal_code, area_sqm, capacity_counts, created_at")
-      .eq("company_id", companyId)
-      .order("created_at", { ascending: true })
-      .order("name", { ascending: true }),
-    supabase
-      .from("materials")
-      .select("id, company_id, name, unit, active")
-      .eq("company_id", companyId)
-      .order("created_at", { ascending: true })
-      .order("name", { ascending: true }),
+    setupRows<DbBranchRow>(
+      (start, end) =>
+        supabase
+          .from("branches")
+          .select("id, company_id, name, city, postal_code, area_sqm, capacity_counts, created_at")
+          .eq("company_id", companyId)
+          .order("created_at", { ascending: true })
+          .order("name", { ascending: true })
+          .order("id")
+          .range(start, end),
+      "Standorte konnten nicht geladen werden.",
+    ),
+    setupRows<DbMaterialRow>(
+      (start, end) =>
+        supabase
+          .from("materials")
+          .select("id, company_id, name, unit, active")
+          .eq("company_id", companyId)
+          .order("created_at", { ascending: true })
+          .order("name", { ascending: true })
+          .order("id")
+          .range(start, end),
+      "Kennzahlen konnten nicht geladen werden.",
+    ),
   ]);
 
   if (companyRes.error && !fallbackName) {
@@ -502,12 +523,6 @@ export async function loadCompanySetup(
   }
   if (setupRes.error) {
     throw new Error("Einrichtungsstand konnte nicht geladen werden.");
-  }
-  if (branchesRes.error) {
-    throw new Error("Standorte konnten nicht geladen werden.");
-  }
-  if (materialsRes.error) {
-    throw new Error("Kennzahlen konnten nicht geladen werden.");
   }
 
   const company: DbCompanyRow = companyRes.data
@@ -517,8 +532,8 @@ export async function loadCompanySetup(
   return resolveInitialCompanySetup(
     company,
     (setupRes.data as DbCompanySetupRow | null) ?? null,
-    (branchesRes.data ?? []) as DbBranchRow[],
-    (materialsRes.data ?? []) as DbMaterialRow[],
+    branches,
+    materials,
   );
 }
 
@@ -539,9 +554,6 @@ function serializeBranchPlan(
   // An explicit empty plan distinguishes a saved zero from the old array-only format.
   return regions ? { drafts, regions: normalizeRegions(regions, branches) } : drafts;
 }
-
-const setupConflict =
-  "Die Einstellungen wurden zwischenzeitlich geändert. Bitte laden Sie die Seite neu.";
 
 // Check the revision loaded by this tab before touching other tables. Never
 // adopt another tab's newer revision without also loading its form values.

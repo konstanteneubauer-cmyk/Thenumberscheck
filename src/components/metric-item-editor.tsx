@@ -31,7 +31,7 @@ export function useItemDrafts() {
     for (const group of ["betriebsmittel", "zusatz"] as const) {
       if (only && group !== only) continue;
       const draft = drafts[group];
-      if (!draft.itemName.trim() && !draft.ownUnit.trim()) continue;
+      if (!draft.itemName.trim() && (draft.unit !== "__custom" || !draft.ownUnit.trim())) continue;
       if (!validDraft(draft)) return null;
       items.push(customItem(group, draft.itemName, selectedUnit(draft)));
     }

@@ -18,6 +18,20 @@ export function localDateTimeValue(date = new Date()): string {
   return `${parts["year"]}-${parts["month"]}-${parts["day"]}T${parts["hour"]}:${parts["minute"]}`;
 }
 
+// PostgreSQL retains microseconds. Date.parse normalizes offsets but drops
+// the last three digits, which also matter when verifying a lost response.
+export function readingInstant(iso: string) {
+  const ms = Date.parse(iso);
+  const fraction = (iso.match(/\.\d{3}(\d{1,3})/)?.[1] ?? "").padEnd(3, "0");
+  // Dates accepted by the application are within 14 months of today.
+  // Epoch microseconds for this range are exact safe integers.
+  return ms * 1000 + Number(fraction);
+}
+
+export function sameReadingTime(a: string, b: string): boolean {
+  return readingInstant(a) === readingInstant(b);
+}
+
 export type Occurrence = "" | "first" | "second";
 const invalid = "Bitte Datum und Uhrzeit der Ablesung angeben.";
 

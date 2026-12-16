@@ -78,3 +78,23 @@ it("shows the same precise reading in reader history and the latest arrivals", a
   );
   await waitFor(() => expect(screen.getAllByText("1.675,33375 kWh")).toHaveLength(2));
 });
+
+it.each(["1.000.000.000,00000001", "123456789,123456789", "0," + "0".repeat(324) + "1"])(
+  "blocks a decimal that would silently change during transport (%s)",
+  (value) => {
+    expect(validateReadingAmount({ value, readingType: "strom" })).toBeTruthy();
+    expect(
+      validateReadingAmount({ value, readingType: "betriebsmittel", unit: "Liter" }),
+    ).toBeTruthy();
+  },
+);
+it.each([
+  "00000000000000,0000",
+  ",000125",
+  "00123.400",
+  "000123,400",
+  "1.675,33000",
+  "1.000.000.000,0",
+])("accepts a lossless decimal with redundant zeroes (%s)", (value) =>
+  expect(validateReadingAmount({ value, readingType: "wasser" })).toBeNull(),
+);

@@ -15,6 +15,8 @@ import { operand, unitPrice } from "@/lib/calculation-format";
 import { money } from "@/lib/savings-overview";
 
 const number = (v: number) => v.toLocaleString("de-DE", { maximumFractionDigits: 4 });
+const shownPrice = (value: number, other: number) =>
+  number(value) === number(other) || (value > 0 && value < 0.0001) ? operand(value) : number(value);
 const euros = (v: number) => v.toLocaleString("de-DE", { style: "currency", currency: "EUR" });
 const date = (v: string) => v.slice(0, 10).split("-").reverse().join(".");
 export function SavingsMeasurePanel({
@@ -49,7 +51,7 @@ export function SavingsMeasurePanel({
   const site = (id: string) => data.sites.find((s) => s.id === id)?.name ?? "Standort";
   const today = savingsDay(new Date());
   const currentArticle = currentArticles(articles, activeArticles);
-  const purchases = data.purchases.filter(currentArticle);
+  const purchases = data.purchases.filter((p) => p.purchased_on <= today && currentArticle(p));
   const bundles = suggestBundles(
     data.plans.filter((p) => p.window_end >= today && currentArticle(p)),
     data.quotes,
@@ -68,13 +70,13 @@ export function SavingsMeasurePanel({
             " · " +
             r.supplier +
             " · " +
-            number(r.before) +
+            shownPrice(r.before, r.after) +
             " € → " +
-            number(r.after) +
+            shownPrice(r.after, r.before) +
             " € netto inkl. Versand" +
             (r.packChanged ? " · Packungsinhalt " + r.packBefore + " → " + r.packAfter : "")
           }
-          result={number(r.percent) + " % teurer"}
+          result={(r.percent < 0.0001 ? "< 0,0001" : number(r.percent)) + " % teurer"}
           caption={"je " + r.unit}
         >
           ({operand(r.after)} ÷ {operand(r.before)} − 1) × 100 %. Vergleich vom {date(r.from)} bis{" "}
@@ -111,7 +113,7 @@ export function SavingsMeasurePanel({
           info={
             site(r.site) +
             " zahlte " +
-            number(r.unitPrice) +
+            shownPrice(r.unitPrice, r.bestUnitPrice) +
             " € je " +
             r.unit +
             ", " +
@@ -119,7 +121,7 @@ export function SavingsMeasurePanel({
             " bei " +
             r.bestSupplier +
             " " +
-            number(r.bestUnitPrice) +
+            shownPrice(r.bestUnitPrice, r.unitPrice) +
             " € inkl. Versand."
           }
           result={euros(money(r.lastSaving))}

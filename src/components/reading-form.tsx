@@ -39,6 +39,7 @@ import {
 type Entry = ReadingInput & {
   busy: boolean;
   error: string;
+  materialName?: string;
   manualTime?: boolean;
   observed?: ReadingBaseline | undefined;
   confirmReset?: boolean;
@@ -128,6 +129,7 @@ export function ReadingForm({
     observed,
     confirmReset = false,
     manualTime = false,
+    materialName,
     unconfirmed,
     parked,
     ...reading
@@ -153,6 +155,18 @@ export function ReadingForm({
     };
   }, []);
   const material = materials.find((item) => item.id === materialId);
+  // A disabled item must stay selectable for reviewing a parked draft, even
+  // if there are no active items left. It remains ineligible for submission.
+  const unavailable = new Map<string, string>();
+  if (materialId && !material) unavailable.set(materialId, materialName || "Artikel");
+  if (parked?.size) {
+    const active = new Set(materials.map((item) => item.id));
+    for (const draft of parked.values()) {
+      if (draft.materialId && !active.has(draft.materialId)) {
+        unavailable.set(draft.materialId, draft.materialName || "Artikel");
+      }
+    }
+  }
   const isMaterial = readingType === "betriebsmittel";
   const current = useHistoryMonth();
   const earliest = earliestReadingTime(current);
@@ -286,7 +300,9 @@ export function ReadingForm({
                     ? "is-active"
                     : ""
               }
-              disabled={locked || (type === "betriebsmittel" && !materials.length)}
+              disabled={
+                locked || (type === "betriebsmittel" && !materials.length && !unavailable.size)
+              }
               onClick={() => {
                 if (locked || readingType === type) return;
                 clearSaveNotice();
@@ -328,16 +344,19 @@ export function ReadingForm({
                       readingType,
                       recordedAt,
                       manualTime,
-                      materialId: item?.id ?? null,
+                      materialId: event.target.value || null,
+                      materialName: item?.name ?? "",
                       unit: item?.unit ?? "",
                     }),
                   );
                 }}
               >
                 <option value="">Bitte auswählen</option>
-                {missingMaterial && materialId && (
-                  <option value={materialId}>Artikel nicht mehr verfügbar</option>
-                )}
+                {[...unavailable].map(([id, name]) => (
+                  <option key={id} value={id}>
+                    {name} · nicht mehr verfügbar
+                  </option>
+                ))}
                 {materials.map((item) => (
                   <option key={item.id} value={item.id}>
                     {item.name} ({item.unit})

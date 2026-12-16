@@ -70,6 +70,7 @@ it("refreshes authorized views for an older correction and coalesces bursts", as
     ["comparison-readings", "u", company, "2026-09"],
     ["savings-range", "u", company],
     ["site-readings", "u", company],
+    ["reader-history", "u", company, "branch"],
     ["transfer-stocks", "u", company],
     ["stock-advice", company],
     ["savings-measures", company],

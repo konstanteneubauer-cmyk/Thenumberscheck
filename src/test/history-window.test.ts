@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { firstHistoryMonth, historyStartIso, inHistoryWindow } from "@/lib/history-window";
 import { monthOptions } from "@/lib/site-comparison";
 
@@ -23,4 +23,25 @@ it("rolls the cutoff on the Berlin new year, even when UTC is still in December"
   expect(inHistoryWindow(opening, "2027-01")).toBe(false);
   expect(inHistoryWindow(january, "2026-12")).toBe(false);
   expect(inHistoryWindow(january, "2027-01")).toBe(true);
+});
+
+it("refreshes the Berlin day across midnight and on resuming a sleeping tab", async () => {
+  const { act, renderHook } = await import("@testing-library/react");
+  const { useBerlinDay } = await import("@/hooks/use-history-month");
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-31T22:59:55Z"));
+  const view = renderHook(() => useBerlinDay());
+  try {
+    expect(view.result.current).toBe("2026-12-31");
+    act(() => vi.advanceTimersByTime(15_000));
+    expect(view.result.current).toBe("2027-01-01");
+    vi.setSystemTime(new Date("2027-05-01T22:02:00Z"));
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(view.result.current).toBe("2027-05-02");
+  } finally {
+    view.unmount();
+    vi.useRealTimers();
+  }
 });

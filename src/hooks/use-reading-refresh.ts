@@ -8,6 +8,7 @@ const scopedKeys = new Set([
   "dashboard-priorities",
   "savings-range",
   "site-readings",
+  "reader-history",
   "transfer-stocks",
 ]);
 

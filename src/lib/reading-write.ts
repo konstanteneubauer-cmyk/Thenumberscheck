@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
+import { sameReadingTime } from "./reading-time";
 import { notifyReadingChange } from "./reading-changes";
 
 type SubmittedReading = Pick<
@@ -45,7 +46,7 @@ export async function verifyReading(submitted: SubmittedReading) {
     saved.material_id !== submitted.material_id ||
     saved.unit !== submitted.unit ||
     Number(saved.value) !== submitted.value ||
-    Date.parse(saved.recorded_at) !== Date.parse(submitted.recorded_at) ||
+    !sameReadingTime(saved.recorded_at, submitted.recorded_at) ||
     saved.note !== submitted.note
   ) {
     throw new Error("Ein abweichender Eintrag wurde gespeichert. Bitte den Verlauf prüfen.");
@@ -53,9 +54,9 @@ export async function verifyReading(submitted: SubmittedReading) {
   notifyReadingChange();
 }
 
-type Neighbor = Pick<SubmittedReading, "id" | "value" | "unit" | "recorded_at">;
+type Neighbor = Pick<SubmittedReading, "id" | "unit" | "recorded_at"> & { value: number | string };
 
-function expected(row: Neighbor | null) {
+export function expectedNeighbor(row: Neighbor | null) {
   return row && { id: row.id, value: row.value, unit: row.unit, recorded_at: row.recorded_at };
 }
 
@@ -84,8 +85,12 @@ export async function insertReading(
   };
   const request = async () =>
     client.rpc("tnc_insert_checked_reading", {
-      p_reading: { ...submitted, expected_next: expected(next), confirm_reset: confirmReset },
-      p_previous: expected(prior),
+      p_reading: {
+        ...submitted,
+        expected_next: expectedNeighbor(next),
+        confirm_reset: confirmReset,
+      },
+      p_previous: expectedNeighbor(prior),
     });
   const response = await request().catch(() => null);
   if (response?.error?.code === "22003") throw new Error(meterResetRequired);

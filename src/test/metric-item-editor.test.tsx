@@ -1,8 +1,9 @@
 import { Toaster } from "@/components/ui/sonner";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, waitFor } from "@testing-library/react";
 import { useState, type ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
+import { useItemDrafts } from "@/components/metric-item-editor";
 import { CompanySetupWizard } from "@/components/company-setup-wizard";
 import { resolveInitialCompanySetup } from "@/lib/company-setup";
 import { loadComparisonSettings } from "@/lib/site-comparison-data";
@@ -52,6 +53,7 @@ it("saves pending and confirmed materials with their chosen units and loads them
       select: () => query,
       eq: () => query,
       order: () => query,
+      range: () => query,
       update(row: Record<string, unknown>) {
         if (table === "company_setup") setup = { ...setup, ...row, updated_at: String(++revision) };
         return query;
@@ -286,3 +288,57 @@ it("identifies the affected empty region before removal and offers a valid plan 
   expect(page.queryByRole("alertdialog")).toBeNull();
   expect(page.getByLabelText("Standort 2")).toBeVisible();
 });
+
+it("does not block a section save after an unused custom unit was cancelled", () => {
+  const { result } = renderHook(useItemDrafts);
+  const input = (unit: string) =>
+    act(() =>
+      result.current.editor("betriebsmittel").onChange({
+        itemName: "",
+        ownUnit: "Becher",
+        unit,
+      }),
+    );
+  input("__custom");
+  expect(result.current.pendingItems()).toBeNull();
+  input("Stück");
+  expect(result.current.pendingItems()).toEqual([]);
+});
+
+it.each(["Rollen", "Rollen "])(
+  "preserves one pending price for %j after industry suggestions",
+  (unit) => {
+    const state = resolveInitialCompanySetup({ id: "c", name: "Demo" }, null, [], []);
+    state.industry = "Fitnessstudio";
+    state.setupCompleted = true;
+    state.metrics = {
+      industry: "Restaurant / Gastronomie",
+      groups: { strom: true, wasser: true, betriebsmittel: true, zusatz: true },
+      items: [
+        {
+          id: "betriebsmittel-toilettenpapier",
+          group: "betriebsmittel",
+          name: "Toilettenpapier",
+          unit,
+          active: true,
+        },
+      ],
+    };
+    const page = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <CompanySetupWizard
+          state={state}
+          initialStep={3}
+          onCompleted={vi.fn()}
+          onStateChange={vi.fn()}
+          onSignOut={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+    const price = () => page.getByLabelText("Preis für Toilettenpapier für alle Standorte");
+    fireEvent.change(price(), { target: { value: "0,57" } });
+    fireEvent.click(page.getByRole("button", { name: "Vorschläge für Fitnessstudio übernehmen" }));
+    expect(price()).toHaveValue("0,57");
+    expect(page.getByText("Shakes")).toBeVisible();
+  },
+);

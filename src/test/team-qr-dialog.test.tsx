@@ -217,6 +217,31 @@ describe("team QR handover", () => {
     expect(createReaderAccess).toHaveBeenCalledWith(branchId, "Lena.Mueller.QR-Testfirma.Berlin");
   });
 
+  it("keeps the start password visible if copying is denied and clears feedback on retry", async () => {
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    const writeText = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("blocked"))
+      .mockResolvedValueOnce(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    try {
+      renderTeam();
+      fireEvent.click(await screen.findByRole("button", { name: "Kennwort neu vergeben" }));
+      const copy = await screen.findByRole("button", { name: "Kennwort kopieren" });
+      fireEvent.click(copy);
+      expect(await screen.findByRole("alert")).toHaveTextContent("manuell kopieren");
+      expect(screen.getByText("SyntheticReset!234")).toBeVisible();
+      fireEvent.click(copy);
+      expect(await screen.findByRole("button", { name: "Kennwort kopiert" })).toBeVisible();
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(writeText).toHaveBeenLastCalledWith("SyntheticReset!234");
+      expect(resetReaderPassword).toHaveBeenCalledOnce();
+    } finally {
+      if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
+      else Reflect.deleteProperty(navigator, "clipboard");
+    }
+  });
+
   it("shows the QR after reset and only the remaining team actions", async () => {
     renderTeam();
     fireEvent.click(await screen.findByRole("button", { name: "Kennwort neu vergeben" }));

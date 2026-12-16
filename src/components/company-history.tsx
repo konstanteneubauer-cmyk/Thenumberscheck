@@ -1,6 +1,6 @@
 import { clearSaveNotice, showSaved } from "@/lib/save-notice";
 import "./savings.css";
-import { captureMinute, readingTime, type Occurrence } from "@/lib/reading-time";
+import { captureMinute, readingInstant, readingTime, type Occurrence } from "@/lib/reading-time";
 import { ReadingOccurrence } from "./reading-occurrence";
 import { Calendar } from "lucide-react";
 import { PeriodDropdowns } from "./period-dropdowns";
@@ -10,6 +10,7 @@ import { Button } from "./ui/button";
 import { formatDateDe } from "@/lib/account-auth";
 import { useHistoryMonth } from "@/hooks/use-history-month";
 import { firstHistoryMonth } from "@/lib/history-window";
+import { decimalSum } from "@/lib/decimal-quantity";
 import { savingsDay } from "@/lib/savings";
 import { recordLevel, type StockLevel } from "@/lib/stock-levels";
 import { countedUnit } from "@/lib/material-unit";
@@ -38,7 +39,7 @@ const categories = { strom: "Strom", wasser: "Wasser", betriebsmittel: "Betriebs
 const monthLabel = (month: string) =>
   new Date(2000, Number(month) - 1).toLocaleString("de-DE", { month: "long" });
 const deltaAmount = (value: number, unit: string) =>
-  value.toLocaleString("de-DE", { maximumFractionDigits: 6 }) + " " + countedUnit(value, unit);
+  formatReadingValue(value) + " " + countedUnit(value, unit);
 
 // Scoped to the current authenticated page. Transient errors may hide the
 // protected history, but must not destroy an in-progress correction.
@@ -191,7 +192,7 @@ export function CompanyHistory({
               !conflict(reading) &&
               !conflict(older) &&
               Date.parse(reading.recorded_at) > Date.parse(older.recorded_at)
-                ? Number(reading.value) - Number(older.value)
+                ? decimalSum([Number(reading.value), -Number(older.value)])
                 : null;
             return (
               <div key={reading.id}>
@@ -273,6 +274,7 @@ function HistoryEntry({
   // Use the entire site history (including hidden and filtered months).
   // Do not compare a moved entry with its original timestamp or with another item.
   let resetKey = "";
+  let neighbors: { previous: SiteReading | null; next: SiteReading | null } | undefined;
   if (
     action === "edit" &&
     !pending &&
@@ -281,25 +283,26 @@ function HistoryEntry({
     original.reading_type !== "betriebsmittel"
   ) {
     const initial = captureMinute(new Date(original.recorded_at));
-    const at = Date.parse(
+    const at = readingInstant(
       when === initial.recordedAt && occurrence === initial.occurrence
         ? original.recorded_at
         : time.iso,
     );
     const amount = parseReadingValue(value);
-    if (at !== Date.parse(original.recorded_at) || amount !== Number(original.value)) {
+    if (at !== readingInstant(original.recorded_at) || amount !== Number(original.value)) {
       let previous: SiteReading | null = null;
       let next: SiteReading | null = null;
       for (const row of series) {
         if (row.id === original.id || row.reading_type !== original.reading_type) continue;
-        const timestamp = Date.parse(row.recorded_at);
+        const timestamp = readingInstant(row.recorded_at);
         if (timestamp > at) next = row;
         if (timestamp < at) {
           previous = row;
           break;
         }
       }
-      if (fallingMeter(original.reading_type, amount, { previous, next })) {
+      neighbors = { previous, next };
+      if (fallingMeter(original.reading_type, amount, neighbors)) {
         resetKey = JSON.stringify([at, amount, readingVersion(previous), readingVersion(next)]);
       }
     }
@@ -360,8 +363,14 @@ function HistoryEntry({
             ? null
             : {
                 value: parseReadingValue(value),
-                recordedAt: new Date(timestamp).toISOString(),
+                recordedAt: timestamp,
                 note: note.trim() || null,
+                ...(neighbors && {
+                  neighbors: {
+                    ...neighbors,
+                    confirmReset: Boolean(resetKey && resetKey === draft.resetAcknowledgement),
+                  },
+                }),
               },
         );
     } catch (cause) {

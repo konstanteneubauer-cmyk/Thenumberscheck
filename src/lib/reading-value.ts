@@ -47,5 +47,13 @@ export function validateReadingAmount(input: ReadingAmount): string | null {
       ? `Für die Einheit „${input.unit}“ bitte nur ganze Zahlen eingeben.`
       : "Bitte zuerst ein Betriebsmittel auswählen.";
   }
+  // The RPC transports a JS number. Reject an input that would become a
+  // different decimal on the wire (including underflow to zero).
+  const [whole, fraction = ""] = decimal.split(".");
+  const digits = fraction.replace(/0+$/, "");
+  const entered = (whole!.replace(/^0+/, "") || "0") + (digits ? "," + digits : "");
+  if (entered !== formatReadingValue(value).replaceAll(".", "")) {
+    return "Dieser Wert kann nicht ohne Rundung gespeichert werden. Bitte die Nachkommastellen prüfen.";
+  }
   return null;
 }

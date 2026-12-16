@@ -1,10 +1,11 @@
 import { savingsDay } from "./savings";
-import type { Sample } from "./site-comparison";
+import { monthDay, type Sample } from "./site-comparison";
 
-// Keep the last reading day, including earlier shared checkpoints. The
-// preceding reading day validates the opening even if several additional
-// readings came in later that day. Preserve all ties on both dates.
+// A location can read again on several days after the shared closing balance.
+// Keep all checkpoints from the previous month, plus the last two reading days
+// across any gap for validation. Preserve all ties on those dates.
 export function priorMeterReadings(samples: Sample[], month: string): Sample[] {
+  const priorMonth = monthDay(month, -1, 1);
   const prior = new Map<string, Map<string, Map<string, Sample>>>();
   for (const sample of samples) {
     const time = Date.parse(sample.recorded_at);
@@ -15,7 +16,10 @@ export function priorMeterReadings(samples: Sample[], month: string): Sample[] {
     const batch = site.get(day) ?? new Map<string, Sample>();
     batch.set(sample.id, sample);
     site.set(day, batch);
-    if (site.size > 2) site.delete([...site.keys()].sort()[0]!);
+    if (site.size > 2) {
+      const oldest = [...site.keys()].sort()[0]!;
+      if (oldest < priorMonth) site.delete(oldest);
+    }
     prior.set(sample.branch_id, site);
   }
   return [...prior.values()].flatMap((site) =>

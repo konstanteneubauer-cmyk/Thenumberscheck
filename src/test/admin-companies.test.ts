@@ -99,7 +99,7 @@ describe("Admin company data", () => {
     const state = adminCompanyDashboardState(loaded);
     expect(state.branches.map(branch => branch.name)).toEqual(["Athos 1", "Athos 2", "Athos 3"]);
     expect(state.branches[0]?.counts).toEqual({ seats: "30" });
-    expect(getCompanyDashboardSummary(state)).toEqual({ total: 3, complete: 0, missing: 3, flagged: 0 });
+    expect(getCompanyDashboardSummary(state)).toEqual({ total: 3, missing: null, flagged: null });
   });
   it("keeps unfinished setup drafts out of dashboard totals without launching onboarding", async () => {
     const loaded = await loadAdminCompany(companyA, client({ ...workspace(companyA), setup: { company_id: companyA, industry: "Restaurant / Gastronomie", planned_branch_count: 2, use_regional_managers: false, use_branch_managers: false, other_capacity_label: "", branch_drafts: [{ id: "draft", name: "Entwurf", city: "", area: "", counts: {} }], metric_config: null, current_step: 2, setup_completed: false } }));

@@ -297,3 +297,56 @@ it("enables an empty comparison immediately after the first reading signal", asy
   expect(loadComparisonReadings.mock.calls[0]?.slice(0, 3)).toEqual(["c", "2026-12", "strom"]);
   client.clear();
 });
+
+it("shows a real litre of water and never labels a small nonzero deviation as zero", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-15T08:00:00Z"));
+  const sites = ["a", "b", "c"].map((id) => ({
+    id,
+    name: id,
+    area: "100",
+    counts: { seats: "20" },
+  }));
+  loadComparisonSettings.mockResolvedValue({
+    sites,
+    earliest: "2026-12",
+    metrics: [
+      { id: "strom", label: "Strom", unit: "kWh", basis: { key: "area", label: "m²" } },
+      { id: "wasser", label: "Wasser", unit: "Liter", basis: { key: "seats", label: "Sitzplatz" } },
+    ],
+  });
+  loadComparisonReadings.mockImplementation(async (_company, month, metric) =>
+    metric === "strom"
+      ? []
+      : sites.flatMap(({ id }) =>
+          [10, 10.001, id === "a" ? 42.011 : 42.01].map((value, i) => ({
+            id: id + i,
+            branch_id: id,
+            value,
+            unit: "m³",
+            recorded_at: month + "-0" + (i + 1) + "T06:00:00Z",
+          })),
+        ),
+  );
+  const Page = Route.options.component!;
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const page = render(
+    <QueryClientProvider client={client}>
+      <Page />
+    </QueryClientProvider>,
+  );
+  const advance = () =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+  await advance();
+  fireEvent.click(page.getByRole("button", { name: "Wasser" }));
+  await advance();
+  const own = page.container.querySelector("#vergleich-a")!;
+  expect(own.querySelectorAll("tbody")[1]).toHaveTextContent("0,001 m³");
+  expect(own.querySelector(".site-history-months")).toHaveTextContent("+0,002 %");
+  expect(page.container.querySelector("#vergleich-b .site-history-months")).toHaveTextContent(
+    "-0,001 %",
+  );
+  client.clear();
+});

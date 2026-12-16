@@ -6,6 +6,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const conflictAt = vi.hoisted(() => vi.fn<(site: string) => boolean>());
 const stockTime = vi.hoisted(() => vi.fn<(site: string) => string>());
 const fractional = vi.hoisted(() => vi.fn<() => boolean>());
+type Count = { material_id: string; unit: string; value: number; recorded_at: string };
+const custom = vi.hoisted(() => vi.fn<() => { readings: Count[] } | undefined>());
 const forecast = vi.hoisted(() => vi.fn<() => boolean>());
 
 vi.mock("@tanstack/react-router", () => ({
@@ -89,6 +91,7 @@ vi.mock("@/lib/company-readings", () => ({
           })),
         ],
     next: null,
+    ...custom(),
   }),
 }));
 import { Route } from "@/routes/betriebsmittel";
@@ -99,6 +102,7 @@ beforeEach(() => {
   conflictAt.mockReturnValue(false);
   fractional.mockReturnValue(false);
   forecast.mockReturnValue(false);
+  custom.mockReturnValue(undefined);
   stockTime.mockReturnValue("2026-12-05T12:00:00Z");
   HTMLElement.prototype.scrollIntoView ??= () => {};
 });
@@ -216,4 +220,63 @@ it("bewertet widersprüchliche Bestände nicht und lässt sie bei Umlagerungen a
   expect(screen.getByText("Gesamtbestand Standort Nord").parentElement).not.toHaveTextContent(
     "Seife",
   );
+});
+
+function showCounts(readings: Count[]) {
+  custom.mockReturnValue({ readings });
+  const Page = Route.options.component!;
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Page />
+    </QueryClientProvider>,
+  );
+}
+
+it("aktualisiert die Sieben-Tage-Warnung beim Berliner Tageswechsel ohne neue Zählung", async () => {
+  vi.setSystemTime(new Date("2026-12-15T22:59:59Z"));
+  showCounts([
+    { material_id: "bags", unit: "Paket", value: 16, recorded_at: "2026-12-15T06:00:00Z" },
+    { material_id: "bags", unit: "Paket", value: 30, recorded_at: "2026-12-08T06:00:00Z" },
+  ]);
+  const low = (await screen.findByText("Was wird als Nächstes knapp?")).parentElement!;
+  expect(low).not.toHaveTextContent("Müllbeutel");
+  vi.setSystemTime(new Date("2026-12-15T23:00:01Z"));
+  fireEvent(document, new Event("visibilitychange"));
+  expect(low).toHaveTextContent("Müllbeutel · 16 Pakete");
+  expect(low).toHaveTextContent("Noch ca. 7 Tage");
+});
+
+it("zählt deaktivierte Artikel nicht als aktuelle Zählung der aktiven Betriebsmittel", async () => {
+  showCounts([
+    { material_id: "retired", unit: "Paket", value: 16, recorded_at: "2026-12-15T06:00:00Z" },
+  ]);
+  const missing = (await screen.findByText("Was fehlt?")).parentElement!;
+  expect(missing).toHaveTextContent("Noch keine Zählung vorhanden.");
+  expect(document.querySelector(".inventory-value")).not.toHaveTextContent("Letzte Zählung");
+  expect(screen.getByText("Was wird als Nächstes knapp?").parentElement).not.toHaveTextContent(
+    "Kein Engpass",
+  );
+});
+
+it("gibt nach einem Einheitenwechsel ohne neue Zählung keine Entwarnung", async () => {
+  showCounts([
+    { material_id: "soap", unit: "Liter", value: 0, recorded_at: "2026-12-15T06:00:00Z" },
+  ]);
+  const missing = (await screen.findByText("Was fehlt?")).parentElement!;
+  expect(missing).not.toHaveTextContent("Kein Nullbestand");
+  expect(screen.getByText("Was wird als Nächstes knapp?").parentElement).not.toHaveTextContent(
+    "Kein Engpass",
+  );
+  expect(screen.getByRole("table")).toHaveTextContent("Einheit geändert");
+});
+
+it("meldet bei einer ersten Zählung keine gesicherte Sieben-Tage-Reichweite", async () => {
+  showCounts([
+    { material_id: "bags", unit: "Paket", value: 16, recorded_at: "2026-12-15T06:00:00Z" },
+    { material_id: "soap", unit: "Flasche", value: 15, recorded_at: "2026-12-15T06:00:00Z" },
+    { material_id: "paper", unit: "Packung", value: 14, recorded_at: "2026-12-15T06:00:00Z" },
+  ]);
+  const low = (await screen.findByText("Was wird als Nächstes knapp?")).parentElement!;
+  expect(low).toHaveTextContent("Reichweite");
+  expect(low).not.toHaveTextContent("Kein Engpass");
 });
