@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { extraDigitPass, findRollers, rollerValue } from "@/lib/meter-rollers";
+import { extraDigitPass, findRollers, isPartialRollerLine, rollerValue } from "@/lib/meter-rollers";
 
 // Synthetic high-contrast shapes. No customer photos or OCR assets in fixtures.
 function plate(...rows: string[]) {
@@ -80,7 +80,7 @@ it("never retries two plausible readings, multiple errors or a missing digit", (
 });
 
 function lightRegister(rows = 1, unit = true) {
-  const width = 240;
+  const width = 280;
   const height = rows * 76;
   const data = new Uint8ClampedArray(width * height * 4).fill(220);
   const ink = (x: number, y: number, w: number, h: number, red = false) => {
@@ -125,4 +125,55 @@ it("does not turn a serial number, competing row or a decimal into whole cubic m
   const colored = lightRegister();
   colored.ink(128, 20, 10, 18, true);
   expect(findRollers(colored, "wasser")).toBeNull();
+});
+
+function decimalRegister(places = 3, unit = true) {
+  const image = lightRegister(1, false);
+  image.ink(144, 34, 3, 7); // comma between black and red rollers
+  for (let i = 0; i < places; i++) image.ink(158 + 24 * i, 20, 10, 18, true);
+  if (unit) {
+    image.ink(110, 53, 14, 10);
+    image.ink(126, 49, 5, 8);
+  }
+  return image;
+}
+
+it("reads all red numerals on light rollers with a small unit below the window", () => {
+  const [first, second] = findRollers(decimalRegister(), "wasser")!;
+  expect(first.unit).toHaveLength(2);
+  expect(first.glyphs).toHaveLength(8);
+  expect(second.places).toBe(3);
+  const full = reading("01256784");
+  expect(rollerValue(first, [full, full])).toBe("01256,784");
+  expect(rollerValue(first, [full, reading("01256781")])).toBeNull();
+  expect(rollerValue(first, [reading("0125678"), reading("0125678")])).toBeNull();
+  const [two] = findRollers(decimalRegister(2), "wasser")!;
+  expect(rollerValue(two, [reading("0198407"), reading("0198407")])).toBe("01984,07");
+});
+
+it("rejects a missing unit, mixed colors or an incomplete last roller", () => {
+  expect(findRollers(decimalRegister(3, false), "wasser")).toBeNull();
+  const mixed = decimalRegister();
+  mixed.ink(182, 20, 10, 18);
+  expect(findRollers(mixed, "wasser")).toBeNull();
+  const damaged = decimalRegister(2);
+  damaged.ink(206, 26, 10, 7, true);
+  expect(findRollers(damaged, "wasser")).toBeNull();
+});
+
+it("does not choose between a whole register and one with red decimal rollers", () => {
+  const image = lightRegister(2);
+  image.data.set(decimalRegister().data);
+  expect(findRollers(image, "wasser")).toBeNull();
+});
+
+it("only discards a shorter OCR prefix inside the same verified register", () => {
+  const [strip] = findRollers(decimalRegister(), "wasser")!;
+  const partial = { text: "01256,78\n", bbox: { x0: 30, x1: 192, y0: 19, y1: 42 } };
+  const check = (line: typeof partial) => isPartialRollerLine(strip, "01256,784", line);
+  expect(check(partial)).toBe(true);
+  expect(check({ ...partial, text: "01256,79" })).toBe(false);
+  expect(check({ ...partial, text: "01256,784" })).toBe(false);
+  expect(check({ ...partial, bbox: { ...partial.bbox, y0: 50, y1: 73 } })).toBe(false);
+  expect(check({ ...partial, bbox: { ...partial.bbox, x1: 221 } })).toBe(false);
 });
