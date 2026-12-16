@@ -1,6 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
-import { sameReadingTime } from "./reading-time";
+import { assertReadingWritable, monthClosed, sameReadingTime } from "./reading-time";
 import { notifyReadingChange } from "./reading-changes";
 
 type SubmittedReading = Pick<
@@ -16,6 +16,14 @@ export class UnconfirmedReading extends Error {
     super(
       "Die Bestätigung fehlt. Bitte nach Wiederherstellung der Verbindung die Speicherung prüfen.",
     );
+  }
+}
+
+// The database clock is authoritative. A closed-month rejection is definitive,
+// even when the response arrives with HTTP 500 after a client-side check.
+export function checkMonthRejection(error?: { code?: string; message?: string } | null) {
+  if (error?.code === "P0001" && error.message?.startsWith("Monat abgeschlossen")) {
+    throw new Error(monthClosed);
   }
 }
 
@@ -68,6 +76,7 @@ export async function insertReading(
   next: Neighbor | null,
   confirmReset = false,
 ) {
+  assertReadingWritable(submitted.recorded_at);
   // Both nulls are explicit expectations. A concurrent insert at either side of
   // a backfill must be detected in the very same transaction as the write.
   const client = supabase as unknown as {
@@ -93,6 +102,7 @@ export async function insertReading(
       p_previous: expectedNeighbor(prior),
     });
   const response = await request().catch(() => null);
+  checkMonthRejection(response?.error);
   if (response?.error?.code === "22003") throw new Error(meterResetRequired);
   if (response?.error?.code === "40001") {
     throw new Error("Der letzte Stand hat sich geändert. Bitte den aktuellen Stand prüfen.");

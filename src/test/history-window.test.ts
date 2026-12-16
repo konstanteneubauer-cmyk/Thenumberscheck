@@ -33,7 +33,9 @@ it("refreshes the Berlin day across midnight and on resuming a sleeping tab", as
   const view = renderHook(() => useBerlinDay());
   try {
     expect(view.result.current).toBe("2026-12-31");
-    act(() => vi.advanceTimersByTime(15_000));
+    act(() => vi.advanceTimersByTime(4_999));
+    expect(view.result.current).toBe("2026-12-31");
+    act(() => vi.advanceTimersByTime(1));
     expect(view.result.current).toBe("2027-01-01");
     vi.setSystemTime(new Date("2027-05-01T22:02:00Z"));
     act(() => {

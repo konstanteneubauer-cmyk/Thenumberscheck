@@ -99,11 +99,13 @@ it("rechecks the corrected previous value at submit time", async () => {
 it("uses the same Berlin day and hour as the reporting period", () => {
   expect(formatDateDe("2026-11-30T23:00:00Z")).toContain("01.12.2026, 00:00");
   expect(readingTime("2026-03-29T02:30").error).toContain("Zeitumstellung");
+  vi.setSystemTime(new Date("2026-10-26T12:00Z"));
   expect(readingTime("2026-10-25T02:30").error).toContain("zweimal");
 });
 it.each(["2026-10-25T00:30:00.000Z", "2026-10-25T01:30:00.000Z"])(
   "preserves the original instant of %s",
   async (iso) => {
+    vi.setSystemTime(new Date("2026-10-26T12:00Z"));
     const captured = captureMinute(new Date(iso));
     expect(captured.recordedAt).toBe("2026-10-25T02:30");
     expect(readingTime(captured.recordedAt, captured.occurrence)).toMatchObject({
@@ -209,3 +211,41 @@ it("binds the confirmation to the full database time even for imported rows", ()
   expect(at("2026-12-01T05:00:00.123400Z")).toBe(at("2026-12-01T06:00:00.1234+01:00"));
   expect(at("2026-12-01T05:00:00.123400Z")).not.toBe(at("2026-12-01T05:00:00.123401Z"));
 });
+
+it.each([
+  ["2026-11-30T22:59:59.999Z", "2026-11-30T23:00:00Z"],
+  ["2026-06-30T21:59:59.999Z", "2026-06-30T22:00:00Z"],
+  ["2026-12-31T22:59:59.999Z", "2026-12-31T23:00:00Z"],
+])(
+  "closes old entries and disallows moving readings across Berlin midnight %s",
+  async (old, start) => {
+    vi.setSystemTime(new Date(old));
+    expect(readingTime(old).error).toBeNull();
+    vi.setSystemTime(new Date(start));
+    expect(readingTime(start).error).toBeNull();
+    expect(readingTime(old).error).toContain("Monat abgeschlossen");
+    const prior = { ...original, recorded_at: old };
+    const current = { ...original, recorded_at: start };
+    await expect(manageReading("branch", prior, null)).rejects.toThrow("Monat abgeschlossen");
+    await expect(manageReading("branch", prior, { ...update, recordedAt: start })).rejects.toThrow(
+      "Monat abgeschlossen",
+    );
+    await expect(manageReading("branch", current, { ...update, recordedAt: old })).rejects.toThrow(
+      "Monat abgeschlossen",
+    );
+    expect(db.rpc).not.toHaveBeenCalled();
+  },
+);
+
+it.each([update, null])(
+  "shows a definite month rejection after a late correction or deletion",
+  async (change) => {
+    db.rpc.mockResolvedValueOnce({
+      status: 500,
+      error: { code: "P0001", message: "Monat abgeschlossen. Keine Änderungen." },
+    });
+    await expect(manageReading("branch", original, change)).rejects.toThrow("Monat abgeschlossen");
+    expect(db.rpc).toHaveBeenCalledTimes(1);
+    expect(db.maybeSingle).not.toHaveBeenCalled();
+  },
+);

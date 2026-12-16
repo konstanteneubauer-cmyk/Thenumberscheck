@@ -9,6 +9,7 @@ const fractional = vi.hoisted(() => vi.fn<() => boolean>());
 type Count = { material_id: string; unit: string; value: number; recorded_at: string };
 const custom = vi.hoisted(() => vi.fn<() => { readings: Count[] } | undefined>());
 const forecast = vi.hoisted(() => vi.fn<() => boolean>());
+const changedUnit = vi.hoisted(() => vi.fn<() => boolean>());
 
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, search }: { children: ReactNode; search: { artikel: string } }) => (
@@ -27,7 +28,25 @@ vi.mock("@/lib/site-comparison-data", () => ({
   loadComparisonSettings: async () => ({
     metrics: fractional()
       ? [{ id: "soap", unit: "Liter", tariff: { standard: "2,01", branches: {} } }]
-      : [{ id: "soap", unit: "Flasche", tariff: { standard: "2", branches: { nord: "3" } } }],
+      : [
+          {
+            id: "soap",
+            unit: changedUnit() ? "Kisten" : "Flasche",
+            tariff: { standard: "2", branches: { nord: "3" } },
+            ...(changedUnit() && { pastPrices: { Flasche: { standard: "9", branches: {} } } }),
+          },
+        ],
+    currentMonth: "2026-12",
+    closedMonths: {
+      "2026-11": {
+        settings: {
+          metrics: [
+            { id: "soap", unit: "Flasche", tariff: { standard: "5", branches: { nord: "4" } } },
+          ],
+        },
+        readings: [],
+      },
+    },
   }),
 }));
 vi.mock("@/lib/company-readings", () => ({
@@ -38,7 +57,7 @@ vi.mock("@/lib/company-readings", () => ({
       { id: "ost", name: "Ost" },
     ],
     materials: [
-      { id: "soap", name: "Seife", unit: "Flasche" },
+      { id: "soap", name: "Seife", unit: changedUnit() ? "Kisten" : "Flasche" },
       { id: "bags", name: "Müllbeutel", unit: "Paket" },
       { id: "paper", name: "Papier", unit: "Packung" },
     ],
@@ -102,6 +121,7 @@ beforeEach(() => {
   conflictAt.mockReturnValue(false);
   fractional.mockReturnValue(false);
   forecast.mockReturnValue(false);
+  changedUnit.mockReturnValue(false);
   custom.mockReturnValue(undefined);
   stockTime.mockReturnValue("2026-12-05T12:00:00Z");
   HTMLElement.prototype.scrollIntoView ??= () => {};
@@ -279,4 +299,30 @@ it("meldet bei einer ersten Zählung keine gesicherte Sieben-Tage-Reichweite", a
   const low = (await screen.findByText("Was wird als Nächstes knapp?")).parentElement!;
   expect(low).toHaveTextContent("Reichweite");
   expect(low).not.toHaveTextContent("Kein Engpass");
+});
+
+it.each([false, true])(
+  "nutzt bei der letzten Zählung den damaligen Standortpreis (Wechsel auf Kisten %s)",
+  async (newUnit) => {
+    changedUnit.mockReturnValue(newUnit);
+    showCounts([
+      { material_id: "soap", unit: "Flasche", value: 4, recorded_at: "2026-11-30T22:59:59Z" },
+    ]);
+    const table = await screen.findByRole("table");
+    expect(table).toHaveTextContent("4 Flaschen");
+    expect(table).toHaveTextContent("16,00 €");
+    if (newUnit) expect(table).toHaveTextContent("In Kisten erneut zählen");
+  },
+);
+
+it("nutzt ab Mitternacht in Berlin den aktuellen Preis für neue Kisten", async () => {
+  changedUnit.mockReturnValue(true);
+  showCounts([
+    { material_id: "soap", unit: "Flasche", value: 4, recorded_at: "2026-11-30T22:59:59Z" },
+    { material_id: "soap", unit: "Kisten", value: 2, recorded_at: "2026-11-30T23:00:00Z" },
+  ]);
+  const table = await screen.findByRole("table");
+  expect(table).toHaveTextContent("2 Kisten");
+  expect(table).toHaveTextContent("6,00 €");
+  expect(table).not.toHaveTextContent("Einheit geändert");
 });

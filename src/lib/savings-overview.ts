@@ -1,3 +1,4 @@
+import { readingsForMonth, settingsForMonth, type MonthArchive } from "./month-archive";
 import {
   compareSites,
   isAboveCompanyReference,
@@ -14,7 +15,7 @@ import { branchPrice, priceNumber, sitePrice, type UtilityPrices } from "./utili
 import { isMeterMetric } from "./meter-savings";
 
 export type SavingsReading = Sample & { reading_type: string; material_id: string | null };
-export type Settings = {
+export type Settings = MonthArchive & {
   sites: ComparisonSite[];
   metrics: ComparisonMetric[];
   prices?: UtilityPrices | undefined;
@@ -219,6 +220,27 @@ export type MeterReport = ReturnType<typeof meterReport>;
 export type MaterialReport = ReturnType<typeof materialReport>;
 export type MonthlyReport = ReturnType<typeof savingsReports>[number];
 export function savingsReports(
+  settings: Settings,
+  readings: SavingsReading[],
+  months: string[],
+  today: string,
+) {
+  if (settings.currentMonth || settings.closedMonths) {
+    return months.map(
+      (month) =>
+        monthlyReportsV1(
+          settingsForMonth(settings, month),
+          readingsForMonth(settings, month, readings),
+          [month],
+          today,
+        )[0]!,
+    );
+  }
+  return monthlyReportsV1(settings, readings, months, today);
+}
+
+// Archive version 1. Keep this calculation reproducible for existing closes.
+function monthlyReportsV1(
   settings: Settings,
   readings: SavingsReading[],
   months: string[],

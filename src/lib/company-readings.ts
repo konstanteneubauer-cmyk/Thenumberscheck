@@ -1,9 +1,10 @@
 import { setupRows } from "./company-rows";
 import type { Tables } from "@/integrations/supabase/types";
-import { sameReadingTime } from "./reading-time";
+import { assertReadingWritable, sameReadingTime } from "./reading-time";
 import { supabase } from "@/integrations/supabase/client";
 import { notifyReadingChange } from "./reading-changes";
 import {
+  checkMonthRejection,
   expectedNeighbor,
   meterResetRequired,
   occupiedTime,
@@ -127,6 +128,8 @@ async function verifyChange(branch: string, original: SiteReading, update: Chang
 }
 
 export async function manageReading(branch: string, original: SiteReading, update: Change) {
+  assertReadingWritable(original.recorded_at);
+  if (update) assertReadingWritable(update.recordedAt);
   const args = {
     p_id: original.id,
     p_branch: branch,
@@ -165,6 +168,7 @@ export async function manageReading(branch: string, original: SiteReading, updat
     return client.rpc("tnc_manage_checked_reading", checkedArgs);
   };
   const response = await write().catch(() => null);
+  checkMonthRejection(response?.error);
   // A database conflict can arrive as HTTP 500. Its outcome is known.
   const code = response?.error?.code;
   if (code === "40001" || code === "22003") {

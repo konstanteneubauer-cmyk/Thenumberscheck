@@ -12,6 +12,8 @@ BEGIN
   -- One atomic sweep. Exclude concurrent edits while choosing the opening balances.
   LOCK TABLE public.readings, public.closure_periods IN SHARE ROW EXCLUSIVE MODE;
 
+  PERFORM tnc_private.close_and_expire_months();
+
   DELETE FROM public.closure_periods c
   USING public.readings a, public.readings b
   WHERE c.closed_reading_id = a.id AND c.reopened_reading_id = b.id

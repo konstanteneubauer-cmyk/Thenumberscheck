@@ -145,12 +145,8 @@ describe("Ablesungen der Unternehmensleitung", () => {
     expect(await screen.findByText("31 kWh seit der vorherigen Ablesung")).toBeVisible();
     expect(screen.getByText("November 2025")).toBeVisible();
     expect(screen.queryByText("Alt")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Bearbeiten" }));
-    fireEvent.change(screen.getByLabelText("Abgelesen am"), {
-      target: { value: "2025-10-29T12:00" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("14 Kalendermonate");
+    expect(screen.queryByRole("button", { name: "Bearbeiten" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ablesung löschen" })).toBeNull();
     expect(manageReading).not.toHaveBeenCalled();
   });
 
@@ -251,7 +247,7 @@ describe("Ablesungen der Unternehmensleitung", () => {
         reading_type: "strom",
         unit: "kWh",
         value,
-        recorded_at: "2025-11-11T12:00:00Z",
+        recorded_at: "2026-12-11T12:00:00Z",
         note: null,
         photo_path: null,
         material_id: null,
@@ -274,24 +270,29 @@ describe("Ablesungen der Unternehmensleitung", () => {
     },
   );
 
-  it("filtert nach Jahr und Monat und öffnet Foto, Korrektur und Löschbestätigung", async () => {
+  function renderMonthHistory() {
     loadReadingSites.mockResolvedValue({ branches, materials: [] });
     const row = {
       id: "test",
       reading_type: "strom",
       unit: "kWh",
       value: 100,
-      recorded_at: "2025-11-11T12:00:00Z",
+      recorded_at: "2026-12-01T10:00:00Z",
       note: null,
       photo_path: "test.jpg",
       material_id: null,
     };
     loadSiteReadings.mockResolvedValue({
-      readings: [{ ...row, id: "new", recorded_at: "2026-12-01T10:00:00Z" }, row],
+      readings: [row, { ...row, id: "old", recorded_at: "2025-11-11T12:00:00Z" }],
       next: null,
     });
     readingPhoto.mockResolvedValue("https://example.test/test.jpg");
     renderPage();
+    return row;
+  }
+
+  it("zeigt nach Jahres- und Monatsfilter in einem abgeschlossenen Monat nur das Foto", async () => {
+    renderMonthHistory();
     fireEvent.keyDown(await screen.findByRole("combobox", { name: "Monat" }), { key: "Enter" });
     fireEvent.click(await screen.findByRole("option", { name: "November" }));
     fireEvent.keyDown(screen.getByRole("combobox", { name: "Jahr" }), { key: "Enter" });
@@ -303,9 +304,25 @@ describe("Ablesungen der Unternehmensleitung", () => {
       "https://example.test/test.jpg",
     );
     fireEvent.click(screen.getByRole("button", { name: "Schließen" }));
+    expect(screen.queryByRole("button", { name: "Bearbeiten" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ablesung löschen" })).toBeNull();
+  });
+
+  it("erlaubt Korrektur und Löschbestätigung nur im laufenden Monat", async () => {
+    const row = renderMonthHistory();
+    fireEvent.keyDown(await screen.findByRole("combobox", { name: "Jahr" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("option", { name: "2026" }));
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Monat" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("option", { name: "Dezember" }));
     fireEvent.click(screen.getByRole("button", { name: "Bearbeiten" }));
-    fireEvent.change(screen.getByLabelText("Wert (kWh)"), { target: { value: "112" } });
-    // The following reading is in another month, outside the active filter.
+    const date = screen.getByLabelText("Abgelesen am");
+    expect(date).toHaveAttribute("min", "2026-12-01T00:00");
+    fireEvent.change(date, { target: { value: "2026-11-30T23:59" } });
+    expect(screen.getByRole("alert")).toHaveTextContent("Monat abgeschlossen");
+    expect(screen.getByRole("button", { name: "Speichern" })).toBeDisabled();
+    fireEvent.change(date, { target: { value: "2026-12-01T11:00" } });
+    fireEvent.change(screen.getByLabelText("Wert (kWh)"), { target: { value: "90" } });
+    // The previous reading is in a closed month outside the active filter.
     expect(screen.getByRole("button", { name: "Speichern" })).toBeDisabled();
     fireEvent.click(screen.getByRole("checkbox", { name: /Zählerwechsel/ }));
     fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
@@ -314,17 +331,17 @@ describe("Ablesungen der Unternehmensleitung", () => {
         "nord",
         row,
         expect.objectContaining({
-          value: 112,
+          value: 90,
           neighbors: {
-            previous: null,
-            next: expect.objectContaining({ id: "new", value: 100 }),
+            previous: expect.objectContaining({ id: "old", value: 100 }),
+            next: null,
             confirmReset: true,
           },
         }),
       ),
     );
     await waitFor(() => expect(screen.getByText("Gespeichert")).toBeVisible());
-    expect(screen.getByRole("combobox", { name: "Monat" })).toHaveTextContent("November");
+    expect(screen.getByRole("combobox", { name: "Monat" })).toHaveTextContent("Dezember");
     fireEvent.click(await screen.findByRole("button", { name: "Ablesung löschen" }));
     expect(manageReading).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Endgültig löschen" }));
@@ -557,3 +574,33 @@ it("keeps a small measured consumption and an untouched timestamp precise in the
     ),
   );
 });
+
+it.each(["Bearbeiten", "Ablesung löschen"])(
+  "entfernt die offene Aktion %s am Monatswechsel",
+  async (action) => {
+    const meter = {
+      id: "eins",
+      reading_type: "wasser",
+      unit: "m³",
+      value: 111,
+      recorded_at: "2026-12-14T06:00:00Z",
+      material_id: null,
+      photo_path: null,
+      note: null,
+    };
+    loadReadingSites.mockResolvedValue({ branches, materials: [] });
+    loadSiteReadings.mockResolvedValue({ readings: [meter], next: null });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Wasser" }));
+    fireEvent.click(await screen.findByRole("button", { name: action }));
+    const confirm = action === "Bearbeiten" ? "Speichern" : "Endgültig löschen";
+    expect(await screen.findByRole("button", { name: confirm })).toBeEnabled();
+    vi.setSystemTime(new Date("2026-12-31T23:00:00Z"));
+    fireEvent(document, new Event("visibilitychange"));
+    expect(screen.queryByRole("button", { name: confirm })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Bearbeiten" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ablesung löschen" })).toBeNull();
+    expect(screen.getByText("111 m³")).toBeVisible();
+    expect(manageReading).not.toHaveBeenCalled();
+  },
+);

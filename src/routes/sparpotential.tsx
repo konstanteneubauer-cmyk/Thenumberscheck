@@ -7,15 +7,17 @@ import { SignOutButton } from "@/components/sign-out-button";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { flushSync } from "react-dom";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { checkAccountAccess } from "@/lib/account-auth";
 import { savingsDay } from "@/lib/savings";
 import { isMeterMetric } from "@/lib/meter-savings";
 import { firstHistoryMonth } from "@/lib/history-window";
+import { useBerlinDay } from "@/hooks/use-history-month";
+import { readingsForMonth, settingsForMonth } from "@/lib/month-archive";
 import { useReadingRefresh } from "@/hooks/use-reading-refresh";
-import { monthDay, monthOptions } from "@/lib/site-comparison";
+import { monthDay, monthName, monthOptions } from "@/lib/site-comparison";
 import { loadComparisonSettings, loadReadingRange } from "@/lib/site-comparison-data";
 
 import { SavingsTotal } from "@/components/savings-total";
@@ -41,25 +43,15 @@ function SavingsPage() {
   const { access } = Route.useRouteContext();
   const { userId, companyId, companyName } = access;
   useReadingRefresh(userId, companyId);
-  const [today, setToday] = useState(() => savingsDay(new Date()));
-  // Re-evaluate the calendar cutoff even if the cached readings did not change.
-  useEffect(() => {
-    const updateDay = () => setToday(savingsDay(new Date()));
-    const timer = window.setInterval(updateDay, 15000);
-    document.addEventListener("visibilitychange", updateDay);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", updateDay);
-    };
-  }, []);
+  const today = useBerlinDay();
   const current = today.slice(0, 7);
   const [range, setRange] = useState<[string, string] | null>(null);
   const [month, setMonth] = useState("");
   const [selected, setSelected] = useState("");
   const [id, setId] = useState("");
   const settings = useQuery({
-    queryKey: ["comparison-settings", userId, companyId],
-    queryFn: () => loadComparisonSettings(companyId, companyName),
+    queryKey: ["comparison-settings", userId, companyId, current],
+    queryFn: (context) => loadComparisonSettings(companyId, companyName, context),
     refetchInterval: 15_000,
   });
   const data = settings.data;
@@ -80,7 +72,7 @@ function SavingsPage() {
   const query = useQuery({
     queryKey: ["savings-range", userId, companyId, from, to, start],
     queryFn: ({ signal }) => loadReadingRange(companyId, start, to, signal),
-    enabled: !!data?.sites.length,
+    enabled: !!data?.sites.length || !!data?.earliest,
     refetchInterval: 15_000,
   });
   const reports = useMemo(
@@ -105,31 +97,45 @@ function SavingsPage() {
       (requestedMonth === "all" || id.slice(5) === requestedMonth),
   );
   const [pickedYear, pickedMonth] = (available ? month : peak?.month || "").split("-");
-  const matchingReports = reports.filter(r =>
-    (pickedYear === "all" || r.month.slice(0, 4) === pickedYear) &&
-    (pickedMonth === "all" || r.month.slice(5) === pickedMonth)
+  const periods = useMemo(() => {
+    const matches = reports.filter(
+      (r) =>
+        (pickedYear === "all" || r.month.slice(0, 4) === pickedYear) &&
+        (pickedMonth === "all" || r.month.slice(5) === pickedMonth),
+    );
+    if (matches.length) return matches;
+    const fallback =
+      reports.filter((r) => r.month < current && r.total !== null).at(-1) ?? reports.at(-1);
+    return fallback ? [fallback] : [];
+  }, [reports, pickedYear, pickedMonth, current]);
+  const report = periods.at(-1);
+  // A location or article can exist in only part of the selected range.
+  // Build selectors from the reports themselves, including retired items.
+  const sites = new Map(
+    periods.flatMap((p) => p.strom.rows.map(({ site }) => [site.id, site] as const)),
   );
-  const report =
-    matchingReports.at(-1) ??
-    reports.filter((r) => r.month < current && r.total !== null).at(-1) ??
-    reports.at(-1);
-  const metric = data?.metrics.find((m) => m.id === (id || peak?.metricId || "strom")) ?? data?.metrics[0];
-  const site = data?.sites.find((s) => s.id === selected) ?? data?.sites[0];
-  const details = useMemo(
-    () =>
-      data && metric && query.data && (metric.id === "strom" || metric.id === "wasser")
-        ? readingDetails(
-            data.sites,
-            query.data.filter(
-              (r) => r.reading_type === metric.id && savingsDay(new Date(r.recorded_at)) <= today,
-            ),
-            metric,
-            false,
-          )
-        : null,
-    [data, query.data, metric, today],
+  const materials = new Map(
+    periods.flatMap((p) => p.materials.map(({ metric }) => [metric.id, metric] as const)),
   );
-  const material = report?.materials.find((m) => m.metric.id === metric?.id);
+  const requestedMetric = id || peak?.metricId || "strom";
+  const material = materials.get(requestedMetric);
+  const metricId = material?.id ?? (requestedMetric === "wasser" ? "wasser" : "strom");
+  const site = sites.get(selected) ?? sites.values().next().value;
+  const details = useMemo(() => {
+    if (!data || !query.data || !site || (metricId !== "strom" && metricId !== "wasser"))
+      return null;
+    const readings = query.data;
+    return new Map(
+      periods.map((period) => {
+        const { sites } = settingsForMonth(data, period.month);
+        const points = readingsForMonth(data, period.month, readings).filter(
+          (r) => r.reading_type === metricId && savingsDay(new Date(r.recorded_at)) <= today,
+        );
+        const entries = readingDetails(sites, points, period[metricId].metric, false);
+        return [period.month, entries.get(site.id) ?? []] as const;
+      }),
+    );
+  }, [data, query.data, periods, metricId, site, today]);
   return (
     <AppShell>
       <header className="dashboard-header sp-header">
@@ -147,9 +153,9 @@ function SavingsPage() {
               Erneut versuchen
             </Button>
           </div>
-        ) : data && !site ? (
+        ) : data && !data.sites.length && !data.earliest ? (
           <p>Bitte zuerst Standorte anlegen.</p>
-        ) : !data || !report || !site || !metric ? (
+        ) : !data || !report ? (
           <p role="status">Ablesungen werden verglichen …</p>
         ) : (
           <>
@@ -183,61 +189,79 @@ function SavingsPage() {
                   <button
                     type="button"
                     key={t}
-                    aria-pressed={metric.id === t}
+                    aria-pressed={metricId === t}
                     onClick={() => setId(t)}
                   >
                     {t === "strom" ? "Strom" : "Wasser"}
                   </button>
                 ))}
-                {report.materials.length > 0 && (
+                {materials.size > 0 && (
                   <select
                     aria-label="Betriebsmittel"
                     className={material ? "active" : ""}
-                    value={material ? metric.id : ""}
+                    value={material?.id ?? ""}
                     onChange={(event) => setId(event.target.value)}
                   >
                     <option disabled hidden value="">
                       Betriebsmittel
                     </option>
-                    {report.materials.map((m) => (
-                      <option key={m.metric.id} value={m.metric.id}>
-                        Betriebsmittel · {m.metric.label}
+                    {[...materials.values()].map((m) => (
+                      <option key={m.id} value={m.id}>
+                        Betriebsmittel · {m.label}
                       </option>
                     ))}
                   </select>
                 )}
               </div>
-              <PeriodDropdowns periods={reports.map(r => r.month)} allowAll month={pickedMonth || report.month.slice(5)}
-                year={pickedYear || report.month.slice(0, 4)} onChange={(m, y) => setMonth(y + "-" + m)} />
+              <PeriodDropdowns
+                periods={reports.map((r) => r.month)}
+                allowAll
+                month={pickedMonth || report.month.slice(5)}
+                year={pickedYear || report.month.slice(0, 4)}
+                onChange={(m, y) => setMonth(y + "-" + m)}
+              />
               <select
                 aria-label="Standort"
-                value={site.id}
+                value={site?.id ?? ""}
                 onChange={(e) => setSelected(e.target.value)}
               >
-                {data.sites.map((s) => (
+                {[...sites.values()].map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}
                   </option>
                 ))}
               </select>
             </div>
-            {(matchingReports.length ? matchingReports : [report]).map(period => {
-              const item = period.materials.find(m => m.metric.id === metric.id);
+            {periods.map((period) => {
+              const item = period.materials.find((m) => m.metric.id === metricId);
+              if (
+                !site ||
+                !period.strom.rows.some((row) => row.site.id === site.id) ||
+                (material && !item)
+              )
+                return (
+                  <p key={period.month}>
+                    {monthName(period.month)} · Für diese Auswahl liegen keine Daten vor.
+                  </p>
+                );
+              const plan = settingsForMonth(data, period.month).readingPlan;
               return item ? (
                 <MaterialSavings
                   key={period.month}
                   report={item}
                   siteId={site.id}
                   month={period.month}
-                  active={activeMaterials.some((entry) => entry.id === item.metric.id)}
+                  active={plan.materials.some((entry) => entry.id === item.metric.id)}
+                  closed={period.closed}
                 />
               ) : (
                 <SavingsMeter
                   key={period.month}
-                  report={metric.id === "wasser" ? period.wasser : period.strom}
+                  report={metricId === "wasser" ? period.wasser : period.strom}
                   siteId={site.id}
                   month={period.month}
-                  details={details?.get(site.id) ?? []}
+                  details={details?.get(period.month) ?? []}
+                  closed={period.closed}
                 />
               );
             })}
@@ -245,7 +269,7 @@ function SavingsPage() {
         )}
         {data && (
           <div hidden={!material && data.metrics.length > 2} className="sp-list">
-            <h2>Einkauf und Lager · Alle Artikel und Standorte</h2>
+            <h2>Einkauf und Lager · Aktuelle Hinweise für alle Standorte</h2>
             <StockAdvicePanel companyId={companyId} metrics={activeMaterials} />
             <SavingsMeasurePanel
               company={companyId}

@@ -1,11 +1,106 @@
 import { supabase } from "@/integrations/supabase/client";
-import { loadCompanySetup } from "./company-setup";
+import {
+  loadCompanySetup,
+  resolveInitialCompanySetup,
+  type CompanySetupState,
+  type DbCompanySetupRow,
+  type DbBranchRow,
+  type DbMaterialRow,
+} from "./company-setup";
+import type { QueryFunctionContext } from "@tanstack/react-query";
+import type { FrozenMonth } from "./month-archive";
+import { currentHistoryMonth, firstHistoryMonth } from "./history-window";
 import { comparisonRegions } from "./regional-comparison";
 import type { SavingsReading } from "./savings-overview";
-import { capacityBasis, materialBasis, type ComparisonMetric, type Sample } from "./site-comparison";
+import {
+  capacityBasis,
+  materialBasis,
+  type ComparisonMetric,
+  type Sample,
+} from "./site-comparison";
 import { savingsDay, savingsMonthWindow } from "./savings";
 
-export async function loadComparisonSettings(companyId: string, companyName: string) {
+type ArchivedPeriod = {
+  company_id: string;
+  month: string;
+  version: number;
+  legacy: boolean;
+  setup: DbCompanySetupRow | null;
+  materials: DbMaterialRow[];
+  branches: DbBranchRow[];
+  readings: SavingsReading[];
+};
+
+type ArchiveResponse = { current: string; bridgeFrom: string; months: ArchivedPeriod[] };
+
+export function archiveSettings(
+  companyId: string,
+  companyName: string,
+  raw: ArchiveResponse,
+  current: string,
+) {
+  const invalid = new Error("Monatsabschluss konnte nicht geprüft werden. Bitte aktualisieren.");
+  if (
+    !raw ||
+    raw.current !== current ||
+    !Array.isArray(raw.months) ||
+    !/^\d{4}-\d{2}$/.test(raw.bridgeFrom)
+  )
+    throw invalid;
+  const closedMonths: Record<string, FrozenMonth> = {};
+  for (const row of raw.months) {
+    if (
+      row.version !== 1 ||
+      row.company_id !== companyId ||
+      !/^\d{4}-\d{2}$/.test(row.month) ||
+      row.month >= current ||
+      closedMonths[row.month] ||
+      (row.setup && row.setup.company_id !== companyId) ||
+      !Array.isArray(row.readings) ||
+      !Array.isArray(row.branches) ||
+      !Array.isArray(row.materials) ||
+      row.branches.some((b) => b.company_id !== companyId) ||
+      row.materials.some((a) => a.company_id !== companyId)
+    )
+      throw invalid;
+    const siteIds = new Set(row.branches.map((b) => b.id));
+    const boundary = savingsMonthWindow(row.month).to;
+    for (const r of row.readings) {
+      if (!siteIds.has(r.branch_id) || !Number.isFinite(r.value)) throw invalid;
+      const day = savingsDay(new Date(r.recorded_at));
+      if (day >= boundary && !(row.legacy && day === boundary && !r.material_id)) throw invalid;
+    }
+    const archived = resolveInitialCompanySetup(
+      { id: companyId, name: companyName },
+      row.setup,
+      row.branches,
+      row.materials,
+    );
+    closedMonths[row.month] = {
+      settings: comparisonSettings(archived, raw.bridgeFrom),
+      readings: row.readings,
+    };
+  }
+  return { currentMonth: current, closedMonths, bridgeFrom: raw.bridgeFrom };
+}
+
+async function fetchArchive(companyId: string, companyName: string, current: string) {
+  // Generated Supabase types predate this RPC. Validate its tenant, version
+  // and date boundary before any historical rows reach a report.
+  const call = supabase.rpc.bind(supabase) as unknown as (
+    name: "tnc_month_archive",
+    args: { p_company_id: string },
+  ) => PromiseLike<{ data: ArchiveResponse; error: unknown }>;
+  const { data, error } = await call("tnc_month_archive", { p_company_id: companyId });
+  if (error) throw error;
+  return archiveSettings(companyId, companyName, data, current);
+}
+
+export async function loadComparisonSettings(
+  companyId: string,
+  companyName: string,
+  context?: Pick<QueryFunctionContext, "client" | "queryKey">,
+) {
   const [setup, earliest] = await Promise.all([
     loadCompanySetup(companyId, companyName),
     supabase
@@ -16,14 +111,56 @@ export async function loadComparisonSettings(companyId: string, companyName: str
       .limit(1),
   ]);
   if (earliest.error) throw earliest.error;
+  const first = earliest.data[0]?.recorded_at;
+  const firstMonth = first ? savingsDay(new Date(first)).slice(0, 7) : null;
+  const current = currentHistoryMonth();
+  const archive = () => fetchArchive(companyId, companyName, current);
+  // Archive rows are immutable. Reuse them only within the authenticated
+  // user's query cache, scoped by company and Berlin calendar month.
+  const history =
+    firstMonth && firstMonth < current
+      ? await (context
+          ? context.client.fetchQuery({
+              queryKey: ["closed-months", context.queryKey[1], companyId, current],
+              queryFn: archive,
+              staleTime: Infinity,
+            })
+          : archive())
+      : {
+          currentMonth: current,
+          closedMonths: {} as Record<string, FrozenMonth>,
+          bridgeFrom: current,
+        };
+  // A missing archive is not permission to reprice an old period.
+  if (firstMonth && firstMonth < current) {
+    const floor = firstHistoryMonth(current);
+    for (
+      let m = firstMonth < floor ? floor : firstMonth;
+      m < current;
+      m = savingsMonthWindow(m).to.slice(0, 7)
+    ) {
+      if (!history.closedMonths[m]) throw new Error("Monatsabschluss fehlt. Bitte aktualisieren.");
+    }
+  }
+  return { ...comparisonSettings(setup, history.bridgeFrom), ...history, earliest: firstMonth };
+}
+
+function comparisonSettings(setup: CompanySetupState, carryFrom: string) {
   const capacity = capacityBasis(setup.industry, setup.otherCapacityLabel);
   const metrics: ComparisonMetric[] = [
-    { id: "strom", label: "Strom", unit: "kWh", basis: { key: "area", label: "m²" } },
-    { id: "wasser", label: "Wasser", unit: "Liter", basis: capacity },
+    { id: "strom", carryFrom, label: "Strom", unit: "kWh", basis: { key: "area", label: "m²" } },
+    { id: "wasser", carryFrom, label: "Wasser", unit: "Liter", basis: capacity },
   ];
   for (const item of setup.metrics?.items ?? []) {
     if (item.materialId && !metrics.some((m) => m.id === item.materialId))
-      metrics.push({ id: item.materialId, label: item.name, unit: item.unit, basis: materialBasis(item.name, capacity), ...(item.tariff && { tariff: item.tariff }), ...(item.pastPrices && { pastPrices: item.pastPrices }) });
+      metrics.push({
+        id: item.materialId,
+        label: item.name,
+        unit: item.unit,
+        basis: materialBasis(item.name, capacity),
+        ...(item.tariff && { tariff: item.tariff }),
+        ...(item.pastPrices && { pastPrices: item.pastPrices }),
+      });
   }
   // Historical comparisons keep retired articles. Only active ones are due each week.
   const activeIds = new Set(
@@ -31,7 +168,6 @@ export async function loadComparisonSettings(companyId: string, companyName: str
       .filter((item) => item.active && setup.metrics?.groups[item.group] && item.materialId)
       .map((item) => item.materialId),
   );
-  const first = earliest.data[0]?.recorded_at;
   const sites = setup.branches.filter((site) => site.persisted);
   return {
     readingPlan: {
@@ -44,7 +180,6 @@ export async function loadComparisonSettings(companyId: string, companyName: str
     sites,
     regions: comparisonRegions(setup.regions, sites),
     metrics,
-    earliest: first ? savingsDay(new Date(first)).slice(0, 7) : null,
   };
 }
 

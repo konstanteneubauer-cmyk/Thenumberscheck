@@ -1,7 +1,6 @@
 import { parseReadingValue, validateReadingAmount } from "./reading-value";
 import { latestReceived } from "./live-reading";
-import { historyStartIso } from "./history-window";
-import { localDateTimeValue, readingInstant, readingTime, type Occurrence } from "./reading-time";
+import { readingInstant, readingTime, type Occurrence } from "./reading-time";
 export { localDateTimeValue } from "./reading-time";
 import { z } from "zod";
 import {
@@ -216,5 +215,5 @@ export async function saveReaderReading(
 }
 
 export function earliestReadingTime(current: string): string {
-  return localDateTimeValue(new Date(historyStartIso(current)));
+  return current + "-01T00:00";
 }

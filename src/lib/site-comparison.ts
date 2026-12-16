@@ -14,6 +14,8 @@ export type Sample = {
 };
 export type Basis = { key: string; label: string };
 export type ComparisonMetric = {
+  // The first day cannot close a month that was already sealed at midnight.
+  carryFrom?: string;
   pastPrices?: Record<string, Tariff>;
   tariff?: Tariff;
   id: string;
@@ -232,8 +234,7 @@ function meterPeriod(
   // day too: a lower or conflicting reading casts doubt on that balance.
   const last = points.find((p) => p.day === closingDay) ?? points.at(-1);
   if (!first || !last) return { measured: null, reason: "Ablesungen fehlen" };
-  // A reading on day one opens the month but must still be plausible relative
-  // to the preceding meter balance. Never include that extra interval in usage.
+  // Validate preceding checkpoints without charging the same interval twice.
   let previous: DatedSample | undefined;
   for (const p of [...previousBalances, ...points]) {
     if (
@@ -289,7 +290,11 @@ function commonBalances(points: DatedSample[]) {
 // of the month boundary from the same real checkpoints, latest first.
 // Never move a site away from a later shared closing or turn the month's
 // first reading into its only closing just because a peer stopped reporting.
-function sharedBoundary(groups: Map<string, DatedSample[]>, boundary: string, stock: boolean) {
+function sharedBoundary(
+  groups: Map<string, DatedSample[]>,
+  boundary: string,
+  useLastBalance: boolean,
+) {
   const priorMonth = monthDay(boundary.slice(0, 7), -1, 1);
   const balances = new Map<string, DatedSample[]>();
   const first = new Map<string, DatedSample>();
@@ -313,9 +318,8 @@ function sharedBoundary(groups: Map<string, DatedSample[]>, boundary: string, st
     const prior = commonBalances(candidates);
     if (prior.size < 2) continue;
     for (const id of prior.keys()) resolved.add(id);
-    // A synchronized first-of-month reading always closes the previous
-    // meter month. Stock counts belong to the day they were recorded.
-    if (!stock) {
+    // Only legacy meter periods may share a synchronized first-of-month reading.
+    if (!useLastBalance) {
       const next = [...prior.keys()].flatMap((id) => first.get(id) ?? []);
       if (commonBalances(next).size === prior.size) continue;
     }
@@ -324,8 +328,8 @@ function sharedBoundary(groups: Map<string, DatedSample[]>, boundary: string, st
   return ends;
 }
 
-// A meter reading on the first closes the preceding month. Without that
-// reading, bridge to the previous month only. A more distant balance
+// Imported periods can share a day-one closing. After cutover, the prior
+// month's final checkpoint always opens this month. A more distant balance
 // can reveal a rollback but must never add multiple months of consumption.
 // A stock count is an end balance, so the prior balance opens the next period.
 function measuredPeriod(
@@ -344,9 +348,10 @@ function measuredPeriod(
   // so an intermediate drop, delivery or conflict still invalidates it.
   const priorBalances =
     prior && points.length ? ordered.filter((p) => p.time >= prior.time && p.day < from) : [];
+  const carry = !!metric.carryFrom && from.slice(0, 7) >= metric.carryFrom;
   const validateOpening =
     !stock &&
-    ((!opening && points[0]?.day === from) ||
+    ((!opening && points[0]?.day === from && !carry) ||
       (prior && prior.day < monthDay(from.slice(0, 7), -1, 1)));
   if (!validateOpening && (!stock || prior?.sample.unit === metric.unit)) {
     points.unshift(...priorBalances);
@@ -356,10 +361,12 @@ function measuredPeriod(
   const beforeOpening =
     !stock && points.length ? ordered.filter((p) => p.time < points[0]!.time).at(-1) : undefined;
   const checks = beforeOpening ? ordered.filter((p) => p.time === beforeOpening.time) : [];
-  if (!stock && points.length) points.push(...ordered.filter((p) => p.day === to));
+  if (!stock && points.length && (!metric.carryFrom || to.slice(0, 7) < metric.carryFrom))
+    points.push(...ordered.filter((p) => p.day === to));
   function measure(window: DatedSample[]) {
     const whole =
-      (window[0]?.day === from || (stock && window[0]?.day === monthDay(from.slice(0, 7), 0, 0))) &&
+      (window[0]?.day === from ||
+        ((stock || carry) && window[0]?.day === monthDay(from.slice(0, 7), 0, 0))) &&
       (window.at(-1)?.day === to || window.at(-1)?.day === lastDay);
     return stock
       ? stockPeriod(window, metric.unit, whole)
@@ -431,8 +438,13 @@ export function compareSites(
         openingPeers.set(site.id, eligible.get(site.id) ?? groups.get(site.id)!.sort(byTime));
     }
   }
-  const opening = sharedBoundary(openingPeers, from, stock);
-  const closing = sharedBoundary(eligible, to, stock);
+  const carry = !!metric.carryFrom && month >= metric.carryFrom;
+  const opening = sharedBoundary(openingPeers, from, stock || carry);
+  const closing = sharedBoundary(
+    eligible,
+    to,
+    stock || (!!metric.carryFrom && to.slice(0, 7) >= metric.carryFrom),
+  );
   const rows: SiteResult[] = series.map(({ site, size, validSize, points }) => {
     const { measured, original, reason } = measuredPeriod(
       points,
@@ -524,7 +536,7 @@ export function compareSites(
               from: opening.day,
               to: point.day,
               whole:
-                (opening.day === from || (stock && opening.day === previousLast)) &&
+                (opening.day === from || ((stock || carry) && opening.day === previousLast)) &&
                 (point.day === lastDay || point.day === to),
               amount: stock
                 ? decimalSum([opening.sample.value, -point.sample.value])

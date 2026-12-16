@@ -512,20 +512,53 @@ it("reports a delivery as indeterminate usage in the panel and in its calculatio
     expect(hint(index)).toContain("Verbrauch ohne Zugangsmenge nicht bestimmbar");
 });
 
-it("explains why changing a current rate also revalues a past month", () => {
+it("keeps the previous tariff in the total and its hint when the current rate changes", () => {
   const readings = series("strom", [1000, 1000], [3000, 2000]);
-  const valuedAt = (standard: string) =>
-    savingsReports(
-      { ...settings, prices: { strom: { standard, branches: {} } } },
-      readings,
-      [month],
-      "2026-12-15",
-    );
-  const revised = valuedAt("0,39");
-  expect(valuedAt("0,24")[0]!.strom.total).toBe(240);
-  expect(revised[0]!.strom.total).toBe(390);
+  const archived = {
+    settings: {
+      ...settings,
+      prices: { strom: { standard: "0,24", branches: {} } },
+      regions: [],
+      readingPlan: { weekday: 1, strom: true, wasser: true, materials: [soap] },
+    },
+    readings,
+  };
+  const revised = savingsReports(
+    { ...settings, currentMonth: "2026-12", closedMonths: { [month]: archived } },
+    [],
+    [month],
+    "2026-12-15",
+  );
+  expect(revised[0]!.strom.total).toBe(240);
+  expect(revised[0]!.strom.rows[0]!.rate).toBe(0.24);
   total(revised);
-  expect(screen.getByText(/frühere Monate.*aktuell hinterlegten Preise/)).toBeVisible();
+  expect(screen.getByText(/beim Monatsabschluss gespeicherten Preise und Einheiten/)).toBeVisible();
+  fireEvent.focus(document.querySelector(".sp-total > div:last-child .sp-value")!);
+  expect(screen.getByRole("tooltip")).toHaveTextContent("240,00 € ÷ 1 × 12");
+});
+
+it("does not fill a closed month's missing price with today's tariff", () => {
+  const snapshot = {
+    settings: {
+      sites,
+      metrics: [power, water],
+      regions: [],
+      readingPlan: { weekday: 1, strom: true, wasser: true, materials: [] },
+    },
+    readings: series("strom", [1000, 1000], [3000, 2000]),
+  };
+  const [closed] = savingsReports(
+    { ...settings, currentMonth: "2026-12", closedMonths: { [month]: snapshot } },
+    [],
+    [month],
+    "2026-12-15",
+  );
+  expect(closed!.total).toBeNull();
+  expect(closed!.strom.missingPrice).toBe(true);
+  render(
+    <SavingsMeter report={closed!.strom} siteId="Innenstadt" month={month} details={[]} closed />,
+  );
+  expect(hint(3)).toContain("Beim Monatsabschluss war kein Preis hinterlegt.");
 });
 
 it("never displays a positive normalized meter gap or small volume as zero", () => {
