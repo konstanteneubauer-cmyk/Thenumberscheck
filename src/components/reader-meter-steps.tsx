@@ -106,10 +106,13 @@ export function PhotoSuggestion({
           <Button
             type="button"
             variant="gold"
-            className="min-h-11 whitespace-normal"
+            className="reader-photo-action flex-wrap gap-y-0.5"
             onClick={() => onAccept(current.value!)}
           >
-            {current.value} {type === "strom" ? "kWh" : "m³"} übernehmen
+            <span className="reader-photo-value">
+              {current.value} {type === "strom" ? "kWh" : "m³"}
+            </span>{" "}
+            übernehmen
           </Button>
         </>
       ) : current?.failed ? (
@@ -122,8 +125,8 @@ export function PhotoSuggestion({
       ) : (
         <Button
           type="button"
-          variant="outline"
-          className="min-h-11"
+          variant="gold"
+          className="reader-photo-action"
           disabled={!!current}
           onClick={() => setScan({ file })}
         >

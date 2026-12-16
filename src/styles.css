@@ -1222,6 +1222,13 @@
 .reader-meter-step span { flex-shrink:0; display:grid; place-items:center; height:29px; width:29px; background:var(--primary); color:var(--primary-foreground); border-radius:50%; font:700 16px var(--font-sans); }
 .reader-meter-step small { color:var(--muted-foreground); font:400 14px var(--font-sans); }
 .reader-photo-step, .reader-meter .report-notes { padding-bottom:18px; border-bottom:1px solid var(--border); }
+.reader-photo-action {
+  width:100%; min-width:0; height:auto; min-height:3.5rem; padding:.625rem .75rem;
+  font-size:clamp(1.25rem,5cqi,1.5rem); line-height:1.25; text-align:center;
+  white-space:normal; overflow-wrap:anywhere;
+}
+.reader-photo-action svg { width:1.1em; height:1.1em; }
+.reader-photo-value { font-size:clamp(1.5rem,6cqi,1.75rem); font-variant-numeric:tabular-nums; }
 .reader-meter .report-notes { margin:12px 0; }
 .reader-meter .report-notes textarea { min-height:54px; }
 .reader-meter .setup-field { min-width:0; }
