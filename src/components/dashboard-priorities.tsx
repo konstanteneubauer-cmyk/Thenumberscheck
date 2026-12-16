@@ -12,6 +12,7 @@ import { weeklyReadings } from "@/lib/weekly-readings";
 import { Button } from "./ui/button";
 import { euro, dateLabel } from "./savings-ui";
 import { loadComparisonSettings, loadReadingRange } from "@/lib/site-comparison-data";
+import { readingsForMonth, settingsForMonth } from "@/lib/month-archive";
 import { latestStock } from "@/lib/latest-stock";
 import { coverageLabel, reviewDays, transferOptions } from "@/lib/stock-advice";
 import { countedUnit } from "@/lib/material-unit";
@@ -134,15 +135,14 @@ export function DashboardPriorities({
   const previousMonth = monthDay(month, -1, 1).slice(0, 7);
   useReadingRefresh(userId, companyId);
   const settings = useQuery({
-    queryKey: ["comparison-settings", userId, companyId],
-    queryFn: () => loadComparisonSettings(companyId, companyName),
+    queryKey: ["comparison-settings", userId, companyId, month],
+    queryFn: (context) => loadComparisonSettings(companyId, companyName, context),
     refetchInterval: 60000,
   });
   const data = settings.data;
   const sites = data?.sites ?? [];
   const site = sites.find((s) => s.id === picked) ?? sites[0];
   const materials = data?.readingPlan.materials ?? [];
-  const activeMaterials = new Set(materials.map((m) => m.id));
   const readings = useQuery({
     queryKey: [
       "dashboard-priorities",
@@ -199,20 +199,40 @@ export function DashboardPriorities({
     ? savingsReports(data, snapshot.points, [month, previousMonth], today)
     : [];
   const candidates: Priority[] = [];
-  const ownPoints = (snapshot?.points ?? []).filter((p) => {
-    if (p.branch_id !== site.id) return false;
-    const time = new Date(p.recorded_at);
-    return Number.isFinite(time.getTime()) && savingsDay(time) <= today;
+  // Keep the live weekly status independent of last month's prices, units,
+  // comparison sites and readings. A new count cannot cancel an old finding.
+  const periods = reports.flatMap((report) => {
+    const period = settingsForMonth(data, report.month);
+    const location = period.sites.find((entry) => entry.id === site.id);
+    if (!location) return [];
+    const points = readingsForMonth(data, report.month, snapshot?.points ?? []);
+    const ownPoints = points.filter((p) => {
+      if (p.branch_id !== site.id) return false;
+      const time = new Date(p.recorded_at);
+      return Number.isFinite(time.getTime()) && savingsDay(time) <= today;
+    });
+    const frozen = !!data.closedMonths?.[report.month];
+    const periodIssues = frozen
+      ? weeklyReadings(
+          [location],
+          period.readingPlan,
+          { points: ownPoints, stocks: new Map() },
+          monthDay(report.month, 1, 0),
+        ).rows[0]?.issues
+      : issues;
+    const activeMaterials = new Set(period.readingPlan.materials.map((item) => item.id));
+    return [{ report, location, periodIssues, activeMaterials, ownPoints, frozen }];
   });
 
   // One check per site, month and metric even when both comparisons raise an alert.
-  for (const report of reports) {
+  for (const { report, location, periodIssues, activeMaterials, ownPoints } of periods) {
     const prior = report.month === previousMonth;
     for (const id of ["strom", "wasser"] as const) {
       const meter = report[id];
       const row = meter.rows.find((entry) => entry.site.id === site.id);
       if (!row) continue;
-      const problems = issues?.[id].filter((issue) => issue.day.startsWith(report.month)) ?? [];
+      const problems =
+        periodIssues?.[id].filter((issue) => issue.day.startsWith(report.month)) ?? [];
       const problem = problems.at(-1);
       if (problem) {
         const conflict = problem.kind === "conflict";
@@ -228,7 +248,7 @@ export function DashboardPriorities({
           key: "usage:" + id + ":" + site.id + ":" + report.month,
           title: meter.metric.label + "zähler prüfen",
           detail:
-            `${site.name} · ${dateLabel(problem.day)}, ${time} Uhr` +
+            `${location.name} · ${dateLabel(problem.day)}, ${time} Uhr` +
             (problems.length > 1 ? " · " + problems.length + " Auffälligkeiten im Monat" : ""),
           amount: null,
           fallback: values.join(conflict ? " und " : " → ") + " " + meterUnit[id],
@@ -239,7 +259,7 @@ export function DashboardPriorities({
         });
         continue;
       }
-      const warning = localWarning(site, meter.metric, ownPoints, report.month);
+      const warning = localWarning(location, meter.metric, ownPoints, report.month);
       const priced = row.saving !== null && row.saving > 0;
       const missingPrice = row.rate === null && (row.excess ?? 0) > 1e-9;
       const flagged = row.flaggedDifference !== null || missingPrice;
@@ -254,7 +274,7 @@ export function DashboardPriorities({
         key: "usage:" + id + ":" + site.id + ":" + report.month,
         title: meter.metric.label + "verbrauch prüfen",
         detail: [
-          site.name,
+          location.name,
           periodLabel(report.month, row.measured),
           comparison,
           warning,
@@ -280,12 +300,12 @@ export function DashboardPriorities({
     for (const article of report.materials) {
       if (
         !activeMaterials.has(article.metric.id) ||
-        issues?.stocks.get(article.metric.id)?.startsWith(report.month)
+        periodIssues?.stocks.get(article.metric.id)?.startsWith(report.month)
       )
         continue;
       const row = article.rows.find((entry) => entry.site.id === site.id);
       if (!row) continue;
-      const warning = localWarning(site, article.metric, ownPoints, report.month);
+      const warning = localWarning(location, article.metric, ownPoints, report.month);
       const priced = row.consumption !== null && row.consumption > 0;
       const missingPrice = row.rate === null && (row.excess ?? 0) > 1e-9;
       const flagged = row.flaggedDifference !== null || missingPrice || priced;
@@ -297,7 +317,7 @@ export function DashboardPriorities({
       candidates.push({
         key: "usage:" + article.metric.id + ":" + site.id + ":" + report.month,
         title: article.metric.label + " · Verbrauch prüfen",
-        detail: [site.name, periodLabel(report.month, row.measured), comparison, warning]
+        detail: [location.name, periodLabel(report.month, row.measured), comparison, warning]
           .filter(Boolean)
           .join(" · "),
         amount: priced ? row.consumption : null,
@@ -394,27 +414,29 @@ export function DashboardPriorities({
 
   // Keep the purchase estimate for each measured month, just like usage.
   // Show an unpriced recommendation only once, if neither month has a quantity.
-  const offers = reports.flatMap((report) =>
+  const offers = periods.flatMap(({ report, location, activeMaterials, periodIssues, frozen }) =>
     report.materials.flatMap(({ metric, rows }) => {
       if (
         !activeMaterials.has(metric.id) ||
-        snapshot?.stocks.get(site.id)?.get(metric.id)?.reading === null ||
-        issues?.stocks.get(metric.id)?.startsWith(report.month)
+        (!frozen && snapshot?.stocks.get(site.id)?.get(metric.id)?.reading === null) ||
+        periodIssues?.stocks.get(metric.id)?.startsWith(report.month)
       )
         return [];
       const row = rows.find((entry) => entry.site.id === site.id);
       if (
         !row?.best ||
+        row.conflict ||
         row.rate === null ||
         row.delta === null ||
         row.delta <= 0 ||
-        countedUnit(1, row.unit) !== countedUnit(1, metric.unit)
+        (!frozen && countedUnit(1, row.unit) !== countedUnit(1, metric.unit))
       )
         return [];
       return [
         {
           metric,
           unit: row.unit,
+          location,
           own: row.rate,
           other: row.best.site,
           price: row.best.rate,
@@ -443,7 +465,7 @@ export function DashboardPriorities({
       key: "purchase:" + offer.metric.id + ":" + site.id + ":" + offer.target.monat,
       title: offer.metric.label + " günstiger einkaufen",
       detail:
-        site.name +
+        offer.location.name +
         " · " +
         periodLabel(offer.target.monat, offer.period) +
         " · Konditionen von " +
@@ -573,12 +595,18 @@ export function DashboardPriorities({
                 <ComparisonRow
                   target={purchase.target}
                   title={"Preis " + purchase.metric.label}
-                  site={site.name}
+                  site={purchase.location.name}
                   value={unitPrice(purchase.own) + " netto"}
                   peer={purchase.other.name}
                   peerValue={unitPrice(purchase.price) + " netto"}
                   note={
-                    unitPrice(purchase.delta) + " je " + countedUnit(1, purchase.unit) + " möglich"
+                    (purchase.target.monat === month
+                      ? ""
+                      : monthName(purchase.target.monat) + " · ") +
+                    unitPrice(purchase.delta) +
+                    " je " +
+                    countedUnit(1, purchase.unit) +
+                    " möglich"
                   }
                 />
               )}

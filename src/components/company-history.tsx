@@ -1,6 +1,12 @@
 import { clearSaveNotice, showSaved } from "@/lib/save-notice";
 import "./savings.css";
-import { captureMinute, readingInstant, readingTime, type Occurrence } from "@/lib/reading-time";
+import {
+  captureMinute,
+  monthClosed,
+  readingInstant,
+  readingTime,
+  type Occurrence,
+} from "@/lib/reading-time";
 import { ReadingOccurrence } from "./reading-occurrence";
 import { Calendar } from "lucide-react";
 import { PeriodDropdowns } from "./period-dropdowns";
@@ -208,6 +214,7 @@ export function CompanyHistory({
                   reading={reading}
                   branch={site.id}
                   earliest={earliest}
+                  editable={period === current}
                   delta={delta}
                   conflict={conflict(reading)}
                   onChanged={() => {
@@ -236,6 +243,7 @@ function HistoryEntry({
   reading,
   branch,
   earliest,
+  editable,
   delta,
   conflict,
   onChanged,
@@ -245,11 +253,15 @@ function HistoryEntry({
   reading: SiteReading;
   branch: string;
   earliest: string;
+  editable: boolean;
   delta: number | null;
   conflict: boolean;
   onChanged: () => void;
 }) {
-  const draft = useSyncExternalStore(edits.subscribe, () => edits.get(reading.id));
+  const stored = useSyncExternalStore(edits.subscribe, () => edits.get(reading.id));
+  // After rollover a pending write may still be verified, but a stale draft
+  // must no longer expose a save or delete action.
+  const draft = editable || stored?.pending || stored?.busy ? stored : undefined;
   const [photo, setPhoto] = useState("");
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoError, setPhotoError] = useState("");
@@ -309,7 +321,7 @@ function HistoryEntry({
   }
   const needsConfirmation = Boolean(resetKey && resetKey !== draft?.resetAcknowledgement);
   function start(next: "edit" | "delete") {
-    if (edits.get(reading.id)) return;
+    if (!editable || edits.get(reading.id)) return;
     const capture = captureMinute(new Date(reading.recorded_at));
     edits.set(reading.id, {
       original: reading,
@@ -428,12 +440,16 @@ function HistoryEntry({
           <Button variant="outline" disabled={!reading.photo_path || busy} onClick={showPhoto}>
             {reading.photo_path ? "Foto ansehen" : "Kein Foto vorhanden"}
           </Button>
-          <Button variant="outline" onClick={() => start("edit")}>
-            Bearbeiten
-          </Button>
-          <Button variant="outline" onClick={() => start("delete")}>
-            Ablesung löschen
-          </Button>
+          {editable && (
+            <>
+              <Button variant="outline" onClick={() => start("edit")}>
+                Bearbeiten
+              </Button>
+              <Button variant="outline" onClick={() => start("delete")}>
+                Ablesung löschen
+              </Button>
+            </>
+          )}
         </div>
       )}
       {action === "edit" && (
@@ -521,6 +537,7 @@ function HistoryEntry({
         />
       )}
       {action === "delete" && <p className="mt-3">Diese Ablesung wirklich löschen?</p>}
+      {stored && !draft && <p role="status">{monthClosed}</p>}
       {error && <p role="alert">{error}</p>}
       {action && (
         <div className="header-actions flex-wrap mt-3">

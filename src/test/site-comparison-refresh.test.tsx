@@ -28,9 +28,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("updates the open comparison and its open details after a remote correction without interaction", async () => {
+it("keeps the archived price and closing while refreshing the live reading sharing its ID", async () => {
   // The tooltip measures its anchor in browsers; jsdom has no layout engine.
-  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-12-03T08:00:00Z"));
   const sites = [
@@ -38,31 +45,45 @@ it("updates the open comparison and its open details after a remote correction w
     { id: "b", name: "B", area: "100", counts: {} },
     { id: "c", name: "C", area: "200", counts: {} },
   ];
-  loadComparisonSettings.mockResolvedValue({
+  const original = {
     sites,
     prices: { strom: { standard: "0,39", branches: { b: "0,24" } } },
     earliest: "2026-11",
     metrics: [{ id: "strom", label: "Strom", unit: "kWh", basis: { key: "area", label: "m²" } }],
-  });
+  };
   let consumption = 1400;
-  loadComparisonReadings.mockImplementation(async (_company, month) =>
+  const samples = (month: string) =>
     sites.flatMap((s, i) => {
-      // The corrected Dec 1 reading closes November and opens December.
+      // A legacy closing reading on Dec 1 was captured at import.
       const closing = [1000, consumption, 1600][i]!;
       const entries = [
         ["2026-11-05", 0],
         ["2026-11-26", 700],
         ["2026-12-01", closing],
-        ["2026-12-03", closing + 160],
+        ["2026-12-03", closing + (consumption === 1400 ? 160 : [1000, 800, 1600][i]!)],
       ] as const;
       return entries.flatMap(([day, value]) => {
         if (!day.startsWith(month) && !(month === "2026-11" && day === "2026-12-01")) return [];
         return [
-          { id: s.id + day, branch_id: s.id, value, unit: "kWh", recorded_at: day + "T08:00:00Z" },
+          {
+            id: s.id + day,
+            branch_id: s.id,
+            value,
+            unit: "kWh",
+            recorded_at: day + "T08:00:00Z",
+            reading_type: "strom",
+            material_id: null,
+          },
         ];
       });
-    }),
-  );
+    });
+  const closedMonths = { "2026-11": { settings: original, readings: samples("2026-11") } };
+  loadComparisonSettings.mockResolvedValue({
+    ...original,
+    closedMonths,
+    prices: { strom: { standard: "0,39", branches: {} } },
+  });
+  loadComparisonReadings.mockImplementation(async (_company, month) => samples(month));
   const Page = Route.options.component!;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -79,7 +100,9 @@ it("updates the open comparison and its open details after a remote correction w
   const tip = document.querySelector('[role="tooltip"]')!;
   expect(tip).toHaveTextContent("November");
   expect(tip).toHaveTextContent("1.400 kWh ÷ 100 m² = 14 kWh pro m²");
-  expect(tip).toHaveTextContent("(1.400 + 1.000 + 1.600) kWh ÷ 400 m² Gesamtfläche = 10 kWh pro m²");
+  expect(tip).toHaveTextContent(
+    "(1.400 + 1.000 + 1.600) kWh ÷ 400 m² Gesamtfläche = 10 kWh pro m²",
+  );
   expect(tip).toHaveTextContent("14 ÷ ((1.400 + 1.000 + 1.600) ÷ 400) × 100 % ≈ 140 %");
   expect(tip).toHaveTextContent("140 % − 100 % = +40 %");
   fireEvent.blur(deviation);
@@ -97,26 +120,26 @@ it("updates the open comparison and its open details after a remote correction w
     within(table)
       .getAllByRole("columnheader")
       .map((th) => th.textContent),
-  ).toEqual([
-    "Datum",
-    "Uhrzeit",
-    "Stand",
-    "Einheit",
-    "Verbrauch zur letzten Ablesung",
-  ]);
+  ).toEqual(["Datum", "Uhrzeit", "Stand", "Einheit", "Verbrauch zur letzten Ablesung"]);
   expect(within(december).getByText("1.400")).toBeTruthy();
   expect(table).toHaveTextContent("144,00 €");
   const excess = within(table).getByText("144,00 €").parentElement!;
   fireEvent.focus(excess);
   expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("Verbrauch B");
-  expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("Verbrauch C · auf 100 m² umgerechnet");
-  expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("1.400 kWh − 800 kWh ≈ 600 kWh");
+  expect(document.querySelector('[role="tooltip"]')).toHaveTextContent(
+    "Verbrauch C · auf 100 m² umgerechnet",
+  );
+  expect(document.querySelector('[role="tooltip"]')).toHaveTextContent(
+    "1.400 kWh − 800 kWh ≈ 600 kWh",
+  );
   fireEvent.blur(excess);
   expect(table).toHaveTextContent("Stromverbrauch B");
   expect(table).toHaveTextContent("Niedrigster Verbrauch pro m²: C mit 8,00 kWh pro m²");
   const best = within(table).getByText("14,00 kWh pro m²");
   fireEvent.focus(best);
-  expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("1.600 kWh ÷ 200 m² ≈ 8 kWh/m²");
+  expect(document.querySelector('[role="tooltip"]')).toHaveTextContent(
+    "1.600 kWh ÷ 200 m² ≈ 8 kWh/m²",
+  );
   expect(document.querySelector('[role="tooltip"]')).not.toHaveTextContent("%");
   fireEvent.blur(best);
   expect(within(table).queryByText("Mehrkosten pro Jahr")).toBeNull();
@@ -125,9 +148,15 @@ it("updates the open comparison and its open details after a remote correction w
   const comparison = within(december).getByText("100 % höherer Verbrauch");
   fireEvent.focus(comparison);
   expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("100 % mehr pro m²");
-  expect(Array.from(document.querySelectorAll('[role="tooltip"] section b'), (node) => node.textContent)).toEqual(["Verbrauch B pro m²", "Verbrauch C pro m²"]);
-  expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("160 kWh ÷ 100 m² ≈ 1,6 kWh/m²");
-  expect(document.querySelector('[role="tooltip"]')).toHaveTextContent("160 kWh ÷ 200 m² ≈ 0,8 kWh/m²");
+  expect(
+    Array.from(document.querySelectorAll('[role="tooltip"] section b'), (node) => node.textContent),
+  ).toEqual(["Verbrauch B pro m²", "Verbrauch C pro m²"]);
+  expect(document.querySelector('[role="tooltip"]')).toHaveTextContent(
+    "160 kWh ÷ 100 m² ≈ 1,6 kWh/m²",
+  );
+  expect(document.querySelector('[role="tooltip"]')).toHaveTextContent(
+    "160 kWh ÷ 200 m² ≈ 0,8 kWh/m²",
+  );
   fireEvent.blur(comparison);
   consumption = 800;
   await act(async () => {
@@ -137,8 +166,11 @@ it("updates the open comparison and its open details after a remote correction w
   expect(within(a).getByText("+17,6 %", { normalizer: (t) => t.replace(/\s/g, " ") })).toBeTruthy();
   expect(b.open).toBe(true);
   expect(within(december).getByText("800")).toBeTruthy();
-  expect(table).toHaveTextContent("0,00 €");
-  expect(table).toHaveTextContent("gleichauf mit C");
+  expect(december).toHaveTextContent("0,00 €");
+  expect(december).toHaveTextContent("gleichauf mit C");
+  expect(table).toHaveTextContent("144,00 €");
+  expect(table).toHaveTextContent("75 % höherer Verbrauch");
+  expect(deviation).toHaveTextContent("+40 %");
   expect(loadComparisonReadings.mock.calls.length).toBeGreaterThan(1);
   HTMLElement.prototype.scrollIntoView ??= () => {};
   const page = within(document.body);
@@ -161,7 +193,14 @@ it("updates the open comparison and its open details after a remote correction w
 });
 
 it("adds an optional region picker and keeps the original site comparison as the default", async () => {
-  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
   HTMLElement.prototype.scrollIntoView ??= () => {};
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-12-15T08:00:00Z"));
@@ -176,35 +215,58 @@ it("adds an optional region picker and keeps the original site comparison as the
     prices: { strom: { standard: "0,39", branches: {} } },
     regions: sites.map((site, i) => ({ name: "Harz " + (i + 1), sites: [site] })),
   };
-  loadComparisonSettings.mockResolvedValue(settings);
   let high = 200;
-  loadComparisonReadings.mockImplementation(async (_company, month) =>
-    sites.flatMap((site, i) => [0, i ? 100 : high].map((value, j) => ({
-      id: month + site.id + j,
-      branch_id: site.id,
-      value,
-      unit: "kWh",
-      recorded_at: month + (j ? "-12" : "-01") + "T06:00:00Z",
-    }))),
-  );
+  const samples = (month: string) =>
+    sites.flatMap((site, i) =>
+      [0, i ? 100 : month === "2026-11" ? 200 : high].map((value, j) => ({
+        id: month + site.id + j,
+        branch_id: site.id,
+        value: value + (month === "2026-11" ? 0 : i ? 100 : 200),
+        unit: "kWh",
+        recorded_at: month + (j ? "-12" : "-01") + "T06:00:00Z",
+        reading_type: "strom",
+        material_id: null,
+      })),
+    );
+  const frozen = { settings, readings: samples("2026-11") };
+  loadComparisonSettings.mockResolvedValue({ ...settings, closedMonths: { "2026-11": frozen } });
+  loadComparisonReadings.mockImplementation(async (_company, month) => samples(month));
   const Page = Route.options.component!;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const page = render(<QueryClientProvider client={client}><Page /></QueryClientProvider>);
-  const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  const page = render(
+    <QueryClientProvider client={client}>
+      <Page />
+    </QueryClientProvider>,
+  );
+  const advance = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
   await advance(100);
   expect(document.querySelectorAll(".site-history-card")).toHaveLength(2);
   expect(page.getByRole("combobox", { name: "Monat" })).toHaveTextContent("Alle Monate");
-  const open = () => fireEvent.keyDown(page.getByRole("combobox", { name: "Alle Regionen" }), { key: "Enter" });
+  const open = () =>
+    fireEvent.keyDown(page.getByRole("combobox", { name: "Alle Regionen" }), { key: "Enter" });
   open();
   fireEvent.click(page.getByRole("option", { name: /Alle Regionen/ }));
   expect(page.getByRole("combobox", { name: "Monat" })).toHaveTextContent("November");
   expect(page.getByRole("complementary")).toHaveTextContent("39,00 €");
   high = 300;
+  loadComparisonSettings.mockResolvedValue({
+    ...settings,
+    regions: settings.regions.map((r) => ({ ...r, name: "Neu " + r.name })),
+    closedMonths: { "2026-11": frozen },
+  });
   await advance(15_100);
-  expect(page.getByRole("complementary")).toHaveTextContent("78,00 €");
+  expect(page.getByRole("complementary")).toHaveTextContent("39,00 €");
   open();
   fireEvent.click(page.getByRole("option", { name: /Harz 2/ }));
   expect(page.getByRole("table", { name: "Verbrauch in Harz 2" })).toHaveTextContent("West");
+  fireEvent.keyDown(page.getByRole("combobox", { name: "Monat" }), { key: "Enter" });
+  fireEvent.click(page.getByRole("option", { name: "Dezember" }));
+  await advance(100);
+  expect(page.getByRole("complementary")).toHaveTextContent("Neu Harz 1");
+  expect(page.getByRole("complementary")).toHaveTextContent("78,00 €");
   fireEvent.click(page.getByRole("button", { name: "Alle Standorte" }));
   await advance(100);
   expect(page.getByRole("combobox", { name: "Monat" })).toHaveTextContent("Alle Monate");
@@ -261,7 +323,9 @@ it("retains the first month's opening reading without offering a fifteenth calen
   expect(updated.querySelectorAll("caption")).toHaveLength(14);
   expect(updated).not.toHaveTextContent("November 2025");
   expect(updated).toHaveTextContent("Januar 2027");
-  expect(within(updated).getByRole("table", { name: "Dezember 2025" })).toHaveTextContent("140 kWh");
+  expect(within(updated).getByRole("table", { name: "Dezember 2025" })).toHaveTextContent(
+    "140 kWh",
+  );
   client.clear();
 });
 
@@ -348,5 +412,185 @@ it("shows a real litre of water and never labels a small nonzero deviation as ze
   expect(page.container.querySelector("#vergleich-b .site-history-months")).toHaveTextContent(
     "-0,001 %",
   );
+  client.clear();
+});
+
+it("freezes material units, prices, capacity and regions even after the article is retired", async () => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  HTMLElement.prototype.scrollIntoView ??= () => {};
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-15T08:00:00Z"));
+  const sites = ["Innenstadt", "West", "Nord"].map((name) => ({
+    id: name,
+    name,
+    area: "100",
+    counts: { seats: "20" },
+  }));
+  const soap = {
+    id: "soap",
+    label: "Handseife",
+    unit: "Flaschen",
+    tariff: { standard: "5", branches: { Innenstadt: "7" } },
+    basis: { key: "seats", label: "Sitzplatz" },
+  };
+  const power = { id: "strom", label: "Strom", unit: "kWh", basis: { key: "area", label: "m²" } };
+  const original = {
+    sites,
+    metrics: [power, soap],
+    readingPlan: { materials: [soap] },
+    regions: sites.map((site, i) => ({ name: "Harz " + (i + 1), sites: [site] })),
+  };
+  const readings = sites.flatMap(({ id }, i) =>
+    [10, i === 0 ? 6 : 8].map((value, j) => ({
+      id: id + j,
+      branch_id: id,
+      value,
+      unit: "Flaschen",
+      recorded_at: "2026-11-" + (j ? "30" : "01") + "T06:00:00Z",
+      reading_type: "betriebsmittel",
+      material_id: soap.id,
+    })),
+  );
+  const cases = { ...soap, unit: "Kisten", tariff: { standard: "35", branches: {} } };
+  const live = {
+    sites: sites.map((site) => ({ ...site, counts: { seats: "40" } })),
+    earliest: "2026-11",
+    metrics: [power, cases],
+    readingPlan: { materials: [cases] },
+    regions: [],
+    closedMonths: { "2026-11": { settings: original, readings } },
+  };
+  loadComparisonSettings.mockResolvedValue(live);
+  loadComparisonReadings.mockReset().mockResolvedValue([]);
+  const Page = Route.options.component!;
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const page = render(
+    <QueryClientProvider client={client}>
+      <Page />
+    </QueryClientProvider>,
+  );
+  const advance = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  await advance(100);
+  const choose = (label: string, option: RegExp) => {
+    fireEvent.keyDown(page.getByRole("combobox", { name: label }), { key: "Enter" });
+    fireEvent.click(page.getByRole("option", { name: option }));
+  };
+  choose("Betriebsmittel", /Handseife/);
+  await advance(100);
+  const card = page.container.querySelector<HTMLDetailsElement>("#vergleich-Innenstadt")!;
+  fireEvent.click(card.querySelector("summary")!);
+  const november = within(card).getByRole("table", { name: "November 2026" });
+  expect(november).toHaveTextContent("14,00 €");
+  expect(november).toHaveTextContent("0,20 Flaschen pro Sitzplatz");
+  expect(november).not.toHaveTextContent("Kisten");
+  choose("Monat", /November/);
+  loadComparisonReadings.mockClear();
+  loadComparisonSettings.mockResolvedValue({
+    ...live,
+    metrics: [power],
+    readingPlan: { materials: [] },
+  });
+  await advance(15_100);
+  expect(within(card).getByRole("table", { name: "November 2026" })).toHaveTextContent("14,00 €");
+  expect(loadComparisonReadings).not.toHaveBeenCalled();
+  choose("Alle Regionen", /Alle Regionen/);
+  expect(page.getByRole("table", { name: "Preisvergleich · Handseife" })).toHaveTextContent(
+    "7,00 €",
+  );
+  expect(page.getByText("November 2026 · Nettopreise je Flasche")).toBeVisible();
+  expect(page.getByText("Preise im November 2026")).toBeVisible();
+  choose("Monat", /Dezember/);
+  expect(page.getByText("In diesem Monat sind keine Regionen hinterlegt.")).toBeVisible();
+  expect(page.queryByRole("table", { name: "Preisvergleich · Handseife" })).toBeNull();
+  client.clear();
+});
+
+it("changes to the archived comparison at Berlin midnight without carrying live prices or day-one values back", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-31T22:59:58Z"));
+  const sites = ["Innenstadt", "West"].map((id) => ({ id, name: id, area: "100", counts: {} }));
+  const metrics = [
+    {
+      id: "strom",
+      label: "Strom",
+      unit: "kWh",
+      basis: { key: "area", label: "m²" },
+      carryFrom: "2027-01",
+    },
+  ];
+  const settings = { sites, metrics, prices: { strom: { standard: "0,39", branches: {} } } };
+  const rows = sites.flatMap(({ id }, index) =>
+    [0, index ? 100 : 200].map((value, j) => ({
+      id: id + j,
+      branch_id: id,
+      value,
+      unit: "kWh",
+      recorded_at: "2026-12-" + (j ? "31" : "01") + "T06:00:00Z",
+      reading_type: "strom",
+      material_id: null,
+    })),
+  );
+  loadComparisonSettings.mockResolvedValue({
+    ...settings,
+    earliest: "2026-12",
+    currentMonth: "2026-12",
+    closedMonths: {},
+  });
+  loadComparisonReadings.mockResolvedValue(rows);
+  const Page = Route.options.component!;
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const page = render(
+    <QueryClientProvider client={client}>
+      <Page />
+    </QueryClientProvider>,
+  );
+  const advance = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  await advance(100);
+  await advance(100);
+  const table = () => {
+    const card = page.container.querySelector<HTMLDetailsElement>("#vergleich-Innenstadt")!;
+    if (!card.open) fireEvent.click(card.querySelector("summary")!);
+    return within(card).getByRole("table", { name: "Dezember 2026" });
+  };
+  expect(table()).toHaveTextContent("39,00 €");
+  loadComparisonSettings.mockResolvedValue({
+    ...settings,
+    sites: sites.map((s, i) => ({ ...s, area: i ? "100" : "200" })),
+    earliest: "2026-12",
+    prices: { strom: { standard: "0,89", branches: {} } },
+    currentMonth: "2027-01",
+    closedMonths: { "2026-12": { settings, readings: rows } },
+  });
+  loadComparisonReadings.mockResolvedValue([
+    ...rows,
+    ...sites.map(({ id }, i) => ({
+      id: id + "new",
+      branch_id: id,
+      value: i ? 110 : 300,
+      unit: "kWh",
+      recorded_at: "2026-12-31T23:00:00Z",
+    })),
+  ]);
+  await advance(1800);
+  await advance(100);
+  await advance(100);
+  await advance(100);
+  expect(page.container.querySelector("#vergleich-Innenstadt")).toHaveTextContent("Januar 2027");
+  expect(table()).toHaveTextContent("39,00 €");
+  expect(table()).toHaveTextContent("2,00 kWh pro m²");
+  expect(table()).not.toHaveTextContent("01.01.2027");
   client.clear();
 });

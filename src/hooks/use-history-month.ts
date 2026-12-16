@@ -8,11 +8,20 @@ function today() {
 export function useBerlinDay() {
   const [day, setDay] = useState(today);
   useEffect(() => {
-    const update = () => setDay(today());
-    const timer = window.setInterval(update, 15_000);
+    // Berlin midnight always falls on a full minute. Align the existing
+    // refresh to the clock so a late mount cannot extend the prior month.
+    let timer: number;
+    const update = () => {
+      window.clearTimeout(timer);
+      setDay(today());
+      timer = window.setTimeout(update, 15_000 - (Date.now() % 15_000));
+    };
+    update();
+    window.addEventListener("focus", update);
     document.addEventListener("visibilitychange", update);
     return () => {
-      window.clearInterval(timer);
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", update);
       document.removeEventListener("visibilitychange", update);
     };
   }, []);

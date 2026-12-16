@@ -52,7 +52,7 @@ describe("reader workspace rules", () => {
     await expect(loadReaderWorkspace()).rejects.not.toBeInstanceOf(ReaderRefreshError);
   });
 
-  it("rejects expired stock before writing and accepts the Berlin cutoff exactly", async () => {
+  it("rejects stock from closed and expired months but accepts the current Berlin month exactly", async () => {
     const stock = {
       branchId,
       readingType: "betriebsmittel" as const,
@@ -61,18 +61,20 @@ describe("reader workspace rules", () => {
       unit: "kg",
       note: "",
     };
-    await expect(
-      saveReaderReading({
-        ...observedReadings(),
-        ...stock,
-        recordedAt: "2025-10-31T22:59:59.999Z",
-      }),
-    ).rejects.toThrow("14 Kalendermonate");
+    for (const recordedAt of [
+      "2025-10-31T22:59:59.999Z",
+      "2025-10-31T23:00:00Z",
+      "2026-11-30T22:59:59.999Z",
+    ]) {
+      await expect(
+        saveReaderReading({ ...observedReadings(), ...stock, recordedAt }),
+      ).rejects.toThrow("Monat abgeschlossen");
+    }
     expect(insert).not.toHaveBeenCalled();
     await saveReaderReading({
       ...observedReadings(),
       ...stock,
-      recordedAt: "2025-10-31T23:00:00Z",
+      recordedAt: "2026-11-30T23:00:00Z",
     });
     expect(insert).toHaveBeenCalledTimes(1);
   });

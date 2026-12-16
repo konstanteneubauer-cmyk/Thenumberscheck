@@ -10,11 +10,13 @@ export function SavingsMeter({
   siteId,
   month,
   details,
+  closed = false,
 }: {
   report: MeterReport;
   siteId: string;
   month: string;
   details: ReadingDetail[];
+  closed?: boolean;
 }) {
   const { metric, rows, scale, reference } = report;
   const row = rows.find((r) => r.site.id === siteId)!;
@@ -77,7 +79,9 @@ export function SavingsMeter({
       {excess !== null && excess > 0 && (
         <p>
           {rate === null
-            ? "Preis unter Kennzahlen festlegen"
+            ? closed
+              ? "Beim Monatsabschluss war kein Preis hinterlegt."
+              : "Preis unter Kennzahlen festlegen"
             : term(excess) + " × " + operand(rate) + " €/" + unit}
         </p>
       )}

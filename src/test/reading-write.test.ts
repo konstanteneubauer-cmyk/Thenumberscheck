@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   insertReading,
   occupiedTime,
@@ -35,10 +35,13 @@ const stored = { ...sent, recorded_at: "2026-12-15T13:30:00+01:00" };
 const lost = { error: { message: "no reply" }, status: 503 };
 
 beforeEach(() => {
+  vi.setSystemTime(new Date("2026-12-15T13:00:00Z"));
   vi.clearAllMocks();
   db.rpc.mockResolvedValue(lost);
   db.maybeSingle.mockResolvedValue({ data: stored, error: null });
 });
+
+afterEach(() => vi.useRealTimers());
 
 it.each([0, 408, 503])(
   "checks a lost reply (%i) by branch and ID without resubmitting",
@@ -145,4 +148,22 @@ it("handles an unconfirmed reset rejected in the checked transaction", async () 
   await expect(insertReading(sent, null, null)).rejects.toThrow("Zählerwechsel");
   expect(db.notify).not.toHaveBeenCalled();
   expect(db.maybeSingle).not.toHaveBeenCalled();
+});
+
+it("checks the month again just before insert and allows only readback after rollover", async () => {
+  vi.setSystemTime(new Date("2026-12-31T23:00:00Z"));
+  await expect(insertReading(sent, null, null)).rejects.toThrow("Monat abgeschlossen");
+  expect(db.rpc).not.toHaveBeenCalled();
+  await verifyReading(sent);
+  expect(db.notify).toHaveBeenCalledTimes(1);
+});
+
+it("does not mistake the server's month lock for a lost reply", async () => {
+  db.rpc.mockResolvedValueOnce({
+    status: 500,
+    error: { code: "P0001", message: "Monat abgeschlossen. Keine Änderungen." },
+  });
+  await expect(insertReading(sent, null, null)).rejects.toThrow("Monat abgeschlossen");
+  expect(db.maybeSingle).not.toHaveBeenCalled();
+  expect(db.notify).not.toHaveBeenCalled();
 });

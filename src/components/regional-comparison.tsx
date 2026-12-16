@@ -362,7 +362,12 @@ export function RegionalMeter({
   );
 }
 
-export function RegionalPrices({ regions, focus, metric }: Props) {
+export function RegionalPrices({
+  regions,
+  focus,
+  metric,
+  closedMonth,
+}: Props & { closedMonth?: string | undefined }) {
   const [quantity, setQuantity] = useState(10);
   const [collapsed, setCollapsed] = useState<string[]>([]);
   const { groups, best, known, missing, maximum, current, target, saving } = regionalPrices(
@@ -378,7 +383,14 @@ export function RegionalPrices({ regions, focus, metric }: Props) {
   return (
     <div className="rg-page">
       <section className="rg-panel">
-        <Heading icon={Package} note={"Aktuelle Nettopreise je " + unit}>
+        <Heading
+          icon={Package}
+          note={
+            (closedMonth
+              ? monthName(closedMonth) + " · Nettopreise je "
+              : "Aktuelle Nettopreise je ") + unit
+          }
+        >
           {metric.label} · Preisvergleich nach Region
         </Heading>
         <div className="rg-price-options">
@@ -497,7 +509,7 @@ export function RegionalPrices({ regions, focus, metric }: Props) {
         </Heading>
         <div className="rg-totals">
           <div>
-            <h3>Bei aktuellen Preisen</h3>
+            <h3>{closedMonth ? "Preise im " + monthName(closedMonth) : "Bei aktuellen Preisen"}</h3>
             <strong>{euro(current)}</strong>
             <p>{units(quantity)} je Standort</p>
           </div>
@@ -522,7 +534,8 @@ export function RegionalPrices({ regions, focus, metric }: Props) {
             {best && <p>Gilt der Preis auch für andere Standorte?</p>}
             <Button asChild variant="outline">
               <Link to="/kennzahlen">
-                Standortpreise ansehen <ArrowRight />
+                {closedMonth ? "Aktuelle Standortpreise ansehen" : "Standortpreise ansehen"}{" "}
+                <ArrowRight />
               </Link>
             </Button>
           </div>

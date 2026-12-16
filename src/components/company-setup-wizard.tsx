@@ -1204,8 +1204,7 @@ export function CompanySetupWizard({
           <div className="page-heading setup-heading">
             {!state.setupCompleted && <h1>Kennzahlen festlegen</h1>}
             <p>
-              Legen Sie Artikel, Einheiten und Preise fest. Preisänderungen gelten im Vergleich auch
-              für frühere Monate.
+              Legen Sie Artikel, Einheiten und Preise fest. Abgeschlossene Monate bleiben unverändert.
             </p>
           </div>
 

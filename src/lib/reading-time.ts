@@ -1,4 +1,4 @@
-import { currentHistoryMonth, historyMonthsKept, inHistoryWindow } from "./history-window";
+import { currentHistoryMonth } from "./history-window";
 
 // The calendar, cutoff, entry and display all use Berlin, even on a travelling device.
 const berlin = new Intl.DateTimeFormat("sv-SE", {
@@ -33,6 +33,8 @@ export function sameReadingTime(a: string, b: string): boolean {
 }
 
 export type Occurrence = "" | "first" | "second";
+export const monthClosed =
+  "Monat abgeschlossen. Nur Einträge im laufenden Monat können geändert, gelöscht oder hinzugefügt werden.";
 const invalid = "Bitte Datum und Uhrzeit der Ablesung angeben.";
 
 // Round-trip both Berlin offsets. A skipped minute has no matches, a repeated
@@ -64,11 +66,17 @@ export function readingTime(wall: string, occurrence: Occurrence = "") {
   if (!wall) error = invalid;
   else if (!iso)
     error = "Diese Ortszeit gibt es in Deutschland nicht. Bitte Datum und Zeitumstellung prüfen.";
-  else if (repeated && !occurrence)
-    error = "Diese Uhrzeit gibt es zweimal. Bitte Sommer- oder Winterzeit wählen.";
   else if (Date.parse(iso) > Date.now())
     error = "Der Ablesezeitpunkt darf nicht in der Zukunft liegen.";
-  else if (!inHistoryWindow(iso, currentHistoryMonth()))
-    error = `Ablesungen sind nur für die letzten ${historyMonthsKept} Kalendermonate möglich.`;
+  else if (localDateTimeValue(new Date(iso)).slice(0, 7) !== currentHistoryMonth())
+    error = monthClosed;
+  else if (repeated && !occurrence)
+    error = "Diese Uhrzeit gibt es zweimal. Bitte Sommer- oder Winterzeit wählen.";
   return { iso, repeated, error };
+}
+
+// Recheck at the write boundary. An open form or an async lookup may span midnight.
+export function assertReadingWritable(iso: string) {
+  const { error } = readingTime(iso);
+  if (error) throw new Error(error);
 }

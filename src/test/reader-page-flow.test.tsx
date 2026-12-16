@@ -239,7 +239,7 @@ describe("simulated reader password and branch flow", () => {
     fireEvent.change(date, { target: { value: "2025-10-20T08:00" } });
     fireEvent.change(screen.getByLabelText(/Zählerstand/), { target: { value: "400" } });
     expect(save).toBeDisabled();
-    expect(screen.getByRole("alert")).toHaveTextContent("14 Kalendermonate");
+    expect(screen.getByRole("alert")).toHaveTextContent("Monat abgeschlossen");
     fireEvent.change(date, { target: { value: "2026-12-14T08:00" } });
     await waitFor(() => expect(save).toBeEnabled());
     expect(screen.queryByText(/Zuletzt eingegangen/)).toBeNull();
@@ -426,7 +426,7 @@ it.each([{ value: 1767.9 }, { recorded_at: "2026-12-14T07:00:00Z" }])(
 );
 
 it("explains invalid local time before submit and requires explicit manual overlap resolution", async () => {
-  vi.setSystemTime(new Date("2026-12-15T12:00:00Z"));
+  vi.setSystemTime(new Date("2026-10-26T12:00:00Z"));
   loadReaderWorkspace.mockResolvedValue(completedWorkspace);
   renderReader();
   const date = await screen.findByLabelText(/Abgelesen am/);
@@ -434,7 +434,7 @@ it("explains invalid local time before submit and requires explicit manual overl
   fireEvent.change(screen.getByLabelText(/Zählerstand/), { target: { value: "100" } });
   for (const [value, message] of [
     ["", "Datum"],
-    ["2026-12-15T13:01", "Zukunft"],
+    ["2026-10-26T13:01", "Zukunft"],
     ["2026-03-29T02:30", "Zeitumstellung"],
     ["2026-10-25T02:30", "zweimal"],
   ] as const) {
@@ -688,4 +688,29 @@ it("blocks a second save immediately after a parallel reader occupies this minut
   });
   expect(save).toBeEnabled();
   expect(field).toHaveValue("152");
+});
+
+it("blocks an open draft across Berlin midnight until its time has been reviewed", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-06-30T21:59:59.999Z"));
+  loadReaderWorkspace.mockResolvedValue(completedWorkspace);
+  await act(async () => {
+    renderReader();
+  });
+  const date = screen.getByLabelText(/Abgelesen am/);
+  const amount = screen.getByLabelText(/Zählerstand/);
+  const save = screen.getByRole("button", { name: "Ablesung speichern" });
+  expect(date).toHaveAttribute("min", "2026-06-01T00:00");
+  fireEvent.change(amount, { target: { value: "111" } });
+  expect(save).toBeEnabled();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1);
+  });
+  expect(amount).toHaveValue("111");
+  expect(date).toHaveValue("2026-06-30T23:59");
+  expect(date).toHaveAttribute("min", "2026-07-01T00:00");
+  expect(screen.getByRole("alert")).toHaveTextContent("Monat abgeschlossen");
+  expect(save).toBeDisabled();
+  fireEvent.click(save);
+  expect(saveReaderReading).not.toHaveBeenCalled();
 });

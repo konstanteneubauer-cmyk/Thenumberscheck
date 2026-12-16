@@ -11,11 +11,13 @@ export function MaterialSavings({
   siteId,
   month,
   active = true,
+  closed = false,
 }: {
   report: MaterialReport;
   siteId: string;
   month: string;
   active?: boolean;
+  closed?: boolean;
 }) {
   const { metric, rows } = report;
   const {
@@ -262,7 +264,9 @@ export function MaterialSavings({
                 " übertragen? Füllmenge, Qualität und Lieferkosten abgleichen."
               : delta === 0
                 ? "Dieser Standort hat bereits den günstigsten hinterlegten Preis."
-                : "Bitte Preise unter Einstellungen → Kennzahlen hinterlegen."}
+                : closed
+                  ? "Beim Monatsabschluss fehlten vergleichbare Preise."
+                  : "Bitte Preise unter Einstellungen → Kennzahlen hinterlegen."}
           </p>
         )}
       </div>

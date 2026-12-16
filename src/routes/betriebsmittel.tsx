@@ -29,7 +29,7 @@ import { savingsDay } from "@/lib/savings";
 import { inventoryValue, sumKnown } from "@/lib/savings-overview";
 import { inHistoryWindow } from "@/lib/history-window";
 import { loadComparisonSettings } from "@/lib/site-comparison-data";
-import type { ComparisonMetric } from "@/lib/site-comparison";
+import { settingsForMonth } from "@/lib/month-archive";
 import { branchPrice, priceNumber } from "@/lib/utility-prices";
 import { countedUnit } from "@/lib/material-unit";
 import "@/components/inventory.css";
@@ -66,14 +66,15 @@ function InventoryPage() {
   const { access } = Route.useRouteContext();
   useReadingRefresh(access.userId, access.companyId);
   const [picked, setPicked] = useState("");
+  const today = useBerlinDay();
   const sites = useQuery({
     queryKey: ["reading-sites", access.userId, access.companyId],
     queryFn: () => loadReadingSites(access.companyId),
     refetchInterval: 15000,
   });
   const settings = useQuery({
-    queryKey: ["comparison-settings", access.userId, access.companyId],
-    queryFn: () => loadComparisonSettings(access.companyId, access.companyName),
+    queryKey: ["comparison-settings", access.userId, access.companyId, today.slice(0, 7)],
+    queryFn: (context) => loadComparisonSettings(access.companyId, access.companyName, context),
     refetchInterval: 60000,
   });
   const branches = sites.data?.branches ?? [];
@@ -118,7 +119,8 @@ function InventoryPage() {
             key={site.id}
             site={site}
             materials={sites.data.materials}
-            metrics={settings.data.metrics}
+            settings={settings.data}
+            today={today}
             otherSites={branches.filter((branch) => branch.id !== site.id)}
             userId={access.userId}
             companyId={access.companyId}
@@ -133,18 +135,19 @@ function Inventory({
   otherSites,
   site,
   materials,
-  metrics,
+  settings,
+  today,
   userId,
   companyId,
 }: {
   otherSites: { id: string; name: string }[];
   site: { id: string; name: string };
   materials: Material[];
-  metrics: ComparisonMetric[];
+  settings: Awaited<ReturnType<typeof loadComparisonSettings>>;
+  today: string;
   userId: string;
   companyId: string;
 }) {
-  const today = useBerlinDay();
   const month = today.slice(0, 7);
   const history = useQuery({
     queryKey: ["site-readings", userId, companyId, site.id, "betriebsmittel"],
@@ -180,12 +183,15 @@ function Inventory({
   const latest = summary.snapshot();
   const rows = materials.map((item) => {
     const reading = latest.get(item.id)?.reading;
-    const metric = metrics.find((m) => m.id === item.id);
+    if (!reading) return { item, reading, value: null, unitChanged: false };
+    // Value a carried count at its own month's price, in its original unit.
+    const countedMonth = savingsDay(new Date(reading.recorded_at)).slice(0, 7);
+    const metric = settingsForMonth(settings, countedMonth).metrics.find((m) => m.id === item.id);
     const tariff =
-      reading?.unit === metric?.unit ? metric?.tariff : metric?.pastPrices?.[reading?.unit ?? ""];
+      reading.unit === metric?.unit ? metric.tariff : metric?.pastPrices?.[reading.unit];
     const price = priceNumber(branchPrice(tariff, site.id));
-    const value = reading ? inventoryValue(Number(reading.value), price) : null;
-    const unitChanged = !!reading && countedUnit(1, item.unit) !== countedUnit(1, reading.unit);
+    const value = inventoryValue(Number(reading.value), price);
+    const unitChanged = countedUnit(1, item.unit) !== countedUnit(1, reading.unit);
     return { item, reading, value, unitChanged };
   });
   // The shared history also contains archived articles. A count of a retired
