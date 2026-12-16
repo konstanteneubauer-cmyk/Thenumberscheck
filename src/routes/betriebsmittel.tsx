@@ -26,11 +26,10 @@ import {
   transferOptions,
 } from "@/lib/stock-advice";
 import { savingsDay } from "@/lib/savings";
-import { inventoryValue, sumKnown } from "@/lib/savings-overview";
+import { sumKnown } from "@/lib/savings-overview";
 import { inHistoryWindow } from "@/lib/history-window";
 import { loadComparisonSettings } from "@/lib/site-comparison-data";
-import { settingsForMonth } from "@/lib/month-archive";
-import { branchPrice, priceNumber } from "@/lib/utility-prices";
+import { countedStockValue } from "@/lib/stock-valuation";
 import { countedUnit } from "@/lib/material-unit";
 import "@/components/inventory.css";
 
@@ -184,13 +183,7 @@ function Inventory({
   const rows = materials.map((item) => {
     const reading = latest.get(item.id)?.reading;
     if (!reading) return { item, reading, value: null, unitChanged: false };
-    // Value a carried count at its own month's price, in its original unit.
-    const countedMonth = savingsDay(new Date(reading.recorded_at)).slice(0, 7);
-    const metric = settingsForMonth(settings, countedMonth).metrics.find((m) => m.id === item.id);
-    const tariff =
-      reading.unit === metric?.unit ? metric.tariff : metric?.pastPrices?.[reading.unit];
-    const price = priceNumber(branchPrice(tariff, site.id));
-    const value = inventoryValue(Number(reading.value), price);
+    const { value } = countedStockValue(settings, site.id, item.id, reading);
     const unitChanged = countedUnit(1, item.unit) !== countedUnit(1, reading.unit);
     return { item, reading, value, unitChanged };
   });

@@ -270,7 +270,7 @@ function SavingsPage() {
         {data && (
           <div hidden={!material && data.metrics.length > 2} className="sp-list">
             <h2>Einkauf und Lager · Aktuelle Hinweise für alle Standorte</h2>
-            <StockAdvicePanel companyId={companyId} metrics={activeMaterials} />
+            <StockAdvicePanel companyId={companyId} settings={data} />
             <SavingsMeasurePanel
               company={companyId}
               key={companyId}

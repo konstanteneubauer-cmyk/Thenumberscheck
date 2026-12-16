@@ -167,3 +167,19 @@ it("does not mistake the server's month lock for a lost reply", async () => {
   expect(db.maybeSingle).not.toHaveBeenCalled();
   expect(db.notify).not.toHaveBeenCalled();
 });
+
+it("shows a definite archived opening rejection instead of retrying an ambiguous save", async () => {
+  db.rpc.mockResolvedValue({
+    status: 500,
+    error: {
+      code: "P0001",
+      message:
+        "Abschlussstand gesperrt. Dieser Ablesetag gehört zum festgeschriebenen Monatsübergang.",
+    },
+  });
+  await expect(
+    insertReading({ ...sent, recorded_at: "2026-12-01T04:30:00Z" }, null, null),
+  ).rejects.toThrow("festgeschriebenen Monatsübergang");
+  expect(db.rpc).toHaveBeenCalledTimes(1);
+  expect(db.maybeSingle).not.toHaveBeenCalled();
+});
