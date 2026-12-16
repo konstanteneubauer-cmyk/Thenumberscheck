@@ -1209,6 +1209,46 @@
 .reader-reading-types button { background:var(--muted); color:var(--foreground); }
 .reader-reading-types button:disabled { opacity:.5; cursor:not-allowed; }
 .reader-capture .setup-grid { grid-template-columns:repeat(2,minmax(0,1fr)); margin-bottom:18px; }
+.reader-meter { container-type:inline-size; }
+.reader-meter .reader-reading-types { margin-bottom:14px; }
+.reader-meter .reader-reading-types button.is-active { color:var(--primary-foreground); background:var(--primary); }
+.reader-meter-values { display:grid; grid-template-columns:1.35fr 1fr 1fr; gap:1px; border:1px solid var(--border); border-radius:12px; background:var(--border); overflow:hidden; }
+.reader-meter-values > div { background:var(--card); padding:12px 16px; overflow-wrap:anywhere; }
+.reader-meter-values > div:first-child { background:var(--pending-bg); }
+.reader-meter-values dt { font-size:14px; font-weight:650; }
+.reader-meter-values dd { font:700 22px/1.35 var(--font-heading); font-variant-numeric:tabular-nums; }
+.reader-meter-values dd.reader-meter-date { color:var(--muted-foreground); font:400 14px/1.4 var(--font-sans); }
+.reader-meter-step { display:flex; align-items:center; gap:10px; margin:18px 0 12px; font:700 19px/1.25 var(--font-heading); }
+.reader-meter-step span { flex-shrink:0; display:grid; place-items:center; height:29px; width:29px; background:var(--primary); color:var(--primary-foreground); border-radius:50%; font:700 16px var(--font-sans); }
+.reader-meter-step small { color:var(--muted-foreground); font:400 14px var(--font-sans); }
+.reader-photo-step, .reader-meter .report-notes { padding-bottom:18px; border-bottom:1px solid var(--border); }
+.reader-meter .report-notes { margin:12px 0; }
+.reader-meter .report-notes textarea { min-height:54px; }
+.reader-meter .setup-field { min-width:0; }
+.reader-meter #reading-value { font-size:18px; font-weight:650; }
+.reader-meter form > button[type="submit"] { width:100%; min-height:46px; }
+.reader-meter form > [role="alert"] { margin:12px 0; }
+@container (max-width: 520px) {
+  .reader-meter-values { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .reader-meter-values > div { padding:8px 11px; }
+  .reader-meter-values > div:first-child { grid-column:1/-1; }
+  .reader-meter-values dd { font-size:clamp(15px,5cqi,19px); }
+  .reader-meter-values > div:first-child dd:not(.reader-meter-date) { font-size:20px; }
+  .reader-meter-step { font-size:17px; gap:7px; flex-wrap:wrap; }
+  .reader-meter .setup-grid { grid-template-columns:minmax(0,1fr); gap:12px; }
+  .reader-meter .setup-field input { max-width:100%; display:block; min-width:0; }
+}
+@media (max-width:700px) {
+  .app-shell:has(.reader-page-header) .sidebar nav { display:none; }
+  .main-content:has(.reader-page-header) { padding-top:14px; }
+  .dashboard-header.reader-page-header { display:grid; grid-template-columns:1fr auto; gap:4px 8px; align-items:center; }
+  .reader-page-header .page-heading { display:contents; }
+  .reader-page-header .page-heading h1 { font-size:clamp(22px,6.4vw,27px); }
+  .reader-page-header .page-heading p { grid-column:1/-1; margin:0; font-size:14px; overflow-wrap:anywhere; }
+  .reader-page-header > button { grid-column:2; grid-row:1; padding-inline:10px; }
+  .reader-page-header ~ .reader-tabs { margin:12px 0; }
+  .reader-page-header ~ div .reader-capture h2 { margin-bottom:10px; font-size:19px; }
+}
 .reader-history { display:grid; gap:10px; }
 .reader-history article { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 18px; padding:15px; border:1px solid var(--border); border-radius:12px; background:var(--card); }
 .reader-history article > div { display:grid; gap:3px; }
@@ -1238,6 +1278,9 @@
   .reader-tabs { display:grid; grid-template-columns:1fr 1fr; width:100%; }
   .reader-reading-types { display:grid; grid-template-columns:1fr 1fr; }
   .reader-reading-types button:last-child { grid-column:1/-1; }
+  .reader-page-header ~ div .reader-reading-types { display:flex; gap:5px; }
+  .reader-page-header ~ div .reader-reading-types button { flex:1 1 auto; min-height:44px; padding:6px; font-size:14px; }
+  .reader-page-header ~ div .reader-reading-types button svg { display:none; }
   .reader-history article { grid-template-columns:1fr; }
   .reader-history article b { white-space:normal; }
 }

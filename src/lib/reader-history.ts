@@ -15,7 +15,7 @@ export async function fetchOlderReadings(
 ) {
   const { data, error } = await supabase
     .from("readings")
-    .select("id,branch_id,reading_type,recorded_at,value,unit,note,materials(name)")
+    .select("id,branch_id,reading_type,recorded_at,value,unit,note,photo_path,materials(name)")
     .eq("branch_id", branchId)
     .gte("recorded_at", historyStartIso(current))
     .or(

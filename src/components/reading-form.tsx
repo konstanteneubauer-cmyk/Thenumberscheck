@@ -6,6 +6,8 @@ import { occupiedTime, UnconfirmedReading, verifyReading } from "@/lib/reading-w
 import { ReadingOccurrence } from "./reading-occurrence";
 import { captureMinute, readingTime, sameReadingTime } from "@/lib/reading-time";
 import { useLatestReading } from "./use-latest-reading";
+import { MeterStep, MeterSummary, PhotoSuggestion, SavedMeterPhoto } from "./reader-meter-steps";
+import { ReaderMeterPhoto } from "./reader-meter-photo";
 import {
   useEffect,
   useRef,
@@ -37,6 +39,8 @@ import {
 // Keep only the current page's draft in memory during a failed background refresh.
 // The page can then hide all protected content until access has been verified again.
 type Entry = ReadingInput & {
+  photo?: File | null;
+  valueFromPhoto?: boolean;
   busy: boolean;
   error: string;
   materialName?: string;
@@ -58,7 +62,7 @@ function draftKey(entry: Entry) {
 function switchDraft(current: ReadingDraft, next: Entry): ReadingDraft {
   const { parked: others, ...active } = current;
   const parked = new Map(others);
-  if (active.value || active.note) parked.set(draftKey(active), active);
+  if (active.value || active.note || active.photo) parked.set(draftKey(active), active);
   const target = draftKey(next);
   const restored = parked.get(target) ?? next;
   parked.delete(target);
@@ -73,6 +77,7 @@ export type DraftProps = {
 type ReadingFormProps = DraftProps & {
   title?: string;
   segmentedCategories?: boolean;
+  readerSteps?: boolean;
   companyId: string;
   branchId: string;
   materials: ReaderWorkspace["materials"];
@@ -110,6 +115,7 @@ export function ReadingForm({
   onSaved,
   title = "Neue Ablesung",
   segmentedCategories = false,
+  readerSteps = false,
 }: ReadingFormProps) {
   const [initial] = useState<ReadingDraft>(() => ({
     branchId,
@@ -124,6 +130,8 @@ export function ReadingForm({
   }));
   const entry = draft?.branchId === branchId ? draft : initial;
   const {
+    photo = null,
+    valueFromPhoto = false,
     busy,
     error,
     observed,
@@ -139,7 +147,7 @@ export function ReadingForm({
   const minute = useSyncExternalStore(subscribeToMinute, currentMinute);
   const clock = captureMinute(new Date(minute));
   const now = clock.recordedAt;
-  const followClock = !manualTime && !value && !note && !busy;
+  const followClock = !manualTime && !value && !note && !photo && !busy;
   const recordedAt = followClock ? now : reading.recordedAt;
   // Timers can be throttled in background tabs. Take a fresh time at the
   // first keystroke, then keep it throughout edits and retries.
@@ -168,6 +176,7 @@ export function ReadingForm({
     }
   }
   const isMaterial = readingType === "betriebsmittel";
+  const meterSteps = readerSteps && !isMaterial;
   const current = useHistoryMonth();
   const earliest = earliestReadingTime(current);
   const [revision, setRevision] = useState(0);
@@ -227,6 +236,19 @@ export function ReadingForm({
         !validation &&
         reading.unit === unit));
 
+  const changeAmount = (nextValue: string, fromPhoto = false) => {
+    if (locked || needsItem || changedUnit) return;
+    setDraft({
+      ...entry,
+      value: nextValue,
+      valueFromPhoto: fromPhoto,
+      ...captureTime(),
+      observed: value && observed ? observed : rows && !time.error ? baseline : undefined,
+      confirmReset: false,
+      error: "",
+    });
+  };
+
   const submitReading = async (event: FormEvent) => {
     event.preventDefault();
     if (!canSubmit || inFlight.current) return;
@@ -239,6 +261,7 @@ export function ReadingForm({
       else
         await saveReaderReading({
           ...reading,
+          ...(meterSteps && photo ? { photo } : {}),
           recordedAt,
           occurrence,
           ...baseline,
@@ -257,6 +280,7 @@ export function ReadingForm({
       // A late response may only change the exact draft it submitted.
       setDraft((current) => (current === pending ? blank : current));
       if (mounted.current) {
+        if (meterSteps) setRevision((n) => n + 1);
         showSaved();
         onSaved();
       }
@@ -281,7 +305,11 @@ export function ReadingForm({
   };
 
   return (
-    <section className="report-panel reader-capture">
+    <section
+      className={
+        meterSteps ? "report-panel reader-capture reader-meter" : "report-panel reader-capture"
+      }
+    >
       <h2>
         <Save size={21} />
         {title}
@@ -333,6 +361,60 @@ export function ReadingForm({
             </button>
           ))}
         </div>
+        {meterSteps && (
+          <>
+            {snapshot?.failed ? (
+              <p role="alert">Die Vergleichswerte konnten nicht geladen werden.</p>
+            ) : (
+              <MeterSummary
+                previous={
+                  previous && inHistoryWindow(previous.recorded_at, current) ? previous : null
+                }
+                amount={value && !valueError ? amount : null}
+                unit={unit}
+                loading={!snapshot}
+                invalidTime={!!time.error}
+                reset={reset || sameTime || changed}
+              />
+            )}
+            <section className="reader-photo-step">
+              <MeterStep step={1} />
+              <ReaderMeterPhoto
+                key={readingType}
+                disabled={locked}
+                value={photo}
+                onChange={(file) => {
+                  if (locked) return;
+                  clearSaveNotice();
+                  // A new picture must not inherit a suggestion made for the old
+                  // one. Leave values the reader typed or corrected untouched.
+                  setDraft({
+                    ...entry,
+                    photo: file,
+                    ...captureTime(),
+                    error: "",
+                    ...(file && valueFromPhoto
+                      ? {
+                          value: "",
+                          valueFromPhoto: false,
+                          observed: undefined,
+                          confirmReset: false,
+                        }
+                      : {}),
+                  });
+                }}
+              />
+            </section>
+            <MeterStep step={2} />
+            {photo && !locked && !value && (
+              <PhotoSuggestion
+                file={photo}
+                type={readingType}
+                onAccept={(n) => changeAmount(n, true)}
+              />
+            )}
+          </>
+        )}
         <div className="setup-grid">
           {readingType === "betriebsmittel" && (
             <div className="setup-field">
@@ -381,7 +463,7 @@ export function ReadingForm({
                 ? shownUnit
                   ? `Menge in ${shownUnit}`
                   : "Menge"
-                : `Zählerstand (${unit})`}{" "}
+                : `${meterSteps ? "Aktueller " : ""}Zählerstand (${unit})`}{" "}
               <span className="required">*</span>
             </label>
             <input
@@ -389,18 +471,7 @@ export function ReadingForm({
               inputMode="decimal"
               value={value}
               disabled={locked || needsItem || changedUnit}
-              onChange={(event) => {
-                if (locked || needsItem || changedUnit) return;
-                setDraft({
-                  ...entry,
-                  value: event.target.value,
-                  ...captureTime(),
-                  observed:
-                    value && observed ? observed : rows && !time.error ? baseline : undefined,
-                  confirmReset: false,
-                  error: "",
-                });
-              }}
+              onChange={(event) => changeAmount(event.target.value)}
               placeholder={isMaterial ? "Menge eingeben" : "Aktueller Stand"}
               aria-invalid={Boolean(valueError)}
               aria-describedby={
@@ -504,7 +575,7 @@ export function ReadingForm({
         <label className="report-field report-notes">
           <span className="report-field-label">Notiz (optional)</span>
           <textarea
-            rows={3}
+            rows={meterSteps ? 2 : 3}
             maxLength={2000}
             value={note}
             disabled={locked || needsItem}
@@ -516,22 +587,20 @@ export function ReadingForm({
             placeholder="Besonderheiten zur Ablesung"
           />
         </label>
-        {snapshot?.failed ? (
-          <p role="alert">Die Vergleichswerte konnten nicht geladen werden.</p>
-        ) : (
-          !time.error &&
-          [previous, next].map((row, index) =>
-            row && inHistoryWindow(row.recorded_at, current) ? (
-              <p key={row.id}>
-                {index === 0 ? "Vorherige Ablesung" : "Nächste Ablesung"}{" "}
-                <strong>
-                  {formatReadingValue(row.value)} {countedUnit(Number(row.value), row.unit)}
-                </strong>{" "}
-                · {formatDateDe(row.recorded_at)}
-              </p>
-            ) : null,
-          )
-        )}
+        {snapshot?.failed
+          ? !meterSteps && <p role="alert">Die Vergleichswerte konnten nicht geladen werden.</p>
+          : !time.error &&
+            [previous, next].map((row, index) =>
+              row && (!meterSteps || index !== 0) && inHistoryWindow(row.recorded_at, current) ? (
+                <p key={row.id}>
+                  {index === 0 ? "Vorherige Ablesung" : "Nächste Ablesung"}{" "}
+                  <strong>
+                    {formatReadingValue(row.value)} {countedUnit(Number(row.value), row.unit)}
+                  </strong>{" "}
+                  · {formatDateDe(row.recorded_at)}
+                </p>
+              ) : null,
+            )}
         {changed && !locked && !sameTime && !time.error && rows && (
           <div role="alert">
             Eine angrenzende Ablesung hat sich geändert. Bitte Ihre Eingabe prüfen.
@@ -574,6 +643,7 @@ export function ReadingForm({
             </label>
           </div>
         )}
+        {meterSteps && <MeterStep step={3} />}
         {(error || (sameTime && !busy)) && (
           <p className="field-error" role="alert">
             {sameTime && !unconfirmed ? occupiedTime : error}
@@ -633,6 +703,9 @@ export function ReadingHistory({
                 {countedUnit(Number(reading.value), reading.unit)}
               </b>
               {reading.note && <p>{reading.note}</p>}
+              {reading.photo_path && (
+                <SavedMeterPhoto key={reading.photo_path} path={reading.photo_path} />
+              )}
             </article>
           ))}
         </div>

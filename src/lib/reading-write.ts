@@ -2,11 +2,12 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { assertReadingWritable, monthClosed, sameReadingTime } from "./reading-time";
 import { notifyReadingChange } from "./reading-changes";
+import { encodeMeterPhoto } from "./reading-photo";
 
 type SubmittedReading = Pick<
   Tables<"readings">,
   "id" | "branch_id" | "reading_type" | "material_id" | "value" | "unit" | "recorded_at" | "note"
->;
+> & { photo_path?: string };
 
 export const occupiedTime =
   "Für diesen Zeitpunkt gibt es bereits einen Eintrag. Bitte den Verlauf und die Ablesezeit prüfen.";
@@ -42,7 +43,7 @@ export async function verifyReading(submitted: SubmittedReading) {
   const request = async () =>
     supabase
       .from("readings")
-      .select("id,branch_id,reading_type,material_id,value,unit,recorded_at,note")
+      .select("id,branch_id,reading_type,material_id,value,unit,recorded_at,note,photo_path")
       .eq("branch_id", submitted.branch_id)
       .eq("id", submitted.id)
       .maybeSingle();
@@ -60,7 +61,8 @@ export async function verifyReading(submitted: SubmittedReading) {
     saved.unit !== submitted.unit ||
     Number(saved.value) !== submitted.value ||
     !sameReadingTime(saved.recorded_at, submitted.recorded_at) ||
-    saved.note !== submitted.note
+    saved.note !== submitted.note ||
+    (submitted.photo_path !== undefined && saved.photo_path !== submitted.photo_path)
   ) {
     throw new Error("Ein abweichender Eintrag wurde gespeichert. Bitte den Verlauf prüfen.");
   }
@@ -80,14 +82,20 @@ export async function insertReading(
   prior: Neighbor | null,
   next: Neighbor | null,
   confirmReset = false,
+  photo?: File | null,
 ) {
   assertReadingWritable(submitted.recorded_at);
+  if (photo && submitted.reading_type === "betriebsmittel") {
+    throw new Error("Ein Zählerfoto ist nur für Strom oder Wasser möglich.");
+  }
+  const jpeg = photo ? await encodeMeterPhoto(photo) : null;
   // Both nulls are explicit expectations. A concurrent insert at either side of
   // a backfill must be detected in the very same transaction as the write.
   const client = supabase as unknown as {
     rpc(
-      fn: "tnc_insert_checked_reading",
+      fn: "tnc_insert_checked_reading" | "tnc_insert_reading_with_photo",
       args: {
+        p_photo?: string;
         p_reading: SubmittedReading & { expected_next: Neighbor | null; confirm_reset: boolean };
         p_previous: Neighbor | null;
       },
@@ -98,7 +106,8 @@ export async function insertReading(
     }>;
   };
   const request = async () =>
-    client.rpc("tnc_insert_checked_reading", {
+    client.rpc(jpeg ? "tnc_insert_reading_with_photo" : "tnc_insert_checked_reading", {
+      ...(jpeg && { p_photo: jpeg }),
       p_reading: {
         ...submitted,
         expected_next: expectedNeighbor(next),
@@ -117,7 +126,11 @@ export async function insertReading(
     (response.error && uncertainResponse(response.status)) ||
     (!response.error && response.data !== submitted.id)
   ) {
-    await verifyReading(submitted);
+    // Never re-upload after a lost reply. Verify the server-owned reference,
+    // keeping the JPEG itself out of the verification request.
+    await verifyReading(
+      jpeg ? { ...submitted, photo_path: `meter/${submitted.id}.jpg` } : submitted,
+    );
     return;
   }
   const { error } = response;

@@ -4,6 +4,7 @@ import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import tailwindcss from "@tailwindcss/vite";
 import tsconfigPaths from "vite-tsconfig-paths";
 import path from "node:path";
+import { meterOcrAssets } from "./meter-ocr-assets";
 
 // GitHub Pages is a separate, browser-only build. Lovable's TanStack Start
 // configuration in vite.config.ts remains untouched.
@@ -29,15 +30,21 @@ export default defineConfig({
             asset.url = siteBase.replace(/\/$/, "") + asset.url;
             return { code: JSON.stringify(asset), map: null };
           }
-        } catch { /* Leave non-asset JSON unchanged. */ }
+        } catch {
+          /* Leave non-asset JSON unchanged. */
+        }
       },
     },
-    tanstackRouter({ routesDirectory: path.join(repositoryRoot, "src/routes"), generatedRouteTree: path.join(repositoryRoot, "src/routeTree.gen.ts") }),
+    tanstackRouter({
+      routesDirectory: path.join(repositoryRoot, "src/routes"),
+      generatedRouteTree: path.join(repositoryRoot, "src/routeTree.gen.ts"),
+    }),
     react(),
     tailwindcss(),
     tsconfigPaths({ root: repositoryRoot, projects: ["tsconfig.json"] }),
   ],
   build: {
+    rollupOptions: { output: { assetFileNames: meterOcrAssets } },
     outDir: path.join(repositoryRoot, "dist-pages"),
     emptyOutDir: true,
     minify: false, // temporary diagnostic build: keeps call stacks readable
