@@ -1,5 +1,6 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
+import { priorMeterReadings } from "@/lib/meter-baseline";
 import { MonthlyExcess } from "@/components/monthly-excess";
 import { SavingsMeter } from "@/components/savings-meter";
 import { regionalMeter } from "@/lib/regional-comparison";
@@ -386,7 +387,7 @@ it("keeps the common morning checkpoint across unsynchronized readings at month-
   }
 });
 
-it("retains an extra evening inventory change exactly once across two reports", () => {
+it.each(["11-29", "11-30"])("counts extra stock after %s only once", (day) => {
   const soap = {
     ...power,
     id: "soap",
@@ -404,7 +405,7 @@ it("retains an extra evening inventory change exactly once across two reports", 
   });
   const values = sites.flatMap(({ id }, i) => [
     stock(id, "11-01", 40),
-    stock(id, "11-30", 20),
+    stock(id, day, 20),
     stock(id, "12-08", i ? 15 : 10),
   ]);
   values.push(stock("A", "11-30", 19, "20:00"));
@@ -418,3 +419,83 @@ it("retains an extra evening inventory change exactly once across two reports", 
   expect(reports.map((r) => r.materials[0]!.rows[0]!.stock!.value)).toEqual([19, 10]);
   expect(reports.map((r) => r.total)).toEqual([0, 50]);
 });
+
+it.each([
+  [row("A", "29", 1200)],
+  [row("A", "29", 1200), row("A", "30", 1400)],
+  [row("A", "29", 1200), row("B", "30", 1300), row("C", "28", 1100)],
+])("preserves the shared month boundary after additional readings on other days %#", (...extra) => {
+  const values = sites.flatMap(({ id }, i) => [
+    row(id, "01", 100),
+    row(id, "27", 1000),
+    { ...row(id, "14", i ? 2000 : 3000), recorded_at: "2026-12-14T06:00:00+01:00" },
+  ]);
+  values.push(...extra);
+  const reports = savingsReports(
+    { sites, metrics: [power, water], prices },
+    values,
+    [month, "2026-12"],
+    "2026-12-15",
+  );
+  expect(reports.map((r) => r.total)).toEqual([0, 390]);
+  expect(reports.map((r) => r.strom.rows[0]!.amount)).toEqual([900, 2000]);
+  const prior = priorMeterReadings(values, "2026-12");
+  const current = [...prior, ...values.filter((v) => v.recorded_at.startsWith("2026-12"))];
+  expect(meterMonth(sites, current, "2026-12", power).get("A")!.measured?.first).toEqual(
+    meterMonth(sites, values, month, power).get("A")!.measured?.last,
+  );
+  expect(regionalMeter(regions, "Ost", power, "2026-12", current, prices).potential).toBe(390);
+});
+
+it("does not shift an entire month when only the initial balance was shared", () => {
+  const values = sites.flatMap(({ id }) => [row(id, "01", 100)]);
+  values.push(row("A", "25", 200), row("B", "30", 400));
+  expect(report(values).strom.rows.map((r) => r.amount)).toEqual([100, 300, null]);
+});
+
+it.each([
+  ["2026-11", "2026-12", "30", "Liter"],
+  ["2026-12", "2027-01", "31", "Liter"],
+  ["2026-12", "2027-01", "31", ""],
+])(
+  "keeps the previous stock boundary in %s to %s despite a changed or absent peer (%s, %s)",
+  (before, after, lastDay, changedUnit) => {
+    const soap = {
+      ...power,
+      id: "soap",
+      label: "Seife",
+      unit: "Liter",
+      tariff: { standard: "2", branches: {} },
+      pastPrices: { Flaschen: { standard: "1", branches: {} } },
+    };
+    const stock = (id: string, day: string, value: number, unit = "Flaschen"): SavingsReading => ({
+      ...row(id, day, value),
+      recorded_at: day + "T06:00:00+01:00",
+      reading_type: "betriebsmittel",
+      material_id: soap.id,
+      unit,
+    });
+    const points = sites.flatMap(({ id }) => [
+      stock(id, before + "-01", 100),
+      stock(id, before + "-28", 90),
+    ]);
+    points.push(
+      stock("A", before + "-" + lastDay, 80),
+      stock("B", before + "-" + lastDay, 89),
+      stock("A", after + "-14", 70),
+      stock("C", after + "-14", 85),
+    );
+    if (changedUnit) points.push(stock("B", after + "-14", 80, changedUnit));
+    const reports = savingsReports(
+      { sites, metrics: [power, water, soap], prices },
+      points,
+      [before, after],
+      after + "-15",
+    );
+    const rows = reports.map((r) => r.materials[0]!.rows[0]!);
+    expect(rows.map((r) => r.amount)).toEqual([20, 10]);
+    expect(rows[1]!.measured?.first).toEqual(rows[0]!.measured?.last);
+    expect(rows[1]!.consumption).toBeNull();
+    expect(meterMonth(sites, points, after, soap).get("A")!.measured?.amount).toBe(10);
+  },
+);

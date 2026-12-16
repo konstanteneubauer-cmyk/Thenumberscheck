@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import {
   resolveInitialCompanySetup,
+  loadCompanySetup,
   removePlannedBranch,
   saveBranchSettings,
   saveCompanyBranch,
@@ -510,4 +511,51 @@ it("removes the region losing its last planned site when necessary, preserving a
   const renamed = await saveCompanyStep1(open(), { ...input, name: "Neuer Name" });
   expect(renamed.regions).toEqual(regions);
   expect(renamed.companyName).toBe("Neuer Name");
+});
+
+it("loads every page of branches and materials before deriving plans and regional memberships", async () => {
+  const count = 1001;
+  row!.planned_branch_count = count;
+  row!.branch_drafts = { drafts: [], regions: [{ name: "Harz", branchIds: ["b1000"] }] };
+  const pagedSites = Array.from({ length: count }, (_, index) => ({
+    ...sites[0],
+    id: "b" + index,
+  }));
+  const pagedMaterials = Array.from({ length: count }, (_, index) => ({
+    ...metrics.items[0],
+    id: "m" + index,
+    name: "Artikel " + index,
+    company_id: company.id,
+  }));
+  request.mockImplementation(async (url) => {
+    const { pathname, searchParams } = new URL(String(url));
+    if (pathname.endsWith("/companies")) return Response.json(company);
+    if (pathname.endsWith("/company_setup")) return Response.json([row]);
+    const data = pathname.endsWith("/branches") ? pagedSites : pagedMaterials;
+    const offset = Number(searchParams.get("offset") ?? 0);
+    const limit = Math.min(1000, Number(searchParams.get("limit") ?? 1000));
+    return Response.json(data.slice(offset, offset + limit));
+  });
+  const result = await loadCompanySetup(company.id, company.name);
+  expect(result.branches.filter((branch) => branch.persisted)).toHaveLength(count);
+  expect(result.regions?.[0]?.branchIds).toEqual(["b1000"]);
+  expect(result.metrics?.items.at(-1)?.materialId).toBe("m1000");
+});
+
+it("never charges the bottle price for a conflicting litre unit when joining stored settings", () => {
+  const before = { standard: "4,99", branches: { West: "6,49" } };
+  const other = { standard: "2,99", branches: {} };
+  const materials = [
+    { id: "m", company_id: company.id, name: "Seife", unit: "Liter", active: true },
+  ];
+  row!.metric_config = { ...metrics, items: [{ ...metrics.items[0], tariff: before }] };
+  const getItem = () =>
+    resolveInitialCompanySetup(company, row, sites, materials).metrics!.items[0]!;
+  expect(getItem().tariff).toBeUndefined();
+  expect(getItem().pastPrices?.["Flaschen"]).toEqual(before);
+  row!.metric_config = {
+    ...metrics,
+    items: [{ ...metrics.items[0], tariff: before, pastPrices: { Liter: other } }],
+  };
+  expect(getItem().tariff).toEqual(other);
 });

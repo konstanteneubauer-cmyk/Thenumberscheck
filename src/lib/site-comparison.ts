@@ -285,27 +285,34 @@ function commonBalances(points: DatedSample[]) {
   return best;
 }
 
-// Both adjacent months resolve the same boundary using only that day's
-// first balance and the last day with prior readings. A standalone reading
-// on the first at a different site must not displace a shared endpoint.
+// A later, isolated reading can fall on another day. Resolve both sides
+// of the month boundary from the same real checkpoints, latest first.
+// Never move a site away from a later shared closing or turn the month's
+// first reading into its only closing just because a peer stopped reporting.
 function sharedBoundary(groups: Map<string, DatedSample[]>, boundary: string, stock: boolean) {
   const priorMonth = monthDay(boundary.slice(0, 7), -1, 1);
   const balances = new Map<string, DatedSample[]>();
   const first = new Map<string, DatedSample>();
   for (const [id, points] of groups) {
-    const prior = points.filter((p) => p.day < boundary).at(-1);
-    if (!prior || prior.day < priorMonth) continue;
-    const day = balances.get(prior.day) ?? [];
-    for (const point of points) {
-      if (point.day === prior.day) day.push(point);
-      if (point.day === boundary && !first.has(id)) first.set(id, point);
+    const previous = points.filter((p) => p.day >= priorMonth && p.day < boundary);
+    const prior = previous.at(-1);
+    if (!prior) continue;
+    for (const point of previous) {
+      if (point.day !== prior.day && point.day === previous[0]!.day) continue;
+      const day = balances.get(point.day) ?? [];
+      day.push(point);
+      balances.set(point.day, day);
     }
-    balances.set(prior.day, day);
+    const next = points.find((p) => p.day === boundary);
+    if (next) first.set(id, next);
   }
   const ends = new Map<string, DatedSample>();
-  for (const day of balances.values()) {
-    const prior = commonBalances(day);
+  const resolved = new Set<string>();
+  for (const day of [...balances.keys()].sort().reverse()) {
+    const candidates = balances.get(day)!.filter((p) => !resolved.has(p.sample.branch_id));
+    const prior = commonBalances(candidates);
     if (prior.size < 2) continue;
+    for (const id of prior.keys()) resolved.add(id);
     // A synchronized first-of-month reading always closes the previous
     // meter month. Stock counts belong to the day they were recorded.
     if (!stock) {
@@ -364,8 +371,7 @@ function measuredPeriod(
   // Validate the full sequence first. Otherwise choosing the shared morning
   // count could hide an evening restock or a rollback on the following first.
   const clipped = measure(points.filter((p) => p.time <= closing.time));
-  if (clipped.measured && closing.day === full.measured.to)
-    clipped.measured.newerThrough = full.measured.to;
+  if (clipped.measured && full.measured.to < to) clipped.measured.newerThrough = full.measured.to;
   return { ...clipped, original: full.measured };
 }
 
@@ -388,8 +394,12 @@ export function compareSites(
   samples: Sample[],
   month: string,
   metric: ComparisonMetric,
+  openingSites: ComparisonSite[] = sites,
 ) {
   const groups = new Map<string, DatedSample[]>(sites.map((site) => [site.id, []]));
+  if (openingSites !== sites) {
+    for (const site of openingSites) groups.set(site.id, []);
+  }
   const { from, to } = savingsMonthWindow(month);
   const stock = metric.id !== "strom" && metric.id !== "wasser";
   const previousMonth = monthDay(month, -1, 1);
@@ -403,17 +413,25 @@ export function compareSites(
     if ((stock && day < previousMonth) || day > to) continue;
     list.push({ sample, time, day });
   }
+  const sizeOf = (site: ComparisonSite) =>
+    toNumber(metric.basis.key === "area" ? site.area : (site.counts[metric.basis.key] ?? ""));
   const eligible = new Map<string, DatedSample[]>();
   const series = sites.map((site) => {
-    const size = toNumber(
-      metric.basis.key === "area" ? site.area : (site.counts[metric.basis.key] ?? ""),
-    );
+    const size = sizeOf(site);
     const points = groups.get(site.id)!.sort(byTime);
     const validSize = Number.isFinite(size) && size > 0;
     if (validSize) eligible.set(site.id, points);
     return { site, size, validSize, points };
   });
-  const opening = sharedBoundary(eligible, from, stock);
+  const openingPeers = openingSites === sites ? eligible : new Map<string, DatedSample[]>();
+  if (openingSites !== sites) {
+    for (const site of openingSites) {
+      const size = sizeOf(site);
+      if (Number.isFinite(size) && size > 0)
+        openingPeers.set(site.id, eligible.get(site.id) ?? groups.get(site.id)!.sort(byTime));
+    }
+  }
+  const opening = sharedBoundary(openingPeers, from, stock);
   const closing = sharedBoundary(eligible, to, stock);
   const rows: SiteResult[] = series.map(({ site, size, validSize, points }) => {
     const { measured, original, reason } = measuredPeriod(

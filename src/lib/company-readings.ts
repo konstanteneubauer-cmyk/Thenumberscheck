@@ -1,25 +1,44 @@
+import { setupRows } from "./company-rows";
+import type { Tables } from "@/integrations/supabase/types";
+import { sameReadingTime } from "./reading-time";
 import { supabase } from "@/integrations/supabase/client";
-import { occupiedTime, uncertainResponse } from "./reading-write";
+import { notifyReadingChange } from "./reading-changes";
+import {
+  expectedNeighbor,
+  meterResetRequired,
+  occupiedTime,
+  uncertainResponse,
+} from "./reading-write";
 import { readingSchema, type ReadingType } from "@/lib/reader-workspace";
 
 export async function loadReadingSites(companyId: string) {
+  const failure = "Die Standortdaten konnten nicht geladen werden.";
   const [branches, materials] = await Promise.all([
-    supabase
-      .from("branches")
-      .select("id,name,city")
-      .eq("company_id", companyId)
-      .order("name")
-      .order("id"),
-    supabase
-      .from("materials")
-      .select("id,name,unit")
-      .eq("company_id", companyId)
-      .eq("active", true)
-      .order("name"),
+    setupRows<Pick<Tables<"branches">, "id" | "name" | "city">>(
+      (from, to) =>
+        supabase
+          .from("branches")
+          .select("id,name,city")
+          .eq("company_id", companyId)
+          .order("name")
+          .order("id")
+          .range(from, to),
+      failure,
+    ),
+    setupRows<Pick<Tables<"materials">, "id" | "name" | "unit">>(
+      (from, to) =>
+        supabase
+          .from("materials")
+          .select("id,name,unit")
+          .eq("company_id", companyId)
+          .eq("active", true)
+          .order("name")
+          .order("id")
+          .range(from, to),
+      failure,
+    ),
   ]);
-  if (branches.error || materials.error)
-    throw new Error("Die Standortdaten konnten nicht geladen werden.");
-  return { branches: branches.data, materials: materials.data };
+  return { branches, materials };
 }
 
 export type HistoryCursor = { recorded_at: string; id: string };
@@ -58,7 +77,12 @@ export async function loadSiteReadings(
 
 export type SiteReading = Awaited<ReturnType<typeof loadSiteReadings>>["readings"][number];
 
-type Change = { value: number; recordedAt: string; note: string | null } | null;
+type Change = {
+  value: number;
+  recordedAt: string;
+  note: string | null;
+  neighbors?: { previous: SiteReading | null; next: SiteReading | null; confirmReset: boolean };
+} | null;
 
 export class UnconfirmedChange extends Error {
   constructor(readonly verify: () => Promise<void>) {
@@ -95,7 +119,7 @@ async function verifyChange(branch: string, original: SiteReading, update: Chang
     row.unit === original.unit &&
     row.material_id === original.material_id &&
     Number(row.value) === update.value &&
-    Date.parse(row.recorded_at) === Date.parse(update.recordedAt) &&
+    sameReadingTime(row.recorded_at, update.recordedAt) &&
     row.note === update.note
   )
     return;
@@ -114,8 +138,43 @@ export async function manageReading(branch: string, original: SiteReading, updat
     p_recorded_at: update?.recordedAt ?? original.recorded_at,
     p_note: update?.note ?? "",
   };
-  const write = async () => supabase.rpc("tnc_manage_reading", args);
+  const write = async () => {
+    const neighbors = update?.neighbors;
+    if (!neighbors) return supabase.rpc("tnc_manage_reading", args);
+
+    // Check exactly the neighbors displayed when confirming a correction.
+    // The existing generated client types predate this RPC.
+    const checkedArgs = {
+      ...args,
+      p_neighbors: {
+        previous: expectedNeighbor(neighbors.previous),
+        next: expectedNeighbor(neighbors.next),
+        confirm_reset: neighbors.confirmReset,
+      },
+    };
+    const client = supabase as unknown as {
+      rpc(
+        name: "tnc_manage_checked_reading",
+        params: typeof checkedArgs,
+      ): PromiseLike<{
+        status: number;
+        data: boolean | null;
+        error: { code?: string; message: string } | null;
+      }>;
+    };
+    return client.rpc("tnc_manage_checked_reading", checkedArgs);
+  };
   const response = await write().catch(() => null);
+  // A database conflict can arrive as HTTP 500. Its outcome is known.
+  const code = response?.error?.code;
+  if (code === "40001" || code === "22003") {
+    notifyReadingChange();
+    throw new Error(
+      code === "40001"
+        ? "Eine angrenzende Ablesung hat sich geändert. Bitte den Verlauf prüfen und erneut speichern."
+        : meterResetRequired,
+    );
+  }
   if (
     !response ||
     (response.error ? uncertainResponse(response.status) : typeof response.data !== "boolean")

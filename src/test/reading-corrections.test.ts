@@ -57,6 +57,7 @@ it.each([
   { value: 130.55 },
   { unit: "m³" },
   { recorded_at: "2026-12-01T05:01:00Z" },
+  { recorded_at: "2026-12-01T05:00:00.000001Z" },
   { note: "other" },
 ])("rejects mismatches on edit verification (%j)", async (change) => {
   db.maybeSingle.mockResolvedValueOnce({ data: { ...saved, ...change }, error: null });
@@ -160,4 +161,51 @@ it("keeps an explicit false response as an edit conflict", async () => {
   db.rpc.mockResolvedValueOnce({ status: 200, error: null, data: false });
   await expect(manageReading("branch", original, update)).rejects.toThrow("inzwischen");
   expect(db.maybeSingle).not.toHaveBeenCalled();
+});
+
+it("sends the displayed neighbors and explicit reset confirmation in one correction", async () => {
+  const next = {
+    ...original,
+    id: "next",
+    value: 125,
+    recorded_at: "2026-12-10T05:00:00Z",
+    note: "Nur lokal",
+  };
+  db.rpc.mockResolvedValueOnce({ status: 200, error: null, data: true });
+  const corrected = { ...update, neighbors: { previous: null, next, confirmReset: true } };
+  await manageReading("branch", original, corrected);
+  expect(db.rpc).toHaveBeenCalledExactlyOnceWith(
+    "tnc_manage_checked_reading",
+    expect.objectContaining({
+      p_id: "original",
+      p_old_value: 123,
+      p_value: 130.5,
+      p_neighbors: {
+        previous: null,
+        next: { id: next.id, value: 125, recorded_at: next.recorded_at, unit: "kWh" },
+        confirm_reset: true,
+      },
+    }),
+  );
+});
+
+it.each([
+  ["40001", "angrenzende", 400],
+  ["40001", "angrenzende", 500],
+  ["22003", "Zählerwechsel", 400],
+] as const)(
+  "never retries a rejected edit (%s) with the old write path",
+  async (code, message, status) => {
+    db.rpc.mockResolvedValueOnce({ status, error: { code }, data: null });
+    const corrected = { ...update, neighbors: { previous: null, next: null, confirmReset: false } };
+    await expect(manageReading("branch", original, corrected)).rejects.toThrow(message);
+    expect(db.rpc).toHaveBeenCalledTimes(1);
+    expect(db.maybeSingle).not.toHaveBeenCalled();
+  },
+);
+
+it("binds the confirmation to the full database time even for imported rows", () => {
+  const at = (recorded_at: string) => readingVersion({ ...original, recorded_at });
+  expect(at("2026-12-01T05:00:00.123400Z")).toBe(at("2026-12-01T06:00:00.1234+01:00"));
+  expect(at("2026-12-01T05:00:00.123400Z")).not.toBe(at("2026-12-01T05:00:00.123401Z"));
 });

@@ -4,7 +4,7 @@ import { countedUnit } from "@/lib/material-unit";
 import { formatReadingValue, parseReadingValue, validateReadingAmount } from "@/lib/reading-value";
 import { occupiedTime, UnconfirmedReading, verifyReading } from "@/lib/reading-write";
 import { ReadingOccurrence } from "./reading-occurrence";
-import { captureMinute, readingTime } from "@/lib/reading-time";
+import { captureMinute, readingTime, sameReadingTime } from "@/lib/reading-time";
 import { useLatestReading } from "./use-latest-reading";
 import {
   useEffect,
@@ -39,6 +39,7 @@ import {
 type Entry = ReadingInput & {
   busy: boolean;
   error: string;
+  materialName?: string;
   manualTime?: boolean;
   observed?: ReadingBaseline | undefined;
   confirmReset?: boolean;
@@ -128,6 +129,7 @@ export function ReadingForm({
     observed,
     confirmReset = false,
     manualTime = false,
+    materialName,
     unconfirmed,
     parked,
     ...reading
@@ -153,10 +155,29 @@ export function ReadingForm({
     };
   }, []);
   const material = materials.find((item) => item.id === materialId);
+  // A disabled item must stay selectable for reviewing a parked draft, even
+  // if there are no active items left. It remains ineligible for submission.
+  const unavailable = new Map<string, string>();
+  if (materialId && !material) unavailable.set(materialId, materialName || "Artikel");
+  if (parked?.size) {
+    const active = new Set(materials.map((item) => item.id));
+    for (const draft of parked.values()) {
+      if (draft.materialId && !active.has(draft.materialId)) {
+        unavailable.set(draft.materialId, draft.materialName || "Artikel");
+      }
+    }
+  }
   const isMaterial = readingType === "betriebsmittel";
   const current = useHistoryMonth();
   const earliest = earliestReadingTime(current);
-  const snapshot = useLatestReading(branchId, readingType, materialId, time.error ? "" : time.iso);
+  const [revision, setRevision] = useState(0);
+  const snapshot = useLatestReading(
+    branchId,
+    readingType,
+    materialId,
+    time.error ? "" : time.iso,
+    revision,
+  );
   const rows = snapshot?.row;
   const previous = rows?.previous;
   const next = rows?.next;
@@ -189,7 +210,7 @@ export function ReadingForm({
   }, [locked, entry, material, unit, value, setDraft]);
   const validation = validateReading({ ...reading, recordedAt, occurrence });
   const sameTime = Boolean(
-    value && previous && !time.error && Date.parse(time.iso) === Date.parse(previous.recorded_at),
+    value && previous && !time.error && sameReadingTime(time.iso, previous.recorded_at),
   );
   const amount = parseReadingValue(value);
   const reset = !validation && !sameTime && fallingMeter(readingType, amount, rows);
@@ -242,6 +263,9 @@ export function ReadingForm({
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "Die Ablesung konnte nicht gespeichert werden.";
+      // Discard the pre-submit snapshot immediately. Do not allow another submit
+      // while waiting for the competing reading to appear on the next poll.
+      if (mounted.current && message === occupiedTime) setRevision((n) => n + 1);
       setDraft((current) =>
         current === pending
           ? {
@@ -286,7 +310,9 @@ export function ReadingForm({
                     ? "is-active"
                     : ""
               }
-              disabled={locked || (type === "betriebsmittel" && !materials.length)}
+              disabled={
+                locked || (type === "betriebsmittel" && !materials.length && !unavailable.size)
+              }
               onClick={() => {
                 if (locked || readingType === type) return;
                 clearSaveNotice();
@@ -328,16 +354,19 @@ export function ReadingForm({
                       readingType,
                       recordedAt,
                       manualTime,
-                      materialId: item?.id ?? null,
+                      materialId: event.target.value || null,
+                      materialName: item?.name ?? "",
                       unit: item?.unit ?? "",
                     }),
                   );
                 }}
               >
                 <option value="">Bitte auswählen</option>
-                {missingMaterial && materialId && (
-                  <option value={materialId}>Artikel nicht mehr verfügbar</option>
-                )}
+                {[...unavailable].map(([id, name]) => (
+                  <option key={id} value={id}>
+                    {name} · nicht mehr verfügbar
+                  </option>
+                ))}
                 {materials.map((item) => (
                   <option key={item.id} value={item.id}>
                     {item.name} ({item.unit})

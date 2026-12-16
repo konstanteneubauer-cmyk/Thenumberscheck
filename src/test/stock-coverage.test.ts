@@ -91,3 +91,27 @@ it("requires a fresh count in the configured unit after a change", () => {
     missing: [],
   });
 });
+
+it("keeps a seven-day supply of fractional litres out of the donor list", () => {
+  const prior = count("2026-12-08", 1.2, "Liter");
+  const stock = snapshot(prior, count(today, 0.6, "Liter"));
+  expect(stock.get("soap")?.coverage).toBe(7);
+  const need = count(today, 0, "Liter");
+  expect(transferOptions([{ site: "West", readings: stock }], "soap", need, today).donors).toEqual(
+    [],
+  );
+  const more = snapshot(prior, count(today, 0.6001, "Liter"));
+  expect(more.get("soap")?.coverage).toBeGreaterThan(7);
+  expect(
+    transferOptions([{ site: "West", readings: more }], "soap", need, today).donors,
+  ).toHaveLength(1);
+});
+
+it("recognizes singular and plural of the same unit when estimating a donor's own needs", () => {
+  const prior = count("2026-12-08", 30, "Flaschen");
+  const stock = snapshot(prior, count(today, 15, "Flasche"));
+  expect(stock.get("soap")?.coverage).toBe(7);
+  expect(
+    transferOptions([{ site: "West", readings: stock }], "soap", count(today, 0), today).donors,
+  ).toEqual([]);
+});

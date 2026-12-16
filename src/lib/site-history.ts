@@ -109,20 +109,34 @@ export function stockComparisonGroups(
   metric: ComparisonMetric,
 ) {
   const { stocks, conflicts } = stockMonthLevels(samples, month);
-  const fallback = stockUnitForMonth(samples, month, metric);
-  const byUnit = new Map<string, ComparisonSite[]>();
-  for (const site of sites) {
-    const unit = stocks.get(site.id)?.unit ?? fallback;
-    const group = byUnit.get(unit) ?? [];
-    group.push(site);
-    byUnit.set(unit, group);
-  }
+  const groupSites = (period: string, levels: Map<string, Sample>) => {
+    const fallback = stockUnitForMonth(samples, period, metric);
+    const byUnit = new Map<string, ComparisonSite[]>();
+    for (const site of sites) {
+      const unit = levels.get(site.id)?.unit ?? fallback;
+      const group = byUnit.get(unit) ?? [];
+      group.push(site);
+      byUnit.set(unit, group);
+    }
+    return byUnit;
+  };
+  const byUnit = groupSites(month, stocks);
+  // A peer changing its unit this month must not move last month's closing
+  // date backwards and charge another site for the same decline twice.
+  const previous = monthDay(month, -1, 1).slice(0, 7);
+  const previousUnits = groupSites(previous, stockMonthLevels(samples, previous).stocks);
   const groups = [...byUnit].map(([unit, members]) => ({
     unit,
     members,
     // Keep all observations. Filtering out a delivery or unit change within a
     // site's own series would incorrectly treat its net decline as usage.
-    usage: compareSites(members, samples, month, { ...metric, unit }),
+    usage: compareSites(
+      members,
+      samples,
+      month,
+      { ...metric, unit },
+      previousUnits.get(unit) ?? [],
+    ),
   }));
   return { stocks, conflicts, groups };
 }

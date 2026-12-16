@@ -9,7 +9,7 @@ import { BranchSelect } from "@/components/branch-select";
 import { CompanySignature } from "@/components/company-signature";
 import { SignOutButton } from "@/components/sign-out-button";
 import { Button } from "@/components/ui/button";
-import { useHistoryMonth } from "@/hooks/use-history-month";
+import { useBerlinDay } from "@/hooks/use-history-month";
 import { checkAccountAccess } from "@/lib/account-auth";
 import {
   loadReadingSites,
@@ -18,7 +18,13 @@ import {
   type HistoryCursor,
 } from "@/lib/company-readings";
 import { latestStock } from "@/lib/latest-stock";
-import { isRecentCount, reviewDays, stockSummary, transferOptions } from "@/lib/stock-advice";
+import {
+  coverageLabel,
+  isRecentCount,
+  reviewDays,
+  stockSummary,
+  transferOptions,
+} from "@/lib/stock-advice";
 import { savingsDay } from "@/lib/savings";
 import { inventoryValue, sumKnown } from "@/lib/savings-overview";
 import { inHistoryWindow } from "@/lib/history-window";
@@ -138,8 +144,8 @@ function Inventory({
   userId: string;
   companyId: string;
 }) {
-  const month = useHistoryMonth();
-  const today = savingsDay(new Date());
+  const today = useBerlinDay();
+  const month = today.slice(0, 7);
   const history = useQuery({
     queryKey: ["site-readings", userId, companyId, site.id, "betriebsmittel"],
     queryFn: async ({ signal }) => {
@@ -182,10 +188,30 @@ function Inventory({
     const unitChanged = !!reading && countedUnit(1, item.unit) !== countedUnit(1, reading.unit);
     return { item, reading, value, unitChanged };
   });
-  const needsReview = rows.some((row) => row.reading === null);
+  // The shared history also contains archived articles. A count of a retired
+  // item gives no information about the active inventory or its freshness.
+  let lastCount: number | undefined;
+  for (const { reading } of rows) {
+    if (reading) lastCount = Math.max(lastCount ?? 0, Date.parse(reading.recorded_at));
+  }
+  let reviewNote: string | undefined;
+  if (rows.some((row) => row.reading === null)) reviewNote = "Widersprüchliche Zählungen prüfen.";
+  else if (lastCount === undefined) reviewNote = "Noch keine Zählung vorhanden.";
+  else if (rows.some((row) => row.unitChanged))
+    reviewNote = "Nach dem Einheitenwechsel erneut zählen.";
+  else if (
+    rows.some(
+      ({ reading }) => !reading || !isRecentCount(savingsDay(new Date(reading.recorded_at)), today),
+    )
+  )
+    reviewNote = "Aktuelle Zählungen fehlen.";
   const total = sumKnown(rows.map((row) => row.value));
   const currentUnits = rows.filter((row) => !row.unitChanged);
   const missing = currentUnits.filter((row) => row.reading && Number(row.reading.value) === 0);
+  const reachUnknown = currentUnits.some(
+    ({ item, reading }) =>
+      reading && Number(reading.value) > 0 && latest.get(item.id)?.coverage === null,
+  );
   const low = currentUnits
     .flatMap(({ item, reading }) => {
       if (!reading || !(Number(reading.value) > 0)) return [];
@@ -211,8 +237,8 @@ function Inventory({
             </strong>
             <b>{total !== null ? money.format(total) : "–"}</b>
           </div>
-          {history.data[0] && (
-            <small>Letzte Zählung · {dateTime.format(new Date(history.data[0].recorded_at))}</small>
+          {lastCount !== undefined && (
+            <small>Letzte Zählung · {dateTime.format(new Date(lastCount))}</small>
           )}
         </div>
         <div className="inventory-table">
@@ -268,13 +294,7 @@ function Inventory({
                 </div>
               ))
             ) : (
-              <p>
-                {needsReview
-                  ? "Widersprüchliche Zählungen prüfen."
-                  : latest.size
-                    ? "Kein Nullbestand bei den zuletzt gezählten Artikeln."
-                    : "Noch keine Zählung vorhanden."}
-              </p>
+              <p>{reviewNote ?? "Kein Nullbestand bei den zuletzt gezählten Artikeln."}</p>
             )}
           </div>
         </div>
@@ -293,21 +313,16 @@ function Inventory({
                       ? "Bestand veraltet · Neu zählen"
                       : coverage === null
                         ? "Unter 10 Einheiten · Reichweite unbekannt"
-                        : coverage === 0
-                          ? "Rechnerisch aufgebraucht · Bestand prüfen"
-                          : coverage < 1
-                            ? "Voraussichtlich weniger als ein Tag"
-                            : `Noch ca. ${Math.round(coverage)} ${Math.round(coverage) === 1 ? "Tag" : "Tage"}`}
+                        : coverageLabel(coverage)}
                   </p>
                 </div>
               ))
             ) : (
               <p>
-                {needsReview
-                  ? "Widersprüchliche Zählungen prüfen."
-                  : latest.size
-                    ? "Kein Engpass für die nächsten sieben Tage berechnet."
-                    : "Noch keine Zählung vorhanden."}
+                {reviewNote ??
+                  (reachUnknown
+                    ? "Die Reichweite lässt sich noch nicht für alle Artikel berechnen."
+                    : "Kein Engpass für die nächsten sieben Tage berechnet.")}
               </p>
             )}
           </div>
@@ -318,7 +333,7 @@ function Inventory({
             <h3>Kann ich umlagern?</h3>
             <TransferStocks
               today={today}
-              needsReview={needsReview}
+              reviewNote={reviewNote}
               sites={otherSites}
               needs={[...missing, ...low].map(({ item, reading }) => ({
                 id: item.id,
@@ -337,14 +352,14 @@ function Inventory({
 
 function TransferStocks({
   today,
-  needsReview,
+  reviewNote,
   sites,
   needs,
   userId,
   companyId,
 }: {
   today: string;
-  needsReview: boolean;
+  reviewNote: string | undefined;
   sites: { id: string; name: string }[];
   needs: { id: string; name: string; reading: SiteReading }[];
   userId: string;
@@ -364,12 +379,7 @@ function TransferStocks({
       ),
   });
   if (!sites.length) return <p>Kein weiterer Standort vorhanden.</p>;
-  if (!ids.length)
-    return (
-      <p>
-        {needsReview ? "Widersprüchliche Zählungen prüfen." : "Kein Umlagerungsbedarf ermittelt."}
-      </p>
-    );
+  if (!ids.length) return <p>{reviewNote ?? "Kein Umlagerungsbedarf ermittelt."}</p>;
   if (stocks.isError)
     return (
       <p role="alert">

@@ -93,7 +93,14 @@ function CompanyWorkspace({ companyId }: { companyId: string }) {
               </section>
             )}
       {tab === "settings" && <CompanyCorrection workspace={workspace} />}
-      {tab === "dashboard" && <><CompanyDashboard key={companyId} state={adminCompanyDashboardState(workspace)} onEdit={() => setTab("branches")} /><p className="form-footnote">Gespeicherte Verbrauchswerte insgesamt: {workspace.reading_total.toLocaleString("de-DE")} · Einzelwerte sind keine abgeschlossenen Monatsmeldungen. Monatsauswertung und Verbrauchsprüfung sind noch in Entwicklung.</p></>}
+      {tab === "dashboard" && (
+        <CompanyDashboard
+          key={companyId}
+          state={adminCompanyDashboardState(workspace)}
+          readingTotal={workspace.reading_total}
+          onEdit={() => setTab("branches")}
+        />
+      )}
     </>}
   </AppShell>;
 }

@@ -55,6 +55,7 @@ import {
   type MetricGroup,
 } from "@/lib/setup";
 import {
+  materialKey,
   previewBranchRemoval,
   removePlannedBranch,
   uniqueMetricIds,
@@ -423,13 +424,13 @@ export function CompanySetupWizard({
   const applyIndustryDefaults = () => {
     const defaults = defaultMetrics(state.industry);
     setMetrics((prev) => {
-      const preserved = prev.items.filter((i) => i.custom || i.materialId);
-      const preservedKeys = new Set(
-        preserved.map((i) => `${i.name.toLowerCase()}::${i.unit.toLowerCase()}`),
+      // General supplies are independent of the industry. Keep any edits
+      // made before the first save, including prices and disabled items.
+      const preserved = prev.items.filter(
+        (i) => i.group === "betriebsmittel" || i.custom || i.materialId || i.tariff || i.pastPrices,
       );
-      const freshDefaults = defaults.items.filter(
-        (i) => !preservedKeys.has(`${i.name.toLowerCase()}::${i.unit.toLowerCase()}`),
-      );
+      const preservedKeys = new Set(preserved.map(materialKey));
+      const freshDefaults = defaults.items.filter((i) => !preservedKeys.has(materialKey(i)));
       return {
         ...prev,
         industry: state.industry,

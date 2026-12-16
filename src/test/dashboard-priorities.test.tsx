@@ -536,3 +536,107 @@ it("retains the shared comparison for stock when only one site counts again", as
   expect(list).toHaveTextContent("01.12.2026 bis 08.12.2026");
   expect(list).toHaveTextContent("15.12.2026");
 });
+
+it("retains a known purchasing advantage at month rollover instead of claiming a missing quantity", async () => {
+  const prior = sites
+    .slice(0, 2)
+    .flatMap(({ id }) => series(id, ["11-01", "11-30"], [100, 80], "betriebsmittel"));
+  const list = await show(
+    [
+      ...prior,
+      ...series("Innenstadt", ["12-01", "12-14"], [0, 200]),
+      ...series("Nord", ["12-01", "12-14"], [0, 100]),
+    ],
+    2,
+    "0,39",
+    [soap],
+    { standard: "9,99", branches: { Nord: "4,99" } },
+  );
+  const first = within(list).getAllByRole("listitem")[0]!;
+  expect(first).toHaveTextContent("Handseife günstiger einkaufen");
+  expect(first).toHaveTextContent("November 2026");
+  expect(first).toHaveTextContent("100,00 €");
+  expect(list).not.toHaveTextContent("Menge fehlt");
+  expect(screen.getByRole("link", { name: "Preis Handseife" })).toHaveAttribute(
+    "href",
+    "/uebersichten?standort=Innenstadt&monat=2026-11&artikel=soap",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Nord" }));
+  expect(screen.getByRole("list", { name: /Prüfreihenfolge für Nord/ })).toBeEmptyDOMElement();
+});
+
+it("ranks purchasing savings for both measured periods using their own target month", async () => {
+  const counts = sites
+    .slice(0, 2)
+    .flatMap(({ id }) => series(id, ["11-01", "11-30", "12-14"], [100, 80, 78], "betriebsmittel"));
+  const list = await show(counts, 2, "0,39", [soap], {
+    standard: "9,99",
+    branches: { Nord: "4,99" },
+  });
+  const items = within(list).getAllByRole("listitem");
+  expect(items).toHaveLength(2);
+  expect(items[0]).toHaveTextContent("100,00 €");
+  expect(items[1]).toHaveTextContent("10,00 €");
+  expect(within(items[0]!).getByRole("link")).toHaveAttribute(
+    "href",
+    "/uebersichten?standort=Innenstadt&monat=2026-11&artikel=soap",
+  );
+  expect(within(items[1]!).getByRole("link")).toHaveAttribute(
+    "href",
+    "/uebersichten?standort=Innenstadt&monat=2026-12&artikel=soap",
+  );
+});
+
+it("flags a material that will run out tomorrow even when ten units are still counted", async () => {
+  const counts = series("Innenstadt", ["12-08", "12-15"], [80, 10], "betriebsmittel");
+  loadSiteReadings.mockImplementation(async (site: string) => ({
+    readings: site === "Innenstadt" ? counts : [],
+    next: null,
+  }));
+  const list = await show(counts, 2);
+  expect(list).toHaveTextContent("Handseife wird knapp");
+  expect(list).toHaveTextContent("10 Flaschen");
+  expect(list).toHaveTextContent("Noch ca. 1 Tag");
+  expect(list).not.toHaveTextContent("Handseife fehlt");
+  expect(within(list).getByRole("link")).toHaveAttribute(
+    "href",
+    "/uebersichten?standort=Innenstadt&monat=2026-12&artikel=soap",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Nord" }));
+  expect(screen.getByRole("list", { name: /Prüfreihenfolge für Nord/ })).toBeEmptyDOMElement();
+});
+
+it("updates the selected site's weekly status across two Berlin day changes", async () => {
+  await show(
+    [...series("Nord", ["12-14"], [100]), ...series("Nord", ["12-14"], [90], "wasser")],
+    2,
+    "0,39",
+    [],
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Nord" }));
+  const verify = (status: string) => {
+    expect(screen.getByRole("row", { name: /Nord/ })).toHaveTextContent(status);
+    expect(screen.getByRole("button", { name: "Nord" })).toHaveAttribute("aria-pressed", "true");
+  };
+  verify("Vollständig");
+  const resume = async (date: string) => {
+    vi.setSystemTime(new Date(date));
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+  };
+  await resume("2026-12-20T23:00:00Z");
+  verify("Offen");
+  await resume("2026-12-21T23:00:00Z");
+  verify("Überfällig");
+});
+
+it("does not mistake an unconfirmed small quantity for a known shortage", async () => {
+  const counts = series("Innenstadt", ["12-15"], [1], "betriebsmittel");
+  loadSiteReadings.mockResolvedValue({ readings: counts, next: null });
+  const list = await show(counts, 1);
+  expect(list).toBeEmptyDOMElement();
+});

@@ -83,6 +83,43 @@ function compareReaders(left: TeamReader, right: TeamReader) {
     || left.user_id.localeCompare(right.user_id);
 }
 
+// Keep asynchronous copy feedback local to this one-time dialog.
+function StartPassword({ password }: { password: string }) {
+  const [state, setState] = useState<"idle" | "copying" | "copied" | "manual">("idle");
+  const copied = state === "copied";
+  const copy = async () => {
+    setState("copying");
+    try {
+      await navigator.clipboard.writeText(password);
+      setState("copied");
+    } catch {
+      setState("manual");
+    }
+  };
+  return (
+    <>
+      <div className="team-password-box handover-password">
+        <span>Startkennwort · nur jetzt sichtbar</span>
+        <code>{password}</code>
+        <Button
+          type="button"
+          variant="outline"
+          aria-label={copied ? "Kennwort kopiert" : "Kennwort kopieren"}
+          disabled={state === "copying"}
+          onClick={copy}
+        >
+          {copied ? <Check size={17} /> : <Copy size={17} />}
+        </Button>
+      </div>
+      {state === "manual" && (
+        <p className="field-error" role="alert">
+          Kopieren war nicht möglich. Bitte das Startkennwort markieren und manuell kopieren.
+        </p>
+      )}
+    </>
+  );
+}
+
 function TeamPage() {
   const navigate = useNavigate();
   const [access, setAccess] = useState<AccountAccess | null>(null);
@@ -116,7 +153,6 @@ function TeamPage() {
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false);
   const [credentials, setCredentials] = useState<StartCredentials>(null);
-  const [copied, setCopied] = useState(false);
   const [expandedReader, setExpandedReader] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<TeamReader | null>(null);
   const [deleteError, setDeleteError] = useState("");
@@ -174,7 +210,6 @@ function TeamPage() {
         branchName: branch.name,
         password: result.startPassword,
       });
-      setCopied(false);
       setFirst("");
       setLast("");
       setFormOpen(false);
@@ -201,7 +236,6 @@ function TeamPage() {
         branchName: reader.branch_name,
         password: result.startPassword,
       });
-      setCopied(false);
       await load();
     } catch (error) {
       setActionError(
@@ -212,12 +246,6 @@ function TeamPage() {
     } finally {
       setBusy(false);
     }
-  };
-
-  const copyPassword = async () => {
-    if (!credentials) return;
-    await navigator.clipboard.writeText(credentials.password);
-    setCopied(true);
   };
 
   if (!access)
@@ -455,7 +483,6 @@ function TeamPage() {
         onOpenChange={(open) => {
           if (!open) {
             setCredentials(null);
-            setCopied(false);
           }
         }}
       >
@@ -466,13 +493,7 @@ function TeamPage() {
           </AlertDialogHeader>
           <AlertDialogCancel className="handover-close" aria-label="Schließen"><X size={18}/></AlertDialogCancel>
           <div className="handover-alias"><span>Benutzername</span><strong>{credentials?.alias}</strong></div>
-          <div className="team-password-box handover-password">
-            <span>Startkennwort · nur jetzt sichtbar</span>
-            <code>{credentials?.password}</code>
-            <Button type="button" variant="outline" aria-label={copied ? "Kennwort kopiert" : "Kennwort kopieren"} onClick={copyPassword}>
-              {copied ? <Check size={17} /> : <Copy size={17} />}
-            </Button>
-          </div>
+          {credentials && <StartPassword password={credentials.password} />}
           {credentials && <ReaderLoginShare alias={credentials.alias} startPassword={credentials.password} />}
           <details className="reader-login-qr-secondary">
             <summary>
@@ -485,7 +506,6 @@ function TeamPage() {
             <AlertDialogAction
               onClick={() => {
                 setCredentials(null);
-                setCopied(false);
               }}
             >
               Fertig

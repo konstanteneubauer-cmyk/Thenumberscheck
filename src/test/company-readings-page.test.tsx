@@ -313,7 +313,14 @@ describe("Ablesungen der Unternehmensleitung", () => {
       expect(manageReading).toHaveBeenCalledWith(
         "nord",
         row,
-        expect.objectContaining({ value: 112 }),
+        expect.objectContaining({
+          value: 112,
+          neighbors: {
+            previous: null,
+            next: expect.objectContaining({ id: "new", value: 100 }),
+            confirmReset: true,
+          },
+        }),
       ),
     );
     await waitFor(() => expect(screen.getByText("Gespeichert")).toBeVisible());
@@ -511,4 +518,42 @@ it("prüft einen Rückgang auch beim Korrigieren und bindet die Bestätigung an 
   fireEvent.change(field, { target: { value: "1.555,33" } });
   expect(save).toBeEnabled();
   expect(screen.queryByRole("checkbox", { name: /Zählerwechsel/ })).toBeNull();
+});
+
+it("keeps a small measured consumption and an untouched timestamp precise in the history", async () => {
+  const meter = {
+    reading_type: "strom",
+    unit: "kWh",
+    material_id: null,
+    photo_path: null,
+    note: null,
+  };
+  const last = {
+    ...meter,
+    id: "last",
+    value: 1675.3337512,
+    recorded_at: "2026-12-14T05:00:02.123456+00:00",
+  };
+  loadReadingSites.mockResolvedValue({ branches, materials: [] });
+  loadSiteReadings.mockResolvedValue({
+    readings: [
+      last,
+      { ...meter, id: "first", value: 1675.3337511, recorded_at: "2026-12-07T05:00:00Z" },
+    ],
+    next: null,
+  });
+  renderPage();
+  fireEvent.click((await screen.findAllByRole("button", { name: "Bearbeiten" }))[0]!);
+  expect(screen.getByText(/seit der vorherigen Ablesung/)).toHaveTextContent(
+    "0,0000001 kWh seit der vorherigen Ablesung",
+  );
+  fireEvent.change(screen.getByLabelText("Notiz"), { target: { value: "Erdgeschoss" } });
+  fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+  await waitFor(() =>
+    expect(manageReading).toHaveBeenCalledWith(
+      "nord",
+      last,
+      expect.objectContaining({ recordedAt: last.recorded_at, value: last.value }),
+    ),
+  );
 });

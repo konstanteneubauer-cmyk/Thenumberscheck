@@ -1,7 +1,7 @@
 import { parseReadingValue, validateReadingAmount } from "./reading-value";
 import { latestReceived } from "./live-reading";
 import { historyStartIso } from "./history-window";
-import { localDateTimeValue, readingTime, type Occurrence } from "./reading-time";
+import { localDateTimeValue, readingInstant, readingTime, type Occurrence } from "./reading-time";
 export { localDateTimeValue } from "./reading-time";
 import { z } from "zod";
 import {
@@ -116,7 +116,7 @@ export function readingVersion(
   row: { id: string; value: string | number; unit: string; recorded_at: string } | null | undefined,
 ) {
   return row
-    ? JSON.stringify([row.id, Number(row.value), row.unit, Date.parse(row.recorded_at)])
+    ? JSON.stringify([row.id, Number(row.value), row.unit, readingInstant(row.recorded_at)])
     : "";
 }
 
@@ -129,7 +129,7 @@ export async function readingNeighbors(
   // The ordinary case is just one lookup. A backfill also needs the nearest
   // later row, which can differ from the last reading in the entire series.
   const newest = await latestReceived([branchId], type, materialId);
-  if (!newest || Date.parse(newest.recorded_at) <= Date.parse(iso)) {
+  if (!newest || readingInstant(newest.recorded_at) <= readingInstant(iso)) {
     return { previous: newest, next: null };
   }
   const [previous, next] = await Promise.all([
@@ -188,7 +188,7 @@ export async function saveReaderReading(
   ).catch(() => {
     throw new Error("Der letzte Stand konnte nicht geprüft werden. Bitte erneut versuchen.");
   });
-  if (rows.previous && Date.parse(rows.previous.recorded_at) === Date.parse(recordedAt)) {
+  if (rows.previous && readingInstant(rows.previous.recorded_at) === readingInstant(recordedAt)) {
     throw new Error(occupiedTime);
   }
   if (readingChanged(input, observedReadings(rows))) {

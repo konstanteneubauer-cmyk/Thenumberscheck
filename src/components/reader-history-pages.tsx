@@ -1,3 +1,4 @@
+import { useReadingRefresh } from "@/hooks/use-reading-refresh";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useHistoryMonth } from "@/hooks/use-history-month";
 import { inHistoryWindow } from "@/lib/history-window";
@@ -35,6 +36,7 @@ function ExtendedHistory({
   cursor,
 }: Props & { current: string; cursor: Cursor }) {
   const { branch, company, readings } = workspace;
+  useReadingRefresh(userId, company.id);
   const pages = useInfiniteQuery({
     queryKey: ["reader-history", userId, company.id, branch.id, current, cursor],
     initialPageParam: cursor,

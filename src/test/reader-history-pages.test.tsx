@@ -76,3 +76,16 @@ it("fails closed on a mixed-site result", async () => {
     fetchOlderReadings("another", "2026-12", row(200), new AbortController().signal),
   ).rejects.toThrow("Standortzuordnung");
 });
+
+it("updates a corrected reading beyond row 200 when a change is announced", async () => {
+  const { notifyReadingChange } = await import("@/lib/reading-changes");
+  const values = data(201, 1);
+  db.abortSignal
+    .mockResolvedValueOnce({ data: values, error: null })
+    .mockResolvedValueOnce({ data: [{ ...values[0], note: "Korrektur 201" }], error: null });
+  view(200);
+  expect(await screen.findByText("Notiz 201")).toBeTruthy();
+  notifyReadingChange();
+  expect(await screen.findByText("Korrektur 201")).toBeTruthy();
+  expect(screen.queryByText("Notiz 201")).toBeNull();
+});

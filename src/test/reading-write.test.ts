@@ -73,6 +73,7 @@ it.each([
   { unit: "m³" },
   { material_id: "soap" },
   { recorded_at: "2026-12-15T12:31:00Z" },
+  { recorded_at: "2026-12-15T13:30:00.000123+01:00" },
   { note: "different" },
 ])("rejects a conflicting readback with %j", async (change) => {
   db.maybeSingle.mockResolvedValueOnce({ data: { ...stored, ...change }, error: null });

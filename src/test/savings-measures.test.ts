@@ -105,3 +105,67 @@ describe("Sparmaßnahmen", () => {
     expect(closureConsumption({ ...period, reopened: reading }).status).toBe("order");
   });
 });
+
+it("retains small unit differences when they add up to a material saving", () => {
+  const cheaper = { ...purchase, branch_id: "b", price_total: 1000, units_per_pack: 100000 };
+  const costly = { ...cheaper, branch_id: "a", price_total: 1003 };
+  expect(comparePurchasePrices([costly, cheaper])).toMatchObject([
+    { site: "a", lastSaving: expect.closeTo(3) },
+  ]);
+  expect(
+    detectHiddenIncreases([
+      { ...cheaper, branch_id: "a" },
+      { ...costly, purchased_on: "2026-03-02" },
+    ]),
+  ).toMatchObject([{ percent: expect.closeTo(0.3) }]);
+});
+
+it("uses the last recorded purchase of the day regardless of random IDs or input order", () => {
+  const initial = { ...purchase, id: "z", created_at: "2026-03-01T10:00:00Z", price_total: 18 };
+  const revised = { ...purchase, id: "a", created_at: "2026-03-01T11:00:00Z", price_total: 36 };
+  const next = { ...purchase, id: "b", purchased_on: "2026-03-02", price_total: 27 };
+  const free = { ...purchase, id: "c", branch_id: "b", price_total: 0 };
+  for (const day of [
+    [initial, revised],
+    [revised, initial],
+  ]) {
+    expect(comparePurchasePrices([...day, free])).toMatchObject([
+      { site: "a", lastSaving: 36, percent: null },
+    ]);
+    expect(detectHiddenIncreases([...day, next])).toEqual([]);
+  }
+});
+
+it("includes decimal quantities exactly at the supplier limit", () => {
+  const quote = { supplier: "Büro", unit: "kg", shared_shipping_cost: 5, max_quantity: 0.3 };
+  const first = { ...order, unit: "kg", quantity: 0.1 };
+  const second = { ...first, id: "2", branch_id: "b", quantity: 0.2 };
+  expect(suggestBundles([first, second], [quote])).toMatchObject([{ quantity: 0.3, saving: 13 }]);
+  expect(suggestBundles([first, { ...second, quantity: 0.201 }], [quote])).toEqual([]);
+});
+
+it("checks actual instants and meter precision when a closure crosses the autumn clock change", () => {
+  const period = {
+    id: "p",
+    branch_id: "a",
+    reading_type: "wasser",
+    closed: { ...reading, recorded_at: "2026-10-25T02:45:00+02:00" },
+    reopened: { ...reading, id: "2", value: 120.001, recorded_at: "2026-10-25T02:15:00+01:00" },
+  };
+  expect(closureConsumption(period)).toMatchObject({
+    status: "consumption",
+    hours: 0.5,
+    liters: 1,
+  });
+  expect(closureConsumption({ ...period, closed: { ...reading, recorded_at: "" } })).toMatchObject({
+    status: "missing",
+  });
+});
+
+it("retains a half-cent saving before rounding when a pack costs 1.05 € for six", () => {
+  const cheaper = { ...purchase, branch_id: "b", price_total: 1.05, units_per_pack: 6 };
+  const costly = { ...purchase, branch_id: "a", price_total: 0.18, units_per_pack: 1 };
+  expect(comparePurchasePrices([costly, cheaper])).toMatchObject([
+    { site: "a", diffPerUnit: 0.005, lastSaving: 0.005 },
+  ]);
+});

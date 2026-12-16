@@ -5,16 +5,17 @@ import { Button } from "@/components/ui/button";
 import { denominatorsFor } from "@/lib/setup";
 import type { CompanySetupState } from "@/lib/company-setup";
 
-/** Monthly submission/review does not yet exist for centrally stored readings. */
+/** Admin data includes a row count, but no complete weekly or monthly assessments. */
 export function getCompanyDashboardSummary(state: CompanySetupState) {
   const total = state.branches.filter(branch => branch.persisted).length;
-  return { total, complete: 0, missing: total, flagged: 0 };
+  return { total, missing: null, flagged: null };
 }
 
-export function CompanyDashboard({ state: companySetup, onEdit, priorities, focusOnActions = false }: {
+export function CompanyDashboard({ state: companySetup, onEdit, priorities, readingTotal, focusOnActions = false }: {
   state: CompanySetupState;
   onEdit?: (step: 2 | 3) => void;
   priorities?: React.ReactNode;
+  readingTotal?: number;
   focusOnActions?: boolean;
 }) {
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -61,7 +62,7 @@ export function CompanyDashboard({ state: companySetup, onEdit, priorities, focu
   const cloudDenominators = denominatorsFor(companySetup.industry, companySetup.otherCapacityLabel);
   const cloudStats = [
     { title: "Standorte gesamt", value: summary.total, icon: MapPin, decoration: Building2, tone: "gold" },
-    { title: "Meldungen eingegangen", value: summary.complete, icon: FileCheck2, decoration: CircleCheck, tone: "blue" },
+    { title: "Gespeicherte Messwerte", value: readingTotal, icon: FileCheck2, decoration: CircleCheck, tone: "blue" },
     { title: "Fehlende Meldungen", value: summary.missing, icon: Hourglass, decoration: Hourglass, tone: "gold" },
     { title: "Auffällige Standorte", value: summary.flagged, icon: TriangleAlert, decoration: TriangleAlert, tone: "red" },
   ];
@@ -75,7 +76,7 @@ export function CompanyDashboard({ state: companySetup, onEdit, priorities, focu
         </span>
         <div className="period-display">
           <CalendarDays size={15} />
-          Monatsauswertung noch nicht verfügbar
+          Adminansicht · Alle gespeicherten Werte
         </div>
       </div>
       <section className="stat-grid" aria-label="Übersicht">
@@ -84,7 +85,7 @@ export function CompanyDashboard({ state: companySetup, onEdit, priorities, focu
             <stat.icon className="stat-icon" />
             <div>
               <h2>{stat.title}</h2>
-              <strong>{stat.value}</strong>
+              <strong>{stat.value?.toLocaleString("de-DE") ?? "–"}</strong>
             </div>
             <stat.decoration className="stat-decoration" />
           </div>
@@ -95,7 +96,7 @@ export function CompanyDashboard({ state: companySetup, onEdit, priorities, focu
         <div className="important-info">
           <Info />
           <span>
-            Ihre Standorte sind zentral gespeichert. Monatsauswertung und Verbrauchsprüfung sind noch in Entwicklung.
+            Die Adminansicht zeigt die Anzahl gespeicherter Messwerte. Fehlende Meldungen und Auffälligkeiten werden hier nicht ausgewertet.
           </span>
         </div>
       </section>
@@ -127,12 +128,12 @@ export function CompanyDashboard({ state: companySetup, onEdit, priorities, focu
                       <FileCheck2 />
                       <div>
                         <span className="status-label">Monatsmeldung</span>
-                        <span className="status-pill pending">Offen</span>
+                        <span className="status-pill unknown">Nicht ausgewertet</span>
                       </div>
                     </div>
                     <div className="branch-review">
                       <span className="status-label">Verbrauchsprüfung</span>
-                      <span className="status-pill unknown"><Hourglass />Noch nicht möglich</span>
+                      <span className="status-pill unknown"><Hourglass />Nicht ausgewertet</span>
                     </div>
                     <Button
                       variant="branch"

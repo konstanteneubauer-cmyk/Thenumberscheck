@@ -2,7 +2,8 @@ import { PriceBasis } from "@/components/price-basis";
 import { comparisonNote, operand, unitPrice } from "@/lib/calculation-format";
 import { decimalProduct } from "@/lib/decimal-quantity";
 import { formatReadingValue } from "@/lib/reading-value";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useBerlinDay } from "@/hooks/use-history-month";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowRightLeft, ClipboardList } from "lucide-react";
@@ -12,7 +13,7 @@ import { Button } from "./ui/button";
 import { euro, dateLabel } from "./savings-ui";
 import { loadComparisonSettings, loadReadingRange } from "@/lib/site-comparison-data";
 import { latestStock } from "@/lib/latest-stock";
-import { transferOptions } from "@/lib/stock-advice";
+import { coverageLabel, reviewDays, transferOptions } from "@/lib/stock-advice";
 import { countedUnit } from "@/lib/material-unit";
 import { meterUnit, savingsDay, savingsMonthWindow } from "@/lib/savings";
 import { savingsReports, type SavingsReading } from "@/lib/savings-overview";
@@ -128,17 +129,7 @@ export function DashboardPriorities({
   userId: string;
 }) {
   const [picked, setPicked] = useState("");
-  const [today, setToday] = useState(() => savingsDay(new Date()));
-  useEffect(() => {
-    // Roll the query window forward even when an open dashboard has no new data.
-    const updateDay = () => setToday(savingsDay(new Date()));
-    const timer = window.setInterval(updateDay, 15000);
-    document.addEventListener("visibilitychange", updateDay);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", updateDay);
-    };
-  }, []);
+  const today = useBerlinDay();
   const month = today.slice(0, 7);
   const previousMonth = monthDay(month, -1, 1).slice(0, 7);
   useReadingRefresh(userId, companyId);
@@ -207,7 +198,6 @@ export function DashboardPriorities({
   const reports = snapshot
     ? savingsReports(data, snapshot.points, [month, previousMonth], today)
     : [];
-  const current = reports[0];
   const candidates: Priority[] = [];
   const ownPoints = (snapshot?.points ?? []).filter((p) => {
     if (p.branch_id !== site.id) return false;
@@ -372,17 +362,55 @@ export function DashboardPriorities({
     });
   }
 
-  // The purchase estimate is based on the units left after reducing consumption.
-  const purchases = (current?.materials ?? [])
-    .flatMap(({ metric, rows }) => {
+  // Surface the same confirmed short coverage as the inventory page. A low
+  // count on its own cannot predict whether a site will run out this week.
+  const shortages = materials
+    .flatMap((metric) => {
+      const level = snapshot?.stocks.get(site.id)?.get(metric.id);
+      if (
+        !level?.reading ||
+        level.coverage === null ||
+        level.coverage > reviewDays ||
+        issues?.stocks.has(metric.id) ||
+        countedUnit(1, level.reading.unit) !== countedUnit(1, metric.unit)
+      )
+        return [];
+      return [{ metric, reading: level.reading, coverage: level.coverage }];
+    })
+    .sort((a, b) => a.coverage - b.coverage);
+  for (const { metric, reading, coverage } of shortages) {
+    const day = savingsDay(new Date(reading.recorded_at));
+    candidates.push({
+      key: "shortage:" + site.id + ":" + metric.id,
+      title: metric.label + " wird knapp",
+      detail: site.name + " · Zuletzt gezählt am " + dateLabel(day),
+      amount: null,
+      fallback:
+        formatReadingValue(reading.value) + " " + countedUnit(Number(reading.value), reading.unit),
+      note: coverageLabel(coverage),
+      target: { standort: site.id, monat: day.slice(0, 7), artikel: metric.id },
+    });
+  }
+
+  // Keep the purchase estimate for each measured month, just like usage.
+  // Show an unpriced recommendation only once, if neither month has a quantity.
+  const offers = reports.flatMap((report) =>
+    report.materials.flatMap(({ metric, rows }) => {
       if (
         !activeMaterials.has(metric.id) ||
         snapshot?.stocks.get(site.id)?.get(metric.id)?.reading === null ||
-        issues?.stocks.get(metric.id)?.startsWith(month)
+        issues?.stocks.get(metric.id)?.startsWith(report.month)
       )
         return [];
       const row = rows.find((entry) => entry.site.id === site.id);
-      if (!row?.best || row.rate === null || row.delta === null || row.delta <= 0) return [];
+      if (
+        !row?.best ||
+        row.rate === null ||
+        row.delta === null ||
+        row.delta <= 0 ||
+        countedUnit(1, row.unit) !== countedUnit(1, metric.unit)
+      )
+        return [];
       return [
         {
           metric,
@@ -393,21 +421,31 @@ export function DashboardPriorities({
           delta: row.delta,
           amount: row.purchase,
           period: row.measured,
-          target: { standort: site.id, monat: month, artikel: metric.id },
+          target: { standort: site.id, monat: report.month, artikel: metric.id },
         },
       ];
-    })
+    }),
+  );
+  const pricedIds = new Set(
+    offers.filter((offer) => (offer.amount ?? 0) > 0).map((offer) => offer.metric.id),
+  );
+  const purchases = offers
+    .filter(
+      (offer) =>
+        (offer.amount ?? 0) > 0 ||
+        (offer.target.monat === month && !pricedIds.has(offer.metric.id)),
+    )
     .sort(byAmount);
   const purchase = purchases[0];
   for (const offer of purchases) {
     const perUnit = unitPrice(offer.delta) + " je " + countedUnit(1, offer.unit);
     candidates.push({
-      key: "purchase:" + offer.metric.id + ":" + site.id,
+      key: "purchase:" + offer.metric.id + ":" + site.id + ":" + offer.target.monat,
       title: offer.metric.label + " günstiger einkaufen",
       detail:
         site.name +
         " · " +
-        periodLabel(month, offer.period) +
+        periodLabel(offer.target.monat, offer.period) +
         " · Konditionen von " +
         offer.other.name +
         " prüfen.",

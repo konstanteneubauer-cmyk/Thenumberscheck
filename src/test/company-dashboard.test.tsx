@@ -82,8 +82,11 @@ it("offers an actual action only for persisted sites lacking an area", () => {
   expect(onEdit).toHaveBeenCalledWith(2);
 });
 
-it("leaves the shared admin presentation unchanged unless opted in", () => {
-  render(<CompanyDashboard state={state} />);
+it("shows the recorded count in the admin view and marks unavailable assessments as unknown", () => {
+  render(<CompanyDashboard state={state} readingTotal={125} />);
+  expect(screen.getByText("125")).toBeVisible();
+  expect(screen.getAllByText("–", { selector: "strong" })).toHaveLength(2);
+  expect(screen.queryByText("Offen")).toBeNull();
   expect(screen.getByText("Auffällige Standorte")).toBeVisible();
   expect(screen.getByText("Fehlende Meldungen")).toBeVisible();
   expect(screen.getByText("Standortstatus")).toBeVisible();
