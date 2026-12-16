@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { findRollers, rollerValue } from "@/lib/meter-rollers";
+import { extraDigitPass, findRollers, rollerValue } from "@/lib/meter-rollers";
 
 // Synthetic high-contrast shapes. No customer photos or OCR assets in fixtures.
 function plate(...rows: string[]) {
@@ -52,4 +52,29 @@ it("requires a complete and consistent reading on both passes", () => {
   expect(rollerValue(strip, [good])).toBeNull();
   expect(rollerValue(strip, [reading("70844520"), reading("70844520")])).toBeNull();
   expect(rollerValue(strip, [reading("708445"), reading("708445")])).toBeNull();
+});
+
+it("rechecks just one split glyph and still requires two matching confident passes", () => {
+  const [strip] = findRollers(plate("BBBBBBR"))!;
+  const good = reading("7084452\n");
+  const extra = reading("70848452\n");
+  expect(extraDigitPass(strip, [good, extra])).toBe(1);
+  expect(extraDigitPass(strip, [extra, good])).toBe(0);
+  expect(rollerValue(strip, [good, extra])).toBeNull();
+  expect(rollerValue(strip, [good, reading("7084452", 64)])).toBeNull();
+  expect(rollerValue(strip, [good, reading("7084453")])).toBeNull();
+  expect(rollerValue(strip, [good, reading("7084452")])).toBe("708445,2");
+});
+
+it("never retries two plausible readings, multiple errors or a missing digit", () => {
+  const [strip] = findRollers(plate("BBBBBBR"))!;
+  const good = reading("7084452");
+  const extra = reading("70848452");
+  expect(extraDigitPass(strip, [good, good])).toBeNull();
+  expect(extraDigitPass(strip, [good, reading("7084453")])).toBeNull();
+  expect(extraDigitPass(strip, [good, reading("708445")])).toBeNull();
+  expect(extraDigitPass(strip, [good, reading("70848453")])).toBeNull();
+  expect(extraDigitPass(strip, [good, reading("708484522")])).toBeNull();
+  expect(extraDigitPass(strip, [extra, extra])).toBeNull();
+  expect(extraDigitPass(strip, [extra, reading("7084452", 64)])).toBeNull();
 });

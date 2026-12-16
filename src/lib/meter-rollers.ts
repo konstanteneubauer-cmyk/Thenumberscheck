@@ -3,6 +3,8 @@
 type Pixels = Pick<ImageData, "data" | "width" | "height">;
 type Glyph = { left: number; top: number; width: number; height: number; x: number; y: number };
 type Strip = { glyphs: Glyph[]; places: number; threshold: number };
+type RollerScan = { text: string; confidence: number };
+const minConfidence = 65;
 
 // Find connected light shapes. The green channel suppresses the red frame
 // which otherwise looks like an extra digit to a general-purpose OCR engine.
@@ -150,25 +152,32 @@ export function findRollers(image: Pixels): [Strip, Strip] | null | undefined {
 }
 
 // Align a slightly tilted row and remove the bezel, unit, and rating plate.
-export function rollerCanvas(image: Pixels, strip: Strip) {
+export function rollerCanvas(image: Pixels, strip: Strip, compact = false) {
   const { glyphs, threshold } = strip;
   const height = Math.max(...glyphs.map((g) => g.height));
   const margin = Math.ceil(height / 3);
-  const left = glyphs[0]!.left;
-  const last = glyphs[glyphs.length - 1]!;
+  // Wide gaps between rollers can split a digit in word recognition. On a
+  // retry, change only the spacing, preserving each glyph pixel for pixel.
+  const gap = Math.round(height / 5);
+  let end = 0;
+  const offsets = glyphs.map((g, i) => {
+    const x = compact && i > 0 ? end + gap : g.left - glyphs[0]!.left;
+    end = x + g.width;
+    return margin + x;
+  });
   const canvas = document.createElement("canvas");
-  canvas.width = last.left + last.width - left + 2 * margin;
+  canvas.width = end + 2 * margin;
   canvas.height = height + 2 * margin;
   const ctx = canvas.getContext("2d")!;
   const output = ctx.createImageData(canvas.width, canvas.height);
   output.data.fill(255);
-  for (const g of glyphs) {
+  for (const [i, g] of glyphs.entries()) {
     const top = margin + Math.round((height - g.height) / 2);
     for (let y = 0; y < g.height; y++) {
       for (let x = 0; x < g.width; x++) {
         const source = (g.top + y) * image.width + g.left + x;
         if (image.data[4 * source + 1]! <= threshold) continue;
-        const dest = 4 * ((top + y) * canvas.width + margin + g.left - left + x);
+        const dest = 4 * ((top + y) * canvas.width + offsets[i]! + x);
         output.data.fill(0, dest, dest + 3);
       }
     }
@@ -177,13 +186,34 @@ export function rollerCanvas(image: Pixels, strip: Strip) {
   return canvas;
 }
 
-export function rollerValue(strip: Strip, scans: { text: string; confidence: number }[]) {
+// Retry only a single overlong pass. Never choose between two full readings
+// or try to repair an incomplete one by inserting or deleting digits.
+export function extraDigitPass(strip: Strip, scans: RollerScan[]): 0 | 1 | null {
+  if (scans.length !== 2) return null;
+  const count = strip.glyphs.length;
+  const extra = scans.findIndex((s) => s.text.trim().length === count + 1);
+  if (extra !== 0 && extra !== 1) return null;
+  const other = scans[1 - extra]!;
+  const digits = other.text.trim();
+  const longer = scans[extra]!.text.trim();
+  if (digits.length !== count || !/^\d+$/.test(longer) || other.confidence < minConfidence)
+    return null;
+  // The other digits must already agree in order. Never return an inferred
+  // reading here. Only the new OCR pass can confirm the complete value.
+  let matched = 0;
+  for (const digit of longer) {
+    if (digit === digits[matched]) matched++;
+  }
+  return matched === count ? extra : null;
+}
+
+export function rollerValue(strip: Strip, scans: RollerScan[]) {
   const digits = scans[0]?.text.trim() ?? "";
   if (
     !/^\d+$/.test(digits) ||
     digits.length !== strip.glyphs.length ||
     scans.length !== 2 ||
-    !scans.every((s) => s.confidence >= 65 && s.text.trim() === digits)
+    !scans.every((s) => s.confidence >= minConfidence && s.text.trim() === digits)
   )
     return null;
   return digits.slice(0, -strip.places) + "," + digits.slice(-strip.places);

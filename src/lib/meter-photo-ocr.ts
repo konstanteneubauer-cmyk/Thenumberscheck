@@ -2,7 +2,7 @@ import { createWorker, OEM, PSM } from "tesseract.js";
 import workerPath from "tesseract.js/dist/worker.min.js?url";
 import corePath from "tesseract.js-core/tesseract-core-lstm.wasm.js?url";
 import model from "@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz?url";
-import { findRollers, rollerCanvas, rollerValue } from "./meter-rollers";
+import { extraDigitPass, findRollers, rollerCanvas, rollerValue } from "./meter-rollers";
 import { meterSuggestion, meterUnits } from "./reading-photo";
 
 async function photoPixels(file: File) {
@@ -16,7 +16,7 @@ async function photoPixels(file: File) {
     canvas.height = image.naturalHeight;
     const context = canvas.getContext("2d")!;
     context.drawImage(image, 0, 0);
-    return context.getImageData(0, 0, canvas.width, canvas.height);
+    return { canvas, image: context.getImageData(0, 0, canvas.width, canvas.height) };
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -55,7 +55,7 @@ export async function scanMeter(file: File, signal: AbortSignal, type: "strom" |
         .join(" "),
     }));
     signal.throwIfAborted();
-    const image = await photoPixels(file);
+    const { image, canvas } = await photoPixels(file);
     signal.throwIfAborted();
     const strips = findRollers(image);
     if (strips === undefined) return meterSuggestion(textLines, type);
@@ -67,19 +67,36 @@ export async function scanMeter(file: File, signal: AbortSignal, type: "strom" |
       await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_BLOCK });
       signal.throwIfAborted();
       const { data } = await worker.recognize(file);
-      textLines.push({ text: meterUnits(data.text).join(" "), height: 0, display: "" });
+      let units = meterUnits(data.text);
+      if (!units.length && Math.max(canvas.width, canvas.height) <= 800) {
+        // Small screenshots can lose the separately printed unit. Enlarge
+        // the whole plate (max. 1600 px) so other units stay visible too.
+        signal.throwIfAborted();
+        const zoom = document.createElement("canvas");
+        const scale = Math.min(3, Math.floor(1600 / Math.max(canvas.width, canvas.height)));
+        zoom.width = canvas.width * scale;
+        zoom.height = canvas.height * scale;
+        zoom.getContext("2d")!.drawImage(canvas, 0, 0, zoom.width, zoom.height);
+        const enlarged = await worker.recognize(zoom);
+        const text = enlarged.data.text;
+        if (/^\s*(?:kwh|m[3³])\s*$/im.test(text)) units = meterUnits(text);
+      }
+      if (!units.length) return null;
+      textLines.push({ text: units.join(" "), height: 0, display: "" });
     }
 
     await worker.setParameters({
       tessedit_pageseg_mode: PSM.SINGLE_WORD,
       tessedit_char_whitelist: "0123456789",
     });
-    const scans = [];
-    for (const strip of strips) {
+    const readStrip = async (index: 0 | 1, compact = false) => {
       signal.throwIfAborted();
-      const { data } = await worker.recognize(rollerCanvas(image, strip));
-      scans.push({ text: data.text, confidence: data.confidence });
-    }
+      const { data } = await worker.recognize(rollerCanvas(image, strips[index], compact));
+      return { text: data.text, confidence: data.confidence };
+    };
+    const scans = [await readStrip(0), await readStrip(1)];
+    const retry = extraDigitPass(strips[0], scans);
+    if (retry !== null) scans[retry] = await readStrip(retry, true);
     const value = rollerValue(strips[0], scans);
     return value ? meterSuggestion(textLines, type, value) : null;
   } finally {
