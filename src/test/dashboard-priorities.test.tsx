@@ -565,6 +565,56 @@ it("retains a known purchasing advantage at month rollover instead of claiming a
   expect(screen.getByRole("list", { name: /Prüfreihenfolge für Nord/ })).toBeEmptyDOMElement();
 });
 
+it("keeps measured bottle savings on both sides after switching to cases before a recount", async () => {
+  const cases = {
+    ...soap,
+    unit: "Kisten",
+    tariff: { standard: "30", branches: { Nord: "21" } },
+    pastPrices: { Flaschen: { standard: "4", branches: { Nord: "2" } } },
+  };
+  loadComparisonSettings.mockResolvedValueOnce({
+    currentMonth: "2026-12",
+    sites: sites.slice(0, 2),
+    metrics: [
+      { id: "strom", label: "Strom", unit: "kWh", basis },
+      { id: "wasser", label: "Wasser", unit: "Liter", basis },
+      cases,
+    ],
+    readingPlan: { weekday: 1, strom: true, wasser: true, materials: [cases] },
+  });
+  let counts = sites
+    .slice(0, 2)
+    .flatMap(({ id }) => series(id, ["12-01", "12-08"], [20, 10], "betriebsmittel"));
+  loadSiteReadings.mockImplementation(async (id: string) => ({
+    readings: counts.filter((r) => r.branch_id === id),
+    next: null,
+  }));
+  const list = await show(counts, 2);
+  expect(list).toHaveTextContent("Handseife günstiger einkaufen");
+  expect(list).toHaveTextContent("20,00 €");
+  expect(list).toHaveTextContent("2,00 € je Flasche");
+  expect(screen.getByText("2,00 € je Flasche möglich")).toBeVisible();
+  expect(screen.getByRole("link", { name: "Preis Handseife" })).toHaveAttribute(
+    "href",
+    "/uebersichten?standort=Innenstadt&monat=2026-12&artikel=soap",
+  );
+  expect(list).not.toHaveTextContent(/Kiste|wird knapp/);
+
+  // The next count in cases must not be subtracted from the last bottle count.
+  const recounted = sites
+    .slice(0, 2)
+    .flatMap(({ id }) =>
+      series(id, ["12-14"], [2], "betriebsmittel").map((r) => ({ ...r, unit: "Kisten" })),
+    );
+  counts = [...counts, ...recounted];
+  loadReadingRange.mockResolvedValue(counts);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(15100);
+  });
+  expect(list).not.toHaveTextContent(/Flasche|20,00 €|72,00 €|90,00 €/);
+  expect(list).toHaveTextContent("9,00 € je Kiste günstiger · Menge fehlt");
+});
+
 it("ranks purchasing savings for both measured periods using their own target month", async () => {
   const counts = sites
     .slice(0, 2)

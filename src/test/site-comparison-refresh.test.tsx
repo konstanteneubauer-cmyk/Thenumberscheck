@@ -594,3 +594,76 @@ it("changes to the archived comparison at Berlin midnight without carrying live 
   expect(table()).not.toHaveTextContent("01.01.2027");
   client.clear();
 });
+
+it.each(["Strom", "Wasser"])(
+  "opens %s in the latest month with regions unless a month was selected explicitly",
+  async (label) => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    HTMLElement.prototype.scrollIntoView ??= () => {};
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-15T08:00:00Z"));
+    const sites = ["Innenstadt", "West"].map((id) => ({
+      id,
+      name: id,
+      area: "100",
+      counts: { seats: "20" },
+    }));
+    const settings = {
+      sites,
+      metrics: [
+        { id: "strom", label: "Strom", unit: "kWh", basis: { key: "area", label: "m²" } },
+        {
+          id: "wasser",
+          label: "Wasser",
+          unit: "Liter",
+          basis: { key: "seats", label: "Sitzplatz" },
+        },
+      ],
+      regions: sites.map((site, i) => ({ name: "Harz " + (i + 1), sites: [site] })),
+    };
+    loadComparisonSettings.mockResolvedValue({
+      ...settings,
+      earliest: "2026-11",
+      currentMonth: "2026-12",
+      closedMonths: { "2026-11": { settings: { ...settings, regions: [] }, readings: [] } },
+    });
+    loadComparisonReadings.mockResolvedValue([]);
+    const Page = Route.options.component!;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const page = render(
+      <QueryClientProvider client={client}>
+        <Page />
+      </QueryClientProvider>,
+    );
+    const advance = () =>
+      act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+    const choose = (label: string, option: RegExp) => {
+      fireEvent.keyDown(page.getByRole("combobox", { name: label }), { key: "Enter" });
+      fireEvent.click(page.getByRole("option", { name: option }));
+    };
+    await advance();
+    fireEvent.click(page.getByRole("button", { name: label }));
+    await advance();
+    choose("Alle Regionen", /Alle Regionen/);
+    await advance();
+    expect(page.getByRole("combobox", { name: "Monat" })).toHaveTextContent("Dezember");
+    expect(page.getByRole("button", { name: /Harz 1/ })).toBeVisible();
+    choose("Monat", /November/);
+    expect(page.getByText("In diesem Monat sind keine Regionen hinterlegt.")).toBeVisible();
+    fireEvent.click(page.getByRole("button", { name: "Alle Standorte" }));
+    expect(page.getByRole("combobox", { name: "Monat" })).toHaveTextContent("Alle Monate");
+    choose("Monat", /November/);
+    choose("Alle Regionen", /Alle Regionen/);
+    expect(page.getByRole("combobox", { name: "Monat" })).toHaveTextContent("November");
+    client.clear();
+  },
+);

@@ -178,3 +178,69 @@ it("rounds the whole joint order only after pricing all comparable units", () =>
     saving: 0,
   });
 });
+
+it.each([power, water])(
+  "keeps the previous $id closing group when a site leaves or joins a region",
+  (utility) => {
+    const branches = sites.map((site) => ({ ...site, area: "100", counts: { seats: "20" } }));
+    const all = branches.map((site) => ({ name: site.id, sites: [site] }));
+    const two = all.slice(0, 2);
+    const metric = { ...utility, carryFrom: "2027-01" };
+    const tariff = { [metric.id]: { standard: "0,40", branches: {} } };
+    const readings = (id: string, values: [string, number][]) =>
+      values.map(([day, value]) => ({
+        id: id + day,
+        branch_id: id,
+        recorded_at: "2027-" + day + "T06:00:00Z",
+        unit: metric.id === "strom" ? "kWh" : "m³",
+        value,
+      }));
+    const points = [
+      ...readings("a", [
+        ["01-01", 0],
+        ["01-25", 100],
+        ["01-31", 200],
+        ["02-14", 300],
+      ]),
+      ...readings("b", [
+        ["01-02", 0],
+        ["01-25", 50],
+        ["02-14", 150],
+      ]),
+      ...readings("c", [
+        ["01-01", 0],
+        ["01-31", 100],
+        ["02-14", 200],
+      ]),
+    ];
+    const january = regionalMeter(all, "a", metric, "2027-01", points, tariff);
+    expect(january.details[0]?.amount).toBe(200);
+    const february = regionalMeter(
+      two,
+      "a",
+      { ...metric, regionalOpeningSites: branches },
+      "2027-02",
+      points,
+      tariff,
+    );
+    expect(february.details[0]?.measured?.from).toBe(january.details[0]?.measured?.to);
+    expect(february.details[0]?.measured?.amount).toBe(metric.id === "strom" ? 100 : 100_000);
+    expect(february.potential).toBeNull();
+    expect(february.groups).toHaveLength(2);
+
+    // In the opposite direction the earlier joint closing must not be skipped.
+    const shortJanuary = regionalMeter(two, "a", metric, "2027-01", points, tariff);
+    expect(shortJanuary.details[0]?.amount).toBe(100);
+    const expanded = regionalMeter(
+      all,
+      "a",
+      { ...metric, regionalOpeningSites: branches.slice(0, 2) },
+      "2027-02",
+      points,
+      tariff,
+    );
+    expect(expanded.details[0]?.measured?.from).toBe(shortJanuary.details[0]?.measured?.to);
+    expect(expanded.details[0]?.amount).toBe(200);
+    expect(expanded.potential).toBe(40);
+  },
+);

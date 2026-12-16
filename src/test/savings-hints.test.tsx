@@ -260,7 +260,14 @@ it("uses the actual stock price in the warehouse advice", () => {
     data: {
       rows: [
         {
-          last: { site: "Nord", name: "Handseife", material: "soap", unit: "Flaschen", value: 100 },
+          last: {
+            site: "Nord",
+            name: "Handseife",
+            material: "soap",
+            unit: "Flaschen",
+            value: 100,
+            recorded_at: "2026-12-02T09:00:00Z",
+          },
           duration: 91,
           destinations: [],
         },
@@ -268,12 +275,66 @@ it("uses the actual stock price in the warehouse advice", () => {
       names: new Map([["Nord", "Nord"]]),
     },
   });
-  const view = render(<StockAdvicePanel companyId="test" metrics={[soap]} />);
+  const plan = { ...settings, readingPlan: { materials: [soap] } };
+  const view = render(<StockAdvicePanel companyId="test" settings={plan} />);
   const stock = hint(0);
   expect(stock).toContain("100 Flaschen × 0,055 € je Flasche");
   expect(stock).toContain("5,50 €");
-  view.rerender(<StockAdvicePanel companyId="test" metrics={[{ ...soap, id: "other" }]} />);
+  view.rerender(
+    <StockAdvicePanel
+      companyId="test"
+      settings={{ ...settings, readingPlan: { materials: [{ ...soap, id: "other" }] } }}
+    />,
+  );
   expect(view.container).toBeEmptyDOMElement();
+});
+
+it("values old stock at the last count's branch tariff and switches at Berlin midnight", () => {
+  const item = { ...soap, tariff: { standard: "3", branches: {} } };
+  const previous = { ...soap, tariff: { standard: "5", branches: { Nord: "4" } } };
+  const archived = {
+    ...settings,
+    metrics: [power, water, previous],
+    readingPlan: { weekday: 1, strom: true, wasser: true, materials: [previous] },
+    regions: [],
+  };
+  const plan = {
+    ...settings,
+    metrics: [power, water, item],
+    readingPlan: { materials: [item] },
+    currentMonth: "2026-12",
+    closedMonths: { "2026-11": { settings: archived, readings: [] } },
+  };
+  const count = (recorded_at: string) =>
+    query.mockReturnValue({
+      data: {
+        rows: [
+          {
+            last: {
+              site: "Nord",
+              name: "Handseife",
+              material: "soap",
+              unit: "Flaschen",
+              value: 4,
+              recorded_at,
+            },
+            duration: 91,
+            destinations: [],
+          },
+        ],
+        names: new Map([["Nord", "Nord"]]),
+      },
+    });
+  count("2026-11-30T22:59:59Z");
+  const view = render(<StockAdvicePanel companyId="test" settings={plan} />);
+  expect(hint(0)).toContain("4 Flaschen × 4,00 € je Flasche");
+  expect(view.container).toHaveTextContent("16,00 €");
+  view.rerender(<StockAdvicePanel companyId="test" settings={{ ...plan, closedMonths: {} }} />);
+  expect(view.container).not.toHaveTextContent("€");
+  count("2026-11-30T23:00:00Z");
+  view.rerender(<StockAdvicePanel companyId="test" settings={plan} />);
+  expect(hint(0)).toContain("4 Flaschen × 3,00 € je Flasche");
+  expect(view.container).toHaveTextContent("12,00 €");
 });
 
 it("does not multiply four-decimal prices for large purchases", () => {

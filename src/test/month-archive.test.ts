@@ -1,3 +1,4 @@
+import { readingDetails } from "@/lib/site-history";
 import { expect, it, vi } from "vitest";
 import { archiveSettings } from "@/lib/site-comparison-data";
 import { settingsForMonth } from "@/lib/month-archive";
@@ -145,4 +146,175 @@ it("fails closed on incorrect company, period, version or leaked next-month rows
     expect(() => parse([{ ...closed, ...bad }])).toThrow(/Monatsabschluss/);
   }
   expect(() => parse([closed, closed])).toThrow(/Monatsabschluss/);
+});
+
+const compactPeriod = (...args: Parameters<typeof period>) => ({ ...period(...args), version: 2 });
+
+it("uses the frozen regional members when opening a compact archived month, even after expiry", () => {
+  const prior = compactPeriod(
+    "2027-01",
+    sites.map((id) => point("2027-01-31", id, 10)),
+  );
+  const current = {
+    ...compactPeriod(
+      "2027-02",
+      sites.map((id) => point("2027-02-14", id, 12)),
+    ),
+    setup: { ...setup, branch_drafts: { regions: [{ name: "Neu", branchIds: ["b"] }] } },
+  };
+  const full = archiveSettings(
+    company_id,
+    "Test",
+    {
+      current: "2027-03",
+      bridgeFrom: "2027-01",
+      compact: true,
+      months: [current, prior],
+    },
+    "2027-03",
+  );
+  const expired = archiveSettings(
+    company_id,
+    "Test",
+    {
+      current: "2028-03",
+      bridgeFrom: "2027-01",
+      compact: true,
+      months: [current],
+      regional: branches,
+      industry,
+    },
+    "2028-03",
+  );
+  for (const archive of [full, expired]) {
+    const { settings } = archive.closedMonths["2027-02"]!;
+    expect(settings.regions[0]?.sites.map((s) => s.id)).toEqual(["b"]);
+    for (const metric of settings.metrics.slice(0, 2)) {
+      expect(metric.regionalOpeningSites?.map((s) => s.id)).toEqual(sites);
+    }
+  }
+});
+
+it("keeps all four +100% alerts when closing March and after pruning the December reference month", () => {
+  const points = Array.from({ length: 16 }, (_, i) =>
+    point(
+      new Date(Date.UTC(2026, 11, 7 + i * 7)).toISOString().slice(0, 10),
+      "a",
+      70 * Math.min(i, 3) + 140 * Math.max(0, i - 3),
+    ),
+  );
+  const months = ["2026-12", "2027-01", "2027-02", "2027-03"].map((month) =>
+    compactPeriod(
+      month,
+      points.filter((p) => p.recorded_at.startsWith(month)),
+    ),
+  );
+  const { recorded_at, unit, value } = points[3]!;
+  const seed = [
+    {
+      branch_id: "a",
+      reading_type: "strom",
+      material_id: null,
+      last: { recorded_at, unit, value },
+      rates: [10, 10, 10],
+    },
+  ];
+  for (const [current, pruned] of [
+    ["2027-04", false],
+    ["2028-02", true],
+  ] as const) {
+    const archive = archiveSettings(
+      company_id,
+      "Test",
+      {
+        current,
+        bridgeFrom: "2027-01",
+        compact: true,
+        months: pruned ? months.slice(1) : months,
+        seed: pruned ? seed : [],
+      },
+      current,
+    );
+    const { settings, readings } = archive.closedMonths["2027-03"]!;
+    const march = readingDetails(settings.sites, readings, settings.metrics[0]!, false)
+      .get("a")!
+      .filter((d) => d.day.startsWith("2027-03"));
+    expect(march.map((d) => [d.amount, d.highUsageDifference])).toEqual(Array(4).fill([140, 1]));
+    expect(seed[0]!.rates).toEqual([10, 10, 10]);
+  }
+});
+
+it("retains a shared opening even when it is now the earliest stored checkpoint", () => {
+  const prior = sites.map((id) => point("2026-12-25", id, 100));
+  const last = [point("2026-12-31", "a", 120), prior[1]!];
+  const archived = archiveSettings(
+    company_id,
+    "Test",
+    {
+      current: "2028-02",
+      bridgeFrom: "2027-01",
+      compact: true,
+      months: [
+        compactPeriod(
+          "2027-01",
+          sites.map((id) => point("2027-01-14", id, id === "a" ? 200 : 150)),
+        ),
+      ],
+      seed: last.map(({ branch_id, recorded_at, value, unit }) => ({
+        branch_id,
+        reading_type: "strom",
+        material_id: null,
+        last: { recorded_at, value, unit },
+        rates: [],
+      })),
+      checks: [{ ...prior[0]!, openingCandidate: true }],
+    },
+    "2028-02",
+  );
+  const report = savingsReports(
+    { ...archived, ...archived.closedMonths["2027-01"]!.settings },
+    [],
+    ["2027-01"],
+    "2028-02-01",
+  )[0]!;
+  expect(report.strom.rows[0]?.measured?.from).toBe("2026-12-25");
+  expect(report.strom.rows.map((r) => r.amount)).toEqual([100, 50]);
+});
+
+it("retains the original warning reference on a legacy close, without duplicating source rows", () => {
+  const fall = compactPeriod(
+    "2026-10",
+    [1, 8, 15, 22, 29].map((d, i) => point("2026-10-" + String(d).padStart(2, "0"), "a", 70 * i)),
+    true,
+  );
+  const old = compactPeriod("2026-11", [point("2026-11-05", "a", 420)], true);
+  const settled = archiveSettings(
+    company_id,
+    "Test",
+    {
+      current: "2026-12",
+      bridgeFrom: "2027-01",
+      compact: true,
+      months: [
+        fall,
+        {
+          ...old,
+          initialRates: [
+            {
+              branch_id: "a",
+              reading_type: "strom",
+              material_id: null,
+              rates: [20, 20, 20],
+              hasLast: true,
+            },
+          ],
+        },
+      ],
+    },
+    "2026-12",
+  );
+  const { settings, readings } = settled.closedMonths["2026-11"]!;
+  const rows = readingDetails(settings.sites, readings, settings.metrics[0]!, false).get("a")!;
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({ amount: 140, highUsageDifference: null });
 });

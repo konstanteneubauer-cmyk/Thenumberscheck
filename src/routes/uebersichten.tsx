@@ -264,16 +264,25 @@ function Standortvergleich() {
     )
     .reverse();
   const visibleSettings = data ? visibleMonths.map((month) => settingsForMonth(data, month)) : [];
-  const hasRegions = periods.some((month) => data && settingsForMonth(data, month).regions?.length);
+  const regionalMonths = periods.filter(
+    (month) => data && settingsForMonth(data, month).regions?.length,
+  );
+  const hasRegions = regionalMonths.length > 0;
   const hasSites = periods.some((month) => data && settingsForMonth(data, month).sites.length);
   const regional = hasRegions && region !== null;
   // Default price examples to today's prices, unless a specific period was requested.
-  const defaultMonth =
+  const preferredMonth =
     isStock && allMonths && visibleMonths.includes(current)
       ? current
       : allMonths && visibleMonths.includes(previous) && earliest !== current
         ? previous
         : (visibleMonths.at(-1) ?? current);
+  // A new region may not yet exist in the last closed month. Keep explicit
+  // month/year selections intact and only fall back within the visible range.
+  const defaultMonth =
+    allMonths && !regionalMonths.includes(preferredMonth)
+      ? (regionalMonths.find((month) => visibleMonths.includes(month)) ?? preferredMonth)
+      : preferredMonth;
   const period = regional && periods.includes(regionMonth) ? regionMonth : defaultMonth;
   const regionSettings = data && settingsForMonth(data, period);
   const regions = regionSettings?.regions ?? [];
@@ -540,9 +549,15 @@ function HistoryGrid({
       (card.querySelector(".monthly-excess") ?? card).scrollIntoView?.({ block: "center" });
     }
   }, [targetSite]);
+  // Include earlier normal inventory declines from the same immutable
+  // history as the close, even when only the current month is selected.
+  const counted =
+    isStock && settings.currentMonth && liveSamples.has(settings.currentMonth)
+      ? pointsForMonth(settings, monthDay(settings.currentMonth, -1, 1).slice(0, 7), [], metric.id)
+      : [];
   const liveDetails = readingDetails(
     settings.sites,
-    [...liveSamples.values()].flat(),
+    [...counted, ...[...liveSamples.values()].flat()],
     metric,
     isStock,
   );

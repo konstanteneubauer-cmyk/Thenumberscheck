@@ -1,10 +1,10 @@
 import { Warehouse } from "lucide-react";
 import { Advice, euro } from "./savings-ui";
 import type { ComparisonMetric } from "@/lib/site-comparison";
-import { priceNumber, branchPrice } from "@/lib/utility-prices";
+import { countedStockValue } from "@/lib/stock-valuation";
 import { countedUnit } from "@/lib/material-unit";
 import { operand, unitPrice } from "@/lib/calculation-format";
-import { money } from "@/lib/savings-overview";
+import type { Settings } from "@/lib/savings-overview";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { savingsDay } from "@/lib/savings";
@@ -57,11 +57,12 @@ async function loadStockAdvice(companyId: string, today: string) {
 
 export function StockAdvicePanel({
   companyId,
-  metrics,
+  settings,
 }: {
   companyId: string;
-  metrics: ComparisonMetric[];
+  settings: Settings & { readingPlan: { materials: ComparisonMetric[] } };
 }) {
+  const metrics = settings.readingPlan.materials;
   const today = savingsDay(new Date());
   const query = useQuery({
     queryKey: ["stock-advice", companyId, today],
@@ -84,7 +85,7 @@ export function StockAdvicePanel({
       {data.rows.map(({ last, duration, destinations }) => {
         const metric = metrics.find((m) => m.id === last.material);
         if (!metric || metric.unit !== last.unit) return null;
-        const rate = priceNumber(branchPrice(metric.tariff, last.site));
+        const { rate, value } = countedStockValue(settings, last.site, last.material, last);
         const count = operand(last.value) + " " + countedUnit(last.value, last.unit);
         const transfer = destinations.length
           ? " Nullbestand in " +
@@ -105,8 +106,8 @@ export function StockAdvicePanel({
               "." +
               transfer
             }
-            result={rate === null ? count : euro(money(rate * last.value))}
-            caption={rate === null ? "Bestand" : "Lagerwert"}
+            result={value === null ? count : euro(value)}
+            caption={value === null ? "Bestand" : "Lagerwert"}
           >
             {rate !== null && (
               <p>

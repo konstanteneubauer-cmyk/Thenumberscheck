@@ -11,11 +11,22 @@ export type Sample = {
   recorded_at: string;
   value: number;
   unit: string;
+  // A sparse rollover may have discarded the original first reading day.
+  openingCandidate?: boolean;
+};
+export type WarningSeed = {
+  rates?: number[];
+  stockRates?: { endDay: string; daily: number }[];
+  monthBeforeDrop?: string;
+  last?: Pick<Sample, "recorded_at" | "unit" | "value">;
 };
 export type Basis = { key: string; label: string };
 export type ComparisonMetric = {
   // The first day cannot close a month that was already sealed at midnight.
   carryFrom?: string;
+  // Only for the regional meter opening. The closing group is this month's.
+  regionalOpeningSites?: ComparisonSite[];
+  historySeed?: { floor: string; series: Record<string, WarningSeed> };
   pastPrices?: Record<string, Tariff>;
   tariff?: Tariff;
   id: string;
@@ -303,7 +314,10 @@ function sharedBoundary(
     const prior = previous.at(-1);
     if (!prior) continue;
     for (const point of previous) {
-      if (point.day !== prior.day && point.day === previous[0]!.day) continue;
+      const eligible =
+        point.sample.openingCandidate ??
+        (point.day === prior.day || point.day !== previous[0]!.day);
+      if (!eligible) continue;
       const day = balances.get(point.day) ?? [];
       day.push(point);
       balances.set(point.day, day);

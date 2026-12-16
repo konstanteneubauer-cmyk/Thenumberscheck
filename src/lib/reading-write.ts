@@ -22,6 +22,11 @@ export class UnconfirmedReading extends Error {
 // The database clock is authoritative. A closed-month rejection is definitive,
 // even when the response arrives with HTTP 500 after a client-side check.
 export function checkMonthRejection(error?: { code?: string; message?: string } | null) {
+  if (error?.code === "P0001" && error.message?.startsWith("Abschlussstand gesperrt.")) {
+    throw new Error(
+      "Dieser Ablesetag gehört zum festgeschriebenen Monatsübergang und kann nicht mehr geändert werden.",
+    );
+  }
   if (error?.code === "P0001" && error.message?.startsWith("Monat abgeschlossen")) {
     throw new Error(monthClosed);
   }

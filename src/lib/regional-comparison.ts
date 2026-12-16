@@ -36,6 +36,7 @@ export function regionalMeter(
     samples,
     month,
     metric,
+    metric.regionalOpeningSites,
   );
   const byId = new Map(result.rows.map((row) => [row.site.id, row]));
   const scale = metric.id === "wasser" ? 1000 : 1;

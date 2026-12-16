@@ -16,7 +16,7 @@ import { readingsForMonth, settingsForMonth } from "@/lib/month-archive";
 import { latestStock } from "@/lib/latest-stock";
 import { coverageLabel, reviewDays, transferOptions } from "@/lib/stock-advice";
 import { countedUnit } from "@/lib/material-unit";
-import { meterUnit, savingsDay, savingsMonthWindow } from "@/lib/savings";
+import { meterUnit, savingsDay } from "@/lib/savings";
 import { savingsReports, type SavingsReading } from "@/lib/savings-overview";
 import { readingDetails } from "@/lib/site-history";
 import {
@@ -69,10 +69,7 @@ function localWarning(
   const stock = metric.id !== "strom" && metric.id !== "wasser";
   // A run of spikes must not become the new baseline just because a filter
   // hides the earlier, ordinary meter readings.
-  const start = stock ? Date.parse(savingsMonthWindow(historyStart(month)).queryFrom) : -Infinity;
-  const samples = points.filter(
-    (r) => (r.material_id ?? r.reading_type) === metric.id && Date.parse(r.recorded_at) >= start,
-  );
+  const samples = points.filter((r) => (r.material_id ?? r.reading_type) === metric.id);
   const details = readingDetails([site], samples, metric, stock).get(site.id) ?? [];
   let peak: { day: string; difference: number } | undefined;
   for (const entry of details) {
@@ -305,7 +302,15 @@ export function DashboardPriorities({
         continue;
       const row = article.rows.find((entry) => entry.site.id === site.id);
       if (!row) continue;
-      const warning = localWarning(location, article.metric, ownPoints, report.month);
+      const counts = prior
+        ? ownPoints
+        : [
+            ...(data.closedMonths?.[previousMonth]?.readings ?? []).filter(
+              (p) => p.branch_id === location.id && p.material_id === article.metric.id,
+            ),
+            ...ownPoints,
+          ];
+      const warning = localWarning(location, article.metric, counts, report.month);
       const priced = row.consumption !== null && row.consumption > 0;
       const missingPrice = row.rate === null && (row.excess ?? 0) > 1e-9;
       const flagged = row.flaggedDifference !== null || missingPrice || priced;
@@ -429,7 +434,11 @@ export function DashboardPriorities({
         row.rate === null ||
         row.delta === null ||
         row.delta <= 0 ||
-        (!frozen && countedUnit(1, row.unit) !== countedUnit(1, metric.unit))
+        // The monthly report already prices measured consumption in its own
+        // unit. Only a price tip without a saving needs today's packaging.
+        (!frozen &&
+          (row.purchase ?? 0) <= 0 &&
+          countedUnit(1, row.unit) !== countedUnit(1, metric.unit))
       )
         return [];
       return [

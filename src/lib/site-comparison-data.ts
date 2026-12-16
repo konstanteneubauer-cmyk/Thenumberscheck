@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import {
   loadCompanySetup,
+  parseCapacityCounts,
   resolveInitialCompanySetup,
   type CompanySetupState,
   type DbCompanySetupRow,
@@ -15,6 +16,9 @@ import type { SavingsReading } from "./savings-overview";
 import {
   capacityBasis,
   materialBasis,
+  monthDay,
+  type ComparisonSite,
+  type WarningSeed,
   type ComparisonMetric,
   type Sample,
 } from "./site-comparison";
@@ -25,13 +29,56 @@ type ArchivedPeriod = {
   month: string;
   version: number;
   legacy: boolean;
+  initialRates?: (Baseline & { hasLast: boolean })[];
   setup: DbCompanySetupRow | null;
   materials: DbMaterialRow[];
   branches: DbBranchRow[];
   readings: SavingsReading[];
 };
 
-type ArchiveResponse = { current: string; bridgeFrom: string; months: ArchivedPeriod[] };
+type Baseline = WarningSeed & Pick<SavingsReading, "branch_id" | "material_id" | "reading_type">;
+type ArchiveResponse = {
+  current: string;
+  bridgeFrom: string;
+  months: ArchivedPeriod[];
+  compact?: boolean;
+  seed?: Baseline[];
+  checks?: Omit<SavingsReading, "id">[];
+  industry?: string;
+  regional?: Pick<DbBranchRow, "id" | "area_sqm" | "capacity_counts">[];
+};
+
+type PreviousRegions = { sites: ComparisonSite[]; capacity: string };
+function previousRegions(
+  settings: FrozenMonth["settings"] | undefined,
+): PreviousRegions | undefined {
+  if (!settings) return;
+  return {
+    sites: settings.regions.flatMap((region) => region.sites),
+    capacity: settings.metrics.find((m) => m.id === "wasser")!.basis.key,
+  };
+}
+
+// A regional reassignment cannot redefine which meter readings closed
+// the previous month. Only eligibility, never the old size, is used here.
+function bindHistory(
+  settings: FrozenMonth["settings"],
+  previous: PreviousRegions | undefined,
+  seeds: Map<string, NonNullable<ComparisonMetric["historySeed"]>>,
+) {
+  for (const metric of settings.metrics) {
+    const seed = seeds.get(metric.id);
+    if (seed) metric.historySeed = seed;
+    if (!previous?.sites.length || (metric.id !== "strom" && metric.id !== "wasser")) continue;
+    metric.regionalOpeningSites =
+      metric.id === "strom" || previous.capacity === metric.basis.key
+        ? previous.sites
+        : previous.sites.map((s) => ({
+            ...s,
+            counts: { [metric.basis.key]: s.counts[previous.capacity] ?? "" },
+          }));
+  }
+}
 
 export function archiveSettings(
   companyId: string,
@@ -48,9 +95,43 @@ export function archiveSettings(
   )
     throw invalid;
   const closedMonths: Record<string, FrozenMonth> = {};
-  for (const row of raw.months) {
+  const seeds = new Map<string, NonNullable<ComparisonMetric["historySeed"]>>();
+  const floor = firstHistoryMonth(current);
+  const history: SavingsReading[] = [];
+  if (raw.compact) {
+    const sites = new Set(raw.months.flatMap((m) => m.branches.map((b) => b.id)));
+    for (const entry of raw.seed ?? []) {
+      const { branch_id, material_id, reading_type, last } = entry;
+      if (!sites.has(branch_id)) continue;
+      const id = material_id ?? reading_type;
+      const seed = seeds.get(id) ?? { floor, series: {} as Record<string, WarningSeed> };
+      seed.series[branch_id] = entry;
+      seeds.set(id, seed);
+      if (last)
+        history.push({
+          ...last,
+          id: "opening:" + id + ":" + branch_id,
+          branch_id,
+          material_id,
+          reading_type,
+        });
+    }
+    for (const check of raw.checks ?? []) {
+      if (sites.has(check.branch_id)) history.push({ ...check, id: "check:" + history.length });
+    }
     if (
-      row.version !== 1 ||
+      history.some(
+        (p) =>
+          !Number.isFinite(p.value) ||
+          !Number.isFinite(Date.parse(p.recorded_at)) ||
+          savingsDay(new Date(p.recorded_at)).slice(0, 7) >= floor,
+      )
+    )
+      throw invalid;
+  }
+  for (const row of [...raw.months].sort((a, b) => a.month.localeCompare(b.month))) {
+    if (
+      row.version !== (raw.compact ? 2 : 1) ||
       row.company_id !== companyId ||
       !/^\d{4}-\d{2}$/.test(row.month) ||
       row.month >= current ||
@@ -68,6 +149,7 @@ export function archiveSettings(
     for (const r of row.readings) {
       if (!siteIds.has(r.branch_id) || !Number.isFinite(r.value)) throw invalid;
       const day = savingsDay(new Date(r.recorded_at));
+      if (raw.compact && day.slice(0, 7) < row.month) throw invalid;
       if (day >= boundary && !(row.legacy && day === boundary && !r.material_id)) throw invalid;
     }
     const archived = resolveInitialCompanySetup(
@@ -76,12 +158,55 @@ export function archiveSettings(
       row.branches,
       row.materials,
     );
+    const settings = comparisonSettings(archived, raw.bridgeFrom);
+    const previous = closedMonths[monthDay(row.month, -1, 1).slice(0, 7)];
+    const prior =
+      row.month === floor && raw.regional
+        ? {
+            capacity: capacityBasis(raw.industry ?? "", "").key,
+            sites: raw.regional.map((b) => ({
+              id: b.id,
+              name: "",
+              area: String(b.area_sqm ?? ""),
+              counts: parseCapacityCounts(b.capacity_counts),
+            })),
+          }
+        : previousRegions(previous?.settings);
+    bindHistory(settings, row.legacy ? undefined : prior, seeds);
+    // Keep the normal rates that determined the original warnings at
+    // cutover. Resolve the associated opening from its single owning month.
+    if (row.initialRates) {
+      const byMetric = new Map(settings.metrics.map((metric) => [metric.id, metric]));
+      const last = new Map<string, SavingsReading>();
+      for (const point of history) {
+        const key = point.branch_id + ":" + (point.material_id ?? point.reading_type);
+        const prev = last.get(key);
+        if (!prev || Date.parse(point.recorded_at) > Date.parse(prev.recorded_at))
+          last.set(key, point);
+      }
+      for (const metric of settings.metrics) metric.historySeed = { floor: row.month, series: {} };
+      for (const rate of row.initialRates) {
+        const id = rate.material_id ?? rate.reading_type;
+        const metric = byMetric.get(id);
+        if (!metric?.historySeed || !siteIds.has(rate.branch_id)) continue;
+        const opening = last.get(rate.branch_id + ":" + id);
+        if (rate.hasLast && !opening) throw invalid;
+        metric.historySeed.series[rate.branch_id] =
+          rate.hasLast && opening ? { ...rate, last: opening } : rate;
+      }
+    }
+    // Share references only in memory. Day-one legacy copies belong to
+    // that close only and must not enter the following month's series.
     closedMonths[row.month] = {
-      settings: comparisonSettings(archived, raw.bridgeFrom),
-      readings: row.readings,
+      settings,
+      readings: raw.compact
+        ? [...history.filter((r) => siteIds.has(r.branch_id)), ...row.readings]
+        : row.readings,
     };
+    if (raw.compact)
+      history.push(...row.readings.filter((r) => savingsDay(new Date(r.recorded_at)) < boundary));
   }
-  return { currentMonth: current, closedMonths, bridgeFrom: raw.bridgeFrom };
+  return { currentMonth: current, closedMonths, bridgeFrom: raw.bridgeFrom, seeds };
 }
 
 async function fetchArchive(companyId: string, companyName: string, current: string) {
@@ -130,6 +255,7 @@ export async function loadComparisonSettings(
           currentMonth: current,
           closedMonths: {} as Record<string, FrozenMonth>,
           bridgeFrom: current,
+          seeds: new Map<string, NonNullable<ComparisonMetric["historySeed"]>>(),
         };
   // A missing archive is not permission to reprice an old period.
   if (firstMonth && firstMonth < current) {
@@ -142,7 +268,10 @@ export async function loadComparisonSettings(
       if (!history.closedMonths[m]) throw new Error("Monatsabschluss fehlt. Bitte aktualisieren.");
     }
   }
-  return { ...comparisonSettings(setup, history.bridgeFrom), ...history, earliest: firstMonth };
+  const settings = comparisonSettings(setup, history.bridgeFrom);
+  const last = history.closedMonths[monthDay(current, -1, 1).slice(0, 7)];
+  bindHistory(settings, previousRegions(last?.settings), history.seeds);
+  return { ...settings, ...history, earliest: firstMonth };
 }
 
 function comparisonSettings(setup: CompanySetupState, carryFrom: string) {

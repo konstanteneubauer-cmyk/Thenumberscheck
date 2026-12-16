@@ -207,15 +207,32 @@ export function readingDetails(
       entries.push(entry);
       atTime.set(time, entries);
     }
+    // Older raw readings (including sparse validation witnesses) must not
+    // become ordinary consumption. Continue from the compact baseline.
+    const seed = metric.historySeed?.series[site.id];
     let previous: ReadingDetail | undefined;
-    let monthBeforeDrop: string | undefined;
-    const usualRates: number[] = [];
+    if (seed?.last) {
+      const entry = { ...seed.last, id: "opening:" + site.id, branch_id: site.id };
+      if (valid(entry))
+        previous = {
+          entry,
+          day: savingsDay(new Date(entry.recorded_at)),
+          amount: null,
+          reference: null,
+          referenceTotals: null,
+          highUsageDays: null,
+          highUsageDifference: null,
+        };
+    }
+    let monthBeforeDrop = seed?.monthBeforeDrop;
+    const usualRates = [...(seed?.rates ?? [])];
     // Stock counts can reflect deliveries and transfers, so compare only net declines.
-    let stockRates: { endDay: string; daily: number }[] = [];
+    let stockRates = [...(seed?.stockRates ?? [])];
     for (const time of [...atTime.keys()].sort((a, b) => a - b)) {
       const batch = atTime.get(time)!;
       const entry = batch[0]!;
       const day = savingsDay(new Date(time));
+      if (metric.historySeed && day.slice(0, 7) < metric.historySeed.floor) continue;
       const identical = batch.every(
         (other) => other.value === entry.value && other.unit === entry.unit,
       );
