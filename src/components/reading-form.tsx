@@ -4,7 +4,7 @@ import { countedUnit } from "@/lib/material-unit";
 import { formatReadingValue, parseReadingValue, validateReadingAmount } from "@/lib/reading-value";
 import { occupiedTime, UnconfirmedReading, verifyReading } from "@/lib/reading-write";
 import { ReadingOccurrence } from "./reading-occurrence";
-import { captureMinute, readingTime } from "@/lib/reading-time";
+import { captureMinute, readingTime, sameReadingTime } from "@/lib/reading-time";
 import { useLatestReading } from "./use-latest-reading";
 import {
   useEffect,
@@ -170,7 +170,14 @@ export function ReadingForm({
   const isMaterial = readingType === "betriebsmittel";
   const current = useHistoryMonth();
   const earliest = earliestReadingTime(current);
-  const snapshot = useLatestReading(branchId, readingType, materialId, time.error ? "" : time.iso);
+  const [revision, setRevision] = useState(0);
+  const snapshot = useLatestReading(
+    branchId,
+    readingType,
+    materialId,
+    time.error ? "" : time.iso,
+    revision,
+  );
   const rows = snapshot?.row;
   const previous = rows?.previous;
   const next = rows?.next;
@@ -203,7 +210,7 @@ export function ReadingForm({
   }, [locked, entry, material, unit, value, setDraft]);
   const validation = validateReading({ ...reading, recordedAt, occurrence });
   const sameTime = Boolean(
-    value && previous && !time.error && Date.parse(time.iso) === Date.parse(previous.recorded_at),
+    value && previous && !time.error && sameReadingTime(time.iso, previous.recorded_at),
   );
   const amount = parseReadingValue(value);
   const reset = !validation && !sameTime && fallingMeter(readingType, amount, rows);
@@ -256,6 +263,9 @@ export function ReadingForm({
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "Die Ablesung konnte nicht gespeichert werden.";
+      // Discard the pre-submit snapshot immediately. Do not allow another submit
+      // while waiting for the competing reading to appear on the next poll.
+      if (mounted.current && message === occupiedTime) setRevision((n) => n + 1);
       setDraft((current) =>
         current === pending
           ? {

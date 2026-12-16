@@ -647,3 +647,45 @@ it("keeps a parked draft readable when the last active article is deactivated", 
   expect(screen.getByLabelText(/Menge in Flaschen/)).toHaveValue("7");
   await waitFor(() => expect(save).toBeEnabled());
 });
+
+it("blocks a second save immediately after a parallel reader occupies this minute", async () => {
+  const { occupiedTime } = await import("@/lib/reading-write");
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-15T12:05:00Z"));
+  loadReaderWorkspace.mockResolvedValue(completedWorkspace);
+  const old = { id: "old", value: 100, unit: "kWh", recorded_at: "2026-12-14T05:00:00Z" };
+  latestReceived.mockResolvedValue(old);
+  await act(async () => {
+    renderReader();
+  });
+  const field = screen.getByLabelText(/Zählerstand/);
+  const save = screen.getByRole("button", { name: "Ablesung speichern" });
+  fireEvent.change(field, { target: { value: "152" } });
+  expect(save).toBeEnabled();
+  saveReaderReading.mockImplementationOnce(async () => {
+    latestReceived.mockResolvedValue({
+      ...old,
+      id: "other",
+      value: 148,
+      recorded_at: "2026-12-15T12:05:00Z",
+    });
+    throw new Error(occupiedTime);
+  });
+  await act(async () => {
+    fireEvent.click(save);
+  });
+  expect(screen.getByText(occupiedTime)).toBeVisible();
+  expect(save).toBeDisabled();
+  expect(screen.getByText("148 kWh")).toBeVisible();
+  expect(field).toHaveValue("152");
+  fireEvent.click(save);
+  expect(saveReaderReading).toHaveBeenCalledTimes(1);
+  vi.setSystemTime(new Date("2026-12-15T12:07:00Z"));
+  await act(async () => {
+    fireEvent.change(screen.getByLabelText(/Abgelesen am/), {
+      target: { value: "2026-12-15T13:06" },
+    });
+  });
+  expect(save).toBeEnabled();
+  expect(field).toHaveValue("152");
+});

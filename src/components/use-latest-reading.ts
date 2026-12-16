@@ -9,8 +9,9 @@ export function useLatestReading(
   type: ReadingType,
   material: string | null,
   iso: string,
+  revision = 0,
 ) {
-  return useReadingPoll(JSON.stringify([branchId, type, material, iso]), loadLatest);
+  return useReadingPoll(JSON.stringify([branchId, type, material, iso, revision]), loadLatest);
 }
 
 async function loadLatest(key: string) {
