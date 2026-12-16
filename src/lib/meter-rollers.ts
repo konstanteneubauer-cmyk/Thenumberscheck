@@ -50,7 +50,7 @@ function glyphsAt(
     const w = right - left + 1,
       h = bottom - top + 1;
     // Include the wider m and its smaller exponent on light water meters.
-    if (h < (dark ? 8 : 12) || w < h * 0.15 || w > h * (dark ? 1.8 : 0.95) || end < w * h * 0.13)
+    if (h < (dark ? 6 : 12) || w < h * 0.15 || w > h * (dark ? 1.8 : 0.95) || end < w * h * 0.13)
       continue;
     glyphs.push({ left, top, width: w, height: h, x: (left + right) / 2, y: (top + bottom) / 2 });
     if (glyphs.length > 500) return []; // Skip very noisy images.
@@ -161,47 +161,101 @@ function possibleSeparator(image: Pixels, left: Glyph, right: Glyph, threshold: 
   return marks >= Math.max(2, h * h * 0.01);
 }
 
-// The small pointer dials below this type of register are not decimal
-// rollers. Require a separate m and raised character right beside the row.
-// Their actual text must still be confirmed by OCR.
-function waterStripsAt(image: Pixels, threshold: number, queue: Uint32Array, mask: Uint8Array) {
-  const shapes = glyphsAt(image, threshold, queue, mask, true);
-  const digits = shapes.filter((g) => g.height >= 12 && g.width <= g.height * 0.95);
-  const strips: Strip[] = [];
-  for (const { glyphs, first, last, pitch } of alignedRows(digits)) {
-    const h = last.height;
-    if (glyphs.length < 5 || glyphs.length > 8 || pitch < h * 0.9) continue;
-    const m = shapes.find(
-      (g) =>
-        g.width > g.height &&
-        g.height >= h * 0.55 &&
-        g.height <= h * 1.35 &&
-        g.left > last.left + last.width &&
-        g.left - last.x <= pitch * 1.55 &&
-        Math.abs(g.y - last.y) < h * 0.7,
-    );
-    if (!m) continue;
+// A small m³ may sit below the register rather than on the digit baseline.
+// Locate both shapes together. OCR still has to identify each character.
+function waterUnit(shapes: Glyph[], first: Glyph, last: Glyph, pitch: number): Strip["unit"] {
+  const h = last.height;
+  for (const m of shapes) {
+    if (m.width <= m.height || m.height < h * 0.28 || m.height > h * 1.35) continue;
+    const beside =
+      m.left > last.left + last.width &&
+      m.left - last.x <= pitch * 1.55 &&
+      Math.abs(m.y - last.y) < h * 0.7;
+    const dy = m.y - (first.y + last.y) / 2;
+    const below = m.x >= first.x && m.x <= last.x && dy > h * 0.75 && dy < h * 2.8;
+    if (!beside && !below) continue;
     const exponent = shapes.find(
       (g) =>
         g.left >= m.left + m.width - 1 &&
-        g.left - m.left - m.width < h * 0.45 &&
+        g.left - m.left - m.width < m.height * 0.45 &&
         g.width < g.height * 0.9 &&
         g.height >= m.height * 0.4 &&
         g.height <= m.height * 1.15 &&
-        m.y - g.y > m.height * 0.45 &&
-        m.y - g.y < m.height * 1.55,
+        m.top - g.top >= m.height * 0.22 &&
+        m.top - g.top <= m.height * 1.4,
     );
-    if (!exponent) continue;
+    if (exponent) return [m, exponent];
+  }
+  return undefined;
+}
+
+function waterStripsAt(
+  image: Pixels,
+  threshold: number,
+  queue: Uint32Array,
+  mask: Uint8Array,
+  fractional: boolean,
+) {
+  const shapes = glyphsAt(image, threshold, queue, mask, true);
+  const digits = shapes.filter((g) => g.height >= 12 && g.width <= g.height * 0.95);
+  const strips: Strip[] = [];
+  let otherRegister = false;
+  for (const { glyphs, first, last, pitch } of alignedRows(digits)) {
+    const h = last.height;
+    if (glyphs.length < 5 || glyphs.length > 9 || pitch < h * (fractional ? 0.65 : 0.9)) continue;
+    const colors = glyphs.map((g) => redFraction(image, g, pitch));
+    const red = colors.findIndex((f) => f >= 0.15);
+    const unit = waterUnit(shapes, first, last, pitch);
+    if (fractional !== (red >= 0)) {
+      if (unit) otherRegister = true;
+      continue;
+    }
+    const split = fractional ? red : glyphs.length;
+    const places = glyphs.length - split;
+    if (!unit) {
+      // Do not fall back to a possibly truncated plain-text reading when
+      // the register is visible but its unit is cropped or unreadable.
+      if (red >= 3 && places <= 3) return null;
+      continue;
+    }
     if (
       !plateVisible(image, first, -pitch, threshold) ||
       !plateVisible(image, last, pitch, threshold) ||
-      !glyphs.every((g) => redFraction(image, g, pitch) < 0.04) ||
-      glyphs.some((g, i) => i > 0 && possibleSeparator(image, glyphs[i - 1]!, g, threshold))
+      split < 3 ||
+      places > 3 ||
+      !colors.every((f, i) => (i < split ? f < 0.04 : f >= 0.15)) ||
+      glyphs.some(
+        (g, i) => i > 0 && i < split && possibleSeparator(image, glyphs[i - 1]!, g, threshold),
+      )
     )
       return null;
-    strips.push({ glyphs, places: 0, threshold, unit: [m, exponent] });
+    if (fractional) {
+      // Check for a red digit joined to the frame just outside the detected
+      // sequence. Do not silently drop it or infer missing decimal places.
+      const next = {
+        ...last,
+        x: last.x + pitch,
+        y: last.y + (last.y - first.y) / (glyphs.length - 1),
+      };
+      const trailingRed = redFraction(image, next, pitch);
+      if (!Number.isFinite(trailingRed) || trailingRed >= 0.06) return null;
+      // Shorter fractions need an explicit decimal mark. JPEG color bleed
+      // beside a red numeral alone is not evidence for a separator.
+      const left = glyphs[split - 1]!;
+      const right = glyphs[split]!;
+      const mark = shapes.some(
+        (g) =>
+          g.x > left.left + left.width &&
+          g.x < right.left &&
+          g.y > left.y + h * 0.2 &&
+          g.y < left.y + h * 0.75 &&
+          g.height < h * 0.55,
+      );
+      if (places < 3 && !mark) return null;
+    }
+    strips.push({ glyphs, places, threshold, unit });
   }
-  return strips;
+  return otherRegister && strips.length ? null : strips;
 }
 
 // undefined = no matching register. null = ambiguous register(s) or scale.
@@ -239,7 +293,11 @@ export function findRollers(image: Pixels, type: "strom" | "wasser" = "strom") {
     mask = new Uint8Array(size);
   const rollers = matchingRows([70, 90, 115], (t) => stripsAt(image, t, queue, mask));
   if (rollers !== undefined || type !== "wasser") return rollers;
-  return matchingRows([110, 135], (t) => waterStripsAt(image, t, queue, mask));
+  // Pale dividers can connect the final red digit to the frame at the
+  // higher thresholds used for black-only registers.
+  const decimal = matchingRows([100, 90], (t) => waterStripsAt(image, t, queue, mask, true));
+  if (decimal !== undefined) return decimal;
+  return matchingRows([110, 135], (t) => waterStripsAt(image, t, queue, mask, false));
 }
 
 // Align a slightly tilted row and remove the bezel, unit, and rating plate.
@@ -286,6 +344,35 @@ export function rollerCanvas(image: Pixels, strip: Strip, compact = false) {
   scaled.height = Math.round((canvas.height * target) / height);
   scaled.getContext("2d")!.drawImage(canvas, 0, 0, scaled.width, scaled.height);
   return scaled;
+}
+
+// Sparse page OCR sometimes ends before the final red roller. Ignore only
+// a literal prefix at those same digit positions after both full scans agree.
+export function isPartialRollerLine(
+  strip: Strip,
+  value: string,
+  line: { text: string; bbox: { x0: number; x1: number; y0: number; y1: number } },
+) {
+  const prefix = line.text.trim();
+  if (
+    !strip.unit ||
+    !/^\d+,\d+$/.test(prefix) ||
+    prefix.length >= value.length ||
+    !value.startsWith(prefix)
+  )
+    return false;
+  const count = prefix.length - 1;
+  const first = strip.glyphs[0]!;
+  const end = strip.glyphs[count - 1]!;
+  const next = strip.glyphs[count]!;
+  const { x0, x1, y0, y1 } = line.bbox;
+  return (
+    Math.abs(x0 - first.left) < first.height / 2 &&
+    x1 >= end.x - end.height / 2 &&
+    x1 < next.x &&
+    y0 <= Math.min(first.y, end.y) &&
+    y1 >= Math.max(first.y, end.y)
+  );
 }
 
 // Retry only a single overlong pass. Never choose between two full readings

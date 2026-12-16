@@ -2,7 +2,13 @@ import { createWorker, OEM, PSM } from "tesseract.js";
 import workerPath from "tesseract.js/dist/worker.min.js?url";
 import corePath from "tesseract.js-core/tesseract-core-lstm.wasm.js?url";
 import model from "@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz?url";
-import { extraDigitPass, findRollers, rollerCanvas, rollerValue } from "./meter-rollers";
+import {
+  extraDigitPass,
+  findRollers,
+  isPartialRollerLine,
+  rollerCanvas,
+  rollerValue,
+} from "./meter-rollers";
 import { meterSuggestion, meterUnits } from "./reading-photo";
 
 async function photoPixels(file: File) {
@@ -69,15 +75,20 @@ export async function scanMeter(file: File, signal: AbortSignal, type: "strom" |
         tessedit_pageseg_mode: PSM.SINGLE_CHAR,
         tessedit_char_whitelist: "0123456789abcdefghijklmnopqrstuvwxyz",
       });
-      let label = "";
-      for (const glyph of register.unit) {
-        signal.throwIfAborted();
-        const symbol = rollerCanvas(image, { ...register, glyphs: [glyph] });
-        const { data } = await worker.recognize(symbol);
-        if (data.confidence < 80) return null;
-        label += data.text.trim();
+      const label = "m3";
+      for (const i of [0, 1] as const) {
+        // A fuzzy edge can lower confidence in the tiny exponent. Only
+        // retry a matching character, never pick between different units.
+        for (const strip of strips) {
+          signal.throwIfAborted();
+          if (!strip.unit) return null;
+          const symbol = rollerCanvas(image, { ...strip, glyphs: [strip.unit[i]] });
+          const { data } = await worker.recognize(symbol);
+          if (data.text.trim() !== label[i]) return null;
+          if (data.confidence >= 80) break;
+          if (strip === strips[1]) return null;
+        }
       }
-      if (label !== "m3") return null;
       textLines.push({ text: label, height: 0, display: "" });
     }
 
@@ -118,7 +129,12 @@ export async function scanMeter(file: File, signal: AbortSignal, type: "strom" |
     const retry = register.unit ? null : extraDigitPass(register, scans);
     if (retry !== null) scans[retry] = await readStrip(retry, true);
     const value = rollerValue(register, scans);
-    return value ? meterSuggestion(textLines, type, value) : null;
+    if (!value) return null;
+    const evidence = textLines.filter((_, i) => {
+      const line = lines[i];
+      return !line || !isPartialRollerLine(register, value, line);
+    });
+    return meterSuggestion(evidence, type, value);
   } finally {
     signal.removeEventListener("abort", terminate);
     terminate();
