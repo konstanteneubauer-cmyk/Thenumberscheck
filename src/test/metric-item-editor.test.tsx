@@ -214,6 +214,7 @@ it.each(["Stückpaket", "Literkanister"])(
       [],
       [{ id: "m", name: "Seife", company_id: "c", unit: "Flaschen", active: true }],
     );
+    state.setupCompleted = true;
     const page = render(
       <QueryClientProvider client={new QueryClient()}>
         <CompanySetupWizard

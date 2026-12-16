@@ -1,5 +1,10 @@
 import type { SavingsReading, Settings } from "./savings-overview";
-import type { ComparisonMetric, Sample } from "./site-comparison";
+import {
+  monthDay,
+  type ComparisonMetric,
+  type ComparisonSite,
+  type Sample,
+} from "./site-comparison";
 import type { ComparisonRegion } from "./regional-comparison";
 
 export type FrozenMonth = {
@@ -20,12 +25,25 @@ export type MonthArchive = {
   closedMonths?: Record<string, FrozenMonth>;
 };
 
+// Opening cohorts use the previous month's eligibility, even if the
+// industry now has a different capacity key. The current denominator
+// always comes from the current sites, never from this mapped list.
+export function openingSitesFor(
+  metric: ComparisonMetric,
+  sites: ComparisonSite[],
+  priorCapacity: string,
+) {
+  const key = metric.basis.key;
+  return key === "area" || key === priorCapacity
+    ? sites
+    : sites.map((site) => ({ ...site, counts: { [key]: site.counts[priorCapacity] ?? "" } }));
+}
+
 // Never blend a historic tariff or reading with data from the current configuration.
 // A month preceding the first recorded observation has no reference sites.
 export function settingsForMonth<T extends Settings & MonthArchive>(settings: T, month: string): T {
   const archived = settings.closedMonths?.[month];
-  if (archived) return { ...settings, ...archived.settings, prices: archived.settings.prices };
-  if (settings.currentMonth && month < settings.currentMonth) {
+  if (!archived && settings.currentMonth && month < settings.currentMonth) {
     return {
       ...settings,
       sites: [],
@@ -35,7 +53,22 @@ export function settingsForMonth<T extends Settings & MonthArchive>(settings: T,
       readingPlan: { weekday: 1, strom: false, wasser: false, materials: [] },
     };
   }
-  return settings;
+  const period = archived
+    ? { ...settings, ...archived.settings, prices: archived.settings.prices }
+    : settings;
+  // Also support snapshots supplied separately from the live settings.
+  const prior = settings.closedMonths?.[monthDay(month, -1, 1).slice(0, 7)]?.settings;
+  if (!prior?.sites || period.metrics.every((metric) => metric.openingSites)) return period;
+  const capacity = prior.metrics.find((m) => m.id === "wasser")?.basis.key;
+  const metrics = period.metrics.map((metric) =>
+    metric.openingSites
+      ? metric
+      : {
+          ...metric,
+          openingSites: openingSitesFor(metric, prior.sites, capacity ?? metric.basis.key),
+        },
+  );
+  return { ...period, metrics };
 }
 
 export function readingsForMonth(

@@ -58,3 +58,11 @@ it("keeps measurements at different times on the same day separate", () => {
   ];
   expect(stockAdvice([...rows, ...target], today)).toMatchObject([{ destinations: ["West"] }]);
 });
+
+it("recognizes stock and transfer opportunities across singular and plural forms", () => {
+  const source = rows.map((row, i) => ({ ...row, unit: i % 2 ? "Flasche" : "Flaschen" }));
+  const target = rows.slice(-2).map((row, i) => ({ ...row, site: "West", value: i ? 0 : 3 }));
+  expect(stockAdvice([...source, ...target], today)).toMatchObject([
+    { duration: 91, destinations: ["West"] },
+  ]);
+});

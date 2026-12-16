@@ -1,3 +1,4 @@
+import { readingMillis } from "./reading-time";
 import { readingsForMonth, settingsForMonth, type MonthArchive } from "./month-archive";
 import {
   compareSites,
@@ -111,6 +112,11 @@ function meterReport(
     period: result.period,
     reference,
     leader,
+    // A real zero prevents a meaningful savings target for this entire cohort.
+    stationarySite:
+      result.peers.length >= 2
+        ? result.peers.find((peer) => peer.intensity === 0)?.site
+        : undefined,
     missingPrice,
     complete: rows.length > 0 && rows.every((r) => r.saving !== null && r.whole),
     total: missingPrice ? null : sumKnown(rows.map((r) => r.saving)),
@@ -149,7 +155,7 @@ function materialReport(
     // Use this site's own full interval for stock reach, not its peers' cutoff.
     const own = conflict ? null : (row.original ?? period);
     const elapsed = own
-      ? (Date.parse(own.last.recorded_at) - Date.parse(own.first.recorded_at)) / 86400000
+      ? (readingMillis(own.last.recorded_at) - readingMillis(own.first.recorded_at)) / 86400000
       : 0;
     const stock = stocks.get(price.site.id);
     const amount = period?.amount ?? null;
@@ -247,6 +253,10 @@ function monthlyReportsV1(
   today: string,
 ) {
   const groups = new Map<string, Sample[]>();
+  // The comparison windows include neighbouring months. Only count actual
+  // observations in this month when deciding whether a category was dormant.
+  const observed = new Set<string>();
+  const sites = new Set(settings.sites.map((site) => site.id));
   function add(key: string, point: Sample) {
     const list = groups.get(key) ?? [];
     list.push(point);
@@ -259,6 +269,7 @@ function monthlyReportsV1(
     if (day > today) continue;
     const month = day.slice(0, 7);
     const id = point.material_id ?? point.reading_type;
+    if (sites.has(point.branch_id)) observed.add(month + id);
     if (!point.material_id) add(id, point);
     add(month + id, point);
     // Keep the preceding month's readings available for a missed boundary.
@@ -294,13 +305,15 @@ function monthlyReportsV1(
       materialMissing ? null : sumKnown(materials.map((m) => m.total)),
     ];
     const total = missingPrice ? null : sumKnown(values);
-    // Only categories with observations can contribute. A dormant article
-    // must not suppress a full month of meter readings.
+    // A single, conflicting or decreasing reading is still evidence of an
+    // incomplete category, even if it produced no measurable interval.
     const complete =
       closed &&
       total !== null &&
-      [strom, wasser].every((m) => m.complete || m.rows.every((r) => !r.measured)) &&
-      materials.every((m) => m.complete || m.rows.every((r) => !r.stock && !r.conflict));
+      [strom, wasser, ...materials].every(
+        (m) =>
+          m.complete || (!observed.has(month + m.metric.id) && m.rows.every((r) => !r.measured)),
+      );
     return { month, strom, wasser, materials, values, total, closed, complete, missingPrice };
   });
 }

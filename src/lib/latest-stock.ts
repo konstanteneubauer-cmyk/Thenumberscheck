@@ -1,25 +1,32 @@
-import { loadSiteReadings, type HistoryCursor, type SiteReading } from "./company-readings";
+import type { SiteReading } from "./company-readings";
+import { scanSiteHistory } from "./history-pages";
 import { firstHistoryMonth } from "./history-window";
+import { readingMillis } from "./reading-time";
 import { savingsDay } from "./savings";
 import { stockSummary } from "./stock-advice";
 
 export async function latestStock(site: string, ids: string[], today: string, signal: AbortSignal) {
   const earliest = firstHistoryMonth(today.slice(0, 7)) + "-01";
   const wanted = new Set(ids);
-  const items = stockSummary<SiteReading>(today);
-  if (!wanted.size) return items.snapshot();
-  let cursor: HistoryCursor | null = null;
-  do {
-    signal.throwIfAborted();
-    const page = await loadSiteReadings(site, cursor, "betriebsmittel");
-    for (const reading of page.readings) {
-      const day = savingsDay(new Date(reading.recorded_at));
-      if (reading.material_id && wanted.has(reading.material_id) && day >= earliest && day <= today)
-        items.add(reading);
-    }
-    cursor = page.next;
-    if (cursor && savingsDay(new Date(cursor.recorded_at)) < earliest) break;
-    if (cursor && items.complete(wanted, Date.parse(cursor.recorded_at))) break;
-  } while (cursor);
-  return items.snapshot();
+  if (!wanted.size) return stockSummary<SiteReading>(today).snapshot();
+  const now = new Date();
+  const through = today === savingsDay(now) ? now.getTime() : Infinity;
+  return scanSiteHistory(site, "betriebsmittel", signal, () => {
+    const items = stockSummary<SiteReading>(today);
+    return {
+      add({ readings }) {
+        for (const reading of readings) {
+          if (!reading.material_id || !wanted.has(reading.material_id)) continue;
+          const time = readingMillis(reading.recorded_at);
+          if (!Number.isFinite(time) || time > through) continue;
+          const day = savingsDay(new Date(time));
+          if (day >= earliest && day <= today) items.add(reading);
+        }
+      },
+      done: (cursor) =>
+        savingsDay(new Date(cursor.recorded_at)) < earliest ||
+        items.complete(wanted, readingMillis(cursor.recorded_at)),
+      result: items.snapshot,
+    };
+  });
 }

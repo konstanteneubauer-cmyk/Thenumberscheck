@@ -14,6 +14,7 @@ import { useState, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "./ui/button";
 import { formatDateDe } from "@/lib/account-auth";
+import { loadSiteHistory } from "@/lib/history-pages";
 import { useHistoryMonth } from "@/hooks/use-history-month";
 import { firstHistoryMonth } from "@/lib/history-window";
 import { decimalSum } from "@/lib/decimal-quantity";
@@ -33,11 +34,9 @@ import {
   type ReadingType,
 } from "@/lib/reader-workspace";
 import {
-  loadSiteReadings,
   manageReading,
   UnconfirmedChange,
   readingPhoto,
-  type HistoryCursor,
   type SiteReading,
 } from "@/lib/company-readings";
 
@@ -68,6 +67,9 @@ type HistoryEdit = {
 export class HistoryEdits {
   private drafts = new Map<string, HistoryEdit>();
   private listeners = new Set<() => void>();
+  // Subscribe the list only when a draft opens or closes, not on each edit.
+  private open: Pick<HistoryEdit, "branch" | "original">[] = [];
+  originals = () => this.open;
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
@@ -76,8 +78,11 @@ export class HistoryEdits {
     return this.drafts.get(id);
   }
   set(id: string, value: HistoryEdit | null) {
+    const previous = this.drafts.get(id);
     if (value) this.drafts.set(id, value);
     else this.drafts.delete(id);
+    if (previous?.original !== value?.original)
+      this.open = [...this.drafts.values()].map(({ branch, original }) => ({ branch, original }));
     this.listeners.forEach((listener) => listener());
   }
   keepBranches(available: Set<string>) {
@@ -106,26 +111,33 @@ export function CompanyHistory({
   const client = useQueryClient();
   const history = useQuery({
     queryKey: ["site-readings", userId, companyId, site.id, type],
-    queryFn: async ({ signal }) => {
-      const result: SiteReading[] = [];
-      let cursor: HistoryCursor | null = null;
-      do {
-        signal.throwIfAborted();
-        const page = await loadSiteReadings(site.id, cursor, type);
-        result.push(...page.readings);
-        cursor = page.next;
-      } while (cursor);
-      return result;
-    },
+    queryFn: ({ signal }) => loadSiteHistory(site.id, type, signal),
     refetchInterval: 15000,
   });
   useReadingRefresh(userId, companyId);
 
   const levels = new Map<string, StockLevel<SiteReading>>();
   const keyOf = (r: SiteReading) =>
-    (r.material_id ?? r.reading_type) + ":" + Date.parse(r.recorded_at);
+    (r.material_id ?? r.reading_type) + ":" + readingInstant(r.recorded_at);
   for (const reading of history.data ?? []) recordLevel(levels, keyOf(reading), reading);
   const conflict = (reading: SiteReading) => levels.get(keyOf(reading))?.reading === null;
+
+  const open = useSyncExternalStore(edits.subscribe, edits.originals);
+  // A deleted row is no longer in the history. Preserve its draft separately,
+  // never using it as a measurement or inferring deletion from a filtered list.
+  const missing = open.filter(
+    ({ branch, original }) =>
+      branch === site.id &&
+      original.reading_type === type &&
+      !history.data?.some((row) => row.id === original.id),
+  );
+  function onChanged() {
+    notifyReadingChange();
+    notifyReadingDevices(companyId);
+    void client.invalidateQueries({
+      queryKey: ["site-readings", userId, companyId, site.id],
+    });
+  }
 
   // Pair readings before filtering so the first visible delta keeps its opening value.
   const rows = (history.data ?? [])
@@ -189,6 +201,21 @@ export function CompanyHistory({
         <p role="status">Ablesungen werden geladen …</p>
       ) : (
         <>
+          {missing.map(({ original }) => (
+            <HistoryEntry
+              key={original.id}
+              edits={edits}
+              series={history.data}
+              reading={original}
+              branch={site.id}
+              earliest={earliest}
+              editable={false}
+              missing
+              delta={null}
+              conflict={false}
+              onChanged={onChanged}
+            />
+          ))}
           {!filtered.length && <p>Für diese Auswahl sind keine Ablesungen vorhanden.</p>}
           {filtered.slice(0, limit).map(({ reading, period, older }, index) => {
             const delta =
@@ -197,7 +224,7 @@ export function CompanyHistory({
               older.unit === reading.unit &&
               !conflict(reading) &&
               !conflict(older) &&
-              Date.parse(reading.recorded_at) > Date.parse(older.recorded_at)
+              readingInstant(reading.recorded_at) > readingInstant(older.recorded_at)
                 ? decimalSum([Number(reading.value), -Number(older.value)])
                 : null;
             return (
@@ -217,13 +244,7 @@ export function CompanyHistory({
                   editable={period === current}
                   delta={delta}
                   conflict={conflict(reading)}
-                  onChanged={() => {
-                    notifyReadingChange();
-                    notifyReadingDevices(companyId);
-                    void client.invalidateQueries({
-                      queryKey: ["site-readings", userId, companyId, site.id],
-                    });
-                  }}
+                  onChanged={onChanged}
                 />
               </div>
             );
@@ -244,6 +265,7 @@ function HistoryEntry({
   branch,
   earliest,
   editable,
+  missing = false,
   delta,
   conflict,
   onChanged,
@@ -254,6 +276,7 @@ function HistoryEntry({
   branch: string;
   earliest: string;
   editable: boolean;
+  missing?: boolean;
   delta: number | null;
   conflict: boolean;
   onChanged: () => void;
@@ -261,7 +284,7 @@ function HistoryEntry({
   const stored = useSyncExternalStore(edits.subscribe, () => edits.get(reading.id));
   // After rollover a pending write may still be verified, but a stale draft
   // must no longer expose a save or delete action.
-  const draft = editable || stored?.pending || stored?.busy ? stored : undefined;
+  const draft = editable || missing || stored?.pending || stored?.busy ? stored : undefined;
   const [photo, setPhoto] = useState("");
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoError, setPhotoError] = useState("");
@@ -270,7 +293,11 @@ function HistoryEntry({
   const { value = "", when = "", occurrence = "", note = "", pending = null } = draft ?? {};
   const busy = photoBusy || !!draft?.busy;
   const error = draft?.error ?? photoError;
-  const locked = busy || !!pending;
+  const stale =
+    missing ||
+    readingVersion(original) !== readingVersion(reading) ||
+    original.note !== reading.note;
+  const locked = busy || !!pending || stale;
   const time = readingTime(when, occurrence);
   function change(patch: Partial<HistoryEdit>) {
     if (draft && edits.get(reading.id) === draft) {
@@ -289,6 +316,7 @@ function HistoryEntry({
   let neighbors: { previous: SiteReading | null; next: SiteReading | null } | undefined;
   if (
     action === "edit" &&
+    !stale &&
     !pending &&
     !time.error &&
     !amountError &&
@@ -342,6 +370,7 @@ function HistoryEntry({
   }
   async function save() {
     if (!draft || busy || needsConfirmation || edits.get(reading.id) !== draft) return;
+    if (!pending && (!editable || stale)) return;
     clearSaveNotice();
     const initial = captureMinute(new Date(original.recorded_at));
     const timestamp =
@@ -424,6 +453,14 @@ function HistoryEntry({
           {formatReadingValue(reading.value)} {countedUnit(Number(reading.value), reading.unit)}
         </strong>
       </div>
+      {stale && !busy && (
+        <p role="alert">
+          {missing
+            ? "Diese Ablesung ist im aktuellen Verlauf nicht mehr vorhanden."
+            : "Diese Ablesung wurde inzwischen geändert."}{" "}
+          {action === "edit" && "Sie können Ihren Entwurf unten kopieren."}
+        </p>
+      )}
       {conflict && (
         <p>
           {reading.material_id
@@ -457,7 +494,8 @@ function HistoryEntry({
           <label>
             Wert ({reading.unit})
             <input
-              disabled={locked}
+              readOnly={stale}
+              disabled={busy || !!pending}
               inputMode="decimal"
               value={value}
               onChange={(e) => {
@@ -504,7 +542,8 @@ function HistoryEntry({
           <label className="report-field">
             Notiz
             <textarea
-              disabled={locked}
+              readOnly={stale}
+              disabled={busy || !!pending}
               maxLength={2000}
               value={note}
               onChange={(e) => change({ note: e.target.value })}
@@ -536,12 +575,14 @@ function HistoryEntry({
           onError={() => setPhotoError("Das Foto konnte nicht angezeigt werden.")}
         />
       )}
-      {action === "delete" && <p className="mt-3">Diese Ablesung wirklich löschen?</p>}
+      {action === "delete" && !stale && !pending && (
+        <p className="mt-3">Diese Ablesung wirklich löschen?</p>
+      )}
       {stored && !draft && <p role="status">{monthClosed}</p>}
       {error && <p role="alert">{error}</p>}
       {action && (
         <div className="header-actions flex-wrap mt-3">
-          {action !== "photo" && (
+          {action !== "photo" && (!stale || pending) && (
             <Button
               variant="gold"
               disabled={
@@ -567,7 +608,11 @@ function HistoryEntry({
               setPhotoError("");
             }}
           >
-            {action === "photo" ? "Schließen" : "Abbrechen"}
+            {action === "photo"
+              ? "Schließen"
+              : stale && action === "edit"
+                ? "Entwurf verwerfen"
+                : "Abbrechen"}
           </Button>
         </div>
       )}

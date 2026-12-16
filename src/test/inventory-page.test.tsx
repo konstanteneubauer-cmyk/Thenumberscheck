@@ -175,7 +175,9 @@ it("sortiert nach Reichweite und schlägt keine veralteten Bestände zum Umlager
   );
   const heading = await screen.findByRole("heading", { name: "Was wird als Nächstes knapp?" });
   const low = heading.parentElement!;
-  expect(low).toHaveTextContent(/Müllbeutel · 10 Pakete.*1 Tag.*Papier · 4 Packungen.*4 Tage/);
+  expect(low).toHaveTextContent(
+    /Müllbeutel · 10 Pakete.*weniger als ein Tag.*Papier · 4 Packungen.*3 Tage/,
+  );
   expect(low).not.toHaveTextContent("Seife");
   const unavailable = await screen.findByRole("heading", { name: "Ohne Umlagerungsmöglichkeit" });
   expect(unavailable.parentElement).toHaveTextContent("Müllbeutel · Bestand veraltet · Neu zählen");
@@ -252,7 +254,7 @@ function showCounts(readings: Count[]) {
   );
 }
 
-it("aktualisiert die Sieben-Tage-Warnung beim Berliner Tageswechsel ohne neue Zählung", async () => {
+it("aktualisiert die Sieben-Tage-Warnung erst nach 24 Stunden statt beim Tageswechsel ohne neue Zählung", async () => {
   vi.setSystemTime(new Date("2026-12-15T22:59:59Z"));
   showCounts([
     { material_id: "bags", unit: "Paket", value: 16, recorded_at: "2026-12-15T06:00:00Z" },
@@ -261,6 +263,12 @@ it("aktualisiert die Sieben-Tage-Warnung beim Berliner Tageswechsel ohne neue Z�
   const low = (await screen.findByText("Was wird als Nächstes knapp?")).parentElement!;
   expect(low).not.toHaveTextContent("Müllbeutel");
   vi.setSystemTime(new Date("2026-12-15T23:00:01Z"));
+  fireEvent(document, new Event("visibilitychange"));
+  expect(low).not.toHaveTextContent("Müllbeutel");
+  vi.setSystemTime(new Date("2026-12-16T05:59:59Z"));
+  fireEvent(document, new Event("visibilitychange"));
+  expect(low).not.toHaveTextContent("Müllbeutel");
+  vi.setSystemTime(new Date("2026-12-16T06:00:00Z"));
   fireEvent(document, new Event("visibilitychange"));
   expect(low).toHaveTextContent("Müllbeutel · 16 Pakete");
   expect(low).toHaveTextContent("Noch ca. 7 Tage");
@@ -325,4 +333,46 @@ it("nutzt ab Mitternacht in Berlin den aktuellen Preis für neue Kisten", async 
   expect(table).toHaveTextContent("2 Kisten");
   expect(table).toHaveTextContent("6,00 €");
   expect(table).not.toHaveTextContent("Einheit geändert");
+});
+
+it.each([0, 24])(
+  "gibt bei Nullbestand keine Entwarnung, auch mit %i übrigen Paketen",
+  async (bags) => {
+    showCounts([
+      { material_id: "bags", unit: "Paket", value: bags, recorded_at: "2026-12-15T06:00:00Z" },
+      { material_id: "bags", unit: "Paket", value: 30, recorded_at: "2026-12-08T06:00:00Z" },
+      { material_id: "soap", unit: "Flasche", value: 0, recorded_at: "2026-12-15T06:00:00Z" },
+      { material_id: "paper", unit: "Packung", value: 0, recorded_at: "2026-12-15T06:00:00Z" },
+    ]);
+    const missing = (await screen.findByText("Was fehlt?")).parentElement!;
+    expect(missing).toHaveTextContent("Seife · 0 Flaschen");
+    expect(missing).toHaveTextContent("Papier · 0 Packungen");
+    expect(screen.getByText("Was wird als Nächstes knapp?").parentElement).toHaveTextContent(
+      "Bereits fehlende Artikel zuerst prüfen.",
+    );
+    expect(screen.queryByText(/Kein Engpass/)).toBeNull();
+  },
+);
+
+it("zeigt zwei Minuten nach der Zählung trotz Tageswechsel keinen aufgebrauchten Vorrat", async () => {
+  vi.setSystemTime(new Date("2026-12-15T00:01:00+01:00"));
+  showCounts([
+    { material_id: "soap", unit: "Flasche", value: 8, recorded_at: "2026-12-07T23:59:00+01:00" },
+    { material_id: "soap", unit: "Flasche", value: 1, recorded_at: "2026-12-14T23:59:00+01:00" },
+  ]);
+  const low = (await screen.findByText("Was wird als Nächstes knapp?")).parentElement!;
+  expect(low).toHaveTextContent("Voraussichtlich weniger als ein Tag");
+  expect(low).not.toHaveTextContent("Rechnerisch aufgebraucht");
+});
+
+it("lässt Zählungen bis zum tatsächlichen Zeitpunkt aus dem aktuellen Bestand", async () => {
+  showCounts([
+    { material_id: "soap", unit: "Flasche", value: 7, recorded_at: "2026-12-15T11:00:00Z" },
+    { material_id: "soap", unit: "Flasche", value: 0, recorded_at: "2026-12-15T12:04:00Z" },
+  ]);
+  const table = await screen.findByRole("table");
+  expect(table).toHaveTextContent("7 Flaschen");
+  vi.setSystemTime(new Date("2026-12-15T12:04:00Z"));
+  fireEvent(document, new Event("visibilitychange"));
+  expect(table).toHaveTextContent("0 Flaschen");
 });

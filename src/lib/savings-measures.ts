@@ -1,3 +1,5 @@
+import { readingMillis } from "./reading-time";
+import { countedUnit } from "./material-unit";
 import { decimalProduct, decimalSum } from "./decimal-quantity";
 import { money } from "./savings-overview";
 
@@ -53,6 +55,10 @@ export type Closure = {
 };
 
 const key = (text: string) => text.trim().toLocaleLowerCase("de-DE").replace(/\s+/g, " ");
+export function unitKey(unit: string) {
+  const clean = key(unit);
+  return key(countedUnit(1, clean.charAt(0).toLocaleUpperCase("de-DE") + clean.slice(1)));
+}
 // Purchases and order plans reference a name, not a material ID. Retain
 // unlinked items and names still in use by another active packaging unit.
 export function currentArticles(articles: string[], active: string[]) {
@@ -111,7 +117,7 @@ function priceGap(row: PricedPurchase, reference: PricedPurchase) {
 // A purchase date has day precision. Within a day use the last recorded
 // purchase consistently in both price comparisons, independent of fetch order.
 function laterPurchase(a: Purchase, b: Purchase) {
-  const created = (p: Purchase) => Date.parse(p.created_at ?? "") || 0;
+  const created = (p: Purchase) => readingMillis(p.created_at ?? "") || 0;
   return (
     a.purchased_on.localeCompare(b.purchased_on) ||
     created(a) - created(b) ||
@@ -125,13 +131,13 @@ export function comparePurchasePrices(purchases: Purchase[]) {
   for (const p of purchases) {
     const priced = pricedPurchase(p);
     if (!priced) continue;
-    const k = JSON.stringify([key(p.article), key(p.base_unit), p.branch_id]);
+    const k = JSON.stringify([key(p.article), unitKey(p.base_unit), p.branch_id]);
     const prev = latest.get(k);
     if (!prev || laterPurchase(p, prev) > 0) latest.set(k, priced);
   }
   const groups = new Map<string, PricedPurchase[]>();
   for (const p of latest.values()) {
-    const k = JSON.stringify([key(p.article), key(p.base_unit)]);
+    const k = JSON.stringify([key(p.article), unitKey(p.base_unit)]);
     groups.set(k, [...(groups.get(k) ?? []), p]);
   }
   const results = [];
@@ -166,7 +172,7 @@ export function detectHiddenIncreases(purchases: Purchase[]) {
   for (const p of purchases) {
     const priced = pricedPurchase(p);
     if (!priced) continue;
-    const k = JSON.stringify([p.branch_id, key(p.supplier), key(p.article), key(p.base_unit)]);
+    const k = JSON.stringify([p.branch_id, key(p.supplier), key(p.article), unitKey(p.base_unit)]);
     groups.set(k, [...(groups.get(k) ?? []), priced]);
   }
   const results = [];
@@ -200,9 +206,162 @@ export function detectHiddenIncreases(purchases: Purchase[]) {
   return results.sort((a, b) => b.percent - a.percent);
 }
 
+type PricedPlan = OrderPlan & { separate_shipping_cost: number; distribution_cost: number };
+
+function hasCosts(o: OrderPlan): o is PricedPlan {
+  return (
+    finite(o.separate_shipping_cost) &&
+    o.separate_shipping_cost >= 0 &&
+    finite(o.distribution_cost) &&
+    o.distribution_cost >= 0
+  );
+}
+
+type Selection = {
+  quantity: number;
+  benefit: number;
+  order?: PricedPlan;
+  prior?: Selection;
+};
+
+// Retain only trade-offs: a lighter selection with the same or higher net
+// benefit can replace a heavier one for any subsequent site. Bound the
+// search even for pathological fractional sizes, preserving both extremes.
+function frontier(options: Selection[]) {
+  options.sort((a, b) => a.quantity - b.quantity || b.benefit - a.benefit);
+  const kept: Selection[] = [];
+  for (const option of options) {
+    if (option.benefit > (kept.at(-1)?.benefit ?? -Infinity)) kept.push(option);
+  }
+  const limit = 512;
+  if (kept.length <= limit) return kept;
+  return Array.from(
+    { length: limit },
+    (_, i) => kept[Math.floor((i * (kept.length - 1)) / (limit - 1))]!,
+  );
+}
+
+// The subset search adds the same recorded decimals many times. Use exact
+// integer ticks for common quantities/prices and fall back for other scales.
+function planSum(a: number, b: number) {
+  const scale = 10_000;
+  const x = Math.round(a * scale);
+  const y = Math.round(b * scale);
+  return x / scale === a && y / scale === b && Number.isSafeInteger(Math.abs(x) + Math.abs(y))
+    ? (x + y) / scale
+    : decimalSum([a, b]);
+}
+
+// Include at least one plan from the new site. Every order at the receiving
+// site is exempt from distribution charges, including additional articles.
+function addSite(prior: Selection[], orders: PricedPlan[], hub: boolean, limit: number) {
+  let added: Selection[] = [];
+  for (const order of orders) {
+    const gain = planSum(order.separate_shipping_cost, hub ? 0 : -order.distribution_cost);
+    const options = added.slice();
+    for (const before of [...prior, ...added]) {
+      const quantity = planSum(before.quantity, order.quantity);
+      if (quantity <= limit)
+        options.push({
+          quantity,
+          benefit: planSum(before.benefit, gain),
+          order,
+          prior: before,
+        });
+    }
+    added = frontier(options);
+  }
+  return added;
+}
+
+function shipment(rows: PricedPlan[], limit: number) {
+  const sites = new Map<string, PricedPlan[]>();
+  for (const order of rows) {
+    if (order.quantity > limit) continue;
+    const plans = sites.get(order.branch_id) ?? [];
+    plans.push(order);
+    sites.set(order.branch_id, plans);
+  }
+  if (sites.size < 2) return [];
+  const all = [...sites.values()].flat();
+  if (
+    decimalSum(all.map((o) => o.quantity)) <= limit &&
+    all.every((o) => o.separate_shipping_cost >= o.distribution_cost)
+  )
+    return all;
+
+  const start = [{ quantity: 0, benefit: 0 }];
+  let awaitingHub: Selection[] = [];
+  let withHub: Selection[] = [];
+  let best: Selection | undefined;
+  for (const orders of sites.values()) {
+    // Only extensions of an earlier site are eligible for the final result.
+    const receive = addSite(awaitingHub, orders, true, limit);
+    const deliver = addSite(withHub, orders, false, limit);
+    for (const pick of [receive.at(-1), deliver.at(-1)]) {
+      if (pick && (!best || pick.benefit > best.benefit)) best = pick;
+    }
+    withHub = frontier([
+      ...withHub,
+      ...receive,
+      ...deliver,
+      ...addSite(start, orders, true, limit),
+    ]);
+    awaitingHub = frontier([
+      ...awaitingHub,
+      ...addSite([...start, ...awaitingHub], orders, false, limit),
+    ]);
+  }
+  const selected: PricedPlan[] = [];
+  for (let pick = best; pick?.order; pick = pick.prior) selected.push(pick.order);
+  return selected.reverse();
+}
+
+function delivery(orders: OrderPlan[]) {
+  return {
+    orders,
+    quantity: decimalSum(orders.map((o) => o.quantity)),
+    windowStart: orders.reduce(
+      (start, o) => (o.window_start > start ? o.window_start : start),
+      orders[0]!.window_start,
+    ),
+    windowEnd: orders.reduce(
+      (end, o) => (o.window_end < end ? o.window_end : end),
+      orders[0]!.window_end,
+    ),
+  };
+}
+
+function pricedDelivery(orders: PricedPlan[], shared: number) {
+  const separate = decimalSum(orders.map((o) => o.separate_shipping_cost));
+  const bySite = new Map<string, number>();
+  for (const order of orders) {
+    bySite.set(
+      order.branch_id,
+      decimalSum([bySite.get(order.branch_id) ?? 0, order.distribution_cost]),
+    );
+  }
+  const [hub] = [...bySite].reduce((a, b) => (b[1] > a[1] ? b : a));
+  const distribution = decimalSum(
+    orders.filter((o) => o.branch_id !== hub).map((o) => o.distribution_cost),
+  );
+  const saving = decimalSum([separate, -shared, -distribution]);
+  return {
+    ...delivery(orders),
+    status: "saving" as const,
+    hub,
+    separate,
+    shared,
+    distribution,
+    saving,
+  };
+}
+
 /** (3) Bundle open orders of different sites with the same supplier and overlapping windows. */
 export function suggestBundles(orders: OrderPlan[], quotes: ShippingQuote[]) {
   const groups = new Map<string, OrderPlan[]>();
+  const shipmentKey = (row: OrderPlan | ShippingQuote) =>
+    JSON.stringify([key(row.supplier), unitKey(row.unit)]);
   for (const o of orders) {
     if (
       o.status !== "offen" ||
@@ -211,90 +370,60 @@ export function suggestBundles(orders: OrderPlan[], quotes: ShippingQuote[]) {
       o.window_end < o.window_start
     )
       continue;
-    const k = JSON.stringify([key(o.supplier), key(o.unit)]);
-    groups.set(k, [...(groups.get(k) ?? []), o]);
+    const k = shipmentKey(o);
+    const rows = groups.get(k) ?? [];
+    rows.push(o);
+    groups.set(k, rows);
   }
   const results = [];
   for (const [k, rows] of groups) {
-    const [supplier, unit] = JSON.parse(k) as [string, string];
-    const quote = quotes.find((q) => key(q.supplier) === supplier && key(q.unit) === unit);
-    rows.sort((a, b) => a.window_start.localeCompare(b.window_start));
-    let cluster: OrderPlan[] = [];
-    let end = "";
-    const clusters: OrderPlan[][] = [];
-    for (const o of rows) {
-      const start = cluster.reduce(
-        (m, c) => (c.window_start > m ? c.window_start : m),
-        o.window_start,
-      );
-      if (cluster.length && start <= (o.window_end < end ? o.window_end : end)) {
-        cluster.push(o);
-        if (o.window_end < end) end = o.window_end;
-      } else {
-        if (cluster.length) clusters.push(cluster);
-        cluster = [o];
-        end = o.window_end;
+    const terms = quotes.filter(
+      (q) =>
+        shipmentKey(q) === k &&
+        finite(q.shared_shipping_cost) &&
+        q.shared_shipping_cost >= 0 &&
+        finite(q.max_quantity) &&
+        q.max_quantity > 0,
+    );
+    rows.sort((a, b) => a.window_end.localeCompare(b.window_end) || a.id.localeCompare(b.id));
+    const used = new Set<string>();
+    const openAt = (end: string) =>
+      rows.filter((o) => !used.has(o.id) && o.window_start <= end && o.window_end >= end);
+    const deadlines = new Set(rows.map((o) => o.window_end));
+    // Every feasible intersection includes its earliest deadline. Leave
+    // unselected plans available for later windows; never promise them twice.
+    if (terms.length) {
+      let previous = "";
+      for (const end of deadlines) {
+        const open = openAt(end).filter(hasCosts);
+        // Fewer choices alone cannot produce a better offer. Revisit the
+        // remaining orders when another delivery window has opened.
+        if (!open.some((o) => o.window_start > previous)) continue;
+        previous = end;
+        let remaining = open;
+        while (new Set(remaining.map((o) => o.branch_id)).size >= 2) {
+          let best: ReturnType<typeof pricedDelivery> | undefined;
+          for (const quote of terms) {
+            const selected = shipment(remaining, quote.max_quantity!);
+            if (!selected.length) continue;
+            const offer = pricedDelivery(selected, quote.shared_shipping_cost!);
+            if (money(offer.saving) > 0 && (!best || offer.saving > best.saving)) best = offer;
+          }
+          if (!best) break;
+          results.push(best);
+          for (const order of best.orders) used.add(order.id);
+          remaining = remaining.filter((o) => !used.has(o.id));
+        }
       }
+      if (rows.every(hasCosts)) continue;
     }
-    if (cluster.length) clusters.push(cluster);
-    for (const c of clusters) {
-      if (new Set(c.map((o) => o.branch_id)).size < 2) continue;
-      const missing =
-        !quote ||
-        !finite(quote.shared_shipping_cost) ||
-        quote.shared_shipping_cost < 0 ||
-        !finite(quote.max_quantity) ||
-        c.some(
-          (o) =>
-            !finite(o.separate_shipping_cost) ||
-            o.separate_shipping_cost < 0 ||
-            !finite(o.distribution_cost) ||
-            o.distribution_cost < 0,
-        );
-      const quantity = decimalSum(c.map((o) => o.quantity));
-      const windowStart = c.reduce(
-        (m, o) => (o.window_start > m ? o.window_start : m),
-        c[0]!.window_start,
-      );
-      const windowEnd = c.reduce((m, o) => (o.window_end < m ? o.window_end : m), c[0]!.window_end);
-      if (missing) {
-        results.push({
-          status: "incomplete" as const,
-          orders: c,
-          quantity,
-          windowStart,
-          windowEnd,
-        });
-        continue;
-      }
-      if (quantity > quote!.max_quantity!) continue;
-      const separate = decimalSum(c.map((o) => o.separate_shipping_cost!));
-      // The entire receiving site is exempt, including its other orders.
-      const bySite = new Map<string, number>();
-      for (const order of c) {
-        bySite.set(
-          order.branch_id,
-          decimalSum([bySite.get(order.branch_id) ?? 0, order.distribution_cost!]),
-        );
-      }
-      const [hub] = [...bySite].reduce((a, b) => (b[1] > a[1] ? b : a));
-      const distribution = decimalSum(
-        c.filter((o) => o.branch_id !== hub).map((o) => o.distribution_cost!),
-      );
-      const saving = decimalSum([separate, -quote!.shared_shipping_cost!, -distribution]);
-      if (money(saving) > 0)
-        results.push({
-          status: "saving" as const,
-          orders: c,
-          quantity,
-          windowStart,
-          windowEnd,
-          hub,
-          separate,
-          shared: quote!.shared_shipping_cost!,
-          distribution,
-          saving,
-        });
+    // A missing price must never reserve a plan ahead of a real saving.
+    for (const end of deadlines) {
+      const open = openAt(end);
+      if (terms.length && open.every(hasCosts)) continue;
+      if (new Set(open.map((o) => o.branch_id)).size < 2) continue;
+      results.push({ ...delivery(open), status: "incomplete" as const });
+      for (const order of open) used.add(order.id);
     }
   }
   return results;
@@ -312,8 +441,8 @@ export function closureConsumption(closure: Closure) {
     closed.unit !== reopened.unit
   )
     return { status: "mismatch" as const };
-  const start = Date.parse(closed.recorded_at);
-  const end = Date.parse(reopened.recorded_at);
+  const start = readingMillis(closed.recorded_at);
+  const end = readingMillis(reopened.recorded_at);
   if (![start, end, closed.value, reopened.value].every(finite))
     return { status: "missing" as const };
   if (start >= end) return { status: "order" as const };

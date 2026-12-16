@@ -267,20 +267,23 @@ function SavingsPage() {
             })}
           </>
         )}
-        {data && (
-          <div hidden={!material && data.metrics.length > 2} className="sp-list">
-            <h2>Einkauf und Lager · Aktuelle Hinweise für alle Standorte</h2>
+        {/* Keep drafts mounted while the next Berlin month's settings load. */}
+        <div className="sp-list" hidden={!data?.sites.length}>
+          <h2>Einkauf und Lager · Aktuelle Hinweise für alle Standorte</h2>
+          {data && data.sites.length > 0 && (
             <StockAdvicePanel companyId={companyId} settings={data} />
-            <SavingsMeasurePanel
-              company={companyId}
-              key={companyId}
-              articles={data.metrics
-                .filter((item) => !isMeterMetric(item))
-                .map((item) => item.label)}
-              activeArticles={activeMaterials.map((item) => item.label)}
-            />
-          </div>
-        )}
+          )}
+          <SavingsMeasurePanel
+            company={companyId}
+            userId={userId}
+            key={`${companyId}:${userId}`}
+            activeUnits={activeMaterials.map((item) => item.unit)}
+            articles={(data?.metrics ?? [])
+              .filter((item) => !isMeterMetric(item))
+              .map((item) => item.label)}
+            activeArticles={activeMaterials.map((item) => item.label)}
+          />
+        </div>
       </div>
     </AppShell>
   );

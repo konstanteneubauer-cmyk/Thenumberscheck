@@ -1,3 +1,4 @@
+import { readingZoneSuffix } from "./reading-time";
 import { isAuthSessionMissingError } from "@supabase/supabase-js";
 import { toNumber } from "./setup";
 import { supabase } from "@/integrations/supabase/client";
@@ -178,7 +179,7 @@ export function formatDateDe(iso: string | null | undefined): string {
   if (!iso) return "–";
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleString("de-DE", {
+  const formatted = date.toLocaleString("de-DE", {
     timeZone: "Europe/Berlin",
     day: "2-digit",
     month: "2-digit",
@@ -186,4 +187,5 @@ export function formatDateDe(iso: string | null | undefined): string {
     hour: "2-digit",
     minute: "2-digit",
   });
+  return formatted + readingZoneSuffix(date);
 }

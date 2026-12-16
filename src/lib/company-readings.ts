@@ -42,27 +42,34 @@ export async function loadReadingSites(companyId: string) {
   return { branches, materials };
 }
 
-export type HistoryCursor = { recorded_at: string; id: string };
+type Position = { recorded_at: string; id: string };
+export type HistoryCursor = Position & { expected?: Position };
 const pageSize = 500;
 
 export async function loadSiteReadings(
   branchId: string,
   before: HistoryCursor | null,
   type: ReadingType,
+  order: "id" | "recent" = "id",
 ) {
   let query = supabase
     .from("readings")
     .select("id,reading_type,value,unit,recorded_at,note,material_id,photo_path,materials(name)")
     .eq("branch_id", branchId)
     .eq("reading_type", type)
-    .order("recorded_at", { ascending: false })
-    .order("id", { ascending: false })
     .limit(pageSize + 1);
-  if (before) {
-    query = query.or(
-      `recorded_at.lt.${before.recorded_at},and(recorded_at.eq.${before.recorded_at},id.lt.${before.id})`,
-    );
-  }
+  // A correction changes recorded_at, never the ID. Page by the immutable
+  // ID in both directions of a move, sorting the full history only at the end.
+  // Only short stock lookups need the newest counts first for early stopping.
+  if (order === "recent") {
+    query = query.order("recorded_at", { ascending: false });
+    if (before) {
+      query = query.or(
+        `recorded_at.lt.${before.recorded_at},and(recorded_at.eq.${before.recorded_at},id.lt.${before.id})`,
+      );
+    }
+  } else if (before) query = query.lt("id", before.id);
+  query = query.order("id", { ascending: false });
   const { data, error } = await query;
   if (error) throw new Error("Der Verlauf konnte nicht geladen werden.");
   const readings = data.slice(0, pageSize).map(({ materials, ...reading }) => ({
@@ -71,8 +78,17 @@ export async function loadSiteReadings(
     photo_path: reading.photo_path,
   }));
   const last = readings.at(-1);
+  // The extra row already fetched for pagination also lets the next query
+  // detect a boundary that shifted under us.
+  const nextRow = data[pageSize];
   const next =
-    last && data.length > pageSize ? { recorded_at: last.recorded_at, id: last.id } : null;
+    last && nextRow
+      ? {
+          recorded_at: last.recorded_at,
+          id: last.id,
+          expected: { id: nextRow.id, recorded_at: nextRow.recorded_at },
+        }
+      : null;
   return { readings, next };
 }
 

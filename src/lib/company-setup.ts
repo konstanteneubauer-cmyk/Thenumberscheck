@@ -1,6 +1,7 @@
 import { setupRows, setupConflict } from "./company-rows";
 import { tariffSchema, utilityPricesSchema, type UtilityPrices } from "./utility-prices";
 import { postalOptions, resolvedPostalCode } from "./postal-codes";
+import { materialPriceUnit } from "./material-unit";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database, Json, TablesUpdate } from "@/integrations/supabase/types";
 import { industries } from "./demo";
@@ -632,6 +633,10 @@ async function writeCompanySettings(
 async function checkRemainingBranches(state: CompanySetupState, branches: CompanySetupBranch[]) {
   const remaining = new Set(branches.map(({ id }) => id));
   if (state.branches.every(({ id }) => remaining.has(id))) return;
+  await checkRegisteredIds(state, (id) => !remaining.has(id));
+}
+
+async function checkRegisteredIds(state: CompanySetupState, conflicts: (id: string) => boolean) {
   const pageSize = 500;
   for (let offset = 0; ; offset += pageSize) {
     const { data, error } = await supabase
@@ -642,7 +647,7 @@ async function checkRemainingBranches(state: CompanySetupState, branches: Compan
       .range(offset, offset + pageSize - 1);
     if (error || !data)
       throw new Error("Die gespeicherten Standorte konnten nicht geprüft werden.");
-    if (data.some(({ id }) => !remaining.has(id))) throw new Error(setupConflict);
+    if (data.some(({ id }) => conflicts(id))) throw new Error(setupConflict);
     if (data.length < pageSize) return;
   }
 }
@@ -703,6 +708,51 @@ export async function saveCompanyStep1(
   };
 }
 
+function postalIssue(branch: CompanySetupBranch) {
+  if (
+    !resolvedPostalCode(branch.city, branch.postalCode) &&
+    (postalOptions(branch.city).length > 1 || branch.postalCode)
+  ) {
+    return `Bitte die PLZ für „${branch.name}“ auswählen oder prüfen.`;
+  }
+  return null;
+}
+
+export function validateCompanyBranches(
+  branches: CompanySetupBranch[],
+  industry: string,
+  otherLabel: string,
+) {
+  const issues = validateBranches({ branches, otherLabel }, industry);
+  for (const branch of branches) {
+    const postal = postalIssue(branch);
+    if (postal) issues[branch.id] = { ...issues[branch.id], postal };
+  }
+  return issues;
+}
+
+// A saved progress indicator or a direct URL is not proof of completed setup.
+// Existing customers can continue to edit prices while planning further branches.
+export function setupStepFor(state: CompanySetupState, requested: 1 | 2 | 3) {
+  if (state.setupCompleted || requested === 1) return requested;
+  const { industry, branches, plannedBranchCount, otherCapacityLabel } = state;
+  if (!state.hasSavedSetupRow || !industries.includes(industry) || !plannedBranchCount) return 1;
+  if (
+    requested === 2 ||
+    branches.length !== plannedBranchCount ||
+    branches.some((branch) => !branch.persisted) ||
+    Object.keys(validateCompanyBranches(branches, industry, otherCapacityLabel)).length
+  )
+    return 2;
+  return 3;
+}
+
+function partialSaveError(saved: number, error: unknown) {
+  const message = error instanceof Error ? error.message : "Speichern fehlgeschlagen.";
+  const count = saved === 1 ? "Ein Standort wurde" : `${saved} Standorte wurden`;
+  return new Error(`${count} bereits gespeichert. ${message}`, { cause: error });
+}
+
 export async function saveCompanyStep2Draft(
   state: CompanySetupState,
   branches: CompanySetupBranch[],
@@ -728,8 +778,17 @@ export async function saveCompanyStep2Draft(
     if (Object.keys(validateBranch(b, state.industry)).length) {
       throw new Error(`Bitte prüfen Sie die Angaben für „${b.name}“.`);
     }
+    const postal = postalIssue(b);
+    if (postal) throw new Error(postal);
     return [{ branch: b, index }];
   });
+  // Registering a planned ID in another tab may not advance the setup revision.
+  // A registered site supersedes draft JSON on reload, so never report a stale
+  // draft as saved when its persisted counterpart is already visible.
+  const drafts = new Set(branches.filter((b) => !b.persisted).map((b) => b.id));
+  if (state.branches.some((b) => drafts.has(b.id))) {
+    await checkRegisteredIds(state, (id) => drafts.has(id));
+  }
   if (pending.length) await checkSetupRevision(state);
   let setupRevision: string;
   try {
@@ -745,7 +804,11 @@ export async function saveCompanyStep2Draft(
       "Der Standortentwurf konnte nicht gespeichert werden.",
     );
   } catch (error) {
-    if (pending.length) onPartialSave?.(saved);
+    const written = saved.filter((branch, index) => branch !== branches[index]).length;
+    if (written) {
+      onPartialSave?.(saved);
+      throw partialSaveError(written, error);
+    }
     throw error;
   }
 
@@ -805,9 +868,9 @@ async function persistBranch(
   if (Object.keys(validateBranch(branch, state.industry)).length > 0) {
     throw new Error("Bitte prüfen Sie die Standortangaben.");
   }
+  const postal = postalIssue(branch);
+  if (postal) throw new Error(postal);
   const postalCode = resolvedPostalCode(branch.city, branch.postalCode);
-  if (!postalCode && (postalOptions(branch.city).length > 1 || branch.postalCode))
-    throw new Error(`Bitte die PLZ für „${branch.name}“ auswählen oder prüfen.`);
   // An industry change hides the previous capacity fields. Preserve them in
   // storage but still allow a user to clear an optional field of this industry.
   const original = branch.original?.capacity_counts;
@@ -898,11 +961,15 @@ export async function saveBranchSettings(state: CompanySetupState, count: number
       label.trim() !== state.otherCapacityLabel && { other_capacity_label: label.trim() }),
   };
   if (!Object.keys(changes).length) return state.setupRevision;
-  return writeSetup(
-    state,
-    changes,
-    "Der Standort wurde gespeichert. Bitte erneut speichern, um die Unternehmensangaben zu aktualisieren.",
-  );
+  try {
+    return await writeSetup(
+      state,
+      changes,
+      "Bitte erneut speichern, um die Unternehmensangaben zu aktualisieren.",
+    );
+  } catch (error) {
+    throw partialSaveError(1, error);
+  }
 }
 
 export async function saveCompanyStep2Complete(
@@ -911,9 +978,13 @@ export async function saveCompanyStep2Complete(
   otherCapacityLabel: string,
   onPartialSave?: (branches: CompanySetupBranch[]) => void,
 ): Promise<CompanySetupState> {
-  const validation = validateBranches({ branches, otherLabel: otherCapacityLabel }, state.industry);
-  if (Object.keys(validation).length > 0) {
-    throw new Error("Bitte prüfen Sie die markierten Standortangaben.");
+  const validation = validateCompanyBranches(branches, state.industry, otherCapacityLabel);
+  if (!branches.length || Object.keys(validation).length > 0) {
+    const postal = Object.values(validation).find((issue) => issue["postal"])?.["postal"];
+    throw new Error(postal ?? "Bitte prüfen Sie die markierten Standortangaben.");
+  }
+  if (branches.some((branch) => branch.persisted && !branch.original)) {
+    throw new Error(setupConflict);
   }
 
   const persistedBranches: CompanySetupBranch[] = [];
@@ -938,6 +1009,7 @@ export async function saveCompanyStep2Complete(
     // Keep acknowledged IDs and snapshots on retry, plus all still-unsaved edits.
     if (persistedBranches.length > 0) {
       onPartialSave?.([...persistedBranches, ...branches.slice(persistedBranches.length)]);
+      throw partialSaveError(persistedBranches.length, error);
     }
     throw error;
   }
@@ -1038,6 +1110,11 @@ export async function saveCompanyStep3Complete(
   config: CompanySetupMetricConfig,
   section?: MetricSection,
 ): Promise<CompanySetupState> {
+  if (setupStepFor(state, 3) !== 3) {
+    throw new Error(
+      "Bitte zuerst alle geplanten Standorte und Vergleichsgrößen vollständig speichern.",
+    );
+  }
   const selected = section
     ? withMetricSection(
         { industry: config.industry, groups: config.groups, items: [] },
@@ -1069,7 +1146,8 @@ export async function saveCompanyStep3Complete(
     }
     const previous = savedItems.get(id)?.unit;
     const updated = { ...item, name, unit, materialId: id };
-    if (previous && previous !== unit && !Object.hasOwn(item.pastPrices ?? {}, previous)) {
+    const oldUnit = previous && materialPriceUnit(updated, previous);
+    if (previous && oldUnit && oldUnit !== unit && !Object.hasOwn(item.pastPrices ?? {}, oldUnit)) {
       updated.pastPrices = { ...item.pastPrices, [previous]: { standard: "", branches: {} } };
     }
     return updated;

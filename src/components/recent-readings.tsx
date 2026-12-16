@@ -1,3 +1,4 @@
+import { readingZoneSuffix } from "@/lib/reading-time";
 import { formatReadingValue } from "@/lib/reading-value";
 import { useEffect, useRef } from "react";
 import { countedUnit } from "@/lib/material-unit";
@@ -54,6 +55,7 @@ export function RecentReadings({ branches }: { branches: { id: string; name: str
               dateStyle: "short",
               timeStyle: "short",
             })}
+            {readingZoneSuffix(new Date(row.recorded_at))}
           </li>
         ))}
       </ul>

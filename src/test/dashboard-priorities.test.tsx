@@ -637,7 +637,7 @@ it("ranks purchasing savings for both measured periods using their own target mo
   );
 });
 
-it("flags a material that will run out tomorrow even when ten units are still counted", async () => {
+it("flags a material with less than 24 hours left even when ten units are still counted", async () => {
   const counts = series("Innenstadt", ["12-08", "12-15"], [80, 10], "betriebsmittel");
   loadSiteReadings.mockImplementation(async (site: string) => ({
     readings: site === "Innenstadt" ? counts : [],
@@ -646,7 +646,7 @@ it("flags a material that will run out tomorrow even when ten units are still co
   const list = await show(counts, 2);
   expect(list).toHaveTextContent("Handseife wird knapp");
   expect(list).toHaveTextContent("10 Flaschen");
-  expect(list).toHaveTextContent("Noch ca. 1 Tag");
+  expect(list).toHaveTextContent("Voraussichtlich weniger als ein Tag");
   expect(list).not.toHaveTextContent("Handseife fehlt");
   expect(within(list).getByRole("link")).toHaveAttribute(
     "href",
@@ -689,4 +689,85 @@ it("does not mistake an unconfirmed small quantity for a known shortage", async 
   loadSiteReadings.mockResolvedValue({ readings: counts, next: null });
   const list = await show(counts, 1);
   expect(list).toBeEmptyDOMElement();
+});
+
+it("removes a transfer suggestion and warns the donor at the exact seven-day limit", async () => {
+  const counts = [
+    ...series("Innenstadt", ["12-15"], [0], "betriebsmittel"),
+    ...series("Nord", ["12-08", "12-15"], [29, 15], "betriebsmittel").map((row) => ({
+      ...row,
+      recorded_at: row.recorded_at.replace("06:00", "01:01"),
+    })),
+  ];
+  loadSiteReadings.mockImplementation(async (site: string) => ({
+    readings: counts.filter((row) => row.branch_id === site),
+    next: null,
+  }));
+  await show(counts, 2);
+  expect(screen.getByText(/Eigenbedarf prüfen/)).toBeVisible();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(60_000);
+  });
+  expect(screen.queryByText(/Eigenbedarf prüfen/)).toBeNull();
+  expect(screen.getByText(/benötigen ihren Bestand selbst/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Nord" }));
+  const list = screen.getByRole("list", { name: /Prüfreihenfolge für Nord/ });
+  expect(list).toHaveTextContent("Handseife wird knapp");
+  expect(list).toHaveTextContent("Noch ca. 7 Tage");
+});
+
+it("skips a deactivated meter in the live plan without hiding the archived period", async () => {
+  const settings = {
+    sites: sites.slice(0, 2),
+    prices: { strom: { standard: "0,39", branches: {} } },
+    metrics: [
+      { id: "strom", label: "Strom", unit: "kWh", basis },
+      { id: "wasser", label: "Wasser", unit: "Liter", basis },
+    ],
+    readingPlan: { weekday: 1, strom: true, wasser: true, materials: [] },
+  };
+  const observations = (dates: string[]) => [
+    ...series("Innenstadt", dates, [0, 500]),
+    ...series("Nord", dates, [0, 100]),
+  ];
+  loadComparisonSettings.mockResolvedValueOnce({
+    ...settings,
+    readingPlan: { ...settings.readingPlan, strom: false },
+    currentMonth: "2026-12",
+    closedMonths: { "2026-11": { settings, readings: observations(["11-01", "11-30"]) } },
+  });
+  const list = await show(
+    [...observations(["12-01", "12-14"]), ...series("Innenstadt", ["12-14"], [5], "wasser")],
+    2,
+  );
+  expect(screen.getByRole("row", { name: /Innenstadt/ })).toHaveTextContent("Vollständig");
+  const meters = within(list).getAllByRole("link", { name: "Stromverbrauch prüfen" });
+  expect(meters).toHaveLength(1);
+  expect(meters[0]).toHaveAttribute(
+    "href",
+    "/uebersichten?standort=Innenstadt&monat=2026-11&bereich=strom",
+  );
+});
+
+it("only shows a later reading once its actual instant arrives", async () => {
+  const list = await show(
+    [
+      ...series("Innenstadt", ["12-01", "12-15"], [0, 500]).map((row, i) =>
+        i ? { ...row, recorded_at: "2026-12-15T12:04:00Z" } : row,
+      ),
+      ...series("Nord", ["12-01", "12-15"], [0, 100]).map((row, i) =>
+        i ? { ...row, recorded_at: "2026-12-15T12:04:00Z" } : row,
+      ),
+      ...series("Innenstadt", ["12-14"], [5], "wasser"),
+    ],
+    2,
+    "0,39",
+    [],
+  );
+  expect(screen.getByRole("row", { name: /Innenstadt/ })).toHaveTextContent("Teilweise");
+  expect(list).not.toHaveTextContent("156,00 €");
+  vi.setSystemTime(new Date("2026-12-15T12:04:00Z"));
+  fireEvent(document, new Event("visibilitychange"));
+  expect(screen.getByRole("row", { name: /Innenstadt/ })).toHaveTextContent("Vollständig");
+  expect(list).toHaveTextContent("156,00 €");
 });

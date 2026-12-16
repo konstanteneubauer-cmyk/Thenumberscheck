@@ -1,3 +1,5 @@
+import { countedUnit } from "./material-unit";
+import { readingMillis } from "./reading-time";
 import { decimalProduct, decimalSum, usageGap } from "./decimal-quantity";
 import type { Tariff } from "./utility-prices";
 import { savingsDay, savingsMonthWindow, meterUnit } from "./savings";
@@ -24,7 +26,8 @@ export type Basis = { key: string; label: string };
 export type ComparisonMetric = {
   // The first day cannot close a month that was already sealed at midnight.
   carryFrom?: string;
-  // Only for the regional meter opening. The closing group is this month's.
+  // The branches eligible at the previous close need not be eligible now.
+  openingSites?: ComparisonSite[];
   regionalOpeningSites?: ComparisonSite[];
   historySeed?: { floor: string; series: Record<string, WarningSeed> };
   pastPrices?: Record<string, Tariff>;
@@ -195,7 +198,7 @@ function stockPeriod(points: DatedSample[], unit: string, whole: boolean): Perio
   for (const point of points) {
     const { value } = point.sample;
     if (
-      point.sample.unit !== unit ||
+      countedUnit(1, point.sample.unit) !== countedUnit(1, unit) ||
       !Number.isFinite(value) ||
       value < 0 ||
       (point.time === previous.time && previous.sample.value !== value)
@@ -367,7 +370,10 @@ function measuredPeriod(
     !stock &&
     ((!opening && points[0]?.day === from && !carry) ||
       (prior && prior.day < monthDay(from.slice(0, 7), -1, 1)));
-  if (!validateOpening && (!stock || prior?.sample.unit === metric.unit)) {
+  if (
+    !validateOpening &&
+    (!stock || (prior && countedUnit(1, prior.sample.unit) === countedUnit(1, metric.unit)))
+  ) {
     points.unshift(...priorBalances);
   }
   // With no reading on the first, the opening balance itself may have
@@ -387,7 +393,7 @@ function measuredPeriod(
       : meterPeriod(window, metric, whole, to, checks);
   }
   const full = measure(points);
-  if (!closing || !full.measured || closing.time >= Date.parse(full.measured.last.recorded_at))
+  if (!closing || !full.measured || closing.time >= readingMillis(full.measured.last.recorded_at))
     return full;
   // Validate the full sequence first. Otherwise choosing the shared morning
   // count could hide an evening restock or a rollback on the following first.
@@ -415,7 +421,7 @@ export function compareSites(
   samples: Sample[],
   month: string,
   metric: ComparisonMetric,
-  openingSites: ComparisonSite[] = sites,
+  openingSites: ComparisonSite[] = metric.openingSites ?? sites,
 ) {
   const groups = new Map<string, DatedSample[]>(sites.map((site) => [site.id, []]));
   if (openingSites !== sites) {
@@ -428,7 +434,7 @@ export function compareSites(
   for (const sample of samples) {
     const list = groups.get(sample.branch_id);
     if (!list) continue;
-    const time = Date.parse(sample.recorded_at);
+    const time = readingMillis(sample.recorded_at);
     if (!Number.isFinite(time)) continue;
     const day = savingsDay(new Date(time));
     if ((stock && day < previousMonth) || day > to) continue;
@@ -487,8 +493,8 @@ export function compareSites(
   for (const row of rows) {
     if (!row.measured || row.intensity === null) continue;
     const { first, last } = row.measured;
-    const start = Date.parse(first.recorded_at);
-    const end = Date.parse(last.recorded_at);
+    const start = readingMillis(first.recorded_at);
+    const end = readingMillis(last.recorded_at);
     intervals.push({ from: row.measured.from, to: row.measured.to, start, end, value: row });
   }
   const cohorts = comparableIntervals(intervals, (row) => row.site.id);
@@ -530,8 +536,8 @@ export function compareSites(
       const candidates: ComparisonInterval<SiteResult>[] = [];
       for (const [row, openings] of bySite) {
         const original = row.measured!;
-        const start = Date.parse(original.first.recorded_at);
-        const end = Date.parse(original.last.recorded_at);
+        const start = readingMillis(original.first.recorded_at);
+        const end = readingMillis(original.last.recorded_at);
         const endings = groups
           .get(row.site.id)!
           .filter(
@@ -590,7 +596,8 @@ export function compareSites(
         Number(b[0]!.measured!.whole) - Number(a[0]!.measured!.whole) ||
         b[0]!.measured!.to.localeCompare(a[0]!.measured!.to) ||
         a[0]!.measured!.from.localeCompare(b[0]!.measured!.from) ||
-        Date.parse(b[0]!.measured!.last.recorded_at) - Date.parse(a[0]!.measured!.last.recorded_at),
+        readingMillis(b[0]!.measured!.last.recorded_at) -
+          readingMillis(a[0]!.measured!.last.recorded_at),
     );
   const peers = ordered[0] ?? [];
   const newerThrough = peers

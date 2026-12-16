@@ -1,3 +1,6 @@
+import { countedUnit } from "./material-unit";
+import { readingMillis } from "./reading-time";
+
 type Observation = { recorded_at: string; value: number | string; unit: string };
 
 // Null means two different readings at the latest instant, never a zero or an
@@ -10,14 +13,15 @@ export function recordLevel<T extends Observation>(
   key: string,
   reading: T,
 ) {
-  const time = Date.parse(reading.recorded_at);
+  const time = readingMillis(reading.recorded_at);
   if (!Number.isFinite(time)) return;
   const before = levels.get(key);
   if (!before || time > before.time) levels.set(key, { time, reading });
   else if (
     time === before.time &&
     before.reading &&
-    (Number(reading.value) !== Number(before.reading.value) || reading.unit !== before.reading.unit)
+    (Number(reading.value) !== Number(before.reading.value) ||
+      countedUnit(1, reading.unit) !== countedUnit(1, before.reading.unit))
   ) {
     before.reading = null;
   }

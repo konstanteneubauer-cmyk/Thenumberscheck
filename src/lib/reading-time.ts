@@ -28,6 +28,12 @@ export function readingInstant(iso: string) {
   return ms * 1000 + Number(fraction);
 }
 
+// Keep the millisecond units used by Date and interval calculations. Within the
+// supported dates even adjacent PostgreSQL microseconds remain distinct here.
+export function readingMillis(iso: string) {
+  return readingInstant(iso) / 1000;
+}
+
 export function sameReadingTime(a: string, b: string): boolean {
   return readingInstant(a) === readingInstant(b);
 }
@@ -57,6 +63,14 @@ export function captureMinute(date = new Date()) {
   return { recordedAt, occurrence };
 }
 
+// Ordinary dates keep their short display. Only a repeated local minute
+// needs a qualifier to identify the right record in history or before deletion.
+export function readingZoneSuffix(date: Date) {
+  const { occurrence } = captureMinute(date);
+  if (!occurrence) return "";
+  return occurrence === "first" ? " (Sommerzeit)" : " (Winterzeit)";
+}
+
 export function readingTime(wall: string, occurrence: Occurrence = "") {
   const exact = /(?:Z|[+-]\d\d:\d\d)$/.test(wall) && Number.isFinite(Date.parse(wall));
   const options = exact ? [wall] : instants(wall);
@@ -66,7 +80,7 @@ export function readingTime(wall: string, occurrence: Occurrence = "") {
   if (!wall) error = invalid;
   else if (!iso)
     error = "Diese Ortszeit gibt es in Deutschland nicht. Bitte Datum und Zeitumstellung prüfen.";
-  else if (Date.parse(iso) > Date.now())
+  else if (readingMillis(iso) > Date.now())
     error = "Der Ablesezeitpunkt darf nicht in der Zukunft liegen.";
   else if (localDateTimeValue(new Date(iso)).slice(0, 7) !== currentHistoryMonth())
     error = monthClosed;
