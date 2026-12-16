@@ -19,7 +19,7 @@ import {
   useRegionPlan,
 } from "@/components/company-region-fields";
 import { CompanyOrganizationPreview } from "@/components/company-organization-preview";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -51,7 +51,6 @@ import {
   denominatorsFor,
   emptyBranch,
   groupLabels,
-  validateBranches,
   type MetricGroup,
 } from "@/lib/setup";
 import {
@@ -68,6 +67,8 @@ import {
   withMetricSection,
   type MetricSection,
   validateCompanyStep1,
+  validateCompanyBranches,
+  setupStepFor,
   type CompanySetupBranch,
   type CompanySetupMetricConfig,
   type CompanySetupMetricItem,
@@ -91,7 +92,9 @@ export function CompanySetupWizard({
   onSignOut: () => void;
   signingOut?: boolean | undefined;
 }) {
-  const [step, setStep] = useState<1 | 2 | 3>(initialStep ?? state.currentStep);
+  const [step, setStep] = useState<1 | 2 | 3>(() =>
+    setupStepFor(state, initialStep ?? state.currentStep),
+  );
 
   // Step 1 local form state
   const [name, setName] = useState(state.companyName);
@@ -132,6 +135,7 @@ export function CompanySetupWizard({
   const drafts = useItemDrafts();
   const submittingMetrics = useRef(false);
   const lastSectionSave = useRef<CompanySetupState | null>(null);
+  const previousState = useRef(state);
   const [sectionFeedback, setSectionFeedback] = useState<{
     section: MetricSection;
     status: "saving" | "error";
@@ -145,7 +149,9 @@ export function CompanySetupWizard({
   const [saveError, setSaveError] = useState("");
   const [companySaved, setCompanySaved] = useState(false);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const previous = previousState.current;
+    previousState.current = state;
     // A section save refreshes only that editor. Keep other unsaved form values.
     if (state === lastSectionSave.current) return;
     setName(state.companyName);
@@ -159,14 +165,20 @@ export function CompanySetupWizard({
         ? state.branches.length
         : (state.plannedBranchCount ?? Math.max(1, state.branches.length)),
     );
-    if (state.metrics) {
-      setMetrics(enableMetricGroups(state.metrics));
-    } else if (state.industry) {
-      setMetrics(enableMetricGroups(defaultMetrics(state.industry)));
+    // Returning through company/branch saves must not replace the local metric draft.
+    if (previous.companyId !== state.companyId || previous.metrics !== state.metrics) {
+      setMetrics(
+        enableMetricGroups(state.metrics ?? defaultMetrics(state.industry || industries[0]!)),
+      );
     }
   }, [state]);
 
   const handleStepSelect = (target: 1 | 2 | 3) => {
+    if (saving) return;
+    if (step === 2 && target === 1) {
+      void saveStep2DraftOnly(true);
+      return;
+    }
     setSaveError("");
     setCompanySaved(false);
     setStep(target);
@@ -219,7 +231,8 @@ export function CompanySetupWizard({
         setCompanySaved(true);
         showSaved();
       } else {
-        if (!next.metrics) setMetrics(enableMetricGroups(defaultMetrics(next.industry)));
+        if (!state.industry && !next.metrics)
+          setMetrics(enableMetricGroups(defaultMetrics(next.industry)));
         setStep(2);
       }
     } catch (err) {
@@ -247,8 +260,7 @@ export function CompanySetupWizard({
   const saveBranchCard = async (branch: CompanySetupBranch) => {
     if (saving) return;
     clearSaveNotice();
-    const issues = validateBranches({ branches: [branch], otherLabel }, state.industry);
-    if (!state.setupCompleted) delete issues["_label"];
+    const issues = validateCompanyBranches([branch], state.industry, otherLabel);
     setStep2Errors((previous) => {
       const { [branch.id]: _branch, _label, ...rest } = previous;
       return { ...rest, ...issues };
@@ -275,11 +287,8 @@ export function CompanySetupWizard({
       const savedCount = state.setupCompleted
         ? Math.max(next.filter((item) => item.persisted).length, Math.min(planned, plannedCount))
         : plannedCount;
-      let setupRevision = state.setupRevision;
-      if (state.setupCompleted) {
-        setupRevision = await saveBranchSettings(state, savedCount, otherLabel);
-        addedCards.current.delete(branch.id);
-      }
+      const setupRevision = await saveBranchSettings(state, savedCount, otherLabel);
+      addedCards.current.delete(branch.id);
       void queryClient.invalidateQueries({
         queryKey: ["comparison-settings"],
         predicate: (query) => query.queryKey[2] === state.companyId,
@@ -387,14 +396,14 @@ export function CompanySetupWizard({
 
   const submitStep2 = async () => {
     if (saving || branches.length !== plannedCount) return;
-    const found = validateBranches({ branches, otherLabel }, state.industry);
+    const found = validateCompanyBranches(branches, state.industry, otherLabel);
     setStep2Errors(found);
     setSaveError("");
     setCompanySaved(false);
     if (Object.keys(found).length > 0) {
       document
         .querySelector(".setup-field [aria-invalid=true]")
-        ?.scrollIntoView({ block: "center" });
+        ?.scrollIntoView?.({ block: "center" });
       return;
     }
 
@@ -404,7 +413,6 @@ export function CompanySetupWizard({
       onStateChange(next);
       setBranches(next.branches);
       setPlannedCount(next.branches.length);
-      if (!next.metrics) setMetrics(enableMetricGroups(defaultMetrics(next.industry)));
       setStep(3);
     } catch (err) {
       setSaveError(
@@ -1057,7 +1065,12 @@ export function CompanySetupWizard({
                       />
                     </WizardField>
 
-                    <WizardField id={fid("postal")} label="PLZ" optional={codes.length === 0}>
+                    <WizardField
+                      id={fid("postal")}
+                      label="PLZ"
+                      optional={codes.length === 0}
+                      error={err["postal"]}
+                    >
                       {codes.length > 1 ? (
                         <Select
                           value={postal}
@@ -1067,6 +1080,7 @@ export function CompanySetupWizard({
                           <SelectTrigger
                             id={fid("postal")}
                             aria-label="PLZ"
+                            aria-invalid={!!err["postal"]}
                             className="branch-select-trigger"
                           >
                             <SelectValue placeholder="PLZ auswählen" />
@@ -1082,6 +1096,7 @@ export function CompanySetupWizard({
                       ) : (
                         <input
                           id={fid("postal")}
+                          aria-invalid={!!err["postal"]}
                           inputMode="numeric"
                           maxLength={5}
                           value={codes.length === 1 ? postal : (branch.postalCode ?? "")}
@@ -1204,7 +1219,8 @@ export function CompanySetupWizard({
           <div className="page-heading setup-heading">
             {!state.setupCompleted && <h1>Kennzahlen festlegen</h1>}
             <p>
-              Legen Sie Artikel, Einheiten und Preise fest. Abgeschlossene Monate bleiben unverändert.
+              Legen Sie Artikel, Einheiten und Preise fest. Abgeschlossene Monate bleiben
+              unverändert.
             </p>
           </div>
 

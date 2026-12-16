@@ -116,15 +116,10 @@ function Kennzahlen() {
         </AppShell>
       );
     }
-    const startStep: 1 | 2 | 3 = companySetup.branches.some((b) => b.persisted)
-      ? 3
-      : companySetup.industry
-        ? 2
-        : 1;
     return (
       <CompanySetupWizard
         state={companySetup}
-        initialStep={startStep}
+        initialStep={3}
         onStateChange={setCompanySetup}
         onCompleted={() => navigate({ to: "/dashboard" })}
         onSignOut={handleSignOut}

@@ -5,15 +5,15 @@ function today() {
   return savingsDay(new Date());
 }
 
-export function useBerlinDay() {
-  const [day, setDay] = useState(today);
+function useClock<T>(read: () => T) {
+  const [value, setValue] = useState(read);
   useEffect(() => {
     // Berlin midnight always falls on a full minute. Align the existing
     // refresh to the clock so a late mount cannot extend the prior month.
     let timer: number;
     const update = () => {
       window.clearTimeout(timer);
-      setDay(today());
+      setValue(read());
       timer = window.setTimeout(update, 15_000 - (Date.now() % 15_000));
     };
     update();
@@ -24,8 +24,17 @@ export function useBerlinDay() {
       window.removeEventListener("focus", update);
       document.removeEventListener("visibilitychange", update);
     };
-  }, []);
-  return day;
+  }, [read]);
+  return value;
+}
+
+export function useBerlinDay() {
+  return useClock(today);
+}
+
+// The same aligned timer also refreshes live inventory within a Berlin day.
+export function useStockClock() {
+  return useClock(Date.now);
 }
 
 export function useHistoryMonth() {

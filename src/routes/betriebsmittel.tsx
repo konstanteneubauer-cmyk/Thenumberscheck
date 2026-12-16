@@ -9,16 +9,14 @@ import { BranchSelect } from "@/components/branch-select";
 import { CompanySignature } from "@/components/company-signature";
 import { SignOutButton } from "@/components/sign-out-button";
 import { Button } from "@/components/ui/button";
-import { useBerlinDay } from "@/hooks/use-history-month";
+import { useStockClock } from "@/hooks/use-history-month";
 import { checkAccountAccess } from "@/lib/account-auth";
-import {
-  loadReadingSites,
-  loadSiteReadings,
-  type SiteReading,
-  type HistoryCursor,
-} from "@/lib/company-readings";
+import { loadReadingSites, type SiteReading } from "@/lib/company-readings";
+import { loadSiteHistory } from "@/lib/history-pages";
+import { readingMillis, readingZoneSuffix } from "@/lib/reading-time";
 import { latestStock } from "@/lib/latest-stock";
 import {
+  coverageAt,
   coverageLabel,
   isRecentCount,
   reviewDays,
@@ -56,6 +54,11 @@ const dateTime = new Intl.DateTimeFormat("de-DE", {
   timeStyle: "short",
   timeZone: "Europe/Berlin",
 });
+function countTime(instant: string | number) {
+  const date = new Date(instant);
+  return dateTime.format(date) + readingZoneSuffix(date);
+}
+
 function quantity(r: SiteReading) {
   const n = Number(r.value);
   return formatReadingValue(r.value) + " " + countedUnit(n, r.unit);
@@ -65,7 +68,8 @@ function InventoryPage() {
   const { access } = Route.useRouteContext();
   useReadingRefresh(access.userId, access.companyId);
   const [picked, setPicked] = useState("");
-  const today = useBerlinDay();
+  const now = useStockClock();
+  const today = savingsDay(new Date(now));
   const sites = useQuery({
     queryKey: ["reading-sites", access.userId, access.companyId],
     queryFn: () => loadReadingSites(access.companyId),
@@ -120,6 +124,7 @@ function InventoryPage() {
             materials={sites.data.materials}
             settings={settings.data}
             today={today}
+            now={now}
             otherSites={branches.filter((branch) => branch.id !== site.id)}
             userId={access.userId}
             companyId={access.companyId}
@@ -136,6 +141,7 @@ function Inventory({
   materials,
   settings,
   today,
+  now,
   userId,
   companyId,
 }: {
@@ -144,28 +150,18 @@ function Inventory({
   materials: Material[];
   settings: Awaited<ReturnType<typeof loadComparisonSettings>>;
   today: string;
+  now: number;
   userId: string;
   companyId: string;
 }) {
   const month = today.slice(0, 7);
   const history = useQuery({
     queryKey: ["site-readings", userId, companyId, site.id, "betriebsmittel"],
-    queryFn: async ({ signal }) => {
-      const result: SiteReading[] = [];
-      let cursor: HistoryCursor | null = null;
-      do {
-        signal.throwIfAborted();
-        const page = await loadSiteReadings(site.id, cursor, "betriebsmittel");
-        result.push(...page.readings);
-        cursor = page.next;
-      } while (cursor);
-      return result;
-    },
+    queryFn: ({ signal }) => loadSiteHistory(site.id, "betriebsmittel", signal),
     // Keep opening balances in the shared history cache, never as current inventory.
     select: (rows) =>
       rows.filter(
-        (r) =>
-          inHistoryWindow(r.recorded_at, month) && savingsDay(new Date(r.recorded_at)) <= today,
+        (r) => inHistoryWindow(r.recorded_at, month) && readingMillis(r.recorded_at) <= now,
       ),
     refetchInterval: 15000,
   });
@@ -191,7 +187,7 @@ function Inventory({
   // item gives no information about the active inventory or its freshness.
   let lastCount: number | undefined;
   for (const { reading } of rows) {
-    if (reading) lastCount = Math.max(lastCount ?? 0, Date.parse(reading.recorded_at));
+    if (reading) lastCount = Math.max(lastCount ?? 0, readingMillis(reading.recorded_at));
   }
   let reviewNote: string | undefined;
   if (rows.some((row) => row.reading === null)) reviewNote = "Widersprüchliche Zählungen prüfen.";
@@ -209,12 +205,12 @@ function Inventory({
   const missing = currentUnits.filter((row) => row.reading && Number(row.reading.value) === 0);
   const reachUnknown = currentUnits.some(
     ({ item, reading }) =>
-      reading && Number(reading.value) > 0 && latest.get(item.id)?.coverage === null,
+      reading && Number(reading.value) > 0 && coverageAt(latest.get(item.id), now) === null,
   );
   const low = currentUnits
     .flatMap(({ item, reading }) => {
       if (!reading || !(Number(reading.value) > 0)) return [];
-      const coverage = latest.get(item.id)?.coverage ?? null;
+      const coverage = coverageAt(latest.get(item.id), now);
       // Fallback for a first count or a delivery. Show that the rate is unknown.
       if (coverage === null ? Number(reading.value) >= 10 : coverage > reviewDays) return [];
       return [{ item, reading, coverage }];
@@ -236,9 +232,7 @@ function Inventory({
             </strong>
             <b>{total !== null ? money.format(total) : "–"}</b>
           </div>
-          {lastCount !== undefined && (
-            <small>Letzte Zählung · {dateTime.format(new Date(lastCount))}</small>
-          )}
+          {lastCount !== undefined && <small>Letzte Zählung · {countTime(lastCount)}</small>}
         </div>
         <div className="inventory-table">
           <h2>
@@ -257,9 +251,7 @@ function Inventory({
                 <tr key={item.id}>
                   <th scope="row">
                     {item.name}
-                    {reading && (
-                      <small>Gezählt am {dateTime.format(new Date(reading.recorded_at))}</small>
-                    )}
+                    {reading && <small>Gezählt am {countTime(reading.recorded_at)}</small>}
                     {unitChanged && <small>Einheit geändert · In {item.unit} erneut zählen</small>}
                   </th>
                   <td>
@@ -289,7 +281,7 @@ function Inventory({
                   <strong>
                     {item.name} · {quantity(reading!)}
                   </strong>
-                  <p>Zuletzt gezählt am {dateTime.format(new Date(reading!.recorded_at))}.</p>
+                  <p>Zuletzt gezählt am {countTime(reading!.recorded_at)}.</p>
                 </div>
               ))
             ) : (
@@ -319,9 +311,11 @@ function Inventory({
             ) : (
               <p>
                 {reviewNote ??
-                  (reachUnknown
-                    ? "Die Reichweite lässt sich noch nicht für alle Artikel berechnen."
-                    : "Kein Engpass für die nächsten sieben Tage berechnet.")}
+                  (missing.length
+                    ? "Bereits fehlende Artikel zuerst prüfen."
+                    : reachUnknown
+                      ? "Die Reichweite lässt sich noch nicht für alle Artikel berechnen."
+                      : "Kein Engpass für die nächsten sieben Tage berechnet.")}
               </p>
             )}
           </div>
@@ -332,6 +326,7 @@ function Inventory({
             <h3>Kann ich umlagern?</h3>
             <TransferStocks
               today={today}
+              now={now}
               reviewNote={reviewNote}
               sites={otherSites}
               needs={[...missing, ...low].map(({ item, reading }) => ({
@@ -351,6 +346,7 @@ function Inventory({
 
 function TransferStocks({
   today,
+  now,
   reviewNote,
   sites,
   needs,
@@ -358,6 +354,7 @@ function TransferStocks({
   companyId,
 }: {
   today: string;
+  now: number;
   reviewNote: string | undefined;
   sites: { id: string; name: string }[];
   needs: { id: string; name: string; reading: SiteReading }[];
@@ -390,7 +387,7 @@ function TransferStocks({
   const groups = new Map<string, { id: string; name: string; detail: string }[]>();
   const unavailable: { id: string; name: string; detail: string }[] = [];
   for (const item of [...needs].sort((a, b) => a.name.localeCompare(b.name, "de"))) {
-    const { donors, note } = transferOptions(stocks.data, item.id, item.reading, today);
+    const { donors, note } = transferOptions(stocks.data, item.id, item.reading, now);
     if (!donors.length) {
       unavailable.push({ ...item, detail: note });
       continue;
@@ -399,8 +396,7 @@ function TransferStocks({
       const articles = groups.get(site.id) ?? [];
       articles.push({
         ...item,
-        detail:
-          quantity(reading) + " · Gezählt am " + dateTime.format(new Date(reading.recorded_at)),
+        detail: quantity(reading) + " · Gezählt am " + countTime(reading.recorded_at),
       });
       groups.set(site.id, articles);
     }

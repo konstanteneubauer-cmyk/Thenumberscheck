@@ -1,8 +1,9 @@
+import { readingZoneSuffix } from "@/lib/reading-time";
 import { PriceBasis } from "@/components/price-basis";
 import { formatReadingValue } from "@/lib/reading-value";
 import { PeriodDropdowns } from "@/components/period-dropdowns";
 import { RegionPicker, RegionalMeter, RegionalPrices } from "@/components/regional-comparison";
-import { countedUnit } from "@/lib/material-unit";
+import { countedUnit, materialPriceUnit } from "@/lib/material-unit";
 import { comparisonNote, operand } from "@/lib/calculation-format";
 import { branchPrice, sitePrice } from "@/lib/utility-prices";
 import { MonthlyExcess } from "@/components/monthly-excess";
@@ -783,7 +784,9 @@ function HistoryGrid({
                     const unit = isWater ? "m³" : measure.unit;
                     const siteDetails =
                       i < history.length ? (context?.details.get(site.id) ?? []) : latestDetails;
-                    const monthUnit = isStock ? (comparison?.measured?.first.unit ?? unit) : unit;
+                    const monthUnit = isStock
+                      ? materialPriceUnit(measure, comparison?.measured?.first.unit ?? unit)
+                      : unit;
                     const tariff =
                       monthUnit === measure.unit ? measure.tariff : measure.pastPrices?.[monthUnit];
                     const entries = siteDetails.filter(
@@ -913,6 +916,7 @@ function HistoryGrid({
                                     <td>
                                       <span className="site-history-cell">
                                         {readingTime.format(date)}
+                                        {readingZoneSuffix(date)}
                                       </span>
                                     </td>
                                     <td>

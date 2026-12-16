@@ -1,4 +1,5 @@
 import { Tags, Truck, ShoppingCart } from "lucide-react";
+import { PurchaseEntry } from "./purchase-entry";
 import { Advice } from "./savings-ui";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -9,8 +10,8 @@ import {
   detectHiddenIncreases,
   suggestBundles,
 } from "@/lib/savings-measures";
-import { useHistoryMonth } from "@/hooks/use-history-month";
-import { savingsDay } from "@/lib/savings";
+import { useBerlinDay } from "@/hooks/use-history-month";
+import { useState } from "react";
 import { operand, unitPrice } from "@/lib/calculation-format";
 import { money } from "@/lib/savings-overview";
 
@@ -21,21 +22,29 @@ const euros = (v: number) => v.toLocaleString("de-DE", { style: "currency", curr
 const date = (v: string) => v.slice(0, 10).split("-").reverse().join(".");
 export function SavingsMeasurePanel({
   company,
+  userId,
+  activeUnits = [],
   articles = [],
   activeArticles = [],
 }: {
   company: string;
+  userId?: string;
+  activeUnits?: string[];
   articles?: string[];
   activeArticles?: string[];
 }) {
-  const current = useHistoryMonth();
+  const today = useBerlinDay();
+  const current = today.slice(0, 7);
+  const [loaded, setLoaded] = useState(false);
   const query = useQuery({
-    queryKey: ["savings-measures", company, current],
+    queryKey: ["savings-measures", company, current, userId],
     queryFn: () => loadMeasures(company, current),
     refetchInterval: 60_000,
   });
-  const data = query.data;
-  if (!data || query.isError)
+  // Do not unmount an open form on rollover, or show expired orders from
+  // a previous request while waiting for the new reporting window.
+  if (!loaded && query.data) setLoaded(true);
+  if (!loaded && !query.data)
     return (
       <section className="report-panel">
         <h2>Einkauf</h2>
@@ -48,18 +57,43 @@ export function SavingsMeasurePanel({
         )}
       </section>
     );
+  const data = query.data ?? { sites: [], purchases: [], plans: [], quotes: [], closures: [] };
   const site = (id: string) => data.sites.find((s) => s.id === id)?.name ?? "Standort";
-  const today = savingsDay(new Date());
   const currentArticle = currentArticles(articles, activeArticles);
   const purchases = data.purchases.filter((p) => p.purchased_on <= today && currentArticle(p));
   const bundles = suggestBundles(
-    data.plans.filter((p) => p.window_end >= today && currentArticle(p)),
+    data.plans
+      .filter((p) => p.window_end >= today && currentArticle(p))
+      .map((plan) => (plan.window_start < today ? { ...plan, window_start: today } : plan)),
     data.quotes,
   );
   const hikes = detectHiddenIncreases(purchases);
   const comparisons = comparePurchasePrices(purchases);
   return (
     <section>
+      {userId && (
+        <fieldset className="min-w-0" disabled={!query.data}>
+          <PurchaseEntry
+            company={company}
+            userId={userId}
+            data={data}
+            today={today}
+            refresh={query.refetch}
+            articles={activeArticles}
+            units={activeUnits}
+            allowed={currentArticle}
+          />
+        </fieldset>
+      )}
+      {query.isPending && <p role="status">Daten werden geladen …</p>}
+      {query.isError && (
+        <p role="alert">
+          Aktualisierung fehlgeschlagen. Die angezeigten Daten können veraltet sein.{" "}
+          <Button type="button" variant="outline" onClick={() => query.refetch()}>
+            Erneut versuchen
+          </Button>
+        </p>
+      )}
       {hikes.map((r, i) => (
         <Advice
           key={"h" + i}
@@ -95,6 +129,13 @@ export function SavingsMeasurePanel({
           result={r.status === "saving" ? euros(money(r.saving)) : "Angebot fehlt"}
           caption="mögliche Ersparnis"
         >
+          <ul>
+            {r.orders.map((order) => (
+              <li key={order.id}>
+                {site(order.branch_id)} · {order.article} · {operand(order.quantity)} {order.unit}
+              </li>
+            ))}
+          </ul>
           {r.status === "saving" ? (
             <>
               Einzelversand {unitPrice(r.separate)} − Sammelversand {unitPrice(r.shared)} −
@@ -131,10 +172,11 @@ export function SavingsMeasurePanel({
           gleicher Menge wie beim letzten Einkauf, netto inkl. Versand.
         </Advice>
       ))}
-      {!hikes.length && !comparisons.length && !bundles.length && (
+      {query.data && !query.isError && !hikes.length && !comparisons.length && !bundles.length && (
         <p className="sp-muted">
-          Für Preisvergleiche und Sammelbestellungen vergleichbare Einkäufe und Bestellpläne
-          erfassen.
+          {purchases.length < 2 && data.plans.length < 2
+            ? "Für einen Vergleich bitte weitere Einkäufe oder Bestellpläne erfassen."
+            : "Derzeit kein Preisvorteil für vergleichbare Einkäufe oder gemeinsame Bestellungen ermittelt."}
         </p>
       )}
     </section>

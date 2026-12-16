@@ -1,3 +1,4 @@
+import { readingMillis } from "./reading-time";
 import type { SavingsReading } from "./savings-overview";
 import { countedUnit } from "./material-unit";
 import { recordLevel, type StockLevel } from "./stock-levels";
@@ -68,14 +69,16 @@ export function weeklyReadings(
   source: WeeklySource,
   today: string,
 ) {
+  const now = new Date();
+  const through = today === savingsDay(now) ? now.getTime() : Infinity;
   const due = lastReadingDay(today, plan.weekday);
   const stockCounts = new Map<string, Map<string, StockLevel<SavingsReading>>>();
   const active = new Set(plan.materials.map((item) => item.id));
   const meters = new Map<string, Record<Meter, MeterSeries>>();
   for (const point of source.points) {
     const type = point.reading_type;
-    const time = Date.parse(point.recorded_at);
-    if (!Number.isFinite(time)) continue;
+    const time = readingMillis(point.recorded_at);
+    if (!Number.isFinite(time) || time > through) continue;
     if (type === "betriebsmittel" && point.material_id && active.has(point.material_id)) {
       const day = savingsDay(new Date(time));
       if (day < due || day > today) continue;
@@ -109,7 +112,7 @@ export function weeklyReadings(
     const changedUnits = new Map<string, string>();
     const outstanding = plan.materials.filter((item) => {
       const level = stocks?.get(item.id);
-      const day = level && savingsDay(new Date(level.time));
+      const day = level && level.time <= through && savingsDay(new Date(level.time));
       if (day && day <= today && level?.reading === null) conflicts.set(item.id, day);
       // A newer reading resolves the current balance, not a conflict earlier in this week.
       for (const count of stockCounts.get(id + ":" + item.id)?.values() ?? []) {

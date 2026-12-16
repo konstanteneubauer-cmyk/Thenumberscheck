@@ -169,3 +169,110 @@ it("retains a half-cent saving before rounding when a pack costs 1.05 € for si
     { site: "a", diffPerUnit: 0.005, lastSaving: 0.005 },
   ]);
 });
+
+describe("Teillieferungen", () => {
+  const quote = { supplier: "Büro", unit: "Packung", shared_shipping_cost: 7, max_quantity: 5 };
+  const b = { ...order, id: "2", branch_id: "b" };
+  const c = { ...order, id: "3", branch_id: "c" };
+
+  it("keeps an unused plan available for a later shared window", () => {
+    const early = { ...order, id: "early", window_end: "2026-03-02" };
+    const middle = { ...order, window_start: "2026-03-02", window_end: "2026-03-06" };
+    const late = { ...b, window_start: "2026-03-05", window_end: "2026-03-07" };
+    expect(suggestBundles([late, early, middle], [quote])).toMatchObject([
+      { saving: 11, quantity: 4, windowStart: "2026-03-05", windowEnd: "2026-03-06" },
+    ]);
+  });
+
+  it("finds two sites when three exceed the limit and never reuses a plan", () => {
+    const bundles = suggestBundles([order, b, c], [quote]);
+    expect(bundles).toMatchObject([{ saving: 11, quantity: 4 }]);
+    const four = suggestBundles([c, b, order, { ...order, branch_id: "d", id: "4" }], [quote]);
+    expect(four).toMatchObject([{ saving: 11 }, { saving: 11 }]);
+    expect(new Set(four.flatMap((s) => s.orders.map((o) => o.id))).size).toBe(4);
+  });
+
+  it("can pick a profitable triple while no pair or full shipment works", () => {
+    const d = { ...order, branch_id: "d", id: "4", separate_shipping_cost: 5 };
+    const terms = { ...quote, max_quantity: 6, shared_shipping_cost: 20 };
+    expect(suggestBundles([d, b, c, order], [terms])).toMatchObject([
+      { separate: 30, distribution: 4, saving: 6 },
+    ]);
+  });
+
+  it("does not suppress a valid subset for unknown costs or excessive distribution costs", () => {
+    for (const extra of [
+      { ...c, distribution_cost: null },
+      { ...c, quantity: 6 },
+      { ...c, separate_shipping_cost: 0, distribution_cost: 2 },
+    ]) {
+      expect(suggestBundles([order, extra, b], [{ ...quote, max_quantity: 7 }])).toMatchObject([
+        { quantity: 4, saving: 11 },
+      ]);
+    }
+  });
+
+  it("uses the combined receiving site's costs when choosing a subgroup", () => {
+    const expensive = { ...order, distribution_cost: 7 };
+    const another = { ...expensive, id: "5" };
+    const ship = { ...b, distribution_cost: 11 };
+    expect(
+      suggestBundles(
+        [expensive, another, ship, { ...c, quantity: 7 }],
+        [{ ...quote, max_quantity: 6 }],
+      ),
+    ).toMatchObject([{ hub: "a", saving: 12, quantity: 6 }]);
+  });
+
+  it("matches an equivalent singular unit without merging unrelated packs", () => {
+    const accepted = { ...b, unit: "Packungen" };
+    expect(suggestBundles([order, accepted], [{ ...quote, unit: "packungen" }])).toMatchObject([
+      { saving: 11 },
+    ]);
+    expect(suggestBundles([order, { ...b, unit: "Kisten" }], [quote])).toEqual([]);
+    const cheaper = { ...purchase, branch_id: "b", price_total: 18 };
+    expect(comparePurchasePrices([purchase, { ...cheaper, base_unit: "Rollen" }])).toMatchObject([
+      { lastSaving: expect.closeTo(12) },
+    ]);
+    expect(comparePurchasePrices([purchase, { ...cheaper, base_unit: "Großrollen" }])).toEqual([]);
+  });
+});
+
+it("does not reserve a plan for an unpriced shipment if it can be bundled later", () => {
+  const quote = { supplier: "Büro", unit: "Packung", shared_shipping_cost: 7, max_quantity: 5 };
+  const early = {
+    ...order,
+    id: "early",
+    branch_id: "c",
+    distribution_cost: null,
+    window_end: "2026-03-02",
+  };
+  const late = {
+    ...order,
+    id: "late",
+    branch_id: "b",
+    window_start: "2026-03-05",
+    window_end: "2026-03-07",
+  };
+  expect(suggestBundles([early, order, late], [quote])).toMatchObject([
+    { saving: 11, quantity: 4, windowStart: "2026-03-05", windowEnd: "2026-03-05" },
+  ]);
+});
+
+it("resolves the order of closure readings and same-day purchases within a millisecond", () => {
+  const first = "2026-03-01T10:00:00.123400Z";
+  const second = "2026-03-01T10:00:00.123500Z";
+  const period = {
+    id: "p",
+    branch_id: "a",
+    reading_type: "wasser",
+    closed: { ...reading, recorded_at: first },
+    reopened: { ...reading, id: "2", value: 120.001, recorded_at: second },
+  };
+  expect(closureConsumption(period)).toMatchObject({ status: "consumption", liters: 1 });
+  const corrected = { ...purchase, id: "2", price_total: 54, created_at: second };
+  const other = { ...purchase, id: "3", branch_id: "b", price_total: 18 };
+  expect(
+    comparePurchasePrices([{ ...purchase, created_at: first }, corrected, other]),
+  ).toMatchObject([{ site: "a", lastSaving: 36 }]);
+});

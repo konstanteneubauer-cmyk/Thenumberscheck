@@ -84,7 +84,7 @@ export function StockAdvicePanel({
     <>
       {data.rows.map(({ last, duration, destinations }) => {
         const metric = metrics.find((m) => m.id === last.material);
-        if (!metric || metric.unit !== last.unit) return null;
+        if (!metric || countedUnit(1, metric.unit) !== countedUnit(1, last.unit)) return null;
         const { rate, value } = countedStockValue(settings, last.site, last.material, last);
         const count = operand(last.value) + " " + countedUnit(last.value, last.unit);
         const transfer = destinations.length

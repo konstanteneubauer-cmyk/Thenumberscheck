@@ -1,3 +1,5 @@
+import { countedUnit, materialPriceUnit } from "./material-unit";
+import { readingMillis } from "./reading-time";
 import { decimalSum } from "./decimal-quantity";
 import { comparableCountDays } from "./stock-advice";
 import { recordLevel, type StockLevel } from "./stock-levels";
@@ -25,10 +27,10 @@ export function stockUnitForMonth(samples: Sample[], month: string, metric: Comp
     samples
       .filter(
         (sample) =>
-          Number.isFinite(Date.parse(sample.recorded_at)) &&
+          Number.isFinite(readingMillis(sample.recorded_at)) &&
           savingsDay(new Date(sample.recorded_at)).startsWith(month),
       )
-      .map((sample) => sample.unit),
+      .map((sample) => materialPriceUnit(metric, sample.unit)),
   );
   const [unit] = units;
   return units.size === 1 && unit && Object.hasOwn(metric.pastPrices, unit) ? unit : metric.unit;
@@ -82,7 +84,7 @@ function monthRows(result: ReturnType<typeof compareSites>) {
 export function stockMonthLevels(samples: Sample[], month: string, unit?: string) {
   const latest = new Map<string, StockLevel<Sample>>();
   for (const sample of samples) {
-    const time = Date.parse(sample.recorded_at);
+    const time = readingMillis(sample.recorded_at);
     if (!Number.isFinite(time) || savingsDay(new Date(time)).slice(0, 7) !== month) continue;
     recordLevel(latest, sample.branch_id, sample);
   }
@@ -91,7 +93,7 @@ export function stockMonthLevels(samples: Sample[], month: string, unit?: string
   for (const [id, { reading }] of latest) {
     if (!reading) conflicts.add(id);
     else if (
-      (unit === undefined || reading.unit === unit) &&
+      (unit === undefined || countedUnit(1, reading.unit) === countedUnit(1, unit)) &&
       Number.isFinite(reading.value) &&
       reading.value >= 0
     )
@@ -109,22 +111,26 @@ export function stockComparisonGroups(
   metric: ComparisonMetric,
 ) {
   const { stocks, conflicts } = stockMonthLevels(samples, month);
-  const groupSites = (period: string, levels: Map<string, Sample>) => {
+  const groupSites = (members: ComparisonSite[], period: string, levels: Map<string, Sample>) => {
     const fallback = stockUnitForMonth(samples, period, metric);
     const byUnit = new Map<string, ComparisonSite[]>();
-    for (const site of sites) {
-      const unit = levels.get(site.id)?.unit ?? fallback;
+    for (const site of members) {
+      const unit = materialPriceUnit(metric, levels.get(site.id)?.unit ?? fallback);
       const group = byUnit.get(unit) ?? [];
       group.push(site);
       byUnit.set(unit, group);
     }
     return byUnit;
   };
-  const byUnit = groupSites(month, stocks);
+  const byUnit = groupSites(sites, month, stocks);
   // A peer changing its unit this month must not move last month's closing
   // date backwards and charge another site for the same decline twice.
   const previous = monthDay(month, -1, 1).slice(0, 7);
-  const previousUnits = groupSites(previous, stockMonthLevels(samples, previous).stocks);
+  const previousUnits = groupSites(
+    metric.openingSites ?? sites,
+    previous,
+    stockMonthLevels(samples, previous).stocks,
+  );
   const groups = [...byUnit].map(([unit, members]) => ({
     unit,
     members,
@@ -180,7 +186,7 @@ export function readingDetails(
   const bySite = new Map<string, Sample[]>();
   // The closing reading of one month can also appear in the next month's query.
   for (const entry of new Map(samples.map((sample) => [sample.id, sample])).values()) {
-    if (!Number.isFinite(Date.parse(entry.recorded_at))) continue;
+    if (!Number.isFinite(readingMillis(entry.recorded_at))) continue;
     const entries = bySite.get(entry.branch_id) ?? [];
     entries.push(entry);
     bySite.set(entry.branch_id, entries);
@@ -190,8 +196,10 @@ export function readingDetails(
   const result = new Map<string, ReadingDetail[]>();
   const expected = isStock ? metric.unit : meterUnit[metric.id as "strom" | "wasser"];
   const valid = (sample: Sample) =>
-    (sample.unit === expected ||
-      (isStock && Object.hasOwn(metric.pastPrices ?? {}, sample.unit))) &&
+    (isStock
+      ? countedUnit(1, sample.unit) === countedUnit(1, expected) ||
+        Object.hasOwn(metric.pastPrices ?? {}, materialPriceUnit(metric, sample.unit))
+      : sample.unit === expected) &&
     Number.isFinite(sample.value) &&
     sample.value >= 0;
   for (const site of sites) {
@@ -202,7 +210,7 @@ export function readingDetails(
     const details: ReadingDetail[] = [];
     result.set(site.id, details);
     for (const entry of bySite.get(site.id) ?? []) {
-      const time = Date.parse(entry.recorded_at);
+      const time = readingMillis(entry.recorded_at);
       const entries = atTime.get(time) ?? [];
       entries.push(entry);
       atTime.set(time, entries);
@@ -234,7 +242,8 @@ export function readingDetails(
       const day = savingsDay(new Date(time));
       if (metric.historySeed && day.slice(0, 7) < metric.historySeed.floor) continue;
       const identical = batch.every(
-        (other) => other.value === entry.value && other.unit === entry.unit,
+        (other) =>
+          other.value === entry.value && countedUnit(1, other.unit) === countedUnit(1, entry.unit),
       );
       if (!identical) {
         for (const entry of batch)
@@ -255,7 +264,11 @@ export function readingDetails(
         stockRates = [];
         continue;
       }
-      if (isStock && previous && entry.unit !== previous.entry.unit) {
+      if (
+        isStock &&
+        previous &&
+        countedUnit(1, entry.unit) !== countedUnit(1, previous.entry.unit)
+      ) {
         previous = undefined;
         stockRates = [];
       }
@@ -285,7 +298,7 @@ export function readingDetails(
       monthBeforeDrop = declined ? priorMeter.day.slice(0, 7) : undefined;
       if (amount !== null && previous && day !== previous.day) {
         const days = (Date.parse(day) - Date.parse(previous.day)) / 86_400_000;
-        const elapsed = (time - Date.parse(previous.entry.recorded_at)) / 86_400_000;
+        const elapsed = (time - readingMillis(previous.entry.recorded_at)) / 86_400_000;
         const daily = amount / elapsed;
         const upper = Math.max(0, ...usualRates);
         if (usualRates.length >= 3 && upper > 0 && daily > upper * 1.35 + 1e-10) {
@@ -303,7 +316,7 @@ export function readingDetails(
           row.stockWarning = { kind: "empty" };
         } else if (previous && previous.entry.value > 0) {
           const calendarDays = (Date.parse(day) - Date.parse(previous.day)) / 86_400_000;
-          const elapsed = (time - Date.parse(previous.entry.recorded_at)) / 86_400_000;
+          const elapsed = (time - readingMillis(previous.entry.recorded_at)) / 86_400_000;
           const quantity = -row.stockChange!;
           // Avoid comparing same-day counts, one-off long gaps or net replenishments.
           if (comparableCountDays(calendarDays) && quantity > 0) {
@@ -344,7 +357,7 @@ export function readingDetails(
         comparisons.push({
           from: previous.day,
           to: day,
-          start: Date.parse(previous.entry.recorded_at),
+          start: readingMillis(previous.entry.recorded_at),
           end: time,
           value: { row, size, siteId: site.id },
         });

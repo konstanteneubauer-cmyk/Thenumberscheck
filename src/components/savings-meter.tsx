@@ -40,7 +40,11 @@ export function SavingsMeter({
   const extra = water && excess !== null ? num(excess * 1000) + " Liter" : quantity(excess);
   const compare =
     expected === null || reference === null || !best ? (
-      "Mindestens zwei Standorte mit gleicher Ablesespanne und gültiger Bezugsgröße erforderlich."
+      report.stationarySite ? (
+        `Zählerstillstand am Standort ${report.stationarySite.name}. Bei unverändertem Zählerstand lässt sich kein verlässlicher Vergleichswert berechnen.`
+      ) : (
+        "Mindestens zwei Standorte mit gleicher Ablesespanne und gültiger Bezugsgröße erforderlich."
+      )
     ) : (
       <>
         <b>

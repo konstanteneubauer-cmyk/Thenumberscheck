@@ -674,3 +674,42 @@ it("keeps precise unit prices visible and excludes future purchases from savings
   expect(view.container).toHaveTextContent("3,00 €");
   expect(view.container).not.toHaveTextContent("Versteckte Preiserhöhung");
 });
+
+it.each(["single", "rollback", "conflict"])(
+  "marks the total as partial for unusable water readings (%s) while retaining the projection",
+  (problem) => {
+    const readings = series("wasser", [30, 20], [20, 10]);
+    const invalid =
+      problem === "single"
+        ? readings.filter((r) => r.recorded_at.startsWith(month + "-01"))
+        : problem === "conflict"
+          ? series("wasser", [10, 10], [20, 30], "01T06:00")
+          : readings;
+    const report = reports([...series("strom", [0, 0], [100, 50]), ...invalid])[0]!;
+    expect(report).toMatchObject({ complete: false, closed: true, total: 19.5 });
+    total([report]);
+    expect(screen.getByText("Bisher erfasst")).toBeVisible();
+    expect(document.querySelector(".sp-total > div:last-child .sp-value")).toHaveTextContent(
+      "234,00 €",
+    );
+  },
+);
+
+it("does not mistake prior readings used for validation for activity this month", () => {
+  const prior = series("wasser", [10, 10], [20, 30]).map((r) => ({
+    ...r,
+    recorded_at: r.recorded_at.replace(month, "2026-10"),
+  }));
+  const report = reports([...series("strom", [0, 0], [100, 50]), ...prior])[0]!;
+  expect(report).toMatchObject({ complete: true, total: 19.5 });
+});
+
+it("explains a stationary peer rather than requesting already matching periods and floor sizes", () => {
+  const report = reports(series("strom", [0, 17], [100, 17]))[0]!.strom;
+  expect(report.total).toBeNull();
+  render(<SavingsMeter report={report} siteId="Innenstadt" month={month} details={[]} />);
+  for (const index of [1, 2, 3]) {
+    expect(hint(index)).toContain("Zählerstillstand am Standort Nord");
+    expect(hint(index)).not.toContain("gleicher Ablesespanne");
+  }
+});

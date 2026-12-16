@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useState } from "react";
 import { CircleCheck, Minus, Plus } from "lucide-react";
 import { BranchMultiSelect } from "@/components/branch-select";
 import { canTrimBranch, trimBranchPlan, type CompanySetupState } from "@/lib/company-setup";
@@ -26,7 +26,8 @@ export function useRegionPlan(state: CompanySetupState) {
   const [rows, setRows] = useState(initialRows);
   const [regionInput, setRegionInput] = useState(() => String(saved.regions.length));
 
-  useEffect(() => {
+  // Refresh the plan before the user can resubmit the previous step with stale drafts.
+  useLayoutEffect(() => {
     setBranchInput(initialCount(state));
     setPool(state.branches);
     setRows(initialRows);

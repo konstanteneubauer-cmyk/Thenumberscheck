@@ -1,9 +1,10 @@
 import { PriceBasis } from "@/components/price-basis";
 import { comparisonNote, operand, unitPrice } from "@/lib/calculation-format";
 import { decimalProduct } from "@/lib/decimal-quantity";
+import { readingMillis, readingZoneSuffix } from "@/lib/reading-time";
 import { formatReadingValue } from "@/lib/reading-value";
 import { useState } from "react";
-import { useBerlinDay } from "@/hooks/use-history-month";
+import { useStockClock } from "@/hooks/use-history-month";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowRightLeft, ClipboardList } from "lucide-react";
@@ -14,7 +15,7 @@ import { euro, dateLabel } from "./savings-ui";
 import { loadComparisonSettings, loadReadingRange } from "@/lib/site-comparison-data";
 import { readingsForMonth, settingsForMonth } from "@/lib/month-archive";
 import { latestStock } from "@/lib/latest-stock";
-import { coverageLabel, reviewDays, transferOptions } from "@/lib/stock-advice";
+import { coverageAt, coverageLabel, reviewDays, transferOptions } from "@/lib/stock-advice";
 import { countedUnit } from "@/lib/material-unit";
 import { meterUnit, savingsDay } from "@/lib/savings";
 import { savingsReports, type SavingsReading } from "@/lib/savings-overview";
@@ -127,7 +128,8 @@ export function DashboardPriorities({
   userId: string;
 }) {
   const [picked, setPicked] = useState("");
-  const today = useBerlinDay();
+  const now = useStockClock();
+  const today = savingsDay(new Date(now));
   const month = today.slice(0, 7);
   const previousMonth = monthDay(month, -1, 1).slice(0, 7);
   useReadingRefresh(userId, companyId);
@@ -190,11 +192,12 @@ export function DashboardPriorities({
   if (!data) return <p role="status">Standorte werden geladen …</p>;
   if (!site) return null;
   const snapshot = readings.data;
-  const weekly = snapshot && weeklyReadings(sites, data.readingPlan, snapshot, today);
+  const livePoints = snapshot?.points.filter((p) => readingMillis(p.recorded_at) <= now) ?? [];
+  const weekly =
+    snapshot &&
+    weeklyReadings(sites, data.readingPlan, { points: livePoints, stocks: snapshot.stocks }, today);
   const issues = weekly?.rows.find((entry) => entry.id === site.id)?.issues;
-  const reports = snapshot
-    ? savingsReports(data, snapshot.points, [month, previousMonth], today)
-    : [];
+  const reports = snapshot ? savingsReports(data, livePoints, [month, previousMonth], today) : [];
   const candidates: Priority[] = [];
   // Keep the live weekly status independent of last month's prices, units,
   // comparison sites and readings. A new count cannot cancel an old finding.
@@ -202,7 +205,7 @@ export function DashboardPriorities({
     const period = settingsForMonth(data, report.month);
     const location = period.sites.find((entry) => entry.id === site.id);
     if (!location) return [];
-    const points = readingsForMonth(data, report.month, snapshot?.points ?? []);
+    const points = readingsForMonth(data, report.month, livePoints);
     const ownPoints = points.filter((p) => {
       if (p.branch_id !== site.id) return false;
       const time = new Date(p.recorded_at);
@@ -225,6 +228,7 @@ export function DashboardPriorities({
   for (const { report, location, periodIssues, activeMaterials, ownPoints } of periods) {
     const prior = report.month === previousMonth;
     for (const id of ["strom", "wasser"] as const) {
+      if (!prior && data.readingPlan[id] === false) continue;
       const meter = report[id];
       const row = meter.rows.find((entry) => entry.site.id === site.id);
       if (!row) continue;
@@ -233,7 +237,8 @@ export function DashboardPriorities({
       const problem = problems.at(-1);
       if (problem) {
         const conflict = problem.kind === "conflict";
-        const time = new Date(problem.time).toLocaleTimeString("de-DE", {
+        const date = new Date(problem.time);
+        const time = date.toLocaleTimeString("de-DE", {
           timeZone: "Europe/Berlin",
           hour: "2-digit",
           minute: "2-digit",
@@ -245,7 +250,7 @@ export function DashboardPriorities({
           key: "usage:" + id + ":" + site.id + ":" + report.month,
           title: meter.metric.label + "zähler prüfen",
           detail:
-            `${location.name} · ${dateLabel(problem.day)}, ${time} Uhr` +
+            `${location.name} · ${dateLabel(problem.day)}, ${time} Uhr${readingZoneSuffix(date)}` +
             (problems.length > 1 ? " · " + problems.length + " Auffälligkeiten im Monat" : ""),
           amount: null,
           fallback: values.join(conflict ? " und " : " → ") + " " + meterUnit[id],
@@ -371,7 +376,7 @@ export function DashboardPriorities({
             .map((s) => ({ site: s, readings: snapshot.stocks.get(s.id) })),
           missing.metric.id,
           missing.reading,
-          today,
+          now,
         )
       : undefined;
   const donor = transfer?.donors[0];
@@ -392,15 +397,16 @@ export function DashboardPriorities({
   const shortages = materials
     .flatMap((metric) => {
       const level = snapshot?.stocks.get(site.id)?.get(metric.id);
+      const coverage = coverageAt(level, now);
       if (
         !level?.reading ||
-        level.coverage === null ||
-        level.coverage > reviewDays ||
+        coverage === null ||
+        coverage > reviewDays ||
         issues?.stocks.has(metric.id) ||
         countedUnit(1, level.reading.unit) !== countedUnit(1, metric.unit)
       )
         return [];
-      return [{ metric, reading: level.reading, coverage: level.coverage }];
+      return [{ metric, reading: level.reading, coverage }];
     })
     .sort((a, b) => a.coverage - b.coverage);
   for (const { metric, reading, coverage } of shortages) {

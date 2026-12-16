@@ -1,5 +1,6 @@
 import { decimalProduct, decimalSum } from "./decimal-quantity";
 import { countedUnit } from "./material-unit";
+import { readingMillis } from "./reading-time";
 import { savingsDay } from "./savings";
 import { recordLevel, type StockLevel } from "./stock-levels";
 
@@ -31,11 +32,15 @@ type Count = {
   value: number | string;
   unit: string;
 };
-type StockSnapshot<T> = StockLevel<T> & { coverage: number | null };
+type StockSnapshot<T> = StockLevel<T> & { runOutAt: number | null };
 
 // As in readingDetails, only use declines separated by 4–28 calendar days.
 // Never bridge a delivery, ambiguous count or change of packaging.
-function coverage(last: StockLevel<Count>, before: StockLevel<Count> | undefined, today: string) {
+function predictedRunOut(
+  last: StockLevel<Count>,
+  before: StockLevel<Count> | undefined,
+  today: string,
+) {
   if (
     !last.reading ||
     !before?.reading ||
@@ -50,8 +55,13 @@ function coverage(last: StockLevel<Count>, before: StockLevel<Count> | undefined
   if (!(used > 0) || !(amount > 0)) return null;
   // Keep the inclusive seven-day boundary exact for decimal stock quantities.
   // For example, 0.6 * 7 / 0.6 would make the site a donor at 7.000000000000001 days.
-  const reach = decimalProduct(amount, last.time - before.time) / decimalProduct(used, 86_400_000);
-  return Math.max(0, reach - (dayNumber(today) - dayNumber(day)));
+  return last.time + decimalProduct(amount, last.time - before.time) / used;
+}
+
+// Cache the predicted instant, not the remaining days. Re-evaluate the same
+// forecast for alerts and transfers as the clock advances without new counts.
+export function coverageAt(level: StockSnapshot<unknown> | undefined, now: number) {
+  return level?.runOutAt == null ? null : Math.max(0, level.runOutAt - now) / 86_400_000;
 }
 
 // Keep only the two latest distinct instants, including conflicts at either instant.
@@ -61,7 +71,7 @@ export function stockSummary<T extends Count>(today: string) {
   const previous = new Map<string, StockLevel<T>>();
   function add(reading: T) {
     const id = reading.material_id;
-    const time = Date.parse(reading.recorded_at);
+    const time = readingMillis(reading.recorded_at);
     if (!id || !Number.isFinite(time)) return;
     const last = latest.get(id);
     if (last && time > last.time) previous.set(id, last);
@@ -83,7 +93,7 @@ export function stockSummary<T extends Count>(today: string) {
   function snapshot() {
     const result = new Map<string, StockSnapshot<T>>();
     for (const [id, last] of latest) {
-      result.set(id, { ...last, coverage: coverage(last, previous.get(id), today) });
+      result.set(id, { ...last, runOutAt: predictedRunOut(last, previous.get(id), today) });
     }
     return result;
   }
@@ -103,8 +113,9 @@ export function transferOptions<S, T extends Count>(
   peers: { site: S; readings: ReadonlyMap<string, StockSnapshot<T>> | undefined }[],
   id: string,
   local: Count,
-  today: string,
+  now: number,
 ) {
+  const today = savingsDay(new Date(now));
   const donors: { site: S; reading: T }[] = [];
   let conflict = false;
   let stale = false;
@@ -115,7 +126,7 @@ export function transferOptions<S, T extends Count>(
   for (const { site, readings } of peers) {
     const level = readings?.get(id);
     if (!level) continue;
-    const { reading, coverage, time } = level;
+    const { reading, time } = level;
     if (!reading) {
       conflict = true;
       continue;
@@ -128,6 +139,7 @@ export function transferOptions<S, T extends Count>(
     comparable = true;
     const amount = Number(reading.value);
     if (!current || !(amount > 0)) continue;
+    const coverage = coverageAt(level, now);
     if (coverage !== null && coverage <= reviewDays) {
       scarce = true;
       continue;
@@ -153,7 +165,7 @@ export function stockAdvice(counts: StockCount[], today: string) {
     if (count.day > today) continue;
     const key = JSON.stringify([count.site, count.material]);
     const series = groups.get(key) ?? new Map<string, StockLevel<StockCount>>();
-    recordLevel(series, String(Date.parse(count.recorded_at)), count);
+    recordLevel(series, String(readingMillis(count.recorded_at)), count);
     groups.set(key, series);
   }
   const sources: { last: StockCount; duration: number }[] = [];
@@ -162,7 +174,8 @@ export function stockAdvice(counts: StockCount[], today: string) {
     // A conflicting reading or a unit switch breaks the continuous stock history.
     const series: StockCount[] = [];
     for (const { reading } of [...levels.values()].sort((a, b) => a.time - b.time)) {
-      if (!reading || reading.unit !== reading.currentUnit) series.length = 0;
+      if (!reading || countedUnit(1, reading.unit) !== countedUnit(1, reading.currentUnit))
+        series.length = 0;
       else series.push(reading);
     }
     const last = series.at(-1);
@@ -171,7 +184,9 @@ export function stockAdvice(counts: StockCount[], today: string) {
       last.value === 0 &&
       series.some(
         (row) =>
-          row.unit === last.unit && row.value > 0 && dayNumber(last.day) - dayNumber(row.day) <= 90,
+          countedUnit(1, row.unit) === countedUnit(1, last.unit) &&
+          row.value > 0 &&
+          dayNumber(last.day) - dayNumber(row.day) <= 90,
       )
     )
       empty.push(last);
@@ -183,7 +198,7 @@ export function stockAdvice(counts: StockCount[], today: string) {
       if (
         !row ||
         row.value !== last.value ||
-        row.unit !== last.unit ||
+        countedUnit(1, row.unit) !== countedUnit(1, last.unit) ||
         dayNumber(first.day) - dayNumber(row.day) > 40
       )
         break;
@@ -201,7 +216,7 @@ export function stockAdvice(counts: StockCount[], today: string) {
         .filter(
           (row) =>
             row.material === source.last.material &&
-            row.unit === source.last.unit &&
+            countedUnit(1, row.unit) === countedUnit(1, source.last.unit) &&
             row.site !== source.last.site,
         )
         .map((row) => row.site),

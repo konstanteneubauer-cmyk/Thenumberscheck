@@ -15,3 +15,18 @@ export function countedUnit(value: number, unit: string) {
   if (!match) return unit;
   return Math.abs(value) === 1 ? match[0] : match[1];
 }
+
+// Resolve to a stored spelling, so the tariff and the comparison cohort
+// agree. Unknown custom units stay distinct unless we know both forms.
+export function materialPriceUnit(
+  metric: { unit: string; pastPrices?: Record<string, unknown> },
+  unit: string,
+) {
+  const single = countedUnit(1, unit);
+  if (single === countedUnit(1, metric.unit)) return metric.unit;
+  const plural = countedUnit(2, unit);
+  return Object.hasOwn(metric.pastPrices ?? {}, single) &&
+    !Object.hasOwn(metric.pastPrices ?? {}, plural)
+    ? single
+    : plural;
+}

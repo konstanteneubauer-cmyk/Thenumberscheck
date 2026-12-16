@@ -1,3 +1,4 @@
+import { readingMillis } from "./reading-time";
 import { supabase } from "@/integrations/supabase/client";
 import {
   loadCompanySetup,
@@ -9,7 +10,7 @@ import {
   type DbMaterialRow,
 } from "./company-setup";
 import type { QueryFunctionContext } from "@tanstack/react-query";
-import type { FrozenMonth } from "./month-archive";
+import { openingSitesFor, type FrozenMonth } from "./month-archive";
 import { currentHistoryMonth, firstHistoryMonth } from "./history-window";
 import { comparisonRegions } from "./regional-comparison";
 import type { SavingsReading } from "./savings-overview";
@@ -37,6 +38,7 @@ type ArchivedPeriod = {
 };
 
 type Baseline = WarningSeed & Pick<SavingsReading, "branch_id" | "material_id" | "reading_type">;
+type OpeningSite = Pick<DbBranchRow, "id" | "area_sqm" | "capacity_counts">;
 type ArchiveResponse = {
   current: string;
   bridgeFrom: string;
@@ -45,38 +47,46 @@ type ArchiveResponse = {
   seed?: Baseline[];
   checks?: Omit<SavingsReading, "id">[];
   industry?: string;
-  regional?: Pick<DbBranchRow, "id" | "area_sqm" | "capacity_counts">[];
+  regional?: OpeningSite[];
+  openingSites?: OpeningSite[];
 };
 
-type PreviousRegions = { sites: ComparisonSite[]; capacity: string };
-function previousRegions(
-  settings: FrozenMonth["settings"] | undefined,
-): PreviousRegions | undefined {
+type PreviousSites = {
+  sites: ComparisonSite[];
+  regional: ComparisonSite[];
+  capacity: string;
+};
+function previousSites(settings: FrozenMonth["settings"] | undefined): PreviousSites | undefined {
   if (!settings) return;
   return {
-    sites: settings.regions.flatMap((region) => region.sites),
+    sites: settings.sites,
+    regional: settings.regions.flatMap((region) => region.sites),
     capacity: settings.metrics.find((m) => m.id === "wasser")!.basis.key,
   };
 }
 
-// A regional reassignment cannot redefine which meter readings closed
-// the previous month. Only eligibility, never the old size, is used here.
+function openingSite(branch: OpeningSite): ComparisonSite {
+  return {
+    id: branch.id,
+    name: "",
+    area: String(branch.area_sqm ?? ""),
+    counts: parseCapacityCounts(branch.capacity_counts),
+  };
+}
+
+// A move between regions or a temporarily closed dining room must not
+// change which checkpoints already contributed to a previous month.
 function bindHistory(
   settings: FrozenMonth["settings"],
-  previous: PreviousRegions | undefined,
+  previous: PreviousSites | undefined,
   seeds: Map<string, NonNullable<ComparisonMetric["historySeed"]>>,
 ) {
   for (const metric of settings.metrics) {
     const seed = seeds.get(metric.id);
     if (seed) metric.historySeed = seed;
-    if (!previous?.sites.length || (metric.id !== "strom" && metric.id !== "wasser")) continue;
-    metric.regionalOpeningSites =
-      metric.id === "strom" || previous.capacity === metric.basis.key
-        ? previous.sites
-        : previous.sites.map((s) => ({
-            ...s,
-            counts: { [metric.basis.key]: s.counts[previous.capacity] ?? "" },
-          }));
+    if (previous) metric.openingSites = openingSitesFor(metric, previous.sites, previous.capacity);
+    if (previous?.regional.length && (metric.id === "strom" || metric.id === "wasser"))
+      metric.regionalOpeningSites = openingSitesFor(metric, previous.regional, previous.capacity);
   }
 }
 
@@ -123,7 +133,7 @@ export function archiveSettings(
       history.some(
         (p) =>
           !Number.isFinite(p.value) ||
-          !Number.isFinite(Date.parse(p.recorded_at)) ||
+          !Number.isFinite(readingMillis(p.recorded_at)) ||
           savingsDay(new Date(p.recorded_at)).slice(0, 7) >= floor,
       )
     )
@@ -160,18 +170,26 @@ export function archiveSettings(
     );
     const settings = comparisonSettings(archived, raw.bridgeFrom);
     const previous = closedMonths[monthDay(row.month, -1, 1).slice(0, 7)];
-    const prior =
-      row.month === floor && raw.regional
-        ? {
-            capacity: capacityBasis(raw.industry ?? "", "").key,
-            sites: raw.regional.map((b) => ({
-              id: b.id,
-              name: "",
-              area: String(b.area_sqm ?? ""),
-              counts: parseCapacityCounts(b.capacity_counts),
-            })),
-          }
-        : previousRegions(previous?.settings);
+    let prior = previousSites(previous?.settings);
+    if (row.month === floor && (raw.regional || raw.openingSites)) {
+      // Older compact archives have eligibility only for assigned branches.
+      // Reuse every known close and fall back to the oldest retained size
+      // only for branches for which there was no opening metadata.
+      const regional = raw.regional?.map(openingSite) ?? [];
+      const capacity = capacityBasis(raw.industry ?? "", "").key;
+      const known = new Map(regional.map((site) => [site.id, site]));
+      const oldest = settings.metrics.find((m) => m.id === "wasser")!.basis.key;
+      const sites =
+        raw.openingSites?.map(openingSite) ??
+        settings.sites.map(
+          (site) =>
+            known.get(site.id) ??
+            (capacity === oldest
+              ? site
+              : { ...site, counts: { [capacity]: site.counts[oldest] ?? "" } }),
+        );
+      prior = { capacity, sites, regional };
+    }
     bindHistory(settings, row.legacy ? undefined : prior, seeds);
     // Keep the normal rates that determined the original warnings at
     // cutover. Resolve the associated opening from its single owning month.
@@ -181,7 +199,7 @@ export function archiveSettings(
       for (const point of history) {
         const key = point.branch_id + ":" + (point.material_id ?? point.reading_type);
         const prev = last.get(key);
-        if (!prev || Date.parse(point.recorded_at) > Date.parse(prev.recorded_at))
+        if (!prev || readingMillis(point.recorded_at) > readingMillis(prev.recorded_at))
           last.set(key, point);
       }
       for (const metric of settings.metrics) metric.historySeed = { floor: row.month, series: {} };
@@ -270,7 +288,7 @@ export async function loadComparisonSettings(
   }
   const settings = comparisonSettings(setup, history.bridgeFrom);
   const last = history.closedMonths[monthDay(current, -1, 1).slice(0, 7)];
-  bindHistory(settings, previousRegions(last?.settings), history.seeds);
+  bindHistory(settings, previousSites(last?.settings), history.seeds);
   return { ...settings, ...history, earliest: firstMonth };
 }
 
@@ -322,6 +340,7 @@ export async function loadComparisonReadings(
   const { queryFrom, queryUntil } = savingsMonthWindow(month);
   const isMeter = metricId === "strom" || metricId === "wasser";
   const points: Sample[] = [];
+  const through = new Date().toISOString();
   let after = "";
   for (;;) {
     let query = supabase
@@ -330,6 +349,7 @@ export async function loadComparisonReadings(
       .eq("branches.company_id", companyId)
       .eq("reading_type", isMeter ? metricId : "betriebsmittel")
       .lt("recorded_at", queryUntil)
+      .lte("recorded_at", through)
       .order("id")
       .limit(500);
     // Only the oldest meter request includes earlier readings for plausibility checks.
@@ -339,10 +359,7 @@ export async function loadComparisonReadings(
     const { data, error } = await query.abortSignal(signal);
     if (error) throw error;
     points.push(...data);
-    if (data.length < 500) {
-      const today = savingsDay(new Date());
-      return points.filter((p) => savingsDay(new Date(p.recorded_at)) <= today);
-    }
+    if (data.length < 500) return points;
     after = data[data.length - 1]!.id;
   }
 }
@@ -354,6 +371,7 @@ export async function loadReadingRange(
   signal: AbortSignal,
 ) {
   const readings: SavingsReading[] = [];
+  const through = new Date().toISOString();
   let after = "";
   const start = savingsMonthWindow(from).queryFrom;
   const end = savingsMonthWindow(to).queryUntil;
@@ -368,6 +386,7 @@ export async function loadReadingRange(
       // Keep stock history bounded to the selected analysis and warning window.
       .or(`recorded_at.gte.${start},reading_type.in.(strom,wasser)`)
       .lt("recorded_at", end)
+      .lte("recorded_at", through)
       .order("id")
       .limit(500);
     if (after) query = query.gt("id", after);

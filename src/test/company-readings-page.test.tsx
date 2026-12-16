@@ -1,3 +1,4 @@
+import { UnconfirmedChange } from "@/lib/company-readings";
 import { Toaster } from "@/components/ui/sonner";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -13,7 +14,8 @@ const { loadReadingSites, loadSiteReadings, manageReading, readingPhoto, saveRea
     saveReaderReading: vi.fn(),
   }));
 vi.mock("@/lib/live-reading", () => ({ latestReceived: async () => null }));
-vi.mock("@/lib/company-readings", () => ({
+vi.mock("@/lib/company-readings", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/company-readings")>()),
   loadReadingSites,
   loadSiteReadings,
   manageReading,
@@ -604,3 +606,120 @@ it.each(["Bearbeiten", "Ablesung löschen"])(
     expect(manageReading).not.toHaveBeenCalled();
   },
 );
+
+describe("gleichzeitige Aktualisierungen im Verlauf", () => {
+  const meter = {
+    id: "latest",
+    reading_type: "strom",
+    unit: "kWh",
+    material_id: null,
+    photo_path: null,
+    note: null,
+    recorded_at: "2026-12-14T05:00:00Z",
+    value: 120,
+  };
+
+  function withHistory(...readings: (typeof meter)[]) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    loadReadingSites.mockResolvedValue({ branches, materials: [] });
+    loadSiteReadings.mockResolvedValue({ readings, next: null });
+    renderPage(client);
+    return client;
+  }
+
+  async function refresh(client: QueryClient, ...readings: (typeof meter)[]) {
+    loadSiteReadings.mockResolvedValue({ readings, next: null });
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ["site-readings"] });
+    });
+  }
+
+  it.each(["gelöscht", "geändert"])(
+    "behält die Korrektur lesbar, wenn der Eintrag anderswo %s wurde",
+    async (action) => {
+      const client = withHistory(meter);
+      fireEvent.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+      fireEvent.change(screen.getByLabelText("Wert (kWh)"), { target: { value: "447,82" } });
+      fireEvent.change(screen.getByLabelText("Notiz"), { target: { value: "Wert laut Foto" } });
+      if (action === "gelöscht") await refresh(client);
+      else await refresh(client, { ...meter, value: 121 });
+      expect(await screen.findByRole("alert")).toHaveTextContent(/Entwurf.*kopieren/);
+      expect(screen.getByDisplayValue("447,82")).toHaveAttribute("readonly");
+      expect(screen.getByDisplayValue("Wert laut Foto")).toHaveAttribute("readonly");
+      expect(screen.queryByRole("button", { name: "Speichern" })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Wasser" }));
+      expect(screen.queryByDisplayValue("447,82")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Strom" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Entwurf verwerfen" }));
+      expect(screen.queryByDisplayValue("447,82")).toBeNull();
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(manageReading).not.toHaveBeenCalled();
+    },
+  );
+
+  it("prüft eine unbestätigte Löschung auch nach dem Verschwinden der Ablesung genau einmal", async () => {
+    const verify = vi.fn().mockResolvedValue(undefined);
+    manageReading.mockRejectedValueOnce(new UnconfirmedChange(verify));
+    const client = withHistory(meter);
+    fireEvent.click(await screen.findByRole("button", { name: "Ablesung löschen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Endgültig löschen" }));
+    await screen.findByRole("button", { name: "Änderung prüfen" });
+    await refresh(client);
+    await screen.findByText(/nicht mehr vorhanden/);
+    expect(screen.queryByRole("button", { name: "Endgültig löschen" })).toBeNull();
+    expect(verify).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Änderung prüfen" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Änderung prüfen" })).toBeNull(),
+    );
+    expect(verify).toHaveBeenCalledTimes(1);
+    expect(manageReading).toHaveBeenCalledTimes(1);
+  });
+
+  it("lädt bei Korrektur über die 500er-Grenze die vollständige Reihe erneut", async () => {
+    const older = Array.from({ length: 499 }, (_, i) => ({
+      ...meter,
+      id: String(i),
+      recorded_at: new Date(Date.parse("2026-12-13T23:00:00Z") - i * 60000).toISOString(),
+      value: 800 - i,
+    }));
+    const first = { ...meter, value: 900 };
+    const moved = { ...meter, value: 250, recorded_at: "2026-12-10T12:15:00Z" };
+    loadSiteReadings
+      .mockResolvedValueOnce({ readings: [first, ...older], next: older.at(-1) })
+      .mockResolvedValueOnce({ readings: [moved], next: null });
+    const client = withHistory(...older, moved);
+    await screen.findByText("800 kWh");
+    expect(screen.queryByText("100 kWh seit der vorherigen Ablesung")).toBeNull();
+    const cache = client.getQueryData<(typeof meter)[]>([
+      "site-readings",
+      "leitung",
+      "unternehmen",
+      "nord",
+      "strom",
+    ]);
+    expect(cache?.filter((row) => row.id === meter.id)).toEqual([moved]);
+    expect(loadSiteReadings).toHaveBeenCalledTimes(3);
+  });
+
+  it("unterscheidet die doppelte Berliner Stunde bis zur Löschbestätigung", async () => {
+    vi.setSystemTime(new Date("2026-10-25T02:00:00Z"));
+    const winter = { ...meter, recorded_at: "2026-10-25T01:30:00Z" };
+    withHistory(winter, { ...meter, id: "summer", recorded_at: "2026-10-25T00:30:00Z" });
+    expect(await screen.findByText("25.10.2026, 02:30 (Sommerzeit)")).toBeVisible();
+    const timestamp = screen.getByText("25.10.2026, 02:30 (Winterzeit)");
+    fireEvent.click(screen.getAllByRole("button", { name: "Ablesung löschen" })[0]!);
+    expect(timestamp.closest("article")).toHaveTextContent("Diese Ablesung wirklich löschen?");
+    fireEvent.click(screen.getByRole("button", { name: "Endgültig löschen" }));
+    expect(manageReading).toHaveBeenCalledWith("nord", winter, null);
+  });
+
+  it("erhält die Differenz zwischen getrennten Messungen derselben Millisekunde", async () => {
+    withHistory(
+      { ...meter, recorded_at: "2026-12-14T05:00:00.123451Z" },
+      { ...meter, id: "older", recorded_at: "2026-12-14T06:00:00.12345+01:00", value: 100 },
+    );
+    expect(await screen.findByText("20 kWh seit der vorherigen Ablesung")).toBeVisible();
+    expect(screen.queryByText(/Widersprüchliche Zählerstände/)).toBeNull();
+  });
+});
