@@ -1,7 +1,8 @@
 import { CompanySignature } from "@/components/company-signature";
 import { SignOutButton } from "@/components/sign-out-button";
 import { BranchSelect } from "@/components/branch-select";
-import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { CompanyLink as Link, type CompanyScope } from "@/components/admin-company-view";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ClipboardList, History, MapPin } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -9,7 +10,7 @@ import { AppShell } from "@/components/app-shell";
 import { CompanyHistory, HistoryEdits } from "@/components/company-history";
 import { ReadingForm, type DraftProps, type ReadingDraft } from "@/components/reading-form";
 import { Button } from "@/components/ui/button";
-import { checkAccountAccess, type AccountAccess } from "@/lib/account-auth";
+import { checkAccountAccess } from "@/lib/account-auth";
 import { loadReadingSites } from "@/lib/company-readings";
 import type { ReaderWorkspace } from "@/lib/reader-workspace";
 
@@ -37,11 +38,7 @@ function CompanyReadingsPage() {
   return <CompanyReadings key={access.userId + ":" + access.companyId} access={access} />;
 }
 
-function CompanyReadings({
-  access,
-}: {
-  access: Extract<AccountAccess, { kind: "company_member" }>;
-}) {
+export function CompanyReadings({ access }: { access: CompanyScope }) {
   const [drafts, setDrafts] = useState(() => new Map<string, ReadingDraft>());
   const [edits] = useState(() => new HistoryEdits());
   const [selectedId, setSelectedId] = useState("");

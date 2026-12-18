@@ -8,6 +8,7 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { flushSync } from "react-dom";
 import { useMemo, useState } from "react";
+import type { CompanyScope } from "@/components/admin-company-view";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { checkAccountAccess } from "@/lib/account-auth";
@@ -41,6 +42,10 @@ export const Route = createFileRoute("/sparpotential")({
 
 function SavingsPage() {
   const { access } = Route.useRouteContext();
+  return <SavingsView access={access} />;
+}
+
+export function SavingsView({ access }: { access: CompanyScope }) {
   const { userId, companyId, companyName } = access;
   useReadingRefresh(userId, companyId);
   const today = useBerlinDay();

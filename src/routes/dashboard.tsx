@@ -1,3 +1,5 @@
+import type { CompanyScope } from "@/components/admin-company-view";
+import type { CompanySetupState } from "@/lib/company-setup";
 import { CompanySignature } from "@/components/company-signature";
 import { SignOutButton } from "@/components/sign-out-button";
 import { createFileRoute, Link, Navigate, useNavigate } from "@tanstack/react-router";
@@ -124,29 +126,11 @@ function Dashboard() {
     }
 
     return (
-      <AppShell>
-        <header className="dashboard-header">
-          <div className="page-heading">
-            <h1>Startseite</h1>
-            <CompanySignature name={companySetup.companyName} />
-          </div>
-          <div className="header-actions">
-            <SignOutButton />
-          </div>
-        </header>
-        <CompanyDashboard
-          state={companySetup}
-          onEdit={setEditingStep}
-          priorities={
-            <DashboardPriorities
-              companyId={access.companyId}
-              companyName={access.companyName}
-              userId={access.userId}
-            />
-          }
-          focusOnActions
-        />
-      </AppShell>
+      <LeadershipDashboard
+        companySetup={companySetup}
+        access={access}
+        onEdit={setEditingStep}
+      />
     );
   }
 
@@ -394,6 +378,38 @@ function Dashboard() {
           </div>
         )}
       </footer>
+    </AppShell>
+  );
+}
+
+export function LeadershipDashboard({ companySetup, access, onEdit }: {
+  companySetup: CompanySetupState;
+  access: CompanyScope;
+  onEdit: (step: 2 | 3) => void;
+}) {
+  return (
+    <AppShell>
+      <header className="dashboard-header">
+        <div className="page-heading">
+          <h1>Startseite</h1>
+          <CompanySignature name={companySetup.companyName} />
+        </div>
+        <div className="header-actions">
+          <SignOutButton />
+        </div>
+      </header>
+      <CompanyDashboard
+        state={companySetup}
+        onEdit={onEdit}
+        priorities={
+          <DashboardPriorities
+            companyId={access.companyId}
+            companyName={access.companyName}
+            userId={access.userId}
+          />
+        }
+        focusOnActions
+      />
     </AppShell>
   );
 }

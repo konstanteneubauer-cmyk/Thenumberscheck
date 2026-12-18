@@ -4,6 +4,7 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ArrowRightLeft, ChartNoAxesColumnIncreasing, Package } from "lucide-react";
+import type { CompanyScope } from "@/components/admin-company-view";
 import { AppShell } from "@/components/app-shell";
 import { BranchSelect } from "@/components/branch-select";
 import { CompanySignature } from "@/components/company-signature";
@@ -66,6 +67,10 @@ function quantity(r: SiteReading) {
 
 function InventoryPage() {
   const { access } = Route.useRouteContext();
+  return <InventoryView access={access} />;
+}
+
+export function InventoryView({ access }: { access: CompanyScope }) {
   useReadingRefresh(access.userId, access.companyId);
   const [picked, setPicked] = useState("");
   const now = useStockClock();

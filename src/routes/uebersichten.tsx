@@ -12,7 +12,8 @@ import { CompanySignature } from "@/components/company-signature";
 import { useReadingRefresh } from "@/hooks/use-reading-refresh";
 import { useEffect, useState } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { CompanyLink as Link, comparisonSearch, type ComparisonSearch, type CompanyScope } from "@/components/admin-company-view";
 import { Calendar, ChevronDown } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { SignOutButton } from "@/components/sign-out-button";
@@ -50,22 +51,7 @@ import { loadComparisonSettings, loadComparisonReadings } from "@/lib/site-compa
 
 export const Route = createFileRoute("/uebersichten")({
   ssr: false,
-  validateSearch: (
-    q: Record<string, unknown>,
-  ): {
-    artikel?: string | undefined;
-    monat?: string | undefined;
-    bereich?: "strom" | "wasser" | undefined;
-    standort?: string | undefined;
-  } => ({
-    artikel: typeof q["artikel"] === "string" ? q["artikel"] : undefined,
-    monat:
-      typeof q["monat"] === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(q["monat"])
-        ? q["monat"]
-        : undefined,
-    bereich: q["bereich"] === "strom" || q["bereich"] === "wasser" ? q["bereich"] : undefined,
-    standort: typeof q["standort"] === "string" ? q["standort"] : undefined,
-  }),
+  validateSearch: comparisonSearch,
   head: () => ({
     meta: [
       { title: "Standortvergleich · TheNumbersCheck" },
@@ -222,12 +208,16 @@ function distinctById<T extends { id: string }>(items: T[]) {
 
 function Standortvergleich() {
   const { access } = Route.useRouteContext();
+  const target = Route.useSearch();
+  return <ComparisonView access={access} target={target} />;
+}
+
+export function ComparisonView({ access, target }: { access: CompanyScope; target: ComparisonSearch }) {
   useReadingRefresh(access.userId, access.companyId);
   const current = useHistoryMonth();
   const floor = firstHistoryMonth(current);
   const openingMonth = monthDay(floor, -1, 1).slice(0, 7);
   const previous = monthDay(current, -1, 1).slice(0, 7);
-  const target = Route.useSearch();
   const [requestedMonth, setMonth] = useState(target.monat?.slice(5) ?? "all");
   const [requestedYear, setYear] = useState(target.monat?.slice(0, 4) ?? "all");
   const [category, setCategory] = useState<"strom" | "wasser" | "material">(

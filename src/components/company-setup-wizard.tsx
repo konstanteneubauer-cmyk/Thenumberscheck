@@ -1,7 +1,7 @@
 import { clearSaveNotice, showSaved } from "@/lib/save-notice";
 import { MetricItemEditor, MetricUnitEditor, useItemDrafts } from "@/components/metric-item-editor";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { CompanyLink, useAdminCompanyView } from "@/components/admin-company-view";
 import { MaterialPriceFields, UtilityPriceFields } from "@/components/utility-price-fields";
 import { changeMaterialUnit, enableMetricGroups } from "@/lib/setup";
 import { postalOptions, resolvedPostalCode } from "@/lib/postal-codes";
@@ -146,6 +146,8 @@ export function CompanySetupWizard({
 
   // Shared submission feedback
   const [saving, setSaving] = useState(false);
+  const readOnly = !!useAdminCompanyView();
+  const editsDisabled = saving || readOnly;
   const [saveError, setSaveError] = useState("");
   const [companySaved, setCompanySaved] = useState(false);
 
@@ -175,7 +177,7 @@ export function CompanySetupWizard({
 
   const handleStepSelect = (target: 1 | 2 | 3) => {
     if (saving) return;
-    if (step === 2 && target === 1) {
+    if (!readOnly && step === 2 && target === 1) {
       void saveStep2DraftOnly(true);
       return;
     }
@@ -191,7 +193,7 @@ export function CompanySetupWizard({
 
   const submitStep1 = async (event: FormEvent) => {
     event.preventDefault();
-    if (saving) return;
+    if (editsDisabled) return;
     clearSaveNotice();
     const errs = validateCompanyStep1({ name, industry, branches: branchCountInput });
     if (!errs.branches && Number(branchCountInput) < plan.minimum) {
@@ -258,7 +260,7 @@ export function CompanySetupWizard({
   };
 
   const saveBranchCard = async (branch: CompanySetupBranch) => {
-    if (saving) return;
+    if (editsDisabled) return;
     clearSaveNotice();
     const issues = validateCompanyBranches([branch], state.industry, otherLabel);
     setStep2Errors((previous) => {
@@ -332,7 +334,7 @@ export function CompanySetupWizard({
 
   const removeBranchCard = async (id: string) => {
     const target = branches.find((b) => b.id === id);
-    if (saving || !target || target.persisted) return;
+    if (editsDisabled || !target || target.persisted) return;
     clearSaveNotice();
     setSaveError("");
     setCompanySaved(false);
@@ -366,7 +368,7 @@ export function CompanySetupWizard({
   };
 
   const saveStep2DraftOnly = async (goBackToStep1 = false) => {
-    if (saving) return;
+    if (editsDisabled) return;
     clearSaveNotice();
     setSaving(true);
     setSaveError("");
@@ -395,7 +397,7 @@ export function CompanySetupWizard({
   };
 
   const submitStep2 = async () => {
-    if (saving || branches.length !== plannedCount) return;
+    if (editsDisabled || branches.length !== plannedCount) return;
     const found = validateCompanyBranches(branches, state.industry, otherLabel);
     setStep2Errors(found);
     setSaveError("");
@@ -448,7 +450,7 @@ export function CompanySetupWizard({
   };
 
   const submitStep3 = async (section?: MetricSection) => {
-    if (saving || submittingMetrics.current) return;
+    if (editsDisabled || submittingMetrics.current) return;
     clearSaveNotice();
     const itemGroup = section === "betriebsmittel" || section === "zusatz" ? section : undefined;
     const pending = section && !itemGroup ? [] : drafts.pendingItems(itemGroup);
@@ -518,7 +520,7 @@ export function CompanySetupWizard({
           type="button"
           variant="gold"
           className="ml-auto max-sm:w-full"
-          disabled={saving}
+          disabled={editsDisabled}
           aria-label={label + " · " + title}
           onClick={() => void submitStep3(section)}
         >
@@ -623,7 +625,7 @@ export function CompanySetupWizard({
                     placeholder="z. B. FitLife Studios GmbH"
                     maxLength={120}
                     value={name}
-                    disabled={saving}
+                    disabled={editsDisabled}
                     onChange={(e) => {
                       setName(e.target.value);
                       setStep1Errors((p) => ({ ...p, name: "" }));
@@ -656,7 +658,7 @@ export function CompanySetupWizard({
                   <select
                     id="tnc-industry"
                     value={industry}
-                    disabled={saving}
+                    disabled={editsDisabled}
                     onChange={(e) => {
                       setIndustry(e.target.value);
                       setStep1Errors((p) => ({ ...p, industry: "" }));
@@ -686,7 +688,7 @@ export function CompanySetupWizard({
                         value={plan.branchInput}
                         min={plan.minimum}
                         max={plan.maximum}
-                        disabled={saving}
+                        disabled={editsDisabled}
                         onChange={plan.changeBranches}
                       />
                     </div>
@@ -707,7 +709,7 @@ export function CompanySetupWizard({
                         step="1"
                         placeholder="z. B. 3"
                         value={branchCountInput}
-                        disabled={saving}
+                        disabled={editsDisabled}
                         onChange={(e) => {
                           plan.changeBranches(e.target.value);
                           setStep1Errors((p) => ({ ...p, branches: "" }));
@@ -731,7 +733,7 @@ export function CompanySetupWizard({
                       <Button
                         type="button"
                         variant="ghost"
-                        disabled={saving}
+                        disabled={editsDisabled}
                         aria-pressed={useRegional}
                         className={useRegional ? "selected" : ""}
                         onClick={() => setUseRegional(true)}
@@ -741,7 +743,7 @@ export function CompanySetupWizard({
                       <Button
                         type="button"
                         variant="ghost"
-                        disabled={saving}
+                        disabled={editsDisabled}
                         aria-pressed={!useRegional}
                         className={!useRegional ? "selected" : ""}
                         onClick={() => setUseRegional(false)}
@@ -764,7 +766,7 @@ export function CompanySetupWizard({
                       value={plan.regionInput}
                       min={0}
                       max={plan.branches.length}
-                      disabled={saving}
+                      disabled={editsDisabled}
                       onChange={plan.changeRegions}
                     />
                   </div>
@@ -786,7 +788,7 @@ export function CompanySetupWizard({
                   <Button
                     type="button"
                     variant="ghost"
-                    disabled={saving}
+                    disabled={editsDisabled}
                     aria-pressed={useBranchManagers}
                     className={useBranchManagers ? "selected" : ""}
                     onClick={() => setUseBranchManagers(true)}
@@ -796,7 +798,7 @@ export function CompanySetupWizard({
                   <Button
                     type="button"
                     variant="ghost"
-                    disabled={saving}
+                    disabled={editsDisabled}
                     aria-pressed={!useBranchManagers}
                     className={!useBranchManagers ? "selected" : ""}
                     onClick={() => setUseBranchManagers(false)}
@@ -817,7 +819,7 @@ export function CompanySetupWizard({
                   <Button
                     type="button"
                     variant="link"
-                    disabled={saving}
+                    disabled={editsDisabled}
                     onClick={() => setUseRegional(false)}
                   >
                     Ohne Regionen fortfahren
@@ -826,7 +828,7 @@ export function CompanySetupWizard({
               </p>
             )}
             {(state.setupCompleted || useRegional) && (
-              <CompanyRegionFields disabled={saving} plan={plan} onEdit={clearCompanyFeedback} />
+              <CompanyRegionFields disabled={editsDisabled} plan={plan} onEdit={clearCompanyFeedback} />
             )}
 
             {saveError && (
@@ -837,17 +839,17 @@ export function CompanySetupWizard({
 
             {state.setupCompleted ? (
               <div className="org-save">
-                <Button variant="gold" type="submit" disabled={saving} aria-busy={saving}>
+                <Button variant="gold" type="submit" disabled={editsDisabled} aria-busy={saving}>
                   {saving ? "Wird gespeichert …" : "Speichern"}
                 </Button>
                 {companySaved && state.branches.some((branch) => !branch.persisted) && (
-                  <Link to="/filialen" className="underline">
+                  <CompanyLink to="/filialen" className="underline">
                     Geplante Standorte bearbeiten
-                  </Link>
+                  </CompanyLink>
                 )}
               </div>
             ) : (
-              <Button variant="gold" className="setup-submit" type="submit" disabled={saving}>
+              <Button variant="gold" className="setup-submit" type="submit" disabled={editsDisabled}>
                 {saving
                   ? "Wird gespeichert …"
                   : state.hasSavedSetupRow
@@ -938,7 +940,7 @@ export function CompanySetupWizard({
                   placeholder="z. B. Arbeitsplätze"
                   value={otherLabel}
                   maxLength={40}
-                  disabled={saving}
+                  disabled={editsDisabled}
                   aria-invalid={!!step2Errors["_label"]}
                   onChange={(e) => {
                     setOtherLabel(e.target.value);
@@ -975,7 +977,7 @@ export function CompanySetupWizard({
                         variant="ghost"
                         size="sm"
                         className="remove-button"
-                        disabled={saving}
+                        disabled={editsDisabled}
                         onClick={() => setRemoveId(branch.id)}
                       >
                         <Trash2 />
@@ -997,7 +999,7 @@ export function CompanySetupWizard({
                         type="button"
                         variant="gold"
                         className="max-sm:w-full"
-                        disabled={saving}
+                        disabled={editsDisabled}
                         onClick={() => void saveBranchCard(branch)}
                       >
                         Standort speichern
@@ -1019,7 +1021,7 @@ export function CompanySetupWizard({
                           type="button"
                           variant="outline"
                           size="sm"
-                          disabled={saving}
+                          disabled={editsDisabled}
                           onClick={() => setRemoveId(null)}
                         >
                           Abbrechen
@@ -1028,7 +1030,7 @@ export function CompanySetupWizard({
                           type="button"
                           variant="destructive"
                           size="sm"
-                          disabled={saving}
+                          disabled={editsDisabled}
                           onClick={() => void removeBranchCard(branch.id)}
                         >
                           Ja, entfernen
@@ -1045,7 +1047,7 @@ export function CompanySetupWizard({
                         maxLength={80}
                         value={branch.name}
                         readOnly={branch.persisted}
-                        disabled={saving || branch.persisted}
+                        disabled={editsDisabled || branch.persisted}
                         aria-invalid={!!err["name"]}
                         onChange={(ev) => updateBranch(branch.id, { name: ev.target.value })}
                       />
@@ -1057,7 +1059,7 @@ export function CompanySetupWizard({
                         placeholder="z. B. Magdeburg"
                         maxLength={80}
                         value={branch.city}
-                        disabled={saving}
+                        disabled={editsDisabled}
                         aria-invalid={!!err["city"]}
                         onChange={(ev) =>
                           updateBranch(branch.id, { city: ev.target.value, postalCode: "" })
@@ -1074,7 +1076,7 @@ export function CompanySetupWizard({
                       {codes.length > 1 ? (
                         <Select
                           value={postal}
-                          disabled={saving}
+                          disabled={editsDisabled}
                           onValueChange={(postalCode) => updateBranch(branch.id, { postalCode })}
                         >
                           <SelectTrigger
@@ -1101,7 +1103,7 @@ export function CompanySetupWizard({
                           maxLength={5}
                           value={codes.length === 1 ? postal : (branch.postalCode ?? "")}
                           readOnly={codes.length === 1}
-                          disabled={saving}
+                          disabled={editsDisabled}
                           onChange={(ev) =>
                             updateBranch(branch.id, {
                               postalCode: ev.target.value.replace(/\D/g, ""),
@@ -1117,7 +1119,7 @@ export function CompanySetupWizard({
                         inputMode="decimal"
                         placeholder="z. B. 450"
                         value={branch.area}
-                        disabled={saving}
+                        disabled={editsDisabled}
                         aria-invalid={!!err["area"]}
                         onChange={(ev) => updateBranch(branch.id, { area: ev.target.value })}
                       />
@@ -1136,7 +1138,7 @@ export function CompanySetupWizard({
                           inputMode="numeric"
                           placeholder="z. B. 120"
                           value={branch.counts[d.key] ?? ""}
-                          disabled={saving}
+                          disabled={editsDisabled}
                           aria-invalid={!!err[d.key]}
                           onChange={(ev) =>
                             updateBranch(branch.id, {
@@ -1157,7 +1159,7 @@ export function CompanySetupWizard({
               type="button"
               variant={state.setupCompleted ? "gold" : "outline"}
               className={state.setupCompleted ? "max-w-full" : "add-button"}
-              disabled={saving}
+              disabled={editsDisabled}
               onClick={addBranchCard}
             >
               <Plus aria-hidden="true" />
@@ -1182,7 +1184,7 @@ export function CompanySetupWizard({
                 type="button"
                 variant="outline"
                 disabled={saving}
-                onClick={() => void saveStep2DraftOnly(true)}
+                onClick={() => handleStepSelect(1)}
               >
                 <ArrowLeft />
                 Zurück
@@ -1190,7 +1192,7 @@ export function CompanySetupWizard({
               <Button
                 type="button"
                 variant="gold"
-                disabled={saving}
+                disabled={editsDisabled}
                 onClick={() => void saveStep2DraftOnly(false)}
               >
                 {saving ? "Wird gespeichert …" : "Entwurf speichern"}
@@ -1199,7 +1201,7 @@ export function CompanySetupWizard({
                 type="button"
                 variant="gold"
                 className="setup-submit"
-                disabled={saving || branchCountMismatch}
+                disabled={editsDisabled || branchCountMismatch}
                 onClick={() => void submitStep2()}
               >
                 {saving ? "Wird gespeichert …" : "Weiter: Kennzahlen festlegen"}
@@ -1232,7 +1234,7 @@ export function CompanySetupWizard({
                 type="button"
                 variant="link"
                 className="inline-link"
-                disabled={saving}
+                disabled={editsDisabled}
                 onClick={applyIndustryDefaults}
               >
                 Vorschläge für {state.industry} übernehmen
@@ -1246,7 +1248,7 @@ export function CompanySetupWizard({
                 Wöchentlicher Ablesetag
               </label>
               <Select
-                disabled={saving}
+                disabled={editsDisabled}
                 value={String(metrics.readingWeekday ?? 1)}
                 onValueChange={(value) => {
                   setSectionFeedback(null);
@@ -1303,7 +1305,7 @@ export function CompanySetupWizard({
                       utility={g}
                       prices={metrics.prices}
                       branches={branches.filter((b) => b.persisted)}
-                      disabled={saving}
+                      disabled={editsDisabled}
                       onChange={(prices) => setMetrics((prev) => ({ ...prev, prices }))}
                     />
                   )}
@@ -1320,7 +1322,7 @@ export function CompanySetupWizard({
                               type="checkbox"
                               aria-label={`${i.name} erfassen`}
                               checked={i.active}
-                              disabled={saving}
+                              disabled={editsDisabled}
                               onChange={() =>
                                 setMetricItems((items) =>
                                   items.map((x) =>
@@ -1332,7 +1334,7 @@ export function CompanySetupWizard({
                             <span>{i.name}</span>
                             <MetricUnitEditor
                               item={i}
-                              disabled={saving}
+                              disabled={editsDisabled}
                               onChange={(unit) =>
                                 setMetricItems((items) =>
                                   items.map((x) =>
@@ -1346,7 +1348,7 @@ export function CompanySetupWizard({
                                 type="button"
                                 variant="ghost"
                                 size="icon"
-                                disabled={saving}
+                                disabled={editsDisabled}
                                 aria-label={`${i.name} entfernen`}
                                 onClick={() =>
                                   setMetricItems((items) => items.filter((x) => x.id !== i.id))
@@ -1358,7 +1360,7 @@ export function CompanySetupWizard({
                             {i.active && i.unit.trim() && (
                               <MaterialPriceFields
                                 item={i}
-                                disabled={saving}
+                                disabled={editsDisabled}
                                 branches={branches.filter((b) => b.persisted)}
                                 update={(tariff) =>
                                   setMetricItems((items) =>
@@ -1374,7 +1376,7 @@ export function CompanySetupWizard({
                       })}
                       <MetricItemEditor
                         {...drafts.editor(g)}
-                        disabled={saving}
+                        disabled={editsDisabled}
                         onAdd={(itemName, unit) =>
                           setMetricItems((items) => [...items, customItem(g, itemName, unit)])
                         }
@@ -1413,7 +1415,7 @@ export function CompanySetupWizard({
               type="button"
               variant="gold"
               className="setup-submit"
-              disabled={saving}
+              disabled={editsDisabled}
               onClick={() => void submitStep3()}
             >
               {saving && sectionFeedback?.status !== "saving"

@@ -31,6 +31,40 @@ export const teamWorkspaceSchema = z.object({
 export type TeamWorkspace = z.infer<typeof teamWorkspaceSchema>;
 export type TeamReader = TeamWorkspace["readers"][number];
 
+const adminTeamSchema = teamWorkspaceSchema.extend({
+  leader_alias: z.string().nullable(),
+  branches: z.array(teamWorkspaceSchema.shape.branches.element.extend({ company_id: uuid })),
+});
+
+type AdminTeamClient = {
+  rpc: (
+    fn: "tnc_admin_team_workspace",
+    args: { p_company_id: string },
+  ) => PromiseLike<{ data: unknown; error: unknown }>;
+};
+
+export async function loadAdminTeam(
+  companyId: string,
+  client: AdminTeamClient = supabase as unknown as AdminTeamClient,
+): Promise<TeamWorkspace & { leader_alias: string | null }> {
+  uuid.parse(companyId);
+  const { data, error } = await client.rpc("tnc_admin_team_workspace", { p_company_id: companyId });
+  if (error) throw new Error("Team nicht verfügbar oder keine Berechtigung.");
+  const result = adminTeamSchema.safeParse(data);
+  if (!result.success) throw new Error("Die Teamdaten konnten nicht eindeutig gelesen werden.");
+  const { company, branches, readers } = result.data;
+  const sites = new Map(branches.map((branch) => [branch.id, branch.name]));
+  if (
+    company.id !== companyId ||
+    sites.size !== branches.length ||
+    branches.some((branch) => branch.company_id !== companyId) ||
+    readers.some((reader) => sites.get(reader.branch_id) !== reader.branch_name)
+  ) {
+    throw new Error("Die Unternehmenszuordnung des Teams konnte nicht bestätigt werden.");
+  }
+  return result.data;
+}
+
 export function validateNewReader(
   branchId: string,
   alias: string,

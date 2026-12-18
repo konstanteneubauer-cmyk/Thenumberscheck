@@ -1,3 +1,4 @@
+import { adminDestination, useAdminCompanyView } from "./admin-company-view";
 import { Link, useLocation } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Check, Coins, Package, House, MapPin, ChartNoAxesColumnIncreasing, Users, UsersRound, Settings, ArrowLeft, Info, ClipboardList, Building2 } from "lucide-react";
@@ -35,18 +36,20 @@ export function AppShell({
   pendingRequestCount?: number | null;
 }) {
   const location = useLocation();
+  const view = useAdminCompanyView();
+  const path = view?.path ?? location.pathname;
   const { data: adminAccess } = useQuery({
     queryKey: ADMIN_NAV_ACCESS_QUERY_KEY,
     queryFn: () => checkAdminAccess().catch(() => ({ signedIn: false as const })),
-    enabled: !setup && !adminOnlyNav,
+    enabled: !view && !setup && !adminOnlyNav,
     staleTime: 30_000,
     retry: false,
   });
-  const showAdminNav = adminOnlyNav || (adminAccess?.signedIn === true && adminAccess.isAdmin);
+  const showAdminNav = !view && (adminOnlyNav || (adminAccess?.signedIn === true && adminAccess.isAdmin));
   const { data: accountAccess } = useQuery({
     queryKey: ["tnc-account-navigation"],
     queryFn: () => checkAccountAccess().catch(() => ({ kind: "anonymous" as const })),
-    enabled: !setup && !showAdminNav,
+    enabled: !view && !setup && !showAdminNav,
     staleTime: 15_000,
     retry: false,
   });
@@ -59,15 +62,16 @@ export function AppShell({
   });
   const badgeCount = pendingRequestCount !== undefined ? pendingRequestCount : (fetchedPendingCount ?? null);
   const isAdminRequestsActive = location.pathname === "/administrator/registrierungsantraege";
-  const sectionPath = location.pathname === "/verlauf" ? "/monatsmeldung"
-    : location.pathname === "/kennzahlen" || location.pathname === "/einrichtung" || (location.pathname === "/filialen" && accountAccess?.kind === "company_member" && accountAccess.role === "leitung") ? "/einstellungen"
-    : location.pathname;
+  const leaderNavigation = !!view || (accountAccess?.kind === "company_member" && accountAccess.role === "leitung");
+  const sectionPath = path === "/verlauf" ? "/monatsmeldung"
+    : path === "/kennzahlen" || path === "/einrichtung" || (path === "/filialen" && leaderNavigation) ? "/einstellungen"
+    : path;
   const visibleNavigation = showAdminNav
     ? [{ name: "Unternehmen", to: "/administrator/unternehmen" as const, icon: Building2 }, { name: "Stellvertretung", to: "/administrator/stellvertretung" as const, icon: Building2 }]
-    : accountAccess?.kind === "company_member" && accountAccess.role === "filialleiter"
-      ? readerNavigation
-      : accountAccess?.kind === "company_member" && accountAccess.role === "leitung"
-        ? companyNavigation
+    : leaderNavigation
+      ? companyNavigation
+      : accountAccess?.kind === "company_member" && accountAccess.role === "filialleiter"
+        ? readerNavigation
         : navigation.filter((item) => item.to !== "/betriebsmittel" && item.to !== "/team" && item.to !== "/einstellungen" && item.to !== "/sparpotential" && item.to !== "/uebersichten");
 
   return (
@@ -103,7 +107,7 @@ export function AppShell({
                 className={item.to === "/administrator/unternehmen" && location.pathname.startsWith(item.to) ? "active-admin" : sectionPath === item.to ? "active" : ""}
               >
                 <Link
-                  to={item.to}
+                  {...(view ? adminDestination(view.companyId, item.to) : { to: item.to })}
                   className={item.to === "/sparpotential" ? "nav-savings" : item.to === "/uebersichten" ? "nav-comparison" : undefined}
                 >
                   <item.icon aria-hidden="true" />
@@ -126,11 +130,26 @@ export function AppShell({
       <main
         className={setup ? "main-content setup-content" : "main-content"}
         data-company-type={
-          companyNavigation.some(item => item.to === location.pathname && item.to !== "/sparpotential") ||
+          companyNavigation.some(item => item.to === path && item.to !== "/sparpotential") ||
           (!setup && sectionPath === "/einstellungen") ||
           undefined
         }
       >
+        {view && (
+          <div className="admin-company-access">
+            <strong>{view.path === "/korrekturen" ? "Admin-Korrekturen" : "Kundenansicht · Nur lesen"} · {view.companyName}</strong>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="link" asChild>
+                <Link to="/administrator/unternehmen"><ArrowLeft size={16} /> Zurück zur Unternehmensliste</Link>
+              </Button>
+              <Button variant="outline" asChild>
+                {view.path === "/korrekturen"
+                  ? <Link {...adminDestination(view.companyId, "/dashboard")}>Zur Kundenansicht</Link>
+                  : <Link {...adminDestination(view.companyId, "/korrekturen")}>Admin-Korrekturen</Link>}
+              </Button>
+            </div>
+          </div>
+        )}
         {children}
       </main>
     </div>

@@ -1,108 +1,207 @@
-import { formatReadingValue } from "@/lib/reading-value";
 import { clearSaveNotice, showSaved } from "@/lib/save-notice";
-import { useHistoryMonth } from "@/hooks/use-history-month";
-import { inHistoryWindow } from "@/lib/history-window";
-import { countedUnit } from "@/lib/material-unit";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
-import { ArrowLeft, Save, MapPin, Building2, ClipboardList, Settings, LayoutGrid } from "lucide-react";
+import { useMemo, useState, type FormEvent } from "react";
+import { ArrowLeft, Save } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
-import { CompanyDashboard } from "@/components/company-dashboard";
+import {
+  AdminCompanyContext,
+  adminDestination,
+  adminSearch,
+  type AdminCompanyView,
+  type ComparisonSearch,
+} from "@/components/admin-company-view";
+import { CompanySetupWizard } from "@/components/company-setup-wizard";
 import { Button } from "@/components/ui/button";
-import { adminCompanyDashboardState, correctBranch, correctCompany, loadAdminCompany, type AdminBranch, type AdminCompanyWorkspace } from "@/lib/admin-companies";
-import { formatDateDe } from "@/lib/account-auth";
+import {
+  adminCompanyDashboardState,
+  correctBranch,
+  correctCompany,
+  loadAdminCompany,
+  type AdminBranch,
+  type AdminCompanyWorkspace,
+} from "@/lib/admin-companies";
 import { branchNumberInput } from "@/lib/setup";
+import { supabase } from "@/integrations/supabase/client";
+import { LeadershipDashboard } from "./dashboard";
+import { SavingsView } from "./sparpotential";
+import { ComparisonView } from "./uebersichten";
+import { InventoryView } from "./betriebsmittel";
+import { CompanyReadings } from "./ablesungen";
+import { TeamPage } from "./team";
+import { CompanySettings } from "./einstellungen";
 
 export const Route = createFileRoute("/administrator/unternehmen/$companyId")({
   ssr: false,
-  head: () => ({ meta: [
-    { title: "TheNumbersCheck – Unternehmensbetreuung" },
-    { name: "description", content: "Geschützte Betreuung freigeschalteter TNC-Unternehmen." },
-    { property: "og:title", content: "TheNumbersCheck – Unternehmensbetreuung" },
-    { property: "og:description", content: "Unternehmensdaten, Standorte und gespeicherte Verbrauchsmeldungen." },
-    { property: "og:type", content: "website" },
-    { name: "twitter:card", content: "summary" },
-    { name: "robots", content: "noindex" },
-  ] }),
+  validateSearch: adminSearch,
+  head: () => ({
+    meta: [
+      { title: "TheNumbersCheck – Unternehmensbetreuung" },
+      { name: "description", content: "Geschützte Betreuung freigeschalteter TNC-Unternehmen." },
+      { property: "og:title", content: "TheNumbersCheck – Unternehmensbetreuung" },
+      {
+        property: "og:description",
+        content: "Unternehmensdaten, Standorte und gespeicherte Verbrauchsmeldungen.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+      { name: "robots", content: "noindex" },
+    ],
+  }),
   component: CompanyPage,
 });
 
 function CompanyPage() {
   const { companyId } = Route.useParams();
-  return <CompanyWorkspace key={companyId} companyId={companyId} />;
+  const search = Route.useSearch();
+  return <CompanyWorkspace key={companyId} companyId={companyId} search={search} />;
 }
 
-const tabs = [
-  { key: "overview", label: "Übersicht", icon: LayoutGrid },
-  { key: "branches", label: "Standorte", icon: MapPin },
-  { key: "readings", label: "Monatsmeldungen", icon: ClipboardList },
-  { key: "dashboard", label: "Dashboard", icon: LayoutGrid },
-  { key: "settings", label: "Einstellungen", icon: Settings },
-] as const;
+export function CompanyWorkspace({
+  companyId,
+  search,
+}: {
+  companyId: string;
+  search: ReturnType<typeof adminSearch>;
+}) {
+  const query = useQuery({
+    queryKey: ["tnc-admin-company", companyId],
+    queryFn: async () => {
+      // The parent uses tnc_is_platform_admin. The workspace RPC checks the
+      // caller again and verifies the selected company before rendering.
+      const { data, error } = await supabase.auth.getUser();
+      if (error || !data.user) throw new Error("Bitte erneut anmelden.");
+      const workspace = await loadAdminCompany(companyId);
+      return { userId: data.user.id, workspace };
+    },
+    retry: false,
+    gcTime: 0,
+    staleTime: 0,
+    refetchInterval: 60_000,
+  });
+  const result = query.isError || !query.isFetchedAfterMount ? null : query.data;
+  if (!result) {
+    return (
+      <AppShell adminOnlyNav>
+        <Button variant="link" asChild>
+          <Link to="/administrator/unternehmen">
+            <ArrowLeft /> Zurück zur Unternehmensliste
+          </Link>
+        </Button>
+        {query.isError ? (
+          <section role="alert">
+            <p className="field-error">{query.error.message}</p>
+            <Button variant="gold" onClick={() => void query.refetch()}>
+              Erneut versuchen
+            </Button>
+          </section>
+        ) : (
+          <p className="loading-note" role="status">
+            Unternehmensdaten werden geladen …
+          </p>
+        )}
+      </AppShell>
+    );
+  }
 
-function CompanyWorkspace({ companyId }: { companyId: string }) {
-  const [tab, setTab] = useState<(typeof tabs)[number]["key"]>("overview");
-  const query = useQuery({ queryKey: ["tnc-admin-company", companyId], queryFn: () => loadAdminCompany(companyId), retry: false, staleTime: 0 });
-  // Keep the current company's form mounted while its saved values refresh.
-  const loading = query.isPending || (query.isFetching && !query.isFetchedAfterMount);
-  const workspace = query.isError || loading ? null : query.data;
-  const current = useHistoryMonth();
-  const visibleReadings =
-    workspace?.readings.filter((r) => inHistoryWindow(r.recorded_at, current)) ?? [];
-  return <AppShell adminOnlyNav>
-    <div className="admin-company-access">
-      <strong>Admin-Zugriff · {workspace?.company.name ?? "Unternehmen wird geprüft …"}</strong>
-      <Button variant="link" asChild><Link to="/administrator/unternehmen"><ArrowLeft size={16} />Zurück zur Unternehmensliste</Link></Button>
-    </div>
-    {loading ? <p className="loading-note" role="status">Unternehmensdaten werden geladen …</p> : query.isError ? <p className="field-error" role="alert">{query.error.message}</p> : workspace && <>
-      <header className="page-heading"><h1>{workspace.company.name}</h1></header>
-      <nav className="admin-company-tabs" aria-label="Unternehmensbereiche">{tabs.map(item => <Button key={item.key} variant={tab === item.key ? "gold" : "outline"} aria-pressed={tab === item.key} onClick={() => setTab(item.key)}><item.icon size={17} />{item.label}</Button>)}</nav>
-      {tab === "overview" && <section className="admin-company-overview"><h2><Building2 size={22} />Unternehmensübersicht</h2><dl><div><dt>Gespeicherte Standorte</dt><dd>{workspace.branches.length}</dd></div><div><dt>Verbrauchsdatensätze im Auszug</dt><dd>{visibleReadings.length}</dd></div></dl><p>Verbrauchsauswertungen und vollständige Monatsberichte sind noch in Entwicklung.</p></section>}
-      {tab === "branches" && <section className="branch-section"><h2>Standorte</h2><p className="form-footnote">Ort und Fläche können korrigiert werden. Standortnamen und IDs bleiben geschützt.</p>{workspace.branches.length === 0 ? <p className="admin-empty-state">Noch kein Standort angelegt.</p> : <div className="branch-list">{workspace.branches.map(branch => <BranchCorrection key={branch.id} branch={branch} companyId={companyId} />)}</div>}</section>}
-            {tab === "readings" && (
-              <section className="branch-section">
-                <h2>Gespeicherte Verbrauchsmeldungen</h2>
-                <p className="form-footnote">
-                  Die neuesten maximal 100 Verbrauchsdatensätze; keine vollständige
-                  Monatsauswertung. Die lokale Monatsmeldungs-Demo ist nicht mit diesen
-                  Unternehmensdaten verbunden.
-                </p>
-                {visibleReadings.length === 0 ? (
-                  <p className="admin-empty-state">Noch keine Verbrauchsmeldungen gespeichert.</p>
-                ) : (
-                  <div className="branch-list">
-                    {visibleReadings.map((reading) => (
-                      <article className="branch-card p-4" key={reading.id}>
-                        <strong>
-                          {
-                            workspace.branches.find((branch) => branch.id === reading.branch_id)
-                              ?.name
-                          }
-                        </strong>
-                        <p>
-                          {reading.reading_type} · {formatReadingValue(reading.value)}{" "}
-                          {countedUnit(Number(reading.value), reading.unit)} ·{" "}
-                          {formatDateDe(reading.recorded_at)}
-                        </p>
-                        {reading.note && <p>{reading.note}</p>}
-                      </article>
-                    ))}
-                  </div>
-                )}
-              </section>
-            )}
-      {tab === "settings" && <CompanyCorrection workspace={workspace} />}
-      {tab === "dashboard" && (
-        <CompanyDashboard
-          key={companyId}
-          state={adminCompanyDashboardState(workspace)}
-          readingTotal={workspace.reading_total}
-          onEdit={() => setTab("branches")}
+  const view = {
+    companyId,
+    companyName: result.workspace.company.name,
+    userId: result.userId,
+    path: "/" + (search.ansicht ?? "dashboard"),
+  };
+  return (
+    <AdminCompanyContext.Provider value={view} key={view.userId + ":" + companyId}>
+      <CompanySection view={view} workspace={result.workspace} search={search} />
+    </AdminCompanyContext.Provider>
+  );
+}
+
+function CompanySection({
+  view,
+  workspace,
+  search,
+}: {
+  view: AdminCompanyView;
+  workspace: AdminCompanyWorkspace;
+  search: ComparisonSearch;
+}) {
+  const navigate = useNavigate();
+  const setup = useMemo(() => adminCompanyDashboardState(workspace), [workspace]);
+  const open = (path: string) => void navigate(adminDestination(view.companyId, path));
+
+  switch (view.path) {
+    case "/sparpotential":
+      return <SavingsView access={view} />;
+    case "/uebersichten":
+      return <ComparisonView key={JSON.stringify(search)} access={view} target={search} />;
+    case "/betriebsmittel":
+      return <InventoryView access={view} />;
+    case "/ablesungen":
+      return <CompanyReadings access={view} />;
+    case "/team":
+      return <TeamPage />;
+    case "/einstellungen":
+      return <CompanySettings access={view} />;
+    case "/kennzahlen":
+    case "/filialen":
+    case "/einrichtung":
+      // Never start customer onboarding in the administrator's session.
+      if (!setup.setupCompleted) {
+        return (
+          <AppShell>
+            <p role="status">
+              Die Unternehmensleitung hat die Einrichtung noch nicht abgeschlossen.
+            </p>
+            <Button variant="gold" onClick={() => open("/einstellungen")}>
+              Zurück zu den Einstellungen
+            </Button>
+          </AppShell>
+        );
+      }
+      return (
+        <CompanySetupWizard
+          key={view.path}
+          state={setup}
+          initialStep={view.path === "/kennzahlen" ? 3 : view.path === "/filialen" ? 2 : 1}
+          onStateChange={() => {}}
+          onCompleted={() => open("/einstellungen")}
+          onSignOut={() => open("/dashboard")}
         />
-      )}
-    </>}
-  </AppShell>;
+      );
+    case "/korrekturen":
+      return (
+        <AppShell>
+          <header className="page-heading">
+            <h1>Admin-Korrekturen</h1>
+          </header>
+          <CompanyCorrection workspace={workspace} />
+          <section className="branch-section">
+            <h2>Standorte</h2>
+            <p className="form-footnote">
+              Ort und Fläche können korrigiert werden. Standortnamen und IDs bleiben geschützt.
+            </p>
+            {workspace.branches.length === 0 ? (
+              <p className="admin-empty-state">Noch kein Standort angelegt.</p>
+            ) : (
+              <div className="branch-list">
+                {workspace.branches.map((branch) => (
+                  <BranchCorrection key={branch.id} branch={branch} companyId={view.companyId} />
+                ))}
+              </div>
+            )}
+          </section>
+        </AppShell>
+      );
+    default:
+      return (
+        <LeadershipDashboard
+          access={view}
+          companySetup={setup}
+          onEdit={(step) => open(step === 2 ? "/filialen" : "/kennzahlen")}
+        />
+      );
+  }
 }
 
 function useCorrection(companyId: string) {
@@ -112,14 +211,18 @@ function useCorrection(companyId: string) {
   async function save(action: () => Promise<void>) {
     if (saving) return;
     clearSaveNotice();
-    setSaving(true); setError("");
+    setSaving(true);
+    setError("");
     try {
       await action();
       showSaved();
       await queryClient.invalidateQueries({ queryKey: ["tnc-admin-company", companyId] });
       await queryClient.invalidateQueries({ queryKey: ["tnc-admin-companies"] });
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Nicht gespeichert."); }
-    finally { setSaving(false); }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Nicht gespeichert.");
+    } finally {
+      setSaving(false);
+    }
   }
   return { saving, error, save, clear: () => setError("") };
 }
@@ -127,7 +230,45 @@ function useCorrection(companyId: string) {
 function CompanyCorrection({ workspace }: { workspace: AdminCompanyWorkspace }) {
   const [name, setName] = useState(workspace.company.name);
   const correction = useCorrection(workspace.company.id);
-  return <section className="admin-company-overview"><h2>Einstellungen</h2><form className="admin-correction-form" onSubmit={(event: FormEvent) => { event.preventDefault(); void correction.save(() => correctCompany(workspace.company.id, name)); }}><div className="setup-field"><label htmlFor="admin-company-name">Unternehmensname</label><input id="admin-company-name" value={name} maxLength={120} disabled={correction.saving} onChange={event => { setName(event.target.value); correction.clear(); }} required /></div><Button type="submit" variant="gold" disabled={correction.saving}><Save size={17} />{correction.saving ? "Wird gespeichert …" : "Korrektur speichern"}</Button></form>{correction.error && <p role="alert" className="field-error">{correction.error}</p>}<p className="form-footnote">Konten, Login-Daten, Rollen sowie Preis- und Gebindeversionen werden hier nicht verwaltet.</p></section>;
+  return (
+    <section className="admin-company-overview">
+      <h2>Einstellungen</h2>
+      <form
+        className="admin-correction-form"
+        onSubmit={(event: FormEvent) => {
+          event.preventDefault();
+          void correction.save(() => correctCompany(workspace.company.id, name));
+        }}
+      >
+        <div className="setup-field">
+          <label htmlFor="admin-company-name">Unternehmensname</label>
+          <input
+            id="admin-company-name"
+            value={name}
+            maxLength={120}
+            disabled={correction.saving}
+            onChange={(event) => {
+              setName(event.target.value);
+              correction.clear();
+            }}
+            required
+          />
+        </div>
+        <Button type="submit" variant="gold" disabled={correction.saving}>
+          <Save size={17} />
+          {correction.saving ? "Wird gespeichert …" : "Korrektur speichern"}
+        </Button>
+      </form>
+      {correction.error && (
+        <p role="alert" className="field-error">
+          {correction.error}
+        </p>
+      )}
+      <p className="form-footnote">
+        Konten, Login-Daten, Rollen sowie Preis- und Gebindeversionen werden hier nicht verwaltet.
+      </p>
+    </section>
+  );
 }
 
 function BranchCorrection({ branch, companyId }: { branch: AdminBranch; companyId: string }) {
