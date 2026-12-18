@@ -1,7 +1,5 @@
-import { createWorker, OEM, PSM } from "tesseract.js";
-import workerPath from "tesseract.js/dist/worker.min.js?url";
-import corePath from "tesseract.js-core/tesseract-core-lstm.wasm.js?url";
-import model from "@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz?url";
+import { PSM } from "tesseract.js";
+import { createLocalOcrWorker } from "./local-ocr-worker";
 import {
   extraDigitPass,
   findRollers,
@@ -32,16 +30,7 @@ async function photoPixels(file: File) {
 // to an AI gateway or to the application from which the capture UI was adapted.
 export async function scanMeter(file: File, signal: AbortSignal, type: "strom" | "wasser") {
   signal.throwIfAborted();
-  const worker = await createWorker("eng", OEM.LSTM_ONLY, {
-    langPath: new URL(".", new URL(model, window.location.href)).href,
-    workerPath,
-    corePath,
-    workerBlobURL: false,
-    cacheMethod: "none",
-    errorHandler: () => {
-      /* Display a manual-entry hint in the form. */
-    },
-  });
+  const worker = await createLocalOcrWorker();
   const terminate = () => void worker.terminate();
   try {
     signal.throwIfAborted();

@@ -494,3 +494,9 @@
 .tariff-results { border: 1px solid var(--border); border-radius: 12px; background: var(--gold-light); padding: 1rem; }
 .tariff-results dt { font-weight: 600; }
 .tariff-results dd { font: 700 1.35rem var(--font-heading); font-variant-numeric: tabular-nums; }
+
+.tariff-screenshot { display: grid; justify-items: start; gap: .45rem; }
+.tariff-screenshot > [role="status"]:empty { display: none; }
+.tariff-preview { width: 100%; padding: 1rem; border: 1px solid var(--border); border-radius: 12px; background: var(--card); }
+.tariff-preview dl { display: flex; flex-wrap: wrap; gap: .7rem 2rem; margin-block: .7rem; }
+.tariff-preview dd { font-weight: 700; }
