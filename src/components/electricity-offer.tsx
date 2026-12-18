@@ -1,3 +1,10 @@
+import { TariffDistrictField, type SaveDistrict } from "./tariff-district-field";
+import {
+  districtOptions,
+  sameDistrict,
+  type TariffDistrict,
+  type TariffDistricts,
+} from "@/lib/verivox-district";
 import { OfferScreenshotImport } from "./offer-screenshot-import";
 import { useMemo, useState } from "react";
 import { resolvedPostalCode } from "@/lib/postal-codes";
@@ -20,12 +27,17 @@ import { priceNumber, sitePrice, type UtilityPrices } from "@/lib/utility-prices
 import partner from "@/lib/verivox-partner.json";
 import { euro, num } from "./savings-ui";
 
-type VerivoxProps = typeof partner & { postalCode?: string; annualKWh?: number | null };
+type VerivoxProps = typeof partner & {
+  postalCode?: string;
+  annualKWh?: number | null;
+  district?: TariffDistrict | undefined;
+};
 export function VerivoxComparison({
   partnerLink,
   iframeSrc,
   postalCode = "",
   annualKWh,
+  district,
 }: VerivoxProps) {
   const [open, setOpen] = useState(false);
   const usage = Math.round(annualKWh ?? 0);
@@ -37,13 +49,17 @@ export function VerivoxComparison({
     profile: "G0",
     product: "electricity",
   });
+  const place = district?.postalCode === postalCode ? district : undefined;
+  if (place) parameters.set("plocation", place.id);
+  const needsPlace = districtOptions(postalCode).length > 0 && !place;
   const href =
     partnerLink ||
-    (hasPostalCode && hasUsage
+    (hasPostalCode && hasUsage && !needsPlace
       ? "https://www.verivox.de/stromvergleich/vergleich/#/?" + parameters
       : undefined);
   const missing = [
     !hasPostalCode && "eine fünfstellige PLZ",
+    needsPlace && "den Ortsteil",
     !hasUsage && "einen positiven Jahresverbrauch in kWh",
   ]
     .filter(Boolean)
@@ -54,8 +70,8 @@ export function VerivoxComparison({
       {!partnerLink && (
         <small>
           {href
-            ? `Verivox öffnet den Vergleich für PLZ ${postalCode} mit ${num(usage, 0)} kWh/Jahr.`
-            : `Bitte oben ${missing} eintragen.`}
+            ? `Verivox öffnet den Vergleich für ${[postalCode, place?.name].filter(Boolean).join(" ")} mit ${num(usage, 0)} kWh/Jahr.`
+            : `Bitte oben ${missing} angeben.`}
         </small>
       )}
       <div className="tariff-actions">
@@ -103,15 +119,28 @@ function BranchOffers({
   postalCode,
   formOpen,
   toggleForm,
+  savedDistrict,
+  saveDistrict,
 }: {
   kWh: number | undefined;
   oldRate: string;
   postalCode: string;
   formOpen: boolean;
   toggleForm: () => void;
+  savedDistrict: TariffDistrict | undefined;
+  saveDistrict: SaveDistrict | undefined;
 }) {
   const [enteredPostalCode, setEnteredPostalCode] = useState<string>();
-  const comparisonPostalCode = enteredPostalCode ?? postalCode;
+  const saved = savedDistrict?.sitePostalCode === postalCode ? savedDistrict : undefined;
+  const comparisonPostalCode = enteredPostalCode ?? saved?.postalCode ?? postalCode;
+  const [choice, setChoice] = useState<{
+    value: TariffDistrict;
+    previous: TariffDistrict | undefined;
+  }>();
+  const pending = choice && sameDistrict(choice.previous, savedDistrict) ? choice.value : undefined;
+  const district = [pending, saved].find(
+    (d) => d && d.postalCode === comparisonPostalCode && d.sitePostalCode === postalCode,
+  );
   const [draft, setDraft] = useState<Partial<OfferInputs>>({});
   const data = {
     usage: kWh?.toString() ?? "",
@@ -152,6 +181,15 @@ function BranchOffers({
           />
         </label>
         {field("usage", "Jahresverbrauch (kWh)")}
+        <TariffDistrictField
+          key={comparisonPostalCode}
+          postalCode={comparisonPostalCode}
+          sitePostalCode={postalCode}
+          selected={district}
+          saved={savedDistrict}
+          choose={(value) => setChoice({ value, previous: savedDistrict })}
+          save={saveDistrict}
+        />
       </div>
       {draft.usage !== undefined && kWh !== undefined && (
         <button
@@ -164,6 +202,7 @@ function BranchOffers({
       )}
       <VerivoxComparison
         {...partner}
+        district={district}
         postalCode={comparisonPostalCode}
         annualKWh={offerNumber("usage", data.usage)}
       />
@@ -230,6 +269,8 @@ export function ElectricityOffer({
   prices,
   today,
   currentReadings,
+  districts,
+  onSaveDistrict,
 }: {
   company: string;
   user: string;
@@ -237,6 +278,10 @@ export function ElectricityOffer({
   prices: UtilityPrices | undefined;
   today: string;
   currentReadings: Sample[] | undefined;
+  districts?: TariffDistricts | undefined;
+  onSaveDistrict?:
+    | ((site: string, district: TariffDistrict, expected?: TariffDistrict) => Promise<void>)
+    | undefined;
 }) {
   const [selected, setSelected] = useState("");
   const branch = sites.find((site) => site.id === selected) ?? sites[0];
@@ -295,6 +340,12 @@ export function ElectricityOffer({
         </div>
         <BranchOffers
           key={branch.id}
+          savedDistrict={districts?.[branch.id]}
+          saveDistrict={
+            onSaveDistrict
+              ? (district, expected) => onSaveDistrict(branch.id, district, expected)
+              : undefined
+          }
           kWh={annual?.kWh}
           oldRate={oldRate}
           postalCode={resolvedPostalCode(branch.city ?? "", branch.postalCode)}

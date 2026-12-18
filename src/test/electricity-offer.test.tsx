@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { annualElectricity, compareElectricityOffer } from "@/lib/electricity-offer";
 import { ElectricityOffer, VerivoxComparison } from "@/components/electricity-offer";
@@ -138,7 +138,12 @@ it("lässt fehlende Angaben ergänzen und übernimmt keine Vergleichsdaten der v
   expect(screen.getByLabelText("Jahresverbrauch (kWh)")).toHaveValue("");
   unavailable();
   fireEvent.change(screen.getByLabelText("Jahresverbrauch (kWh)"), { target: { value: "12.345" } });
-  expect(link().getAttribute("href")).toContain("plz=06502&usage=12345&profile=G0");
+  unavailable();
+  fireEvent.keyDown(screen.getByRole("combobox", { name: "Ort / Ortsteil" }), { key: "Enter" });
+  fireEvent.click(screen.getByRole("option", { name: "Thale / Allrode" }));
+  expect(link().getAttribute("href")).toContain(
+    "plz=06502&usage=12345&profile=G0&product=electricity&plocation=82144",
+  );
 });
 
 it("füllt bei nachgeladenen Ablesungen PLZ und Verbrauch sichtbar vor dem Öffnen aus", () => {
@@ -148,6 +153,9 @@ it("füllt bei nachgeladenen Ablesungen PLZ und Verbrauch sichtbar vor dem Öffn
     today,
     prices: undefined,
     sites: [{ id: site, city: "Thale", name: "Innenstadt" }],
+    districts: {
+      [site]: { sitePostalCode: "06502", postalCode: "06502", name: "Thale", id: "63415" },
+    },
   };
   const page = render(<ElectricityOffer {...props} currentReadings={undefined} />);
   expect(screen.getByLabelText("PLZ für den Vergleich")).toHaveValue("06502");
@@ -159,11 +167,66 @@ it("füllt bei nachgeladenen Ablesungen PLZ und Verbrauch sichtbar vor dem Öffn
   const link = () => screen.getByRole("link", { name: /Verivox öffnen/ });
   expect(link()).toHaveAttribute(
     "href",
-    "https://www.verivox.de/stromvergleich/vergleich/#/?plz=06502&usage=3650&profile=G0&product=electricity",
+    "https://www.verivox.de/stromvergleich/vergleich/#/?plz=06502&usage=3650&profile=G0&product=electricity&plocation=63415",
   );
   fireEvent.change(usage, { target: { value: "0" } });
   expect(screen.queryByRole("link", { name: /Verivox öffnen/ })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Verbrauch aus Ablesungen übernehmen" }));
   expect(usage).toHaveValue("3650");
   expect(link().getAttribute("href")).toContain("plz=06502&usage=3650");
+});
+
+it("speichert die Auswahl für die richtige Filiale und verwirft die Kennung bei einer anderen PLZ", async () => {
+  const save = vi.fn().mockResolvedValue(undefined);
+  const props = {
+    company: "c",
+    user: "u",
+    today,
+    prices: undefined,
+    sites: [{ id: site, name: "Nord", city: "Thale" }],
+    currentReadings: [first, last],
+  };
+  render(<ElectricityOffer {...props} onSaveDistrict={save} />);
+  fireEvent.keyDown(screen.getByRole("combobox", { name: "Ort / Ortsteil" }), { key: "Enter" });
+  fireEvent.click(screen.getByRole("option", { name: "Thale / Warnstedt" }));
+  fireEvent.click(screen.getByRole("button", { name: "Ortsteil speichern" }));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith(
+      site,
+      { postalCode: "06502", sitePostalCode: "06502", id: "63416", name: "Thale / Warnstedt" },
+      undefined,
+    ),
+  );
+  expect(await screen.findByText("Ortsteil für diesen Standort gespeichert.")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("PLZ für den Vergleich"), { target: { value: "10115" } });
+  expect(screen.getByRole("link", { name: /Verivox öffnen/ }).getAttribute("href")).not.toContain(
+    "plocation",
+  );
+});
+
+it("verknüpft einen persönlichen Ergebnislink außerhalb der hinterlegten Ortsliste", () => {
+  render(
+    <ElectricityOffer
+      company="c"
+      user="u"
+      today={today}
+      prices={undefined}
+      sites={[{ id: site, name: "Mitte", postalCode: "69115" }]}
+      currentReadings={[first, last]}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Ortsteil hinterlegen" }));
+  fireEvent.change(screen.getByLabelText("Ortsteil für diesen Standort"), {
+    target: { value: "Heidelberg / Bergheim" },
+  });
+  fireEvent.change(screen.getByLabelText("Verivox-Ergebnislink"), {
+    target: {
+      value:
+        "https://www.verivox.de/stromvergleich/vergleich/#/?plz=69115&plocation=22127&usage=21357&profile=G0&product=electricity",
+    },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Ortsteil übernehmen" }));
+  expect(screen.getByRole("link", { name: /Verivox öffnen/ }).getAttribute("href")).toContain(
+    "plz=69115&usage=3650&profile=G0&product=electricity&plocation=22127",
+  );
 });

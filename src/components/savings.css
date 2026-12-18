@@ -485,7 +485,10 @@
 .tariff-form p { margin: 0; }
 .tariff-form > .sp-hint-link { justify-self: start; }
 .tariff-columns, .tariff-results { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
-.tariff-comparison-inputs { max-width: 46rem; }
+.tariff-comparison-inputs { max-width: 64rem; align-items: start; }
+.tariff-district { display: grid; gap: .45rem; min-width: 0; }
+.tariff-district button { justify-self: start; }
+.tariff-district .branch-select-trigger { width: 100%; }
 .tariff-columns fieldset { display: grid; align-content: start; gap: .8rem; min-width: 0; border: 1px solid var(--border); border-radius: 12px; padding: .8rem 1rem 1rem; }
 .tariff-columns legend { padding-inline: .35rem; font: 700 1.05rem var(--font-heading); }
 .tariff-field { display: grid; gap: .35rem; }

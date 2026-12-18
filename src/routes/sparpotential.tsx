@@ -1,3 +1,4 @@
+import { saveTariffDistrict } from "@/lib/tariff-district-data";
 import { ElectricityOffer } from "@/components/electricity-offer";
 import { PeriodDropdowns } from "@/components/period-dropdowns";
 import { MaterialSavings } from "@/components/material-savings";
@@ -9,7 +10,7 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { flushSync } from "react-dom";
 import { useMemo, useState } from "react";
-import type { CompanyScope } from "@/components/admin-company-view";
+import { useAdminCompanyView, type CompanyScope } from "@/components/admin-company-view";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { checkAccountAccess } from "@/lib/account-auth";
@@ -48,6 +49,7 @@ function SavingsPage() {
 
 export function SavingsView({ access }: { access: CompanyScope }) {
   const { userId, companyId, companyName } = access;
+  const admin = useAdminCompanyView();
   useReadingRefresh(userId, companyId);
   const today = useBerlinDay();
   const current = today.slice(0, 7);
@@ -288,6 +290,16 @@ export function SavingsView({ access }: { access: CompanyScope }) {
             prices={data.prices}
             today={today}
             currentReadings={currentElectricity}
+            districts={data.tariffDistricts}
+            onSaveDistrict={
+              admin ? undefined : async (site, district, expected) => {
+                try {
+                  await saveTariffDistrict(companyId, site, district, expected);
+                } finally {
+                  await settings.refetch();
+                }
+              }
+            }
           />
         )}
         {/* Keep drafts mounted while the next Berlin month's settings load. */}
