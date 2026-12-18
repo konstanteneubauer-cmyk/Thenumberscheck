@@ -31,7 +31,7 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-function renderSettings(admin = false) {
+function renderSettings(admin: "owner" | "deputy" | null = null) {
   const state = resolveInitialCompanySetup({ id: "c", name: "Test" }, null, [], []);
   state.industry = "Restaurant / Gastronomie";
   state.setupCompleted = true;
@@ -47,7 +47,15 @@ function renderSettings(admin = false) {
   render(
     <AdminCompanyContext.Provider
       value={
-        admin ? { userId: "a", companyId: "c", companyName: "Test", path: "/kennzahlen" } : null
+        admin
+          ? {
+              userId: "a",
+              companyId: "c",
+              companyName: "Test",
+              path: "/kennzahlen",
+              ...(admin === "owner" && { canReadJobs: true }),
+            }
+          : null
       }
     >
       <QueryClientProvider client={new QueryClient()}>
@@ -71,10 +79,47 @@ function enter(label: RegExp, value: string) {
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 }
 
-it("keeps the confidential rate editor out of the admin preview", () => {
-  renderSettings(true);
+it("keeps confidential rates out of admin views without an owner grant", () => {
+  renderSettings("deputy");
   expect(screen.queryByRole("button", { name: "Personalkosten" })).toBeNull();
   expect(useJobs).not.toHaveBeenCalled();
+});
+
+it("points the owner to individual rates when no company default exists", () => {
+  renderSettings("owner");
+  expect(useJobs).not.toHaveBeenCalled();
+  click("Personalkosten");
+  expect(screen.getByText("Kein Unternehmensstandard hinterlegt.")).toBeVisible();
+  expect(screen.getByText("Individuelle Stundensätze im Team ansehen")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Personalkosten speichern" })).toBeNull();
+  expect(screen.queryByLabelText(/Personalkosten je Einsatzstunde/)).toBeNull();
+});
+
+it("shows the rate and its calculation to the owner without any editor", () => {
+  renderSettings("owner");
+  const config = {
+    mode: "gross",
+    monthly: 3500,
+    surcharge: 25,
+    weekly: 40,
+    daysPerWeek: 5,
+    vacation: 30,
+    holidays: 10,
+    sick: 15,
+    otherHours: 100,
+  };
+  useJobs.mockReturnValue({ data: { companyId: "c", config, configVersion: 4 }, save });
+  click("Personalkosten");
+  expect(screen.getByText("Aus dem Bruttogehalt berechnet")).toBeVisible();
+  expect(screen.getByText("1.540 h")).toBeVisible();
+  expect(screen.getByText("34,09 €")).toBeVisible();
+  expect(screen.getByText("Arbeitgebernebenkosten (%)")).toBeVisible();
+  expect(screen.queryByLabelText(/Monatliches Bruttogehalt/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Personalkosten speichern" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Alle Änderungen speichern" })).toBeDisabled();
+  click("Personalkosten");
+  expect(screen.queryByText("34,09 €")).toBeNull();
+  expect(save).not.toHaveBeenCalled();
 });
 
 it("loads on demand, validates a positive manual rate and saves independently of utility prices", async () => {

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   Calculator,
   Check,
@@ -139,18 +139,8 @@ function Comparison({ plan, actual }: { plan: Estimate; actual: Estimate }) {
   );
 }
 
-type Props = {
-  job: Job;
-  today: string;
-  onEdit: (mode: "plan" | "actual") => void;
-  onCancel: () => Promise<void>;
-  saving: boolean;
-};
-export function JobDetails({ job, today, onEdit, onCancel, saving }: Props) {
+export function JobDetails({ job, children }: { job: Job; children?: ReactNode }) {
   const [planned, setPlanned] = useState(false);
-  const [confirm, setConfirm] = useState(false);
-  const [error, setError] = useState("");
-  const closed = job.date.slice(0, 7) < today.slice(0, 7);
   const estimate = planned || !job.actual ? job.plan : job.actual;
   return (
     <div className="jobs-details" id={"job-" + job.id}>
@@ -170,6 +160,24 @@ export function JobDetails({ job, today, onEdit, onCancel, saving }: Props) {
       )}
       <Breakdown value={estimate} />
       {job.actual && <Comparison plan={job.plan} actual={job.actual} />}
+      {children}
+    </div>
+  );
+}
+
+type ActionProps = {
+  job: Job;
+  today: string;
+  onEdit: (mode: "plan" | "actual") => void;
+  onCancel: () => Promise<void>;
+  saving: boolean;
+};
+export function JobActions({ job, today, onEdit, onCancel, saving }: ActionProps) {
+  const [confirm, setConfirm] = useState(false);
+  const [error, setError] = useState("");
+  const closed = job.date.slice(0, 7) < today.slice(0, 7);
+  return (
+    <>
       {error && (
         <p role="alert" className="field-error">
           {error}
@@ -230,6 +238,6 @@ export function JobDetails({ job, today, onEdit, onCancel, saving }: Props) {
           </>
         )}
       </div>
-    </div>
+    </>
   );
 }

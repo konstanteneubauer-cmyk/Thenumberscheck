@@ -2,13 +2,14 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { StaffSection } from "@/components/jobs/staff";
+import { AdminCompanyContext, type AdminCompanyView } from "@/components/admin-company-view";
 import type { JobData } from "@/lib/jobs";
 
 const useJobs = vi.hoisted(() => vi.fn());
 const save = vi.fn();
 vi.mock("@/hooks/use-jobs", () => ({ useJobs }));
-vi.mock("@/components/admin-company-view", () => ({
-  CompanyLink: ({ children }: { children: ReactNode }) => children,
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ children }: { children: ReactNode }) => children,
 }));
 
 const reader = {
@@ -45,17 +46,52 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-function open() {
+const owner = {
+  userId: "owner",
+  companyId: "company",
+  companyName: "Test",
+  path: "/team",
+  canReadJobs: true,
+};
+
+function renderStaff(view: AdminCompanyView | null) {
   render(
-    <StaffSection
-      companyId="company"
-      readers={[reader, { ...reader, user_id: "old", active: false, alias: "Old.Name" }]}
-    />,
+    <AdminCompanyContext.Provider value={view}>
+      <StaffSection
+        companyId="company"
+        readers={[reader, { ...reader, user_id: "old", active: false, alias: "Old.Name" }]}
+      />
+    </AdminCompanyContext.Provider>,
   );
   expect(useJobs).not.toHaveBeenCalled();
+}
+
+function open(view: AdminCompanyView | null = null) {
+  renderStaff(view);
   fireEvent.click(screen.getByRole("button", { name: /Mitarbeiter und Stundensätze/ }));
   expect(useJobs).toHaveBeenCalledWith("company");
 }
+
+it.each([
+  { ...owner, canReadJobs: false },
+  { ...owner, companyId: "other" },
+])("hides staff and never fetches rates outside the authorized owner scope", (view) => {
+  renderStaff(view);
+  expect(screen.queryByRole("button", { name: /Mitarbeiter und Stundensätze/ })).toBeNull();
+});
+
+it("shows individual and default rates to the owner without any staff actions", () => {
+  const second = { ...employee, name: "Mia Berg", id: "staff2", rate: null };
+  useJobs.mockReturnValue({ data: { ...data, employees: [employee, second], rate: 30 }, save });
+  open(owner);
+  expect(screen.getByText("Anna Wolf")).toBeVisible();
+  expect(screen.getByText("41,00 € / h")).toBeVisible();
+  expect(screen.getByText("30,00 € / h")).toBeVisible();
+  expect(screen.getByText("Unter Kennzahlen ansehen")).toBeVisible();
+  expect(screen.queryByRole("button", { name: /hinzufügen|bearbeiten/i })).toBeNull();
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(save).not.toHaveBeenCalled();
+});
 
 it("allows staff without credentials and shows a missing company rate instead of zero", async () => {
   open();

@@ -14,13 +14,14 @@ import {
   TriangleAlert,
   Wallet,
 } from "lucide-react";
+import { useAdminCompanyView, type CompanyScope } from "@/components/admin-company-view";
 import { AppShell } from "@/components/app-shell";
 import { BranchSelect } from "@/components/branch-select";
 import { SignOutButton } from "@/components/sign-out-button";
 import { CompanySignature } from "@/components/company-signature";
 import { Button } from "@/components/ui/button";
 import { JobEditor } from "@/components/jobs/job-editor";
-import { JobDetails } from "@/components/jobs/job-details";
+import { JobActions, JobDetails } from "@/components/jobs/job-details";
 import { checkAccountAccess } from "@/lib/account-auth";
 import { useBerlinDay } from "@/hooks/use-history-month";
 import { firstHistoryMonth } from "@/lib/history-window";
@@ -46,6 +47,10 @@ export const Route = createFileRoute("/einsaetze")({
 
 function JobsPage() {
   const { access } = Route.useRouteContext();
+  return <JobsView access={access} />;
+}
+
+export function JobsView({ access }: { access: CompanyScope }) {
   return (
     <AppShell>
       <header className="dashboard-header jobs-header">
@@ -78,6 +83,7 @@ const currency = new Intl.NumberFormat("de-DE", {
 });
 
 export function JobsOverview({ companyId }: { companyId: string }) {
+  const readOnly = !!useAdminCompanyView();
   const today = useBerlinDay();
   const floor = firstHistoryMonth(today.slice(0, 7));
   const [date, setDate] = useState(today);
@@ -144,7 +150,7 @@ export function JobsOverview({ companyId }: { companyId: string }) {
         </Button>
       </div>
     );
-  if (editor && data)
+  if (!readOnly && editor && data)
     return (
       <JobEditor
         data={data}
@@ -209,20 +215,22 @@ export function JobsOverview({ companyId }: { companyId: string }) {
           emptyOption="Alle Einsatzorte"
           ariaLabel="Einsatzort filtern"
         />
-        <Button
-          variant="gold"
-          disabled={!data || !ready || locked || saving}
-          onClick={() => edit(null, "plan")}
-        >
-          <Plus />
-          Einsatz planen
-        </Button>
+        {!readOnly && (
+          <Button
+            variant="gold"
+            disabled={!data || !ready || locked || saving}
+            onClick={() => edit(null, "plan")}
+          >
+            <Plus />
+            Einsatz planen
+          </Button>
+        )}
       </div>
       {!data ? (
         <p role="status">Einsätze werden geladen …</p>
       ) : (
         <>
-          {(!hasStaff || !ready) && !locked && (
+          {!readOnly && (!hasStaff || !ready) && !locked && (
             <div className="jobs-onboarding">
               <House aria-hidden="true" size={28} />
               <div>
@@ -415,18 +423,21 @@ export function JobsOverview({ companyId }: { companyId: string }) {
                         </span>
                       </button>
                       {expanded && (
-                        <JobDetails
-                          key={job.version}
-                          job={job}
-                          today={today}
-                          onEdit={(mode) => edit(job, mode)}
-                          saving={saving}
-                          onCancel={async () => {
-                            await save({ kind: "cancel", id: job.id, version: job.version });
-                            setOpen("");
-                            showSaved();
-                          }}
-                        />
+                        <JobDetails key={job.version} job={job}>
+                          {!readOnly && (
+                            <JobActions
+                              job={job}
+                              today={today}
+                              onEdit={(mode) => edit(job, mode)}
+                              saving={saving}
+                              onCancel={async () => {
+                                await save({ kind: "cancel", id: job.id, version: job.version });
+                                setOpen("");
+                                showSaved();
+                              }}
+                            />
+                          )}
+                        </JobDetails>
                       )}
                     </article>
                   );

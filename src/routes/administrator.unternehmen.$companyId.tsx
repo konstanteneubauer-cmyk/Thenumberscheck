@@ -14,6 +14,7 @@ import {
 } from "@/components/admin-company-view";
 import { CompanySetupWizard } from "@/components/company-setup-wizard";
 import { Button } from "@/components/ui/button";
+import { fetchAdminRole } from "@/lib/admin-auth";
 import {
   adminCompanyDashboardState,
   correctBranch,
@@ -30,6 +31,7 @@ import { ComparisonView } from "./uebersichten";
 import { InventoryView } from "./betriebsmittel";
 import { CompanyReadings } from "./ablesungen";
 import { TeamPage } from "./team";
+import { JobsView } from "./einsaetze";
 import { CompanySettings } from "./einstellungen";
 
 export const Route = createFileRoute("/administrator/unternehmen/$companyId")({
@@ -72,8 +74,11 @@ export function CompanyWorkspace({
       // caller again and verifies the selected company before rendering.
       const { data, error } = await supabase.auth.getUser();
       if (error || !data.user) throw new Error("Bitte erneut anmelden.");
-      const workspace = await loadAdminCompany(companyId);
-      return { userId: data.user.id, workspace };
+      const [workspace, role] = await Promise.all([
+        loadAdminCompany(companyId),
+        fetchAdminRole().catch(() => null),
+      ]);
+      return { userId: data.user.id, workspace, canReadJobs: role === "owner" };
     },
     retry: false,
     gcTime: 0,
@@ -109,6 +114,7 @@ export function CompanyWorkspace({
     companyId,
     companyName: result.workspace.company.name,
     userId: result.userId,
+    canReadJobs: result.canReadJobs,
     path: "/" + (search.ansicht ?? "dashboard"),
   };
   return (
@@ -143,6 +149,14 @@ function CompanySection({
       return <CompanyReadings access={view} />;
     case "/team":
       return <TeamPage />;
+    case "/einsaetze":
+      return view.canReadJobs ? (
+        <JobsView access={view} />
+      ) : (
+        <AppShell>
+          <p role="alert">Keine Berechtigung für Einsätze und Personalkosten.</p>
+        </AppShell>
+      );
     case "/einstellungen":
       return <CompanySettings access={view} />;
     case "/kennzahlen":

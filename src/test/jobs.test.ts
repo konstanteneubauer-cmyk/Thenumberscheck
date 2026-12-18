@@ -102,5 +102,5 @@ it("checks response ownership and verifies the calculated company rate", async (
     fetchJobs("x", null, null, {
       rpc: async () => ({ data: null, error: { code: "42501", message: "denied" } }),
     }),
-  ).rejects.toThrow("Unternehmensleitung");
+  ).rejects.toThrow("Keine Berechtigung");
 });
