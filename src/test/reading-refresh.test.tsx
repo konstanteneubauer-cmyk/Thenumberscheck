@@ -239,3 +239,56 @@ it("keeps all admin tabs in sync with one scoped subscription, including the ini
   expect(loadWorkspace).toHaveBeenCalledTimes(4);
   expect(relay.httpSend).not.toHaveBeenCalled();
 });
+
+it("catches up after a hidden admin tab resumes and drops queued signals from the previous company", async () => {
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  const loadFirst = vi.fn(async () => "first");
+  const loadNext = vi.fn(async () => "next");
+  function Page({ id }: { id: string }) {
+    useReadingRefresh("admin", id, true);
+    useQuery({
+      queryKey: ["tnc-admin-company", id],
+      queryFn: id === company ? loadFirst : loadNext,
+    });
+    return null;
+  }
+  function app(id: string) {
+    const view = { companyId: id, userId: "admin", companyName: "Test", path: "/team" };
+    return (
+      <QueryClientProvider client={client}>
+        <AdminCompanyContext.Provider value={view}>
+          <Page id={id} />
+        </AdminCompanyContext.Provider>
+      </QueryClientProvider>
+    );
+  }
+  try {
+    const page = render(app(company));
+    await advance(750);
+    expect(loadFirst).toHaveBeenCalledTimes(2);
+    hidden.mockReturnValue(true);
+    relay.deliver();
+    await advance(750);
+    expect(loadFirst).toHaveBeenCalledTimes(2);
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event("visibilitychange"));
+    await advance(150);
+    expect(loadFirst).toHaveBeenCalledTimes(3);
+
+    const otherRelay = transport();
+    channel.mockReturnValue(otherRelay);
+    relay.deliver();
+    page.rerender(app(elsewhere));
+    await advance(750);
+    expect(loadNext).toHaveBeenCalledTimes(2);
+    relay.deliver();
+    await advance(750);
+    expect(loadFirst).toHaveBeenCalledTimes(3);
+    expect(loadNext).toHaveBeenCalledTimes(2);
+    otherRelay.deliver();
+    await advance(150);
+    expect(loadNext).toHaveBeenCalledTimes(3);
+  } finally {
+    hidden.mockRestore();
+  }
+});
