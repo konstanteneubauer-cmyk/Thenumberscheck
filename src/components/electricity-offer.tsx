@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { resolvedPostalCode } from "@/lib/postal-codes";
 import { useQuery } from "@tanstack/react-query";
 import { Calculator, ExternalLink, Zap } from "lucide-react";
 import { BranchSelect } from "@/components/branch-select";
@@ -20,15 +21,40 @@ import { euro, num } from "./savings-ui";
 
 const publicComparison = "https://www.verivox.de/strom/gewerbestrom/";
 
-export function VerivoxComparison({ partnerLink, iframeSrc }: typeof partner) {
+type VerivoxProps = typeof partner & { postalCode?: string; annualKWh?: number | null };
+export function VerivoxComparison({
+  partnerLink,
+  iframeSrc,
+  postalCode = "",
+  annualKWh,
+}: VerivoxProps) {
   const [open, setOpen] = useState(false);
+  const usage = Math.round(annualKWh ?? 0);
+  const prefilled =
+    !partnerLink && /^\d{5}$/.test(postalCode) && usage > 0 && Number.isSafeInteger(usage);
+  const parameters = new URLSearchParams({
+    plz: postalCode,
+    usage: String(usage),
+    profile: "G0",
+    product: "electricity",
+  });
+  const href = prefilled
+    ? "https://www.verivox.de/stromvergleich/vergleich/#/?" + parameters
+    : partnerLink || publicComparison;
   return (
     <div className="tariff-partner">
       <h3>Gewerbestrom bei Verivox vergleichen</h3>
+      {!partnerLink && (
+        <small>
+          {prefilled
+            ? `Beim Öffnen werden die PLZ ${postalCode} und ${num(usage, 0)} kWh/Jahr an Verivox übergeben.`
+            : "Für einen vorausgefüllten Vergleich sind eine fünfstellige PLZ und ein positiver Jahresverbrauch erforderlich."}
+        </small>
+      )}
       <div className="tariff-actions">
         <Button variant="gold" asChild>
           <a
-            href={partnerLink || publicComparison}
+            href={href}
             rel={partnerLink ? "sponsored noopener noreferrer" : "noopener noreferrer"}
             target="_blank"
           >
@@ -58,7 +84,20 @@ export function VerivoxComparison({ partnerLink, iframeSrc }: typeof partner) {
   );
 }
 
-function OfferForm({ kWh, oldRate }: { kWh: number | undefined; oldRate: string }) {
+function BranchOffers({
+  kWh,
+  oldRate,
+  postalCode,
+  formOpen,
+  toggleForm,
+}: {
+  kWh: number | undefined;
+  oldRate: string;
+  postalCode: string;
+  formOpen: boolean;
+  toggleForm: () => void;
+}) {
+  const [enteredPostalCode, setEnteredPostalCode] = useState("");
   const [draft, setDraft] = useState<Partial<OfferInputs>>({});
   const data = {
     usage: kWh?.toString() ?? "",
@@ -86,59 +125,84 @@ function OfferForm({ kWh, oldRate }: { kWh: number | undefined; oldRate: string 
       </label>
     );
   };
+  const usageField = () => field("usage", "Jahresverbrauch (kWh)");
   return (
-    <section className="tariff-form" aria-label="Eigenes Angebot">
-      <p>
-        Übernehmen Sie die Preise aus Ihrem Vertrag und Ihrem persönlichen Angebot. Geben Sie alle
-        Beträge einheitlich netto oder brutto an.
-      </p>
-      {field("usage", "Jahresverbrauch (kWh)")}
-      {draft.usage !== undefined && kWh !== undefined && (
-        <button
-          type="button"
-          className="sp-hint-link"
-          onClick={() => setDraft(({ usage: _usage, ...rest }) => rest)}
-        >
-          Verbrauch aus Ablesungen übernehmen
-        </button>
+    <>
+      {!postalCode && (
+        <label className="tariff-field">
+          PLZ für den Vergleich
+          <Input
+            inputMode="numeric"
+            maxLength={5}
+            value={enteredPostalCode}
+            onChange={(event) => setEnteredPostalCode(event.target.value)}
+          />
+        </label>
       )}
-      <div className="tariff-columns">
-        <fieldset>
-          <legend>Bisheriger Vertrag</legend>
-          {field("oldRate", "Bisheriger Arbeitspreis (ct/kWh)")}
-          {field("oldBase", "Bisheriger Grundpreis (€/Jahr)")}
-        </fieldset>
-        <fieldset>
-          <legend>Neues Angebot</legend>
-          {field("newRate", "Neuer Arbeitspreis (ct/kWh)")}
-          {field("newBase", "Neuer Grundpreis (€/Jahr)")}
-          {field("bonus", "Zugesagter Wechselbonus (€ einmalig, optional)")}
-        </fieldset>
-      </div>
-      <div aria-live="polite">
-        {result ? (
-          <dl className="tariff-results">
-            <div>
-              <dt>{result.annual < 0 ? "Jährliche Mehrkosten" : "Jährliche Ersparnis"}</dt>
-              <dd>{euro(Math.abs(result.annual))}</dd>
-            </div>
-            <div>
-              <dt>Einmaliger Wechselbonus</dt>
-              <dd>{euro(result.bonus)}</dd>
-            </div>
-            <div>
-              <dt>{result.firstYear < 0 ? "Mehrkosten" : "Vorteil"} im ersten Jahr</dt>
-              <dd>{euro(Math.abs(result.firstYear))}</dd>
-            </div>
-          </dl>
-        ) : (
+      {kWh === undefined && usageField()}
+      <VerivoxComparison
+        {...partner}
+        postalCode={postalCode || enteredPostalCode}
+        annualKWh={offerNumber("usage", data.usage)}
+      />
+      <Button variant="gold" aria-expanded={formOpen} onClick={toggleForm}>
+        <Calculator aria-hidden="true" /> Eigenes Angebot berechnen
+      </Button>
+      <div hidden={!formOpen}>
+        <section className="tariff-form" aria-label="Eigenes Angebot">
           <p>
-            Für den Vergleich werden Jahresverbrauch, beide Arbeitspreise und beide Grundpreise
-            benötigt. Entfällt ein Grundpreis, tragen Sie 0 ein.
+            Übernehmen Sie die Preise aus Ihrem Vertrag und Ihrem persönlichen Angebot. Geben Sie
+            alle Beträge einheitlich netto oder brutto an.
           </p>
-        )}
+          {kWh !== undefined && usageField()}
+          {draft.usage !== undefined && kWh !== undefined && (
+            <button
+              type="button"
+              className="sp-hint-link"
+              onClick={() => setDraft(({ usage: _usage, ...rest }) => rest)}
+            >
+              Verbrauch aus Ablesungen übernehmen
+            </button>
+          )}
+          <div className="tariff-columns">
+            <fieldset>
+              <legend>Bisheriger Vertrag</legend>
+              {field("oldRate", "Bisheriger Arbeitspreis (ct/kWh)")}
+              {field("oldBase", "Bisheriger Grundpreis (€/Jahr)")}
+            </fieldset>
+            <fieldset>
+              <legend>Neues Angebot</legend>
+              {field("newRate", "Neuer Arbeitspreis (ct/kWh)")}
+              {field("newBase", "Neuer Grundpreis (€/Jahr)")}
+              {field("bonus", "Zugesagter Wechselbonus (€ einmalig, optional)")}
+            </fieldset>
+          </div>
+          <div aria-live="polite">
+            {result ? (
+              <dl className="tariff-results">
+                <div>
+                  <dt>{result.annual < 0 ? "Jährliche Mehrkosten" : "Jährliche Ersparnis"}</dt>
+                  <dd>{euro(Math.abs(result.annual))}</dd>
+                </div>
+                <div>
+                  <dt>Einmaliger Wechselbonus</dt>
+                  <dd>{euro(result.bonus)}</dd>
+                </div>
+                <div>
+                  <dt>{result.firstYear < 0 ? "Mehrkosten" : "Vorteil"} im ersten Jahr</dt>
+                  <dd>{euro(Math.abs(result.firstYear))}</dd>
+                </div>
+              </dl>
+            ) : (
+              <p>
+                Für den Vergleich werden Jahresverbrauch, beide Arbeitspreise und beide Grundpreise
+                benötigt. Entfällt ein Grundpreis, tragen Sie 0 ein.
+              </p>
+            )}
+          </div>
+        </section>
       </div>
-    </section>
+    </>
   );
 }
 
@@ -152,7 +216,7 @@ export function ElectricityOffer({
 }: {
   company: string;
   user: string;
-  sites: { id: string; name: string; city?: string | null }[];
+  sites: { id: string; name: string; city?: string | null; postalCode?: string }[];
   prices: UtilityPrices | undefined;
   today: string;
   currentReadings: Sample[] | undefined;
@@ -207,18 +271,19 @@ export function ElectricityOffer({
               <small>
                 {!samples && readings.isFetching
                   ? "Ablesungen werden geladen …"
-                  : "Jahresverbrauch aus der Stromrechnung im eigenen Angebot eintragen."}
+                  : "Bitte den Jahresverbrauch aus der Stromrechnung eintragen."}
               </small>
             )}
           </div>
         </div>
-        <VerivoxComparison {...partner} />
-        <Button variant="gold" aria-expanded={formOpen} onClick={() => setFormOpen(!formOpen)}>
-          <Calculator aria-hidden="true" /> Eigenes Angebot berechnen
-        </Button>
-        <div hidden={!formOpen}>
-          <OfferForm key={branch.id} kWh={annual?.kWh} oldRate={oldRate} />
-        </div>
+        <BranchOffers
+          key={branch.id}
+          kWh={annual?.kWh}
+          oldRate={oldRate}
+          postalCode={resolvedPostalCode(branch.city ?? "", branch.postalCode)}
+          formOpen={formOpen}
+          toggleForm={() => setFormOpen(!formOpen)}
+        />
       </div>
     </section>
   );
