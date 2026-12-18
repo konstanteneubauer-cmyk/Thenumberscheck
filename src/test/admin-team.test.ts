@@ -1,6 +1,6 @@
 import { createElement, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadAdminTeam } from "@/lib/team-access";
 import { TeamPage } from "@/routes/team";
@@ -74,6 +74,61 @@ describe("admin company team", () => {
     expect(rpc).toHaveBeenCalledWith("tnc_admin_team_workspace", { p_company_id: companyId });
   });
 
+  it("refreshes the team and the read-only leader alias together without losing the location filter or expanded row", async () => {
+    const client = new QueryClient();
+    const otherBranch = { ...branch, id: otherId, name: "West" };
+    const otherReader = {
+      ...reader,
+      branch_id: otherId,
+      branch_name: otherBranch.name,
+      alias: "Berta.Beispiel.Firma.Thale",
+    };
+    const current = { ...team, branches: [branch, otherBranch], readers: [reader, otherReader] };
+    rpc.mockResolvedValue({ data: current, error: null });
+    render(
+      createElement(
+        QueryClientProvider,
+        { client },
+        createElement(TeamPage),
+        createElement(AdminLeaderAlias, { companyId }),
+      ),
+    );
+    const filter = await screen.findByRole("combobox", { name: "Nach Standort filtern" });
+    HTMLElement.prototype.scrollIntoView ??= () => {};
+    fireEvent.keyDown(filter, { key: "Enter" });
+    fireEvent.click(await screen.findByRole("option", { name: "06502 Thale · Nord" }));
+    fireEvent.click(screen.getByRole("button", { name: "Alice Test" }));
+    expect(screen.getByText(reader.alias)).toBeVisible();
+    expect(screen.getByLabelText("Benutzername")).toHaveValue(team.leader_alias);
+    expect(rpc).toHaveBeenCalledTimes(1);
+
+    const updated = { ...reader, alias: "Alice.Neu.Firma.Thale" };
+    rpc.mockResolvedValue({
+      data: { ...current, readers: [updated, otherReader], leader_alias: "Leitung.Neu" },
+      error: null,
+    });
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ["tnc-admin-team", "admin", otherId] });
+    });
+    expect(rpc).toHaveBeenCalledTimes(1);
+    const refresh = () =>
+      act(async () => {
+        await client.invalidateQueries({ queryKey: ["tnc-admin-team", "admin", companyId] });
+      });
+    await refresh();
+    expect(await screen.findByText(updated.alias)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Berta Beispiel" })).toBeNull();
+    expect(screen.getByLabelText("Benutzername")).toHaveValue("Leitung.Neu");
+    expect(rpc).toHaveBeenCalledTimes(2);
+
+    rpc.mockResolvedValue({ data: null, error: { code: "42501" } });
+    await refresh();
+    expect(await screen.findByText("Team nicht verfügbar")).toBeVisible();
+    expect(screen.queryByLabelText("Benutzername")).toBeNull();
+    expect(screen.queryByText(updated.alias)).toBeNull();
+    expect(screen.queryByText(/Leitung.Neu/)).toBeNull();
+  });
+
   it.each([
     { company: { id: otherId, name: "Fremd" } },
     { branches: [{ ...branch, company_id: otherId }] },
@@ -85,7 +140,10 @@ describe("admin company team", () => {
   });
 
   it("allows inspection, keeps credentials disabled and clears the team on company change", async () => {
-    const page = render(createElement(TeamPage));
+    const client = new QueryClient();
+    const renderTeam = () =>
+      createElement(QueryClientProvider, { client }, createElement(TeamPage));
+    const page = render(renderTeam());
     const name = await screen.findByRole("button", { name: "Alice Test" });
     expect(screen.getByText(/Firma.Chef/)).toBeVisible();
     expect(screen.getByRole("combobox", { name: "Nach Standort filtern" })).toBeEnabled();
@@ -98,7 +156,7 @@ describe("admin company team", () => {
 
     view.mockReturnValue({ userId: "admin", companyId: otherId, companyName: "Andere Firma" });
     rpc.mockResolvedValue({ data: null, error: { code: "42501" } });
-    page.rerender(createElement(TeamPage));
+    page.rerender(renderTeam());
     expect(screen.queryByText(reader.alias)).toBeNull();
     expect(screen.queryByText(/Firma.Chef/)).toBeNull();
     expect(await screen.findByRole("alert")).toHaveTextContent("keine Berechtigung");

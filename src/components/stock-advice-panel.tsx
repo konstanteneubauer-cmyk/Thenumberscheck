@@ -1,3 +1,4 @@
+import { useAdminCompanyView } from "@/components/admin-company-view";
 import { Warehouse } from "lucide-react";
 import { Advice, euro } from "./savings-ui";
 import type { ComparisonMetric } from "@/lib/site-comparison";
@@ -64,11 +65,12 @@ export function StockAdvicePanel({
 }) {
   const metrics = settings.readingPlan.materials;
   const today = savingsDay(new Date());
+  const adminView = useAdminCompanyView();
   const query = useQuery({
     queryKey: ["stock-advice", companyId, today],
     queryFn: () => loadStockAdvice(companyId, today),
     enabled: metrics.length > 0,
-    refetchInterval: 60000,
+    refetchInterval: adminView ? 15_000 : 60_000,
   });
   if (!metrics.length) return null;
   const data = query.data;

@@ -352,6 +352,10 @@ it("enables an empty comparison immediately after the first reading signal", asy
     await vi.advanceTimersByTimeAsync(100);
   });
   expect(loadComparisonReadings).not.toHaveBeenCalled();
+  const nord = () => document.querySelector<HTMLDetailsElement>('details[aria-label="Nord"]')!;
+  fireEvent.click(nord().querySelector("summary")!);
+  await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+  expect(nord().open).toBe(true);
   earliest = "2026-12";
   notifyReadingChange();
   await act(async () => {
@@ -359,6 +363,8 @@ it("enables an empty comparison immediately after the first reading signal", asy
   });
   expect(loadComparisonReadings).toHaveBeenCalledTimes(1);
   expect(loadComparisonReadings.mock.calls[0]?.slice(0, 3)).toEqual(["c", "2026-12", "strom"]);
+  await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+  expect(nord().open).toBe(true);
   client.clear();
 });
 

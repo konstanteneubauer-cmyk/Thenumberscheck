@@ -85,7 +85,7 @@ export function notifyReadingChange() {
   }
 }
 
-export function listenForReadingChanges(refresh: Listener, companyId: string) {
+export function listenForReadingChanges(refresh: Listener, companyId: string, onReady?: Listener) {
   window.addEventListener(channelName, refresh);
   let local: BroadcastChannel | undefined;
   try {
@@ -113,6 +113,9 @@ export function listenForReadingChanges(refresh: Listener, companyId: string) {
           for (const listener of relay.listeners) listener();
         })
         .subscribe((status) => {
+          // A save between loading the workspace and joining the channel
+          // would otherwise be missed until the next background check.
+          if (status === "SUBSCRIBED" && !reconnecting && active) onReady?.();
           if (status === "SUBSCRIBED" && reconnecting) {
             for (const listener of relay.listeners) listener();
           }

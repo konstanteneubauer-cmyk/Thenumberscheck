@@ -1,3 +1,4 @@
+import { AdminCompanyContext } from "@/components/admin-company-view";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -180,4 +181,61 @@ it("retains a subscribed relay while a write is in flight and releases it after 
   finish();
   await advance(20);
   expect(removeChannel).toHaveBeenCalledTimes(1);
+});
+
+it("keeps all admin tabs in sync with one scoped subscription, including the initial join gap", async () => {
+  const view = { companyId: company, userId: "admin", companyName: "Test", path: "/team" };
+  const loadTeam = vi.fn(async () => "team");
+  const loadWorkspace = vi.fn(async () => "workspace");
+  function Child() {
+    useReadingRefresh("admin", company);
+    useQuery({ queryKey: ["tnc-admin-team", "admin", company], queryFn: loadTeam });
+    return null;
+  }
+  function Workspace() {
+    useReadingRefresh("admin", company, true);
+    useQuery({ queryKey: ["tnc-admin-company", company], queryFn: loadWorkspace });
+    return <Child />;
+  }
+  const watched = [
+    ["reading-sites", "admin", company],
+    ["comparison-settings", "admin", company],
+    ["comparison-readings", "admin", company],
+    ["savings-range", "admin", company],
+    ["savings-measures", company, "2026-12", "admin"],
+    ["site-readings", "admin", company],
+    ["transfer-stocks", "admin", company],
+    ["stock-advice", company],
+    ["dashboard-priorities", "admin", company],
+  ];
+  const unrelated = [
+    ["tnc-admin-company", elsewhere],
+    ["tnc-admin-team", "other", company],
+    ["tnc-admin-team", "admin", elsewhere],
+    ["savings-measures", company, "2026-12", "other"],
+    ["reading-sites", "admin", elsewhere],
+  ];
+  render(
+    <QueryClientProvider client={client}>
+      <AdminCompanyContext.Provider value={view}>
+        <Workspace />
+      </AdminCompanyContext.Provider>
+    </QueryClientProvider>,
+  );
+  await advance(700);
+  expect(loadTeam).toHaveBeenCalledTimes(2);
+  expect(loadWorkspace).toHaveBeenCalledTimes(2);
+  expect(relay.subscribe).toHaveBeenCalledTimes(1);
+  for (const key of [...watched, ...unrelated]) client.setQueryData(key, "old");
+  for (let i = 0; i < 10; i++) relay.deliver();
+  await advance(300);
+  expect(loadTeam).toHaveBeenCalledTimes(3);
+  expect(loadWorkspace).toHaveBeenCalledTimes(3);
+  for (const key of watched) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+  for (const key of unrelated) expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+  window.dispatchEvent(new Event("online"));
+  await advance(700);
+  expect(loadTeam).toHaveBeenCalledTimes(4);
+  expect(loadWorkspace).toHaveBeenCalledTimes(4);
+  expect(relay.httpSend).not.toHaveBeenCalled();
 });

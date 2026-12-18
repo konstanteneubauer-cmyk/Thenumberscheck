@@ -3,15 +3,23 @@ import { loadAdminTeam } from "@/lib/team-access";
 import { useAdminCompanyView } from "./admin-company-view";
 import { Button } from "./ui/button";
 
-export function AdminLeaderAlias({ companyId }: { companyId: string }) {
+// Keep the checked roster and its leader alias in a single company-scoped
+// query so that a refresh updates both views without duplicating requests.
+export function useAdminTeam(companyId: string) {
   const view = useAdminCompanyView();
-  const query = useQuery({
-    queryKey: ["tnc-admin-leader-alias", view?.userId, companyId],
-    queryFn: async () => (await loadAdminTeam(companyId)).leader_alias,
+  return useQuery({
+    queryKey: ["tnc-admin-team", view?.userId, companyId],
+    queryFn: () => loadAdminTeam(companyId),
     enabled: view?.companyId === companyId,
     retry: false,
     gcTime: 0,
+    refetchInterval: 15_000,
   });
+}
+
+export function AdminLeaderAlias({ companyId }: { companyId: string }) {
+  const view = useAdminCompanyView();
+  const query = useAdminTeam(companyId);
   if (!view || view.companyId !== companyId) return null;
   return (
     <section className="setup-card settings-alias-card" aria-labelledby="admin-alias-title">
@@ -38,7 +46,7 @@ export function AdminLeaderAlias({ companyId }: { companyId: string }) {
             <label htmlFor="admin-alias-input">Benutzername</label>
             <input
               id="admin-alias-input"
-              value={query.data ?? ""}
+              value={query.data.leader_alias ?? ""}
               placeholder="Nicht festgelegt"
               readOnly
             />

@@ -1,3 +1,4 @@
+import { useReadingRefresh } from "@/hooks/use-reading-refresh";
 import { clearSaveNotice, showSaved } from "@/lib/save-notice";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -77,7 +78,7 @@ export function CompanyWorkspace({
     retry: false,
     gcTime: 0,
     staleTime: 0,
-    refetchInterval: 60_000,
+    refetchInterval: 15_000,
   });
   const result = query.isError || !query.isFetchedAfterMount ? null : query.data;
   if (!result) {
@@ -126,6 +127,7 @@ function CompanySection({
   workspace: AdminCompanyWorkspace;
   search: ComparisonSearch;
 }) {
+  useReadingRefresh(view.userId, view.companyId, true);
   const navigate = useNavigate();
   const setup = useMemo(() => adminCompanyDashboardState(workspace), [workspace]);
   const open = (path: string) => void navigate(adminDestination(view.companyId, path));

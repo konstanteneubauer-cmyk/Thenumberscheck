@@ -4,7 +4,7 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ArrowRightLeft, ChartNoAxesColumnIncreasing, Package } from "lucide-react";
-import type { CompanyScope } from "@/components/admin-company-view";
+import { type CompanyScope, useAdminCompanyView } from "@/components/admin-company-view";
 import { AppShell } from "@/components/app-shell";
 import { BranchSelect } from "@/components/branch-select";
 import { CompanySignature } from "@/components/company-signature";
@@ -80,10 +80,11 @@ export function InventoryView({ access }: { access: CompanyScope }) {
     queryFn: () => loadReadingSites(access.companyId),
     refetchInterval: 15000,
   });
+  const adminView = useAdminCompanyView();
   const settings = useQuery({
     queryKey: ["comparison-settings", access.userId, access.companyId, today.slice(0, 7)],
     queryFn: (context) => loadComparisonSettings(access.companyId, access.companyName, context),
-    refetchInterval: 60000,
+    refetchInterval: adminView ? 15_000 : 60_000,
   });
   const branches = sites.data?.branches ?? [];
   const site = branches.find((b) => b.id === picked) ?? branches[0];

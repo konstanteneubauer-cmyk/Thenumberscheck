@@ -227,6 +227,9 @@ export function ComparisonView({ access, target }: { access: CompanyScope; targe
   const [region, setRegion] = useState<string | null>(null);
   const [regionMonth, setRegionMonth] = useState("");
   const [drill, setDrill] = useState<{ site: string; month: string; metric: string } | null>(null);
+  // The very first save enables the readings queries. The grid can unmount
+  // while they load, so remember expanded sites above the loading boundary.
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const scope = [access.userId, access.companyId];
   const settings = useQuery({
     queryKey: ["comparison-settings", ...scope, current],
@@ -487,6 +490,16 @@ export function ComparisonView({ access, target }: { access: CompanyScope; targe
           ) : (
             <HistoryGrid
               key={access.companyId + ":" + metric.id}
+              expanded={expanded}
+              onExpand={(key, open) => {
+                setExpanded((old) => {
+                  if (old.has(key) === open) return old;
+                  const next = new Set(old);
+                  if (open) next.add(key);
+                  else next.delete(key);
+                  return next;
+                });
+              }}
               targetSite={
                 drill?.month === year + "-" + pickedMonth && drill.metric === metric.id
                   ? drill.site
@@ -514,6 +527,8 @@ const monthFormatter = new Intl.DateTimeFormat("de-DE", { month: "long", timeZon
 const fullMonth = (month: string) => monthFormatter.format(new Date(month + "-15T12:00:00Z"));
 
 function HistoryGrid({
+  expanded,
+  onExpand,
   targetSite,
   settings,
   sites,
@@ -523,6 +538,8 @@ function HistoryGrid({
   periods,
   liveSamples,
 }: {
+  expanded: Set<string>;
+  onExpand: (key: string, open: boolean) => void;
   targetSite?: string | undefined;
   settings: Awaited<ReturnType<typeof loadComparisonSettings>>;
   sites: ComparisonSite[];
@@ -675,6 +692,8 @@ function HistoryGrid({
         return (
           <details
             id={"vergleich-" + site.id}
+            open={expanded.has(metric.id + ":" + site.id)}
+            onToggle={(event) => onExpand(metric.id + ":" + site.id, event.currentTarget.open)}
             className="site-history-card"
             key={site.id}
             aria-label={site.name}

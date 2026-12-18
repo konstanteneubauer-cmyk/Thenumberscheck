@@ -1,3 +1,4 @@
+import { useAdminCompanyView } from "@/components/admin-company-view";
 import { Tags, Truck, ShoppingCart } from "lucide-react";
 import { PurchaseEntry } from "./purchase-entry";
 import { Advice } from "./savings-ui";
@@ -36,10 +37,11 @@ export function SavingsMeasurePanel({
   const today = useBerlinDay();
   const current = today.slice(0, 7);
   const [loaded, setLoaded] = useState(false);
+  const adminView = useAdminCompanyView();
   const query = useQuery({
     queryKey: ["savings-measures", company, current, userId],
     queryFn: () => loadMeasures(company, current),
-    refetchInterval: 60_000,
+    refetchInterval: adminView ? 15_000 : 60_000,
   });
   // Do not unmount an open form on rollover, or show expired orders from
   // a previous request while waiting for the new reporting window.
