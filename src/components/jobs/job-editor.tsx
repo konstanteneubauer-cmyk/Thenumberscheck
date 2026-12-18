@@ -1,0 +1,686 @@
+import { useId, useRef, useState, type FormEvent } from "react";
+import { Link } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import {
+  Calculator,
+  House,
+  Package,
+  Plus,
+  Save,
+  Trash2,
+  TriangleAlert,
+  UsersRound,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { loadCompanySetup } from "@/lib/company-setup";
+import {
+  expenseLabels,
+  lineCost,
+  money,
+  parseNumber,
+  summarize,
+  type Estimate,
+  type Expense,
+  type Job,
+  type JobAction,
+  type JobData,
+} from "@/lib/jobs";
+import "./job-editor.css";
+
+type Props = {
+  data: JobData;
+  job: Job | null;
+  mode: "plan" | "actual";
+  date: string;
+  today: string;
+  save: (action: JobAction) => Promise<JobData>;
+  onClose: (saved?: Job) => void;
+};
+
+type Person = { id: string; name: string; role: string; rate: number | null };
+type Shift = { key: string; employeeId: string; hours: string };
+type Cost = {
+  key: string;
+  kind: Expense["kind"];
+  name: string;
+  quantity: string;
+  price: string;
+  priceHint?: string;
+};
+const amount = (n: number) => String(n).replace(".", ",");
+const emptyShift = (): Shift => ({ key: crypto.randomUUID(), employeeId: "", hours: "" });
+
+function team(data: JobData, job: Job | null) {
+  const people = new Map<string, Person>();
+  for (const employee of data.employees) {
+    if (!employee.archived)
+      people.set(employee.id, { ...employee, rate: employee.rate ?? data.rate });
+  }
+  // Existing staff, including archived people, keep the rate and name on the saved job.
+  for (const entry of [...(job?.plan.labor ?? []), ...(job?.actual?.labor ?? [])]) {
+    const { employeeId: id, name, rate } = entry;
+    people.set(id, { id, name, rate, role: people.get(id)?.role ?? "" });
+  }
+  return people;
+}
+
+function readEstimate(
+  revenue: string,
+  shifts: Shift[],
+  people: Map<string, Person>,
+  costs: Cost[],
+): Estimate | string {
+  const value = parseNumber(revenue);
+  if (value === null || value < 0 || value > 100_000_000)
+    return "Bitte geben Sie den Nettoumsatz zwischen 0 und 100.000.000 € ein.";
+  const labor: Estimate["labor"] = [];
+  for (const shift of shifts) {
+    const person = people.get(shift.employeeId);
+    if (!person) return "Bitte wählen Sie für jede Zeile einen Mitarbeiter aus.";
+    if (!person.rate) return "Bitte hinterlegen Sie für " + person.name + " einen Stundensatz.";
+    if (labor.some((row) => row.employeeId === person.id))
+      return "Bitte fassen Sie die Stunden je Mitarbeiter in einer Zeile zusammen.";
+    const hours = parseNumber(shift.hours);
+    if (hours === null || hours <= 0 || hours > 24)
+      return "Bitte geben Sie für " + person.name + " zwischen 0,01 und 24 Stunden ein.";
+    labor.push({ employeeId: person.id, name: person.name, hours, rate: person.rate });
+  }
+  const expenses: Expense[] = [];
+  for (const [index, item] of costs.entries()) {
+    const name = item.name.trim();
+    const quantity = parseNumber(item.quantity);
+    const price = parseNumber(item.price);
+    if (!name || name.length > 120)
+      return "Bitte geben Sie die Bezeichnung für Kostenposition " + (index + 1) + " ein.";
+    if (quantity === null || quantity <= 0 || quantity > 100_000)
+      return "Bitte geben Sie für „" + name + "“ eine Menge zwischen 0,01 und 100.000 ein.";
+    if (price === null || price < 0 || price > 1_000_000)
+      return "Bitte geben Sie für „" + name + "“ einen Einzelpreis zwischen 0 und 1.000.000 € ein.";
+    if (lineCost(quantity, price) > 100_000_000)
+      return "Die Kosten für „" + name + "“ dürfen 100.000.000 € nicht übersteigen.";
+    expenses.push({ kind: item.kind, name, quantity, price });
+  }
+  return { revenue: value, labor, expenses };
+}
+
+function Calculation({
+  estimate,
+  plan,
+}: {
+  estimate: Estimate | null;
+  plan?: Estimate | undefined;
+}) {
+  const total = estimate && summarize(estimate);
+  const target = plan && summarize(plan);
+  const values = [
+    ["Stunden", target && amount(target.hours), total && amount(total.hours)],
+    ["Umsatz netto", plan && money(plan.revenue), estimate && money(estimate.revenue)],
+    ["Personal", target && money(target.personnel), total && money(total.personnel)],
+    [
+      "Weitere Kosten",
+      target && money(target.cost - target.personnel),
+      total && money(total.cost - total.personnel),
+    ],
+    ["Einsatzkosten", target && money(target.cost), total && money(total.cost)],
+  ];
+  return (
+    <aside className="je-summary" aria-live="polite">
+      <h3>
+        <Calculator />
+        {plan ? "Plan-Ist-Vergleich" : "Kalkulation"}
+      </h3>
+      <dl className={plan ? "je-comparison" : undefined}>
+        {plan && (
+          <div>
+            <dt></dt>
+            <dd>Plan</dd>
+            <dd>Ist</dd>
+          </div>
+        )}
+        {values.map(([label, planned, current]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            {plan && <dd>{planned}</dd>}
+            <dd>{current ?? "–"}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="je-total">
+        <span>Deckungsbeitrag</span>
+        <strong className={total && total.contribution < 0 ? "je-red" : undefined}>
+          {total ? money(total.contribution) : "–"}
+        </strong>
+        {target && <span>Geplant {money(target.contribution)}</span>}
+        {target && total && (
+          <b>
+            Abweichung {total.contribution > target.contribution ? "+" : ""}
+            {money(total.contribution - target.contribution)}
+          </b>
+        )}
+      </div>
+      {total && total.contribution < 0 && (
+        <p className="je-warning">
+          <TriangleAlert />
+          {money(-total.contribution)} fehlen zur Kostendeckung.
+        </p>
+      )}
+      <p className="je-note">
+        {total
+          ? money(total.perHour) + " je Personalstunde vor Gemeinkosten."
+          : "Die Berechnung erscheint, sobald alle Beträge und Stunden vorliegen."}
+      </p>
+    </aside>
+  );
+}
+
+function LineTotal({ qty, price }: { qty: string; price: number | null }) {
+  const count = parseNumber(qty);
+  return (
+    <strong className="je-line-total">
+      {count && count > 0 && price !== null && price >= 0 ? money(lineCost(count, price)) : "–"}
+    </strong>
+  );
+}
+
+export function JobEditor(props: Props) {
+  return <Entry key={props.data.companyId + ":" + props.job?.id + ":" + props.mode} {...props} />;
+}
+
+function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props) {
+  const id = useId();
+  // Keep the version that the user started editing, even if a background refetch completes.
+  const [job] = useState(incoming);
+  const actual = mode === "actual";
+  const initial = (actual && job?.actual) || job?.plan;
+  const [jobId] = useState(() => job?.id ?? crypto.randomUUID());
+  const [day, setDay] = useState(job?.date ?? (date < today.slice(0, 7) + "-01" ? today : date));
+  const [site, setSite] = useState(job?.site ?? "");
+  const [task, setTask] = useState(job?.task ?? "");
+  const [revenue, setRevenue] = useState(initial ? amount(initial.revenue) : "");
+  const [shifts, setShifts] = useState<Shift[]>(
+    () =>
+      initial?.labor.map((row) => ({
+        key: row.employeeId,
+        employeeId: row.employeeId,
+        hours: amount(row.hours),
+      })) ?? [emptyShift()],
+  );
+  const [costs, setCosts] = useState<Cost[]>(
+    () =>
+      initial?.expenses.map((row) => ({
+        ...row,
+        key: crypto.randomUUID(),
+        quantity: amount(row.quantity),
+        price: amount(row.price),
+      })) ?? [],
+  );
+  const [people, setPeople] = useState(() => team(data, job));
+  const [busy, setBusy] = useState(false);
+  const saving = useRef(false);
+  const [attempted, setAttempted] = useState(false);
+  const [error, setError] = useState("");
+
+  const monthStart = today.slice(0, 7) + "-01";
+  const lockReason =
+    job && job.date < monthStart
+      ? "Der Monat ist abgeschlossen. Der Einsatz ist schreibgeschützt."
+      : actual && day > today
+        ? "Ist-Werte sind erst ab dem Einsatztag möglich."
+        : !actual && job?.actual
+          ? "Nach der Ist-Erfassung bleibt der Plan unverändert."
+          : "";
+  const disabled = busy || !!lockReason;
+
+  const materials = useQuery({
+    queryKey: ["job-materials", data.companyId],
+    enabled: !lockReason,
+    queryFn: async () => {
+      const company = await loadCompanySetup(data.companyId, "");
+      if (company.companyId !== data.companyId) throw new Error("Unbekanntes Unternehmen.");
+      return (
+        company.metrics?.items.filter(
+          (item) =>
+            item.active &&
+            item.group === "betriebsmittel" &&
+            company.metrics?.groups.betriebsmittel,
+        ) ?? []
+      );
+    },
+    retry: false,
+    gcTime: 0,
+  });
+
+  const live = team(data, job);
+  const teamChanged = shifts.some(
+    ({ employeeId }) =>
+      employeeId &&
+      (people.get(employeeId)?.rate !== live.get(employeeId)?.rate ||
+        people.get(employeeId)?.name !== live.get(employeeId)?.name),
+  );
+  const missingRate = shifts.some(({ employeeId }) => employeeId && !people.get(employeeId)?.rate);
+  const invalidDay = !/^\d{4}-\d{2}-\d{2}$/.test(day) || day < monthStart || day > "9999-12-31";
+  const estimate = readEstimate(revenue, shifts, people, costs);
+  const warning =
+    !site.trim() || !task.trim()
+      ? "Bitte geben Sie Einsatzort und Tätigkeit ein."
+      : !day
+        ? "Bitte geben Sie das Einsatzdatum ein."
+        : invalidDay
+          ? "Das Datum liegt außerhalb des offenen Zeitraums."
+          : typeof estimate === "string"
+            ? estimate
+            : "";
+
+  function updateShift(key: string, patch: Partial<Shift>) {
+    setShifts((rows) => rows.map((row) => (row.key === key ? { ...row, ...patch } : row)));
+  }
+  function updateCost(key: string, patch: Partial<Cost>) {
+    setCosts((rows) => rows.map((row) => (row.key === key ? { ...row, ...patch } : row)));
+  }
+  function addCost(materialId?: string) {
+    const item = materialId ? materials.data?.find((row) => row.id === materialId) : undefined;
+    if (materialId && !item) return;
+    const name = item ? item.name + " (" + item.unit + ")" : "";
+    const price = parseNumber(item?.tariff?.standard ?? "");
+    setCosts((rows) => [
+      ...rows,
+      {
+        key: crypto.randomUUID(),
+        kind: "material",
+        name: name.length > 120 ? (item?.name ?? "").slice(0, 120) : name,
+        price: price === null ? "" : amount(price),
+        priceHint:
+          item && price === null
+            ? item.tariff?.standard
+              ? "Der Standardpreis für „" +
+                item.name +
+                "“ hat mehr als zwei Nachkommastellen. Bitte geben Sie einen Preis in Centgenauigkeit ein."
+              : "Bitte ergänzen Sie den Einzelpreis für „" + item.name + "“."
+            : "",
+        quantity: "1",
+      },
+    ]);
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving.current || lockReason) return;
+    setAttempted(true);
+    setError("");
+    if (warning || teamChanged || typeof estimate === "string") return;
+    if ((actual && !job) || (!actual && job?.actual)) return;
+    const updated: Job =
+      actual && job
+        ? { ...job, actual: estimate }
+        : {
+            id: jobId,
+            date: day,
+            task: task.trim(),
+            site: site.trim(),
+            version: job?.version ?? 0,
+            plan: estimate,
+            actual: null,
+          };
+    saving.current = true;
+    setBusy(true);
+    try {
+      const result = await save({ kind: mode, job: updated });
+      const saved = result.jobs.find((row) => row.id === jobId);
+      if (!saved || result.companyId !== data.companyId)
+        throw new Error("Speicherung nicht bestätigt. Bitte prüfen Sie die Übersicht.");
+      onClose(saved);
+    } catch (reason) {
+      setError(
+        reason instanceof Error ? reason.message : "Einsatz konnte nicht gespeichert werden.",
+      );
+    } finally {
+      saving.current = false;
+      setBusy(false);
+    }
+  }
+
+  const title = actual
+    ? job?.actual
+      ? "Ist-Werte bearbeiten"
+      : "Ist-Werte erfassen"
+    : job
+      ? "Plan bearbeiten"
+      : "Einsatz planen";
+  return (
+    <form className="job-editor" onSubmit={submit} noValidate aria-label={title}>
+      <div className="je-title">
+        <h2>
+          <House />
+          {title}
+        </h2>
+        <Button type="button" variant="ghost" disabled={busy} onClick={() => onClose()}>
+          Abbrechen
+        </Button>
+      </div>
+      {lockReason && (
+        <p className="je-warning" role="status">
+          {lockReason}
+        </p>
+      )}
+      <fieldset disabled={disabled} className="je-content">
+        <div className="je-fields">
+          <div className="je-basics">
+            <label>
+              Einsatzort
+              <input
+                required
+                maxLength={160}
+                value={site}
+                readOnly={actual}
+                list={id + "sites"}
+                placeholder="z. B. Hotel Harzblick"
+                onChange={(event) => setSite(event.target.value)}
+              />
+            </label>
+            <label>
+              Tätigkeit
+              <input
+                required
+                maxLength={160}
+                value={task}
+                readOnly={actual}
+                list={id + "tasks"}
+                placeholder="z. B. Grundreinigung"
+                onChange={(event) => setTask(event.target.value)}
+              />
+            </label>
+            <label>
+              Datum
+              <input
+                required
+                type="date"
+                min={monthStart}
+                max={actual ? today : "9999-12-31"}
+                value={day}
+                readOnly={actual}
+                onChange={(event) => setDay(event.target.value)}
+              />
+            </label>
+            <label>
+              Umsatz netto (€)
+              <input
+                required
+                inputMode="decimal"
+                value={revenue}
+                placeholder="0,00"
+                onChange={(event) => setRevenue(event.target.value)}
+              />
+            </label>
+            <datalist id={id + "sites"}>
+              {[...new Set(data.jobs.map((row) => row.site))].map((name) => (
+                <option key={name} value={name} />
+              ))}
+            </datalist>
+            <datalist id={id + "tasks"}>
+              {[...new Set(data.jobs.map((row) => row.task))].map((name) => (
+                <option key={name} value={name} />
+              ))}
+            </datalist>
+          </div>
+          {actual && !job?.actual && (
+            <p className="je-note">
+              Die Planwerte sind vorausgefüllt. Bitte prüfen Sie die tatsächlich angefallenen
+              Stunden, Kosten und Erlöse.
+            </p>
+          )}
+          <section>
+            <h3>
+              <UsersRound />
+              Team und Arbeitszeit
+            </h3>
+            {!people.size ? (
+              <p>
+                Bitte legen Sie zuerst unter{" "}
+                <Link to="/team" target="_blank" rel="noopener noreferrer">
+                  Team
+                </Link>{" "}
+                Mitarbeiter an. Ein eigener Login ist dafür nicht nötig.
+              </p>
+            ) : (
+              shifts.map(({ key, employeeId, hours }, index) => {
+                const person = people.get(employeeId);
+                return (
+                  <div key={key} className="je-person">
+                    <div className="je-choice">
+                      <label htmlFor={key}>Mitarbeiter {index + 1}</label>
+                      <Select
+                        value={employeeId}
+                        onValueChange={(value) => updateShift(key, { employeeId: value })}
+                        disabled={disabled}
+                      >
+                        <SelectTrigger id={key} className="branch-select-trigger">
+                          <SelectValue placeholder="Mitarbeiter auswählen" />
+                        </SelectTrigger>
+                        <SelectContent className="branch-select-menu je-menu">
+                          {[...people.values()].map((item) => (
+                            <SelectItem
+                              key={item.id}
+                              value={item.id}
+                              disabled={shifts.some(
+                                (row) => row.key !== key && row.employeeId === item.id,
+                              )}
+                            >
+                              {item.name}
+                              {item.role ? " · " + item.role : ""}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <label>
+                      Stunden
+                      <input
+                        required
+                        aria-label={"Stunden " + (index + 1)}
+                        inputMode="decimal"
+                        value={hours}
+                        placeholder="0,00"
+                        onChange={(event) => updateShift(key, { hours: event.target.value })}
+                      />
+                    </label>
+                    <span className="je-rate">
+                      {person ? (person.rate ? money(person.rate) + "/h" : "Satz fehlt") : "–"}
+                    </span>
+                    <LineTotal qty={hours} price={person?.rate ?? null} />
+                    <Button
+                      variant="ghost"
+                      type="button"
+                      size="icon"
+                      aria-label={"Mitarbeiter " + (index + 1) + " entfernen"}
+                      disabled={shifts.length === 1}
+                      onClick={() => setShifts((rows) => rows.filter((row) => row.key !== key))}
+                    >
+                      <Trash2 />
+                    </Button>
+                  </div>
+                );
+              })
+            )}
+            {missingRate && (
+              <p className="je-warning">
+                Stundensatz fehlt. Bitte unter{" "}
+                <Link to="/kennzahlen" target="_blank" rel="noopener noreferrer">
+                  Kennzahlen
+                </Link>{" "}
+                oder im{" "}
+                <Link to="/team" target="_blank" rel="noopener noreferrer">
+                  Team
+                </Link>{" "}
+                ergänzen.
+              </p>
+            )}
+            {teamChanged && (
+              <p className="je-warning">
+                Teamdaten haben sich geändert. Bitte übernehmen Sie die aktuellen Werte.
+              </p>
+            )}
+            <div className="je-actions">
+              {shifts.length < Math.min(people.size, 100) && (
+                <Button
+                  variant="branch"
+                  type="button"
+                  onClick={() => setShifts((rows) => [...rows, emptyShift()])}
+                >
+                  <Plus />
+                  Mitarbeiter hinzufügen
+                </Button>
+              )}
+              {(teamChanged || live.size !== people.size) && (
+                <Button
+                  variant="branch"
+                  type="button"
+                  onClick={() => {
+                    setPeople(live);
+                    setShifts((rows) =>
+                      rows.map((row) =>
+                        live.has(row.employeeId) ? row : { ...row, employeeId: "" },
+                      ),
+                    );
+                  }}
+                >
+                  Team aktualisieren
+                </Button>
+              )}
+            </div>
+          </section>
+          <section>
+            <h3>
+              <Package />
+              Material und weitere Kosten
+            </h3>
+            {costs.map((row, index) => (
+              <div key={row.key} className="je-cost">
+                <div className="je-choice">
+                  <label htmlFor={row.key}>Kostenart</label>
+                  <Select
+                    value={row.kind}
+                    onValueChange={(value) =>
+                      updateCost(row.key, { kind: value as Expense["kind"] })
+                    }
+                    disabled={disabled}
+                  >
+                    <SelectTrigger id={row.key} className="branch-select-trigger">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="branch-select-menu je-menu">
+                      {Object.entries(expenseLabels).map(([key, label]) => (
+                        <SelectItem key={key} value={key}>
+                          {label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <label>
+                  Bezeichnung
+                  <input
+                    required
+                    maxLength={120}
+                    value={row.name}
+                    onChange={(event) => updateCost(row.key, { name: event.target.value })}
+                  />
+                </label>
+                <label>
+                  Menge
+                  <input
+                    required
+                    inputMode="decimal"
+                    value={row.quantity}
+                    onChange={(event) => updateCost(row.key, { quantity: event.target.value })}
+                  />
+                </label>
+                <label>
+                  Einzelpreis (€)
+                  <input
+                    required
+                    inputMode="decimal"
+                    value={row.price}
+                    placeholder="0,00"
+                    onChange={(event) => updateCost(row.key, { price: event.target.value })}
+                  />
+                </label>
+                <LineTotal qty={row.quantity} price={parseNumber(row.price)} />
+                <Button
+                  variant="ghost"
+                  type="button"
+                  size="icon"
+                  aria-label={"Position " + (index + 1) + " entfernen"}
+                  onClick={() => setCosts((rows) => rows.filter((item) => item.key !== row.key))}
+                >
+                  <Trash2 />
+                </Button>
+              </div>
+            ))}
+            {costs.some((row) => row.priceHint && !row.price) && (
+              <p className="je-note" role="status">
+                {costs.find((row) => row.priceHint && !row.price)?.priceHint}
+              </p>
+            )}
+            {costs.length < 200 && (
+              <div className="je-actions">
+                <Button variant="branch" type="button" onClick={() => addCost()}>
+                  <Plus />
+                  Position hinzufügen
+                </Button>
+                {!!materials.data?.length && (
+                  <Select value="" onValueChange={addCost} disabled={disabled}>
+                    <SelectTrigger
+                      className="branch-select-trigger"
+                      aria-label="Betriebsmittel übernehmen"
+                    >
+                      <SelectValue placeholder="Aus Betriebsmitteln wählen" />
+                    </SelectTrigger>
+                    <SelectContent className="branch-select-menu je-menu">
+                      {materials.data.map((item) => (
+                        <SelectItem key={item.id} value={item.id}>
+                          {item.name} · {item.unit}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              </div>
+            )}
+            {!!materials.data?.length && (
+              <p className="je-note">
+                Betriebsmittel fließen zum angezeigten Preis in die Kalkulation ein. Sie können den
+                Standardpreis anpassen. Der Lagerbestand bleibt unverändert.
+              </p>
+            )}
+          </section>
+        </div>
+        <div className="je-side">
+          <Calculation
+            estimate={typeof estimate === "string" || teamChanged ? null : estimate}
+            plan={actual ? job?.plan : undefined}
+          />
+          {(error || (attempted && warning)) && (
+            <p className="je-warning" role="alert">
+              {error || warning}
+            </p>
+          )}
+          <Button
+            type="submit"
+            variant="gold"
+            disabled={disabled || !people.size || teamChanged || missingRate}
+          >
+            <Save />
+            {busy ? "Wird gespeichert …" : actual ? "Ist-Werte speichern" : "Plan speichern"}
+          </Button>
+        </div>
+      </fieldset>
+    </form>
+  );
+}

@@ -18,6 +18,7 @@ import { Route as BetriebsmittelRouteImport } from './routes/betriebsmittel'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as EinladungenRouteImport } from './routes/einladungen'
 import { Route as EinrichtungRouteImport } from './routes/einrichtung'
+import { Route as EinsaetzeRouteImport } from './routes/einsaetze'
 import { Route as EinstellungenRouteImport } from './routes/einstellungen'
 import { Route as FilialenRouteImport } from './routes/filialen'
 import { Route as KennzahlenRouteImport } from './routes/kennzahlen'
@@ -80,6 +81,11 @@ const EinladungenRoute = EinladungenRouteImport.update({
 const EinrichtungRoute = EinrichtungRouteImport.update({
   id: '/einrichtung',
   path: '/einrichtung',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EinsaetzeRoute = EinsaetzeRouteImport.update({
+  id: '/einsaetze',
+  path: '/einsaetze',
   getParentRoute: () => rootRouteImport,
 } as any)
 const EinstellungenRoute = EinstellungenRouteImport.update({
@@ -188,6 +194,7 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof DashboardRoute
   '/einladungen': typeof EinladungenRoute
   '/einrichtung': typeof EinrichtungRoute
+  '/einsaetze': typeof EinsaetzeRoute
   '/einstellungen': typeof EinstellungenRoute
   '/filialen': typeof FilialenRoute
   '/kennzahlen': typeof KennzahlenRoute
@@ -216,6 +223,7 @@ export interface FileRoutesByTo {
   '/dashboard': typeof DashboardRoute
   '/einladungen': typeof EinladungenRoute
   '/einrichtung': typeof EinrichtungRoute
+  '/einsaetze': typeof EinsaetzeRoute
   '/einstellungen': typeof EinstellungenRoute
   '/filialen': typeof FilialenRoute
   '/kennzahlen': typeof KennzahlenRoute
@@ -245,6 +253,7 @@ export interface FileRoutesById {
   '/dashboard': typeof DashboardRoute
   '/einladungen': typeof EinladungenRoute
   '/einrichtung': typeof EinrichtungRoute
+  '/einsaetze': typeof EinsaetzeRoute
   '/einstellungen': typeof EinstellungenRoute
   '/filialen': typeof FilialenRoute
   '/kennzahlen': typeof KennzahlenRoute
@@ -276,6 +285,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/einladungen'
     | '/einrichtung'
+    | '/einsaetze'
     | '/einstellungen'
     | '/filialen'
     | '/kennzahlen'
@@ -304,6 +314,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/einladungen'
     | '/einrichtung'
+    | '/einsaetze'
     | '/einstellungen'
     | '/filialen'
     | '/kennzahlen'
@@ -332,6 +343,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/einladungen'
     | '/einrichtung'
+    | '/einsaetze'
     | '/einstellungen'
     | '/filialen'
     | '/kennzahlen'
@@ -362,6 +374,7 @@ export interface RootRouteChildren {
   DashboardRoute: typeof DashboardRoute
   EinladungenRoute: typeof EinladungenRoute
   EinrichtungRoute: typeof EinrichtungRoute
+  EinsaetzeRoute: typeof EinsaetzeRoute
   EinstellungenRoute: typeof EinstellungenRoute
   FilialenRoute: typeof FilialenRoute
   KennzahlenRoute: typeof KennzahlenRoute
@@ -439,6 +452,13 @@ declare module '@tanstack/react-router' {
       path: '/einrichtung'
       fullPath: '/einrichtung'
       preLoaderRoute: typeof EinrichtungRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/einsaetze': {
+      id: '/einsaetze'
+      path: '/einsaetze'
+      fullPath: '/einsaetze'
+      preLoaderRoute: typeof EinsaetzeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/einstellungen': {
@@ -616,6 +636,7 @@ const rootRouteChildren: RootRouteChildren = {
   DashboardRoute: DashboardRoute,
   EinladungenRoute: EinladungenRoute,
   EinrichtungRoute: EinrichtungRoute,
+  EinsaetzeRoute: EinsaetzeRoute,
   EinstellungenRoute: EinstellungenRoute,
   FilialenRoute: FilialenRoute,
   KennzahlenRoute: KennzahlenRoute,
@@ -632,13 +653,3 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { startInstance } from './start.ts'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-    config: Awaited<ReturnType<typeof startInstance.getOptions>>
-  }
-}

@@ -1,0 +1,127 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { StaffSection } from "@/components/jobs/staff";
+import type { JobData } from "@/lib/jobs";
+
+const useJobs = vi.hoisted(() => vi.fn());
+const save = vi.fn();
+vi.mock("@/hooks/use-jobs", () => ({ useJobs }));
+vi.mock("@/components/admin-company-view", () => ({
+  CompanyLink: ({ children }: { children: ReactNode }) => children,
+}));
+
+const reader = {
+  user_id: "reader",
+  active: true,
+  alias: "Mia.Berg.Firma.Harz",
+  branch_name: "West",
+  branch_id: "west",
+  must_change_password: false,
+  created_at: null,
+  revoked_at: null,
+};
+const employee = {
+  id: "staff",
+  name: "Anna Wolf",
+  role: "Reinigung",
+  readerId: null,
+  rate: 41,
+  archived: false,
+  version: 3,
+};
+const data: JobData = {
+  companyId: "company",
+  config: null,
+  configVersion: 0,
+  rate: null,
+  employees: [],
+  jobs: [],
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  useJobs.mockReturnValue({ data, save });
+});
+afterEach(cleanup);
+
+function open() {
+  render(
+    <StaffSection
+      companyId="company"
+      readers={[reader, { ...reader, user_id: "old", active: false, alias: "Old.Name" }]}
+    />,
+  );
+  expect(useJobs).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: /Mitarbeiter und Stundensätze/ }));
+  expect(useJobs).toHaveBeenCalledWith("company");
+}
+
+it("allows staff without credentials and shows a missing company rate instead of zero", async () => {
+  open();
+  fireEvent.click(screen.getByRole("button", { name: "Mitarbeiter hinzufügen" }));
+  expect(screen.getByText(/Für die Einsatzplanung fehlt/)).toBeVisible();
+  fireEvent.change(screen.getByLabelText("Name"), { target: { value: "  Anna Wolf  " } });
+  fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+  expect(save).toHaveBeenCalledWith({
+    kind: "employee",
+    employee: expect.objectContaining({
+      name: "Anna Wolf",
+      readerId: null,
+      rate: null,
+      version: 0,
+      archived: false,
+    }),
+  });
+  await waitFor(() => expect(screen.queryByLabelText("Name")).toBeNull());
+});
+
+it("imports an active reader, rejects invalid rates and preserves an explicit override", async () => {
+  open();
+  fireEvent.click(screen.getByRole("button", { name: "Mitarbeiter hinzufügen" }));
+  HTMLElement.prototype.scrollIntoView ??= () => {};
+  fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+  expect(screen.queryByText(/Old Name/)).toBeNull();
+  fireEvent.click(await screen.findByRole("option", { name: /Mia Berg/ }));
+  expect(screen.getByLabelText("Name")).toHaveValue("Mia Berg");
+  fireEvent.click(screen.getByLabelText(/Abweichenden Stundensatz/));
+  const amount = screen.getByLabelText(/Personalkosten pro Stunde/);
+  const submit = screen.getByRole("button", { name: "Speichern" });
+  for (const value of ["0", "-1", "abc", "23,001", "1000001"]) {
+    fireEvent.change(amount, { target: { value } });
+    fireEvent.click(submit);
+    expect(screen.getByRole("alert")).toBeVisible();
+    expect(save).not.toHaveBeenCalled();
+  }
+  fireEvent.change(amount, { target: { value: "38,50" } });
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.click(submit);
+  expect(save).toHaveBeenCalledWith({
+    kind: "employee",
+    employee: expect.objectContaining({ name: "Mia Berg", readerId: "reader", rate: 38.5 }),
+  });
+  await waitFor(() => expect(screen.queryByLabelText("Name")).toBeNull());
+});
+
+it("restores the standard by clearing the override and keeps the edit on failed saves", async () => {
+  useJobs.mockReturnValue({ data: { ...data, employees: [employee], rate: 30 }, save });
+  save.mockRejectedValueOnce(new Error("Konflikt"));
+  open();
+  fireEvent.click(screen.getByRole("button", { name: "Anna Wolf bearbeiten" }));
+  fireEvent.click(screen.getByLabelText(/Unternehmensstandard verwenden/));
+  fireEvent.click(screen.getByLabelText(/Archivieren/));
+  fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+  expect(save).toHaveBeenCalledWith({
+    kind: "employee",
+    employee: { ...employee, rate: null, archived: true },
+  });
+  expect(await screen.findByRole("alert")).toHaveTextContent("Konflikt");
+  expect(screen.getByLabelText("Name")).toHaveValue("Anna Wolf");
+});
+
+it("fails closed for mismatched company results", () => {
+  useJobs.mockReturnValue({ data: { ...data, companyId: "other", employees: [employee] }, save });
+  open();
+  expect(screen.queryByText(employee.name)).toBeNull();
+  expect(screen.getByRole("alert")).toBeVisible();
+});

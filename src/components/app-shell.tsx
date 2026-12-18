@@ -1,7 +1,7 @@
 import { adminDestination, useAdminCompanyView } from "./admin-company-view";
 import { Link, useLocation } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Check, Coins, Package, House, MapPin, ChartNoAxesColumnIncreasing, Users, UsersRound, Settings, ArrowLeft, Info, ClipboardList, Building2 } from "lucide-react";
+import { BriefcaseBusiness, Check, Coins, Package, House, MapPin, ChartNoAxesColumnIncreasing, Users, UsersRound, Settings, ArrowLeft, Info, ClipboardList, Building2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ADMIN_NAV_ACCESS_QUERY_KEY, ADMIN_PENDING_COUNT_QUERY_KEY, checkAdminAccess, fetchAdminPendingRequestCount } from "@/lib/admin-auth";
 import { checkAccountAccess } from "@/lib/account-auth";
@@ -17,11 +17,14 @@ const navigation = [
   { name: "Betriebsmittel", to: "/betriebsmittel", icon: Package },
   { name: "Meldungen", to: "/monatsmeldung", icon: ClipboardList },
   { name: "Team", to: "/team", icon: UsersRound },
+  { name: "Einsätze", to: "/einsaetze", icon: BriefcaseBusiness },
   { name: "Einstellungen", to: "/einstellungen", icon: Settings },
 ] as const;
 const companyNavigation = navigation.filter(item => item.to !== "/filialen").map(item =>
   item.to === "/monatsmeldung" ? { ...item, name: "Verlauf & Erfassung", to: "/ablesungen" as const } : item,
 );
+// Never expose personnel costs in the platform support view.
+const supportNavigation = companyNavigation.filter(item => item.to !== "/einsaetze");
 const readerNavigation = [{ name: "Zählerstände", to: "/ablesung", icon: ClipboardList }] as const;
 
 export function AppShell({
@@ -69,10 +72,10 @@ export function AppShell({
   const visibleNavigation = showAdminNav
     ? [{ name: "Unternehmen", to: "/administrator/unternehmen" as const, icon: Building2 }, { name: "Stellvertretung", to: "/administrator/stellvertretung" as const, icon: Building2 }]
     : leaderNavigation
-      ? companyNavigation
+      ? view ? supportNavigation : companyNavigation
       : accountAccess?.kind === "company_member" && accountAccess.role === "filialleiter"
         ? readerNavigation
-        : navigation.filter((item) => item.to !== "/betriebsmittel" && item.to !== "/team" && item.to !== "/einstellungen" && item.to !== "/sparpotential" && item.to !== "/uebersichten");
+        : navigation.filter((item) => item.to !== "/einsaetze" && item.to !== "/betriebsmittel" && item.to !== "/team" && item.to !== "/einstellungen" && item.to !== "/sparpotential" && item.to !== "/uebersichten");
 
   return (
     <div className="app-shell">
@@ -81,7 +84,7 @@ export function AppShell({
           <span className="brand-plate"><BrandLogo /></span>
         </div>
         {!setup && (
-          <nav aria-label="Hauptnavigation" className={visibleNavigation === companyNavigation ? "company-navigation" : undefined}>
+          <nav aria-label="Hauptnavigation" className={leaderNavigation && !showAdminNav ? "company-navigation" : undefined}>
             {showAdminNav && (
               <Button
                 variant="nav"

@@ -13,6 +13,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { SettingsHeader } from "@/components/settings-header";
+import { RateSettings, type RateEditor } from "@/components/jobs/rate-settings";
 import {
   CompanyRegionFields,
   CountControl,
@@ -134,6 +135,7 @@ export function CompanySetupWizard({
   );
   const drafts = useItemDrafts();
   const submittingMetrics = useRef(false);
+  const rateEditor = useRef<RateEditor>(null);
   const lastSectionSave = useRef<CompanySetupState | null>(null);
   const previousState = useRef(state);
   const [sectionFeedback, setSectionFeedback] = useState<{
@@ -470,7 +472,10 @@ export function CompanySetupWizard({
     submittingMetrics.current = true;
     setSaving(true);
     if (section) setSectionFeedback({ section, status: "saving" });
+    let rateSaved = false;
     try {
+      // Payroll inputs must never enter the shared metric configuration.
+      if (!section && rateEditor.current) rateSaved = await rateEditor.current.savePending();
       const next = await saveCompanyStep3Complete(state, config, section);
       void queryClient.invalidateQueries({
         queryKey: ["comparison-settings"],
@@ -499,9 +504,9 @@ export function CompanySetupWizard({
         showSaved();
       }
     } catch (err) {
-      showError(
-        err instanceof Error ? err.message : "Die Kennzahlen konnten nicht gespeichert werden.",
-      );
+      const message =
+        err instanceof Error ? err.message : "Die Kennzahlen konnten nicht gespeichert werden.";
+      showError(rateSaved ? "Die Personalkosten wurden bereits gespeichert. " + message : message);
     } finally {
       submittingMetrics.current = false;
       setSaving(false);
@@ -828,7 +833,11 @@ export function CompanySetupWizard({
               </p>
             )}
             {(state.setupCompleted || useRegional) && (
-              <CompanyRegionFields disabled={editsDisabled} plan={plan} onEdit={clearCompanyFeedback} />
+              <CompanyRegionFields
+                disabled={editsDisabled}
+                plan={plan}
+                onEdit={clearCompanyFeedback}
+              />
             )}
 
             {saveError && (
@@ -849,7 +858,12 @@ export function CompanySetupWizard({
                 )}
               </div>
             ) : (
-              <Button variant="gold" className="setup-submit" type="submit" disabled={editsDisabled}>
+              <Button
+                variant="gold"
+                className="setup-submit"
+                type="submit"
+                disabled={editsDisabled}
+              >
                 {saving
                   ? "Wird gespeichert …"
                   : state.hasSavedSetupRow
@@ -1221,8 +1235,8 @@ export function CompanySetupWizard({
           <div className="page-heading setup-heading">
             {!state.setupCompleted && <h1>Kennzahlen festlegen</h1>}
             <p>
-              Legen Sie Artikel, Einheiten und Preise fest. Abgeschlossene Monate bleiben
-              unverändert.
+              Legen Sie Artikel, Einheiten{readOnly ? " und Preise" : ", Preise und Personalkosten"}{" "}
+              fest. Abgeschlossene Monate bleiben unverändert.
             </p>
           </div>
 
@@ -1277,6 +1291,14 @@ export function CompanySetupWizard({
               <span className="text-sm">Gilt für Zähler und Bestände an allen Standorten.</span>
               {sectionSaveButton("readingWeekday")}
             </div>
+            {!readOnly && (
+              <RateSettings
+                key={state.companyId}
+                companyId={state.companyId}
+                disabled={saving}
+                ref={rateEditor}
+              />
+            )}
             {(Object.keys(groupLabels) as MetricGroup[]).map((g) => {
               const Icon = metricIcons[g];
               const on = metrics.groups[g];

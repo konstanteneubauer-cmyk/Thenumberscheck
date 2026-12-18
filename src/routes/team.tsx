@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { personalAlias } from "@/lib/personal-alias";
 import { AppShell } from "@/components/app-shell";
+import { StaffSection } from "@/components/jobs/staff";
 import { useAdminTeam } from "@/components/admin-leader-alias";
 import { CompanyLink, useAdminCompanyView } from "@/components/admin-company-view";
 import { AccessStatusCard } from "@/components/cloud-workspace";
@@ -396,6 +397,13 @@ function TeamContent({ view, adminTeam }: {
         <p className="loading-note">Team wird geladen …</p>
       ) : (
         <>
+          {!readOnly && workspace.company.id === company.companyId && (
+            <StaffSection
+              key={company.companyId}
+              companyId={company.companyId}
+              readers={workspace.readers}
+            />
+          )}
           {!workspace.branches.length && (
             <section className="setup-card">
               <h2>Zuerst einen Standort anlegen</h2>
