@@ -20,8 +20,6 @@ import { priceNumber, sitePrice, type UtilityPrices } from "@/lib/utility-prices
 import partner from "@/lib/verivox-partner.json";
 import { euro, num } from "./savings-ui";
 
-const publicComparison = "https://www.verivox.de/strom/gewerbestrom/";
-
 type VerivoxProps = typeof partner & { postalCode?: string; annualKWh?: number | null };
 export function VerivoxComparison({
   partnerLink,
@@ -31,37 +29,51 @@ export function VerivoxComparison({
 }: VerivoxProps) {
   const [open, setOpen] = useState(false);
   const usage = Math.round(annualKWh ?? 0);
-  const prefilled =
-    !partnerLink && /^\d{5}$/.test(postalCode) && usage > 0 && Number.isSafeInteger(usage);
+  const hasPostalCode = /^\d{5}$/.test(postalCode);
+  const hasUsage = usage > 0 && Number.isSafeInteger(usage);
   const parameters = new URLSearchParams({
     plz: postalCode,
     usage: String(usage),
     profile: "G0",
     product: "electricity",
   });
-  const href = prefilled
-    ? "https://www.verivox.de/stromvergleich/vergleich/#/?" + parameters
-    : partnerLink || publicComparison;
+  const href =
+    partnerLink ||
+    (hasPostalCode && hasUsage
+      ? "https://www.verivox.de/stromvergleich/vergleich/#/?" + parameters
+      : undefined);
+  const missing = [
+    !hasPostalCode && "eine fünfstellige PLZ",
+    !hasUsage && "einen positiven Jahresverbrauch in kWh",
+  ]
+    .filter(Boolean)
+    .join(" und ");
   return (
     <div className="tariff-partner">
       <h3>Gewerbestrom bei Verivox vergleichen</h3>
       {!partnerLink && (
         <small>
-          {prefilled
-            ? `Beim Öffnen werden die PLZ ${postalCode} und ${num(usage, 0)} kWh/Jahr an Verivox übergeben.`
-            : "Für einen vorausgefüllten Vergleich sind eine fünfstellige PLZ und ein positiver Jahresverbrauch erforderlich."}
+          {href
+            ? `Verivox öffnet den Vergleich für PLZ ${postalCode} mit ${num(usage, 0)} kWh/Jahr.`
+            : `Bitte oben ${missing} eintragen.`}
         </small>
       )}
       <div className="tariff-actions">
-        <Button variant="gold" asChild>
-          <a
-            href={href}
-            rel={partnerLink ? "sponsored noopener noreferrer" : "noopener noreferrer"}
-            target="_blank"
-          >
+        {href ? (
+          <Button variant="gold" asChild>
+            <a
+              href={href}
+              rel={partnerLink ? "sponsored noopener noreferrer" : "noopener noreferrer"}
+              target="_blank"
+            >
+              Verivox öffnen <ExternalLink aria-hidden="true" />
+            </a>
+          </Button>
+        ) : (
+          <Button variant="gold" type="button" disabled>
             Verivox öffnen <ExternalLink aria-hidden="true" />
-          </a>
-        </Button>
+          </Button>
+        )}
         {iframeSrc && (
           <Button variant="gold" aria-expanded={open} onClick={() => setOpen(!open)}>
             {open ? "Verivox-Rechner schließen" : "Verivox-Rechner hier laden"}
@@ -98,7 +110,8 @@ function BranchOffers({
   formOpen: boolean;
   toggleForm: () => void;
 }) {
-  const [enteredPostalCode, setEnteredPostalCode] = useState("");
+  const [enteredPostalCode, setEnteredPostalCode] = useState<string>();
+  const comparisonPostalCode = enteredPostalCode ?? postalCode;
   const [draft, setDraft] = useState<Partial<OfferInputs>>({});
   const data = {
     usage: kWh?.toString() ?? "",
@@ -126,24 +139,32 @@ function BranchOffers({
       </label>
     );
   };
-  const usageField = () => field("usage", "Jahresverbrauch (kWh)");
   return (
     <>
-      {!postalCode && (
+      <div className="tariff-columns tariff-comparison-inputs">
         <label className="tariff-field">
           PLZ für den Vergleich
           <Input
             inputMode="numeric"
             maxLength={5}
-            value={enteredPostalCode}
+            value={comparisonPostalCode}
             onChange={(event) => setEnteredPostalCode(event.target.value)}
           />
         </label>
+        {field("usage", "Jahresverbrauch (kWh)")}
+      </div>
+      {draft.usage !== undefined && kWh !== undefined && (
+        <button
+          type="button"
+          className="sp-hint-link"
+          onClick={() => setDraft(({ usage: _usage, ...rest }) => rest)}
+        >
+          Verbrauch aus Ablesungen übernehmen
+        </button>
       )}
-      {kWh === undefined && usageField()}
       <VerivoxComparison
         {...partner}
-        postalCode={postalCode || enteredPostalCode}
+        postalCode={comparisonPostalCode}
         annualKWh={offerNumber("usage", data.usage)}
       />
       <Button variant="gold" aria-expanded={formOpen} onClick={toggleForm}>
@@ -159,16 +180,6 @@ function BranchOffers({
             <OfferScreenshotImport
               apply={(offer) => setDraft((previous) => ({ ...previous, ...offer }))}
             />
-          )}
-          {kWh !== undefined && usageField()}
-          {draft.usage !== undefined && kWh !== undefined && (
-            <button
-              type="button"
-              className="sp-hint-link"
-              onClick={() => setDraft(({ usage: _usage, ...rest }) => rest)}
-            >
-              Verbrauch aus Ablesungen übernehmen
-            </button>
           )}
           <div className="tariff-columns">
             <fieldset>
