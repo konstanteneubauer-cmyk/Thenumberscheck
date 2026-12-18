@@ -1,3 +1,4 @@
+import { OfferScreenshotImport } from "./offer-screenshot-import";
 import { useMemo, useState } from "react";
 import { resolvedPostalCode } from "@/lib/postal-codes";
 import { useQuery } from "@tanstack/react-query";
@@ -154,6 +155,11 @@ function BranchOffers({
             Übernehmen Sie die Preise aus Ihrem Vertrag und Ihrem persönlichen Angebot. Geben Sie
             alle Beträge einheitlich netto oder brutto an.
           </p>
+          {formOpen && (
+            <OfferScreenshotImport
+              apply={(offer) => setDraft((previous) => ({ ...previous, ...offer }))}
+            />
+          )}
           {kWh !== undefined && usageField()}
           {draft.usage !== undefined && kWh !== undefined && (
             <button
