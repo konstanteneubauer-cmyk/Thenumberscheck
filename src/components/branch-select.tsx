@@ -20,6 +20,7 @@ type BranchSelectProps = {
   onValueChange: (id: string) => void;
   id?: string;
   ariaLabel?: string;
+  placeholder?: string;
   emptyOption?: string;
   showCity?: boolean;
   disabled?: boolean;
@@ -33,6 +34,7 @@ export function BranchSelect({
   onValueChange,
   id,
   ariaLabel,
+  placeholder = "Standort auswählen",
   emptyOption,
   showCity = true,
   disabled,
@@ -44,7 +46,7 @@ export function BranchSelect({
       onValueChange={(next) => onValueChange(next === emptyValue ? "" : next)}
     >
       <SelectTrigger id={id} aria-label={ariaLabel} className="branch-select-trigger">
-        <SelectValue placeholder="Standort auswählen" />
+        <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent className="branch-select-menu" align="start">
         {emptyOption && <SelectItem value={emptyValue}>{emptyOption}</SelectItem>}

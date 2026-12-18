@@ -1,3 +1,4 @@
+import { readDistricts, type TariffDistricts } from "./verivox-district";
 import { setupRows, setupConflict } from "./company-rows";
 import { tariffSchema, utilityPricesSchema, type UtilityPrices } from "./utility-prices";
 import { postalOptions, resolvedPostalCode } from "./postal-codes";
@@ -36,6 +37,7 @@ export type CompanySetupMetricConfig = {
   /** ISO weekday, Monday = 1. Older company configurations default to Monday. */
   readingWeekday?: number;
   prices?: UtilityPrices;
+  tariffDistricts?: TariffDistricts;
   industry: string;
   groups: Record<MetricGroup, boolean>;
   items: CompanySetupMetricItem[];
@@ -277,6 +279,7 @@ function parseStoredMetricConfig(raw: unknown): CompanySetupMetricConfig | null 
     groups,
     items,
     ...(prices.success && { prices: prices.data }),
+    ...(rec["tariffDistricts"] !== undefined && { tariffDistricts: readDistricts(rec["tariffDistricts"]) }),
     ...(typeof weekday === "number" && Number.isInteger(weekday) && weekday >= 1 && weekday <= 7
       ? { readingWeekday: weekday }
       : {}),

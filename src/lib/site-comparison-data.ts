@@ -324,6 +324,7 @@ function comparisonSettings(setup: CompanySetupState, carryFrom: string) {
       materials: metrics.filter((metric) => activeIds.has(metric.id)),
     },
     prices: setup.metrics?.prices,
+    tariffDistricts: setup.metrics?.tariffDistricts,
     sites,
     regions: comparisonRegions(setup.regions, sites),
     metrics,
