@@ -98,10 +98,8 @@ it("lädt das freigegebene Werbemittel erst auf Wunsch und kennzeichnet den Part
   const link = "https://partner.example/angebot";
   const frame = "https://partner.example/rechner";
   const page = render(<VerivoxComparison partnerLink="" iframeSrc="" />);
-  expect(screen.getByRole("link")).toHaveAttribute(
-    "href",
-    "https://www.verivox.de/strom/gewerbestrom/",
-  );
+  expect(screen.queryByRole("link")).toBeNull();
+  expect(screen.getByRole("button", { name: "Verivox öffnen" })).toBeDisabled();
   expect(screen.queryByTitle("Verivox-Gewerbestromvergleich")).toBeNull();
   page.rerender(<VerivoxComparison partnerLink={link} iframeSrc={frame} />);
   expect(screen.getByRole("link")).toHaveAttribute("href", link);
@@ -121,21 +119,51 @@ it("lässt fehlende Angaben ergänzen und übernimmt keine Vergleichsdaten der v
   const link = () => screen.getByRole("link", { name: /Verivox öffnen/ });
   const postcode = screen.getByLabelText("PLZ für den Vergleich");
   const usage = screen.getByLabelText("Jahresverbrauch (kWh)");
-  const landing = "https://www.verivox.de/strom/gewerbestrom/";
-  expect(link()).toHaveAttribute("href", landing);
+  const unavailable = () => {
+    expect(screen.queryByRole("link", { name: /Verivox öffnen/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /Verivox öffnen/ })).toBeDisabled();
+  };
+  unavailable();
   fireEvent.change(usage, { target: { value: "21.357,4" } });
   fireEvent.change(postcode, { target: { value: "123" } });
-  expect(link()).toHaveAttribute("href", landing);
+  unavailable();
   fireEvent.change(postcode, { target: { value: "10115" } });
   expect(link().getAttribute("href")).toContain("plz=10115&usage=21357&profile=G0");
   fireEvent.change(usage, { target: { value: "0" } });
-  expect(link()).toHaveAttribute("href", landing);
+  unavailable();
   fireEvent.change(usage, { target: { value: "40.000" } });
   page.rerender(
     <ElectricityOffer {...props} sites={[{ id: "b", name: "West", postalCode: "06502" }]} />,
   );
   expect(screen.getByLabelText("Jahresverbrauch (kWh)")).toHaveValue("");
-  expect(link()).toHaveAttribute("href", landing);
+  unavailable();
   fireEvent.change(screen.getByLabelText("Jahresverbrauch (kWh)"), { target: { value: "12.345" } });
   expect(link().getAttribute("href")).toContain("plz=06502&usage=12345&profile=G0");
+});
+
+it("füllt bei nachgeladenen Ablesungen PLZ und Verbrauch sichtbar vor dem Öffnen aus", () => {
+  const props = {
+    company: "c",
+    user: "u",
+    today,
+    prices: undefined,
+    sites: [{ id: site, city: "Thale", name: "Innenstadt" }],
+  };
+  const page = render(<ElectricityOffer {...props} currentReadings={undefined} />);
+  expect(screen.getByLabelText("PLZ für den Vergleich")).toHaveValue("06502");
+  expect(screen.getByRole("button", { name: "Verivox öffnen" })).toBeDisabled();
+  page.rerender(<ElectricityOffer {...props} currentReadings={[first, last]} />);
+  const usage = screen.getByLabelText("Jahresverbrauch (kWh)");
+  expect(usage).toBeVisible();
+  expect(usage).toHaveValue("3650");
+  const link = () => screen.getByRole("link", { name: /Verivox öffnen/ });
+  expect(link()).toHaveAttribute(
+    "href",
+    "https://www.verivox.de/stromvergleich/vergleich/#/?plz=06502&usage=3650&profile=G0&product=electricity",
+  );
+  fireEvent.change(usage, { target: { value: "0" } });
+  expect(screen.queryByRole("link", { name: /Verivox öffnen/ })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Verbrauch aus Ablesungen übernehmen" }));
+  expect(usage).toHaveValue("3650");
+  expect(link().getAttribute("href")).toContain("plz=06502&usage=3650");
 });
