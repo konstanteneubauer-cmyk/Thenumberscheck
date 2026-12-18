@@ -1,5 +1,6 @@
 import { useId, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { Calculator, ChevronDown } from "lucide-react";
+import { CompanyLink } from "@/components/admin-company-view";
 import { Button } from "@/components/ui/button";
 import { useJobs } from "@/hooks/use-jobs";
 import { calculateRate, hoursLabel, money, parseNumber, type RateConfig } from "@/lib/jobs";
@@ -7,7 +8,7 @@ import { clearSaveNotice, showSaved } from "@/lib/save-notice";
 import "./rate-settings.css";
 
 export type RateEditor = { savePending: () => Promise<boolean> };
-type Props = { companyId: string; disabled: boolean; ref: Ref<RateEditor> };
+type Props = { companyId: string; disabled: boolean; readOnly: boolean; ref: Ref<RateEditor> };
 
 type Field = Exclude<keyof RateConfig, "mode" | "monthly"> | "gross" | "total";
 type Draft = Record<Field, string> & { mode: RateConfig["mode"]; version: number };
@@ -69,7 +70,7 @@ function readConfig(draft: Draft, fields: Field[]): RateConfig | null {
   return config;
 }
 
-export function RateSettings({ ref, companyId, disabled }: Props) {
+export function RateSettings({ ref, companyId, disabled, readOnly }: Props) {
   // Lazy first load. Collapsing keeps unsaved changes for "Alle Änderungen speichern".
   const [open, setOpen] = useState<boolean | null>(null);
   const id = useId();
@@ -90,14 +91,19 @@ export function RateSettings({ ref, companyId, disabled }: Props) {
               Personalkosten <ChevronDown size={20} aria-hidden="true" />
             </button>
           </h2>
-          <p>Stundensatz für das Team vorgeben oder berechnen lassen.</p>
+          <p>
+            {readOnly
+              ? "Standardstundensatz des Unternehmens."
+              : "Stundensatz für das Team vorgeben oder berechnen lassen."}
+          </p>
         </div>
       </div>
       <div id={id} hidden={!open}>
-        {open !== null && (
+        {(readOnly ? open : open !== null) && (
           <RateForm
             companyId={companyId}
             disabled={disabled}
+            readOnly={readOnly}
             ref={ref}
             reveal={() => setOpen(true)}
           />
@@ -107,7 +113,7 @@ export function RateSettings({ ref, companyId, disabled }: Props) {
   );
 }
 
-function RateForm({ ref, companyId, disabled, reveal }: Props & { reveal: () => void }) {
+function RateForm({ ref, companyId, disabled, readOnly, reveal }: Props & { reveal: () => void }) {
   const { data, loading, saving, error, reload, save } = useJobs(companyId);
   const id = useId();
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -128,7 +134,7 @@ function RateForm({ ref, companyId, disabled, reveal }: Props & { reveal: () => 
   }
 
   async function savePending() {
-    if (!draft) return false;
+    if (readOnly || !draft) return false;
     if (busy.current || saving) throw new Error("Die Personalkosten werden gerade gespeichert.");
     try {
       if (!data || data.companyId !== companyId || error)
@@ -171,6 +177,67 @@ function RateForm({ ref, companyId, disabled, reveal }: Props & { reveal: () => 
       </div>
     );
   if (!data || loading) return <p role="status">Personalkosten werden geladen …</p>;
+
+  const preview = (
+    <dl className="rate-preview" aria-live="polite">
+      {auto && (
+        <>
+          <div>
+            <dt>Kosten pro Monat</dt>
+            <dd>{result ? money(result.monthly) : "–"}</dd>
+          </div>
+          <div>
+            <dt>Kosten pro Jahr</dt>
+            <dd>{result ? money(result.annual) : "–"}</dd>
+          </div>
+          <div>
+            <dt>Einsatzstunden pro Jahr</dt>
+            <dd>{result ? hoursLabel(result.productiveHours) : "–"}</dd>
+          </div>
+        </>
+      )}
+      <div>
+        <dt>Je Einsatzstunde</dt>
+        <dd>{result ? money(result.rate) : "–"}</dd>
+      </div>
+    </dl>
+  );
+
+  if (readOnly) {
+    return (
+      <div className="rate-form">
+        {!data.config ? (
+          <p>Kein Unternehmensstandard hinterlegt.</p>
+        ) : (
+          <>
+            <strong>
+              {mode === "manual"
+                ? "Manuell vorgegebener Stundensatz"
+                : mode === "gross"
+                  ? "Aus dem Bruttogehalt berechnet"
+                  : "Aus den Arbeitgeberkosten berechnet"}
+            </strong>
+            {preview}
+            {auto && (
+              <dl className="rate-grid mt-4">
+                {fields.map((key) => (
+                  <div key={key}>
+                    <dt className="text-sm">{labels[key]}</dt>
+                    <dd className="font-semibold">{current[key]}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+          </>
+        )}
+        <p className="rate-hint">
+          <CompanyLink className="underline underline-offset-2" to="/team">
+            Individuelle Stundensätze im Team ansehen
+          </CompanyLink>
+        </p>
+      </div>
+    );
+  }
 
   function field(key: Field) {
     const invalid = (!!message || current[key] !== "") && parseField(key, current[key]) === null;
@@ -238,28 +305,7 @@ function RateForm({ ref, companyId, disabled, reveal }: Props & { reveal: () => 
             der durchschnittlichen täglichen Arbeitszeit angesetzt.
           </p>
         )}
-        <dl className="rate-preview" aria-live="polite">
-          {auto && (
-            <>
-              <div>
-                <dt>Kosten pro Monat</dt>
-                <dd>{result ? money(result.monthly) : "–"}</dd>
-              </div>
-              <div>
-                <dt>Kosten pro Jahr</dt>
-                <dd>{result ? money(result.annual) : "–"}</dd>
-              </div>
-              <div>
-                <dt>Einsatzstunden pro Jahr</dt>
-                <dd>{result ? hoursLabel(result.productiveHours) : "–"}</dd>
-              </div>
-            </>
-          )}
-          <div>
-            <dt>Je Einsatzstunde</dt>
-            <dd>{result ? money(result.rate) : "–"}</dd>
-          </div>
-        </dl>
+        {preview}
         <p className="rate-hint">
           Der gespeicherte Satz gilt für neue Einsätze. Abweichende Sätze legen Sie im Team fest.
         </p>

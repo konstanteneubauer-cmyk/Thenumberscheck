@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAdminCompanyView } from "@/components/admin-company-view";
 import { supabase } from "@/integrations/supabase/client";
 import { calculateRate, type JobAction, type JobData } from "@/lib/jobs";
 
@@ -27,7 +28,7 @@ export async function fetchJobs(
   });
   if (error) {
     if (error.code === "42501")
-      throw new Error("Nur die Unternehmensleitung hat Zugriff auf Personalkosten.");
+      throw new Error("Keine Berechtigung für Einsätze und Personalkosten.");
     if (error.code === "P0001") throw new Error(error.message);
     throw new Error(
       action
@@ -54,12 +55,19 @@ export async function fetchJobs(
 
 // Settings and team requests omit the job list. Personal data is never persisted in browser storage.
 export function useJobs(companyId: string, month: string | null = null) {
+  const view = useAdminCompanyView();
+  const readOnly = !!view;
+  const allowed = !view || (view.canReadJobs === true && view.companyId === companyId);
   const cache = useQueryClient();
   const busy = useRef(false);
   const [saving, setSaving] = useState(false);
   const query = useQuery({
-    queryKey: ["tnc-jobs", companyId, month],
+    queryKey: view
+      ? ["tnc-admin-jobs", view.userId, companyId, month]
+      : ["tnc-jobs", companyId, month],
+    enabled: allowed,
     queryFn: () => fetchJobs(companyId, month, null),
+    refetchInterval: readOnly ? 15_000 : false,
     gcTime: 0,
     staleTime: 0,
     retry: false,
@@ -68,6 +76,7 @@ export function useJobs(companyId: string, month: string | null = null) {
   });
   const save = useCallback(
     async (action: JobAction) => {
+      if (readOnly) throw new Error("Die Kundenansicht ist schreibgeschützt.");
       if (busy.current) throw new Error("Speichern läuft bereits.");
       busy.current = true;
       setSaving(true);
@@ -90,14 +99,14 @@ export function useJobs(companyId: string, month: string | null = null) {
         setSaving(false);
       }
     },
-    [cache, companyId, month],
+    [cache, companyId, month, readOnly],
   );
   return {
-    data: !query.isError && query.isFetchedAfterMount ? query.data : undefined,
-    loading: query.isPending || (!query.isError && !query.isFetchedAfterMount),
-    error: query.error?.message ?? null,
+    data: allowed && !query.isError && query.isFetchedAfterMount ? query.data : undefined,
+    loading: allowed && (query.isPending || (!query.isError && !query.isFetchedAfterMount)),
+    error: allowed ? (query.error?.message ?? null) : "Keine Berechtigung für dieses Unternehmen.",
     reload: () => {
-      void query.refetch();
+      if (allowed) void query.refetch();
     },
     saving,
     save,

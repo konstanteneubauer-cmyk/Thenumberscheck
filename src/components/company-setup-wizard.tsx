@@ -148,7 +148,9 @@ export function CompanySetupWizard({
 
   // Shared submission feedback
   const [saving, setSaving] = useState(false);
-  const readOnly = !!useAdminCompanyView();
+  const view = useAdminCompanyView();
+  const readOnly = !!view;
+  const showRates = !view || (view.canReadJobs && view.companyId === state.companyId);
   const editsDisabled = saving || readOnly;
   const [saveError, setSaveError] = useState("");
   const [companySaved, setCompanySaved] = useState(false);
@@ -1235,8 +1237,10 @@ export function CompanySetupWizard({
           <div className="page-heading setup-heading">
             {!state.setupCompleted && <h1>Kennzahlen festlegen</h1>}
             <p>
-              Legen Sie Artikel, Einheiten{readOnly ? " und Preise" : ", Preise und Personalkosten"}{" "}
-              fest. Abgeschlossene Monate bleiben unverändert.
+              {readOnly
+                ? `Artikel, Einheiten${showRates ? ", Preise und Personalkosten" : " und Preise"} des Unternehmens.`
+                : "Legen Sie Artikel, Einheiten, Preise und Personalkosten fest."}{" "}
+              Abgeschlossene Monate bleiben unverändert.
             </p>
           </div>
 
@@ -1291,12 +1295,13 @@ export function CompanySetupWizard({
               <span className="text-sm">Gilt für Zähler und Bestände an allen Standorten.</span>
               {sectionSaveButton("readingWeekday")}
             </div>
-            {!readOnly && (
+            {showRates && (
               <RateSettings
                 key={state.companyId}
                 companyId={state.companyId}
                 disabled={saving}
-                ref={rateEditor}
+                readOnly={readOnly}
+                ref={readOnly ? null : rateEditor}
               />
             )}
             {(Object.keys(groupLabels) as MetricGroup[]).map((g) => {

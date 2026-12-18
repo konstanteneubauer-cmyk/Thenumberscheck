@@ -397,7 +397,7 @@ function TeamContent({ view, adminTeam }: {
         <p className="loading-note">Team wird geladen …</p>
       ) : (
         <>
-          {!readOnly && workspace.company.id === company.companyId && (
+          {workspace.company.id === company.companyId && (
             <StaffSection
               key={company.companyId}
               companyId={company.companyId}

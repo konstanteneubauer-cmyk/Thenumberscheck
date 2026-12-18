@@ -23,7 +23,7 @@ const navigation = [
 const companyNavigation = navigation.filter(item => item.to !== "/filialen").map(item =>
   item.to === "/monatsmeldung" ? { ...item, name: "Verlauf & Erfassung", to: "/ablesungen" as const } : item,
 );
-// Never expose personnel costs in the platform support view.
+// Deputies and unverified admin roles cannot view personnel costs.
 const supportNavigation = companyNavigation.filter(item => item.to !== "/einsaetze");
 const readerNavigation = [{ name: "Zählerstände", to: "/ablesung", icon: ClipboardList }] as const;
 
@@ -72,7 +72,9 @@ export function AppShell({
   const visibleNavigation = showAdminNav
     ? [{ name: "Unternehmen", to: "/administrator/unternehmen" as const, icon: Building2 }, { name: "Stellvertretung", to: "/administrator/stellvertretung" as const, icon: Building2 }]
     : leaderNavigation
-      ? view ? supportNavigation : companyNavigation
+      ? view && !view.canReadJobs
+        ? supportNavigation
+        : companyNavigation
       : accountAccess?.kind === "company_member" && accountAccess.role === "filialleiter"
         ? readerNavigation
         : navigation.filter((item) => item.to !== "/einsaetze" && item.to !== "/betriebsmittel" && item.to !== "/team" && item.to !== "/einstellungen" && item.to !== "/sparpotential" && item.to !== "/uebersichten");

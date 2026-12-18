@@ -5,7 +5,7 @@ import { createContext, forwardRef, useContext, type ComponentPropsWithoutRef } 
 // A URL alone never provides access: the parent admin route and the workspace
 // RPC must both succeed before the provider is mounted.
 export type CompanyScope = { userId: string; companyId: string; companyName: string };
-export type AdminCompanyView = CompanyScope & { path: string };
+export type AdminCompanyView = CompanyScope & { path: string; canReadJobs?: boolean };
 export const AdminCompanyContext = createContext<AdminCompanyView | null>(null);
 export function useAdminCompanyView() {
   return useContext(AdminCompanyContext);
@@ -48,7 +48,7 @@ export function adminDestination(companyId: string, path: string, target?: Compa
 }
 
 type CompanyLinkProps = Pick<ComponentPropsWithoutRef<"a">, "className" | "children"> & {
-  to: "/uebersichten" | "/filialen" | "/einrichtung" | "/kennzahlen" | "/einstellungen";
+  to: "/uebersichten" | "/filialen" | "/einrichtung" | "/kennzahlen" | "/einstellungen" | "/team";
   search?: ComparisonSearch;
 };
 

@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from "react";
 import { BriefcaseBusiness, ChevronDown, Pencil, Save, UserPlus } from "lucide-react";
-import { CompanyLink } from "@/components/admin-company-view";
+import { CompanyLink, useAdminCompanyView } from "@/components/admin-company-view";
 import {
   Select,
   SelectContent,
@@ -18,7 +18,9 @@ import "./staff.css";
 type StaffProps = { companyId: string; readers: TeamReader[] };
 
 export function StaffSection(props: StaffProps) {
+  const view = useAdminCompanyView();
   const [open, setOpen] = useState(false);
+  if (view && (!view.canReadJobs || view.companyId !== props.companyId)) return null;
   return (
     <section className="team-list staff" aria-labelledby="staff-heading">
       <h2 id="staff-heading">
@@ -28,12 +30,12 @@ export function StaffSection(props: StaffProps) {
           <ChevronDown aria-hidden="true" size={20} />
         </button>
       </h2>
-      {open && <StaffContent {...props} />}
+      {open && <StaffContent {...props} readOnly={!!view} />}
     </section>
   );
 }
 
-function StaffContent({ companyId, readers }: StaffProps) {
+function StaffContent({ companyId, readers, readOnly }: StaffProps & { readOnly: boolean }) {
   const { data, error, reload, save, saving } = useJobs(companyId);
   const [editing, setEditing] = useState<Employee | null>(null);
   if (error || (data && data.companyId !== companyId)) {
@@ -64,13 +66,13 @@ function StaffContent({ companyId, readers }: StaffProps) {
         <div>
           <strong>
             Unternehmensstandard ·{" "}
-            {data.rate === null ? "Stundensatz fehlt" : money(data.rate) + " / h"}
+            {data.rate === null ? "Nicht hinterlegt" : money(data.rate) + " / h"}
           </strong>
           <CompanyLink className="underline underline-offset-2" to="/kennzahlen">
-            Unter Kennzahlen {data.rate === null ? "festlegen" : "ändern"}
+            Unter Kennzahlen {readOnly ? "ansehen" : data.rate === null ? "festlegen" : "ändern"}
           </CompanyLink>
         </div>
-        {!editing && (
+        {!readOnly && !editing && (
           <Button
             type="button"
             variant="gold"
@@ -90,7 +92,7 @@ function StaffContent({ companyId, readers }: StaffProps) {
           </Button>
         )}
       </div>
-      {editing ? (
+      {!readOnly && editing ? (
         <StaffEditor
           initial={editing}
           data={data}
@@ -101,7 +103,9 @@ function StaffContent({ companyId, readers }: StaffProps) {
         />
       ) : !sorted.length ? (
         <p className="staff-bar">
-          Für Einsätze können Sie Mitarbeiter mit oder ohne Ableserzugang anlegen.
+          {readOnly
+            ? "Für Einsätze sind noch keine Mitarbeiter hinterlegt."
+            : "Für Einsätze können Sie Mitarbeiter mit oder ohne Ableserzugang anlegen."}
         </p>
       ) : (
         sorted.map((person) => {
@@ -129,14 +133,16 @@ function StaffContent({ companyId, readers }: StaffProps) {
                   {person.rate === null ? "Unternehmensstandard" : "Individueller Satz"}
                 </small>
               </div>
-              <Button
-                type="button"
-                variant="outline"
-                aria-label={person.name + " bearbeiten"}
-                onClick={() => setEditing(person)}
-              >
-                <Pencil /> Bearbeiten
-              </Button>
+              {!readOnly && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  aria-label={person.name + " bearbeiten"}
+                  onClick={() => setEditing(person)}
+                >
+                  <Pencil /> Bearbeiten
+                </Button>
+              )}
             </div>
           );
         })
