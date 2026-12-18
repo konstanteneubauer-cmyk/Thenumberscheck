@@ -38,3 +38,25 @@
   .main-content[data-company-type] :is(.stat-card h2, .monthly-excess > div > span) { font-size: 12.75px; }
   .main-content[data-company-type] :is(th, td, small) { font-size: 14px; }
 }
+
+/* Keep all leadership destinations reachable on short screens and tablets. */
+@media (min-width: 701px) {
+  .sidebar:has(.company-navigation) { overflow-y: auto; }
+  .sidebar .company-navigation { position: relative; z-index: 1; }
+  .sidebar .company-navigation > a { flex-shrink: 0; }
+}
+@media (min-width: 701px) and (max-width: 1200px) {
+  .sidebar nav.company-navigation .button-nav { font-size: 13.5px; padding-inline: 8px; gap: 5px; }
+  .sidebar nav.company-navigation .button-nav svg { width: 17px; margin-right: 0; }
+}
+@media (min-width: 701px) and (max-height: 820px) {
+  .sidebar nav.company-navigation { padding-block: 18px; gap: 3px; }
+  .sidebar:has(.company-navigation) .sidebar-wave { height: 100px; }
+}
+@media (min-width: 701px) and (max-height: 710px) {
+  .sidebar:has(.company-navigation) .sidebar-wave { display: none; }
+  .sidebar nav.company-navigation .button-nav { height: 39px; }
+}
+@media (max-width: 700px) {
+  .sidebar nav.company-navigation .button-nav { min-width: 0; white-space: normal; line-height: 1.15; text-align: center; }
+}

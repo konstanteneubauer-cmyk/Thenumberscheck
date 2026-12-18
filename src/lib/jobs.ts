@@ -1,0 +1,155 @@
+export type RateConfig = {
+  mode: "manual" | "gross" | "total";
+  manual?: number;
+  monthly?: number;
+  surcharge?: number;
+  weekly?: number;
+  daysPerWeek?: number;
+  holidays?: number;
+  vacation?: number;
+  sick?: number;
+  otherHours?: number;
+};
+export type Employee = {
+  id: string;
+  name: string;
+  role: string;
+  readerId: string | null;
+  rate: number | null;
+  archived: boolean;
+  version: number;
+};
+export type Labor = { employeeId: string; name: string; hours: number; rate: number };
+export type Expense = {
+  kind: "material" | "equipment" | "travel" | "other";
+  name: string;
+  quantity: number;
+  price: number;
+};
+export type Estimate = { revenue: number; labor: Labor[]; expenses: Expense[] };
+export type Job = {
+  id: string;
+  date: string;
+  site: string;
+  task: string;
+  plan: Estimate;
+  actual: Estimate | null;
+  version: number;
+};
+export type JobData = {
+  companyId: string;
+  config: RateConfig | null;
+  configVersion: number;
+  rate: number | null;
+  employees: Employee[];
+  jobs: Job[];
+};
+export type JobAction =
+  | { kind: "rate"; config: RateConfig; version: number }
+  | { kind: "employee"; employee: Employee }
+  | { kind: "plan"; job: Job }
+  | { kind: "actual"; job: Job }
+  | { kind: "cancel"; id: string; version: number };
+export const expenseLabels = {
+  material: "Material",
+  equipment: "Geräte",
+  travel: "Fahrzeug",
+  other: "Sonstiges",
+};
+
+const euro = new Intl.NumberFormat("de-DE", {
+  style: "currency",
+  currency: "EUR",
+  minimumFractionDigits: 2,
+});
+export const money = (amount: number) => euro.format(amount);
+export const hoursLabel = (hours: number) =>
+  hours.toLocaleString("de-DE", { maximumFractionDigits: 2 }) + " h";
+export function parseNumber(text: string): number | null {
+  const clean = text.trim();
+  if (!/^\d+(?:[,.]\d{1,2})?$/.test(clean)) return null;
+  const amount = Number(clean.replace(",", "."));
+  return Number.isFinite(amount) ? amount : null;
+}
+
+function hundredths(value: number) {
+  return Math.round(value * 100);
+}
+export function lineCost(quantity: number, price: number) {
+  return Math.round((hundredths(quantity) * hundredths(price)) / 100) / 100;
+}
+
+function valid(
+  value: number | undefined,
+  min: number,
+  max: number,
+  integer = false,
+): value is number {
+  return (
+    value !== undefined &&
+    value >= min &&
+    value <= max &&
+    (integer ? Number.isInteger(value) : hundredths(value) / 100 === value)
+  );
+}
+
+// Keep the cent rounding steps in sync with tnc_private.job_hourly_rate.
+export function calculateRate(c: RateConfig) {
+  if (c.mode === "manual") {
+    return valid(c.manual, 0.01, 1_000_000)
+      ? { rate: c.manual, monthly: 0, annual: 0, productiveHours: 0 }
+      : null;
+  }
+  const { monthly: base, weekly, daysPerWeek: days, vacation, holidays, sick, otherHours } = c;
+  const surcharge = c.mode === "gross" ? c.surcharge : 0;
+  if (
+    !valid(base, 0.01, 1_000_000) ||
+    !valid(surcharge, 0, 1000) ||
+    !valid(days, 1, 7, true) ||
+    !valid(weekly, 0.01, days * 24) ||
+    !valid(vacation, 0, 366, true) ||
+    !valid(holidays, 0, 366, true) ||
+    !valid(sick, 0, 366, true) ||
+    !valid(otherHours, 0, 8736)
+  )
+    return null;
+  const workdays = 52 * days - vacation - holidays - sick;
+  const billable = Math.round((hundredths(weekly) * workdays) / days) - hundredths(otherHours);
+  if (billable <= 0) return null;
+  const monthlyCents = Math.round((hundredths(base) * (10000 + hundredths(surcharge))) / 10000);
+  const rate = Math.round((monthlyCents * 1200) / billable) / 100;
+  if (!valid(rate, 0.01, 1_000_000)) return null;
+  return {
+    rate,
+    monthly: monthlyCents / 100,
+    annual: (monthlyCents * 12) / 100,
+    productiveHours: billable / 100,
+  };
+}
+
+export function summarize(e: Estimate) {
+  const hours = e.labor.reduce((sum, worker) => sum + hundredths(worker.hours), 0);
+  const personnel = e.labor.reduce((sum, w) => sum + hundredths(lineCost(w.hours, w.rate)), 0);
+  const amounts = { material: 0, equipment: 0, travel: 0, other: 0 };
+  for (const item of e.expenses)
+    amounts[item.kind] += hundredths(lineCost(item.quantity, item.price));
+  const cost = personnel + amounts.material + amounts.equipment + amounts.travel + amounts.other;
+  const contribution = hundredths(e.revenue) - cost;
+  return {
+    hours: hours / 100,
+    personnel: personnel / 100,
+    material: amounts.material / 100,
+    equipment: amounts.equipment / 100,
+    travel: amounts.travel / 100,
+    other: amounts.other / 100,
+    cost: cost / 100,
+    contribution: contribution / 100,
+    perHour: hours
+      ? (Math.sign(contribution) * Math.round((Math.abs(contribution) * 100) / hours)) / 100
+      : 0,
+  };
+}
+
+export function displayDay(day: string) {
+  return day.split("-").reverse().join(".");
+}

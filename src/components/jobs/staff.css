@@ -1,0 +1,119 @@
+.staff h2 button,
+.staff-bar,
+.staff-rates {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.staff h2 button {
+  width: 100%;
+  padding: 16px 22px;
+  background: var(--surface-gradient);
+  font-family: var(--font-heading);
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+.staff h2 button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -3px;
+}
+.staff h2 svg {
+  flex: none;
+  color: var(--gold-dark);
+}
+.staff h2 svg:last-child {
+  margin-left: auto;
+}
+.staff h2 [aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.staff-bar,
+.staff-row,
+.staff-editor {
+  padding: 15px 22px;
+  border-top: 1px solid var(--border);
+}
+.staff-bar,
+.staff-rates {
+  flex-wrap: wrap;
+}
+.staff-bar {
+  justify-content: space-between;
+}
+.staff-bar > div,
+.staff-row > div {
+  display: grid;
+  overflow-wrap: anywhere;
+}
+.staff-bar > div a,
+.staff-row small,
+.staff-editor p:not(.field-error) {
+  color: var(--muted-foreground);
+}
+.staff-row,
+.staff-editor fieldset {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  min-width: 0;
+}
+.staff-row {
+  grid-template-columns: minmax(0, 1.25fr) 1fr 1fr auto;
+}
+.staff-editor {
+  background: var(--muted);
+}
+.staff-editor legend {
+  margin-bottom: 12px;
+  font: 700 1rem var(--font-heading);
+}
+.staff-editor label {
+  font-weight: 600;
+}
+.staff-editor :is(input[type="radio"], input[type="checkbox"]) {
+  accent-color: var(--primary);
+}
+.staff-editor :is(input:not([type]), .branch-select-trigger) {
+  display: flex;
+  width: 100%;
+  margin-top: 5px;
+  min-height: 42px;
+}
+.staff-editor input:not([type]) {
+  padding: 8px 12px;
+  background: var(--card);
+  border: 1px solid var(--input);
+  border-radius: 8px;
+}
+@media (max-width: 950px) {
+  .staff-row {
+    grid-template-columns: 1fr 1fr;
+  }
+  .staff-row button {
+    justify-self: start;
+  }
+}
+@media (max-width: 650px) {
+  .staff-editor fieldset {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .staff-row,
+  .staff-bar,
+  .staff-editor,
+  .staff h2 button {
+    padding: 14px;
+  }
+}
+.staff-choices {
+  max-width: var(--radix-select-trigger-width);
+}
+.staff-choices [role="option"] {
+  overflow-wrap: anywhere;
+}
+.staff-editor .branch-select-trigger > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -1,0 +1,235 @@
+import { useState } from "react";
+import {
+  Calculator,
+  Check,
+  LockKeyhole,
+  Package,
+  Pencil,
+  Settings,
+  Trash2,
+  TriangleAlert,
+  UsersRound,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  displayDay,
+  expenseLabels,
+  hoursLabel,
+  lineCost,
+  money,
+  summarize,
+  type Job,
+  type Estimate,
+} from "@/lib/jobs";
+
+export function CostWarning({ amount, planned }: { amount: number; planned: boolean }) {
+  if (amount >= 0) return null;
+  return (
+    <div className="jobs-warning">
+      <TriangleAlert aria-hidden="true" size={20} />
+      {money(-amount)} fehlen {planned ? "laut Plan " : ""}zur Kostendeckung.
+    </div>
+  );
+}
+
+function Breakdown({ value }: { value: Estimate }) {
+  const sums = summarize(value);
+  return (
+    <div className="jobs-breakdown">
+      <section>
+        <h3>
+          <UsersRound />
+          Team · {money(sums.personnel)}
+        </h3>
+        {value.labor.map((person) => (
+          <div key={person.employeeId}>
+            <span>
+              {person.name}
+              <small>
+                {hoursLabel(person.hours)} × {money(person.rate)}
+              </small>
+            </span>
+            <strong>{money(lineCost(person.hours, person.rate))}</strong>
+          </div>
+        ))}
+      </section>
+      {[true, false].map((material) => {
+        const items = value.expenses.filter((item) => (item.kind === "material") === material);
+        return (
+          <section key={String(material)}>
+            <h3>
+              {material ? <Package /> : <Settings />}
+              {material ? "Material" : "Weitere Kosten"} ·{" "}
+              {money(material ? sums.material : sums.equipment + sums.travel + sums.other)}
+            </h3>
+            {!items.length && <p>Keine Positionen</p>}
+            {items.map((item, i) => (
+              <div key={i}>
+                <span>
+                  {item.name}
+                  <small>
+                    {!material &&
+                      item.name !== expenseLabels[item.kind] &&
+                      expenseLabels[item.kind] + " · "}
+                    {item.quantity.toLocaleString("de-DE")} × {money(item.price)}
+                  </small>
+                </span>
+                <strong>{money(lineCost(item.quantity, item.price))}</strong>
+              </div>
+            ))}
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+function Comparison({ plan, actual }: { plan: Estimate; actual: Estimate }) {
+  const before = summarize(plan),
+    after = summarize(actual);
+  const rows: [string, number, number, boolean?][] = [
+    ["Personalstunden", before.hours, after.hours],
+    ["Umsatz netto", plan.revenue, actual.revenue],
+    ["Personal", before.personnel, after.personnel, true],
+    ["Material", before.material, after.material, true],
+    ["Geräte", before.equipment, after.equipment, true],
+    ["Fahrzeug", before.travel, after.travel, true],
+    ["Sonstiges", before.other, after.other, true],
+    ["Einsatzkosten", before.cost, after.cost, true],
+    ["Deckungsbeitrag", before.contribution, after.contribution],
+    ["Je Personalstunde", before.perHour, after.perHour],
+  ];
+  return (
+    <section className="jobs-comparison">
+      <h3>
+        <Calculator />
+        Plan-Ist-Vergleich
+      </h3>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Kennzahl</th>
+            <th scope="col">Plan</th>
+            <th scope="col">Ist</th>
+            <th scope="col">Ist − Plan</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(([title, p, a, expense], i) => {
+            if (i >= 3 && i <= 6 && !p && !a) return null;
+            const fmt = i === 0 ? hoursLabel : money;
+            const diff = (Math.round(a * 100) - Math.round(p * 100)) / 100;
+            const tone =
+              i === 0 || !diff ? "" : (expense ? diff > 0 : diff < 0) ? "jobs-loss" : "jobs-gain";
+            return (
+              <tr key={title} className={i === 8 ? "jobs-contribution" : undefined}>
+                <th scope="row">{title}</th>
+                <td>{fmt(p)}</td>
+                <td>{fmt(a)}</td>
+                <td className={tone}>
+                  {diff > 0 ? "+" : ""}
+                  {fmt(diff)}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+type Props = {
+  job: Job;
+  today: string;
+  onEdit: (mode: "plan" | "actual") => void;
+  onCancel: () => Promise<void>;
+  saving: boolean;
+};
+export function JobDetails({ job, today, onEdit, onCancel, saving }: Props) {
+  const [planned, setPlanned] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [error, setError] = useState("");
+  const closed = job.date.slice(0, 7) < today.slice(0, 7);
+  const estimate = planned || !job.actual ? job.plan : job.actual;
+  return (
+    <div className="jobs-details" id={"job-" + job.id}>
+      <CostWarning amount={summarize(estimate).contribution} planned={planned || !job.actual} />
+      {job.actual && (
+        <div className="jobs-detail-switch">
+          <strong>Kosten im Detail</strong>
+          <div className="jobs-toggle">
+            <button aria-pressed={planned} onClick={() => setPlanned(true)}>
+              Plan
+            </button>
+            <button aria-pressed={!planned} onClick={() => setPlanned(false)}>
+              Ist
+            </button>
+          </div>
+        </div>
+      )}
+      <Breakdown value={estimate} />
+      {job.actual && <Comparison plan={job.plan} actual={job.actual} />}
+      {error && (
+        <p role="alert" className="field-error">
+          {error}
+        </p>
+      )}
+      <div className="jobs-actions">
+        {closed ? (
+          <span>
+            <LockKeyhole size={15} /> Monat abgeschlossen
+          </span>
+        ) : confirm ? (
+          <>
+            <span>Plan für „{job.site}“ verwerfen?</span>
+            <Button variant="outline" disabled={saving} onClick={() => setConfirm(false)}>
+              Zurück
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={saving}
+              onClick={async () => {
+                setError("");
+                try {
+                  await onCancel();
+                } catch (reason) {
+                  setError(
+                    reason instanceof Error
+                      ? reason.message
+                      : "Der Plan konnte nicht entfernt werden.",
+                  );
+                }
+              }}
+            >
+              Plan verwerfen
+            </Button>
+          </>
+        ) : (
+          <>
+            {!job.actual && (
+              <>
+                <Button variant="ghost" disabled={saving} onClick={() => setConfirm(true)}>
+                  <Trash2 />
+                  Plan verwerfen
+                </Button>
+                <Button variant="outline" disabled={saving} onClick={() => onEdit("plan")}>
+                  <Pencil />
+                  Plan bearbeiten
+                </Button>
+              </>
+            )}
+            {job.date > today ? (
+              <span>Ist-Werte ab {displayDay(job.date)}</span>
+            ) : (
+              <Button variant="gold" disabled={saving} onClick={() => onEdit("actual")}>
+                <Check />
+                {job.actual ? "Ist-Werte bearbeiten" : "Ist-Werte erfassen"}
+              </Button>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

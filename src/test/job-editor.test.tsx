@@ -1,0 +1,123 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { cleanup, screen, fireEvent, render, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { JobEditor } from "@/components/jobs/job-editor";
+import type { Job, JobData, JobAction } from "@/lib/jobs";
+
+vi.mock("@/lib/company-setup", () => ({
+  loadCompanySetup: async () => ({ companyId: "x", metrics: null }),
+}));
+afterEach(cleanup);
+
+const job: Job = {
+  id: "job",
+  date: "2026-12-10",
+  site: "Hotel",
+  task: "Fenster",
+  version: 1,
+  plan: {
+    revenue: 500,
+    labor: [{ employeeId: "1", name: "Anna", rate: 40, hours: 8 }],
+    expenses: [{ kind: "material", name: "Reiniger", price: 10, quantity: 3 }],
+  },
+  actual: null,
+};
+const data: JobData = {
+  companyId: "x",
+  config: null,
+  configVersion: 0,
+  rate: 62,
+  employees: [
+    { id: "1", name: "Anne", readerId: null, role: "", rate: 58, archived: true, version: 3 },
+  ],
+  jobs: [job],
+};
+
+function setup(mode: "actual" | "plan" = "actual", current = job) {
+  const save = vi.fn(async (action: JobAction) => {
+    if (action.kind !== "actual" && action.kind !== "plan") throw new Error("Unexpected action");
+    return { ...data, jobs: [{ ...action.job, version: action.job.version + 1 }] };
+  });
+  const close = vi.fn();
+  const client = new QueryClient();
+  function editor(entry: Job) {
+    return (
+      <QueryClientProvider client={client}>
+        <JobEditor
+          job={entry}
+          data={{ ...data, jobs: [entry] }}
+          mode={mode}
+          save={save}
+          date="2026-12-10"
+          today="2026-12-18"
+          onClose={close}
+        />
+      </QueryClientProvider>
+    );
+  }
+  const obj = render(editor(current));
+  return {
+    save,
+    close,
+    refresh: (entry: Job) => obj.rerender(editor(entry)),
+    submit: () =>
+      fireEvent.click(
+        screen.getByText(mode === "actual" ? "Ist-Werte speichern" : "Plan speichern"),
+      ),
+  };
+}
+
+function input(name: string, value: string) {
+  fireEvent.change(screen.getByLabelText(name), { target: { value } });
+}
+
+it("submits only actuals using the archived rate and original revision after a refresh", async () => {
+  const context = setup();
+  expect(screen.getByText(/40,00.*\/h/)).toBeInTheDocument();
+  expect(screen.getByLabelText("Datum")).toHaveAttribute("readonly");
+  input("Umsatz netto (€)", "300");
+  input("Stunden 1", "8,25");
+  context.refresh({ ...job, version: 2 });
+  expect(screen.getByText(/60,00.*fehlen zur Kostendeckung/)).toBeInTheDocument();
+  context.submit();
+  await waitFor(() => expect(context.close).toHaveBeenCalledTimes(1));
+  expect(context.save).toHaveBeenCalledWith({
+    kind: "actual",
+    job: {
+      ...job,
+      actual: { ...job.plan, revenue: 300, labor: [{ ...job.plan.labor[0], hours: 8.25 }] },
+    },
+  });
+});
+
+it("rejects invalid hours, quantities, precision and past months while allowing future plans", async () => {
+  const context = setup("plan");
+  for (const bad of ["-1", "0", "24,01", "0.001", "1e1", "", "0x10", "X"]) {
+    input("Stunden 1", bad);
+    context.submit();
+    expect(context.save).not.toHaveBeenCalled();
+  }
+  input("Stunden 1", "12");
+  input("Menge", "0");
+  context.submit();
+  expect(context.save).not.toHaveBeenCalled();
+  input("Menge", "3");
+  input("Einzelpreis (€)", "3.999");
+  context.submit();
+  expect(context.save).not.toHaveBeenCalled();
+  input("Einzelpreis (€)", "3,99");
+  input("Datum", "2026-11-30");
+  context.submit();
+  expect(context.save).not.toHaveBeenCalled();
+  input("Datum", "2027-01-01");
+  context.submit();
+  await waitFor(() => expect(context.close).toHaveBeenCalledTimes(1));
+});
+
+it.each(["2026-12-19", "2026-11-30"])("locks actuals for an unavailable day %s", (date) => {
+  const context = setup("actual", { ...job, date });
+  expect(screen.getByLabelText("Stunden 1")).toBeDisabled();
+  expect(screen.getByText("Ist-Werte speichern")).toBeDisabled();
+  fireEvent.submit(screen.getByRole("form"));
+  expect(context.save).not.toHaveBeenCalled();
+});
