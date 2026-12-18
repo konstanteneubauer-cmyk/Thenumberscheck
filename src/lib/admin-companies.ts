@@ -5,7 +5,7 @@ import { resolveInitialCompanySetup } from "@/lib/company-setup";
 
 const companySchema = z.object({ id: z.string().uuid(), name: z.string() });
 const listSchema = z.array(companySchema.extend({ branch_count: z.coerce.number().int().nonnegative() }));
-const branchSchema = z.object({ id: z.string().uuid(), company_id: z.string().uuid(), name: z.string(), city: z.string().nullable(), area_sqm: z.coerce.number().nullable(), capacity_counts: z.unknown().optional() });
+const branchSchema = z.object({ id: z.string().uuid(), company_id: z.string().uuid(), name: z.string(), city: z.string().nullable(), postal_code: z.string().nullable().optional(), created_at: z.string().nullable().optional(), area_sqm: z.coerce.number().nullable(), capacity_counts: z.unknown().optional() });
 const readingSchema = z.object({ id: z.string().uuid(), branch_id: z.string().uuid(), reading_type: z.string(), value: z.coerce.number(), unit: z.string(), recorded_at: z.string(), note: z.string().nullable() });
 const setupSchema = z.object({ company_id: z.string().uuid(), industry: z.string().nullable(), planned_branch_count: z.number().nullable(), use_regional_managers: z.boolean(), use_branch_managers: z.boolean(), other_capacity_label: z.string(), branch_drafts: z.unknown(), metric_config: z.unknown(), current_step: z.number(), setup_completed: z.boolean() });
 const materialSchema = z.object({ id: z.string().uuid(), company_id: z.string().uuid(), name: z.string(), unit: z.string(), active: z.boolean() });
@@ -41,7 +41,12 @@ export async function loadAdminCompany(companyId: string, client: RpcClient = de
 
 export function adminCompanyDashboardState(workspace: AdminCompanyWorkspace) {
   const setup = workspace.setup ? { ...workspace.setup, branch_drafts: workspace.setup.branch_drafts ?? [], metric_config: workspace.setup.metric_config ?? null } : null;
-  return resolveInitialCompanySetup(workspace.company, setup, workspace.branches, workspace.materials);
+  // The RPC sorts by name. Match the customer setup order (created_at,
+  // then name and ID) without mutating the separate correction list.
+  const branches = [...workspace.branches].sort((a, b) =>
+    (a.created_at ?? "").localeCompare(b.created_at ?? ""),
+  );
+  return resolveInitialCompanySetup(workspace.company, setup, branches.map(b => ({ ...b, postal_code: b.postal_code ?? null, created_at: b.created_at ?? null })), workspace.materials);
 }
 
 export async function correctCompany(companyId: string, name: string, client: RpcClient = defaultClient) {

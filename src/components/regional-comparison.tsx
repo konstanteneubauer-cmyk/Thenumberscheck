@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Link } from "@tanstack/react-router";
+import { CompanyLink as Link } from "./admin-company-view";
 import {
   ArrowRight,
   ChevronDown,

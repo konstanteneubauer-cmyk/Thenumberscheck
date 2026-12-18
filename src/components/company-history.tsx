@@ -1,3 +1,4 @@
+import { useAdminCompanyView } from "@/components/admin-company-view";
 import { clearSaveNotice, showSaved } from "@/lib/save-notice";
 import "./savings.css";
 import {
@@ -281,6 +282,7 @@ function HistoryEntry({
   conflict: boolean;
   onChanged: () => void;
 }) {
+  const readOnly = !!useAdminCompanyView();
   const stored = useSyncExternalStore(edits.subscribe, () => edits.get(reading.id));
   // After rollover a pending write may still be verified, but a stale draft
   // must no longer expose a save or delete action.
@@ -349,7 +351,7 @@ function HistoryEntry({
   }
   const needsConfirmation = Boolean(resetKey && resetKey !== draft?.resetAcknowledgement);
   function start(next: "edit" | "delete") {
-    if (!editable || edits.get(reading.id)) return;
+    if (readOnly || !editable || edits.get(reading.id)) return;
     const capture = captureMinute(new Date(reading.recorded_at));
     edits.set(reading.id, {
       original: reading,
@@ -369,7 +371,7 @@ function HistoryEntry({
     });
   }
   async function save() {
-    if (!draft || busy || needsConfirmation || edits.get(reading.id) !== draft) return;
+    if (readOnly || !draft || busy || needsConfirmation || edits.get(reading.id) !== draft) return;
     if (!pending && (!editable || stale)) return;
     clearSaveNotice();
     const initial = captureMinute(new Date(original.recorded_at));
@@ -479,10 +481,10 @@ function HistoryEntry({
           </Button>
           {editable && (
             <>
-              <Button variant="outline" onClick={() => start("edit")}>
+              <Button variant="outline" disabled={readOnly} onClick={() => start("edit")}>
                 Bearbeiten
               </Button>
-              <Button variant="outline" onClick={() => start("delete")}>
+              <Button variant="outline" disabled={readOnly} onClick={() => start("delete")}>
                 Ablesung löschen
               </Button>
             </>
@@ -586,6 +588,7 @@ function HistoryEntry({
             <Button
               variant="gold"
               disabled={
+                readOnly ||
                 busy ||
                 needsConfirmation ||
                 (!pending && action === "edit" && Boolean(amountError || time.error))

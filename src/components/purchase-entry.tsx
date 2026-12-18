@@ -1,3 +1,4 @@
+import { useAdminCompanyView } from "@/components/admin-company-view";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { ChevronRight, ShoppingCart } from "lucide-react";
 import { BranchSelect } from "./branch-select";
@@ -90,6 +91,7 @@ function Entry({
   allowed,
   refresh,
 }: Props & { kind: EntryKind }) {
+  const readOnly = !!useAdminCompanyView();
   const id = useId();
   const [branch, setBranch] = useState(data.sites.length === 1 ? data.sites[0]!.id : "");
   const [gross, setGross] = useState(false);
@@ -108,7 +110,7 @@ function Entry({
   const [limit, setLimit] = useState(10);
   const suppliers = [...data.plans, ...data.quotes, ...data.purchases].map((p) => p.supplier);
   async function save(write: () => Promise<void>) {
-    if (saving.current) return;
+    if (readOnly || saving.current) return;
     saving.current = true;
     setBusy(true);
     setError("");
@@ -246,7 +248,7 @@ function Entry({
           id={id + "units"}
           items={[...units, ...data.quotes.map((q) => q.unit), ...data.plans.map((p) => p.unit)]}
         />
-        <Button type="submit" variant="gold" className="my-4">
+        <Button type="submit" variant="gold" disabled={readOnly} className="my-4">
           Speichern
         </Button>
       </form>
@@ -259,7 +261,7 @@ function Entry({
             <QuoteAmounts quote={edit} />
           </div>
           <div className="my-4 flex flex-wrap items-center gap-3">
-            <Button type="submit" variant="gold">
+            <Button type="submit" variant="gold" disabled={readOnly}>
               Änderungen speichern
             </Button>
             <Button
@@ -320,6 +322,7 @@ function Entry({
                 <Button
                   type="button"
                   variant="outline"
+                  disabled={readOnly}
                   onClick={() => void save(() => completeOrder(company, row))}
                 >
                   Als erledigt markieren
@@ -334,7 +337,7 @@ function Entry({
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={!!edit}
+                  disabled={readOnly || !!edit}
                   onClick={() => {
                     setEdit(row);
                     setError("");

@@ -6,7 +6,7 @@ import { formatReadingValue } from "@/lib/reading-value";
 import { useState } from "react";
 import { useStockClock } from "@/hooks/use-history-month";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { CompanyLink as Link } from "./admin-company-view";
 import { ArrowRightLeft, ClipboardList } from "lucide-react";
 import { WeeklyReadingStatus } from "./weekly-reading-status";
 import { weeklyReadings } from "@/lib/weekly-readings";

@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { personalAlias } from "@/lib/personal-alias";
 import { AppShell } from "@/components/app-shell";
+import { CompanyLink, useAdminCompanyView } from "@/components/admin-company-view";
 import { AccessStatusCard } from "@/components/cloud-workspace";
 import { ReaderLoginQr } from "@/components/reader-login-qr";
 import { ReaderLoginShare } from "@/components/reader-login-share";
@@ -42,6 +43,7 @@ import { checkAccountAccess, type AccountAccess } from "@/lib/account-auth";
 import {
   createReaderAccess,
   deleteReaderAccess,
+  loadAdminTeam,
   loadTeamWorkspace,
   readerStatus,
   resetReaderPassword,
@@ -120,7 +122,14 @@ function StartPassword({ password }: { password: string }) {
   );
 }
 
-function TeamPage() {
+export function TeamPage() {
+  const view = useAdminCompanyView();
+  return <TeamContent key={view ? view.userId + ":" + view.companyId : "own"} view={view} />;
+}
+
+function TeamContent({ view }: { view: ReturnType<typeof useAdminCompanyView> }) {
+  const readOnly = !!view;
+  const adminCompanyId = view?.companyId;
   const navigate = useNavigate();
   const [access, setAccess] = useState<AccountAccess | null>(null);
   const [ownAlias, setOwnAlias] = useState<string | null>(null);
@@ -138,7 +147,7 @@ function TeamPage() {
   const checkKey = JSON.stringify([branchId, base, checkVersion]);
   const alias = check.key === checkKey ? check.alias : "";
   useEffect(() => {
-    if (!formOpen || !base || !branchId) return;
+    if (readOnly || !formOpen || !base || !branchId) return;
     let current = true;
     const timer = window.setTimeout(async () => {
       try {
@@ -149,7 +158,7 @@ function TeamPage() {
       }
     }, 250);
     return () => { current = false; window.clearTimeout(timer); };
-  }, [formOpen, base, branchId, checkKey]);
+  }, [readOnly, formOpen, base, branchId, checkKey]);
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false);
   const [credentials, setCredentials] = useState<StartCredentials>(null);
@@ -161,33 +170,42 @@ function TeamPage() {
   const load = useCallback(async () => {
     setLoadError("");
     try {
-      const next = await loadTeamWorkspace();
-      setWorkspace(next);
+      if (adminCompanyId !== undefined) {
+        const team = await loadAdminTeam(adminCompanyId);
+        setWorkspace(team);
+        setOwnAlias(team.leader_alias);
+      } else {
+        setWorkspace(await loadTeamWorkspace());
+      }
     } catch (error) {
       setWorkspace(null);
       setLoadError(
         error instanceof Error ? error.message : "Ihr Team konnte nicht geladen werden.",
       );
     }
-  }, []);
+  }, [adminCompanyId]);
 
   useEffect(() => {
+    if (readOnly) {
+      void load();
+      return;
+    }
     checkAccountAccess()
       .then(async (result) => {
         setAccess(result);
         if (result.kind === "company_member" && result.role === "leitung") await load();
       })
       .catch(() => setAccess({ kind: "anonymous" }));
-  }, [load]);
+  }, [load, readOnly]);
 
   useEffect(() => {
-    if (access?.kind !== "company_member" || access.role !== "leitung") return;
+    if (readOnly || access?.kind !== "company_member" || access.role !== "leitung") return;
     let current = true;
     fetchOwnLoginAlias().then(({ alias }) => {
       if (current) setOwnAlias(alias);
     }).catch(() => { if (current) setOwnAlias(null); });
     return () => { current = false; };
-  }, [access]);
+  }, [access, readOnly]);
 
   const signOut = async () => {
     setSigningOut(true);
@@ -197,7 +215,7 @@ function TeamPage() {
 
   const submitCreate = async (event: FormEvent) => {
     event.preventDefault();
-    if (busy) return;
+    if (readOnly || busy) return;
     const branch = selectedBranch;
     if (!branch || !alias) return;
     setActionError("");
@@ -225,7 +243,7 @@ function TeamPage() {
   };
 
   const resetPassword = async (reader: TeamReader) => {
-    if (busy) return;
+    if (readOnly || busy) return;
     setBusy(true);
     setActionError("");
     try {
@@ -248,13 +266,13 @@ function TeamPage() {
     }
   };
 
-  if (!access)
+  if (!view && !access)
     return (
       <AppShell>
         <p className="loading-note">Team wird geladen …</p>
       </AppShell>
     );
-  if (access.kind === "anonymous") {
+  if (access?.kind === "anonymous") {
     return (
       <AppShell setup>
         <section className="setup-card auth-status-card">
@@ -267,7 +285,7 @@ function TeamPage() {
       </AppShell>
     );
   }
-  if (access.kind === "pending" || access.kind === "rejected" || access.kind === "no_access") {
+  if (access?.kind === "pending" || access?.kind === "rejected" || access?.kind === "no_access") {
     return (
       <AppShell setup>
         <div className="auth-stage auth-stage-centered">
@@ -276,7 +294,8 @@ function TeamPage() {
       </AppShell>
     );
   }
-  if (access.kind !== "company_member" || access.role !== "leitung") {
+  const company = view ?? (access?.kind === "company_member" && access.role === "leitung" ? access : null);
+  if (!company) {
     return (
       <AppShell setup>
         <section className="setup-card auth-status-card">
@@ -305,7 +324,7 @@ function TeamPage() {
       <header className="dashboard-header">
         <div className="page-heading">
           <h1>Team</h1>
-          <CompanySignature name={access.companyName} />
+          <CompanySignature name={company.companyName} />
         </div>
         <div className="header-actions">
           <SignOutButton />
@@ -315,9 +334,9 @@ function TeamPage() {
       <section className="team-own-access" aria-labelledby="own-access-title">
         <span className="team-summary-icon" aria-hidden="true"><UserRound size={26} /></span>
         <div>
-          <h2 id="own-access-title">Mein Zugang</h2>
+          <h2 id="own-access-title">{readOnly ? "Zugang der Unternehmensleitung" : "Mein Zugang"}</h2>
           <strong>{ownAlias && `${ownAlias} · `}Unternehmensleitung</strong>
-          <p>Sie können für alle Standorte von {access.companyName} ablesen.</p>
+          <p>{readOnly ? "Die Unternehmensleitung kann" : "Sie können"} für alle Standorte von {company.companyName} ablesen.</p>
         </div>
       </section>
 
@@ -379,7 +398,7 @@ function TeamPage() {
                 ist.
               </p>
               <Button variant="gold" asChild>
-                <Link to="/filialen">Zu meinen Standorten</Link>
+                <CompanyLink to="/filialen">Zu meinen Standorten</CompanyLink>
               </Button>
             </section>
           )}
@@ -406,7 +425,7 @@ function TeamPage() {
                     <span className="max-[1000px]:hidden">Aktionen</span>
                     <Button
                       variant="gold"
-                      disabled={!workspace?.branches.length || busy}
+                      disabled={readOnly || !workspace?.branches.length || busy}
                       onClick={() => {
                         // Never carry a previous reader's location into a new account.
                         setBranchId(filterId || (branches.length === 1 ? branches[0]!.id : ""));
@@ -456,14 +475,14 @@ function TeamPage() {
                           <Button
                             variant="outline"
                             size="sm"
-                            disabled={busy}
+                            disabled={readOnly || busy}
                             onClick={() => resetPassword(reader)}
                           >
                             <KeyRound size={15} />
                             Kennwort neu vergeben
                           </Button>
                         )}
-                        <Button variant="outline" size="sm" disabled={busy} onClick={() => { setDeleteError(""); setDeleteTarget(reader); }}>
+                        <Button variant="outline" size="sm" disabled={readOnly || busy} onClick={() => { setDeleteError(""); setDeleteTarget(reader); }}>
                           <Trash2 size={15} /> Löschen
                         </Button>
                       </div>
@@ -525,7 +544,7 @@ function TeamPage() {
             <AlertDialogCancel disabled={busy}>Abbrechen</AlertDialogCancel>
             <AlertDialogAction className="button-destructive" disabled={busy} onClick={async event => {
               event.preventDefault();
-              if (!deleteTarget || busy) return;
+              if (readOnly || !deleteTarget || busy) return;
               setBusy(true);
               setDeleteError("");
               try {

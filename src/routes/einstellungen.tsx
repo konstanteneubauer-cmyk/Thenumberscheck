@@ -1,8 +1,11 @@
 import { SettingsHeader } from "@/components/settings-header";
-import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { CompanyLink as Link, type CompanyScope } from "@/components/admin-company-view";
 import { ChartNoAxesColumnIncreasing, MapPin, Pencil, UserRound } from "lucide-react";
 import { useState } from "react";
 import { AppShell } from "@/components/app-shell";
+import { AdminLeaderAlias } from "@/components/admin-leader-alias";
+import { useAdminCompanyView } from "@/components/admin-company-view";
 import { OwnAliasPanel } from "@/components/own-alias-panel";
 import { Button } from "@/components/ui/button";
 import { checkAccountAccess } from "@/lib/account-auth";
@@ -22,6 +25,11 @@ export const Route = createFileRoute("/einstellungen")({
 
 function SettingsPage() {
   const { access } = Route.useRouteContext();
+  return <CompanySettings access={access} />;
+}
+
+export function CompanySettings({ access }: { access: CompanyScope }) {
+  const view = useAdminCompanyView();
   const [aliasOpen, setAliasOpen] = useState(false);
   return (
     <AppShell>
@@ -46,7 +54,11 @@ function SettingsPage() {
         </div>
       </section>
       <div id="personal-username-editor" hidden={!aliasOpen}>
-        <OwnAliasPanel key={access.userId} userId={access.userId} />
+        {view ? (
+          aliasOpen && <AdminLeaderAlias companyId={view.companyId} />
+        ) : (
+          <OwnAliasPanel key={access.userId} userId={access.userId} />
+        )}
       </div>
     </AppShell>
   );

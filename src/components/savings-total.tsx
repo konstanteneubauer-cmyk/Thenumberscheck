@@ -1,5 +1,5 @@
 import { PriceBasis } from "@/components/price-basis";
-import { Link } from "@tanstack/react-router";
+import { CompanyLink as Link } from "./admin-company-view";
 import { CalendarDays, ChevronDown, Droplets, Package, Zap } from "lucide-react";
 import { monthDay, monthName } from "@/lib/site-comparison";
 import { overview, sumKnown, type MonthlyReport } from "@/lib/savings-overview";

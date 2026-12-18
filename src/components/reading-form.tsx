@@ -1,3 +1,4 @@
+import { useAdminCompanyView } from "@/components/admin-company-view";
 import { notifyReadingDevices } from "@/lib/reading-changes";
 import { clearSaveNotice, showSaved } from "@/lib/save-notice";
 import { countedUnit } from "@/lib/material-unit";
@@ -117,6 +118,7 @@ export function ReadingForm({
   segmentedCategories = false,
   readerSteps = false,
 }: ReadingFormProps) {
+  const readOnly = !!useAdminCompanyView();
   const [initial] = useState<ReadingDraft>(() => ({
     branchId,
     readingType: "strom",
@@ -224,6 +226,7 @@ export function ReadingForm({
   const amount = parseReadingValue(value);
   const reset = !validation && !sameTime && fallingMeter(readingType, amount, rows);
   const canSubmit =
+    !readOnly &&
     !busy &&
     (!!unconfirmed ||
       (snapshot &&

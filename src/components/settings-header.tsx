@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { CompanyLink as Link } from "./admin-company-view";
 import { ArrowLeft } from "lucide-react";
 import { CompanySignature } from "./company-signature";
 import { SignOutButton } from "./sign-out-button";
