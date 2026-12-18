@@ -1,3 +1,4 @@
+import { ElectricityOffer } from "@/components/electricity-offer";
 import { PeriodDropdowns } from "@/components/period-dropdowns";
 import { MaterialSavings } from "@/components/material-savings";
 import { SavingsMeasurePanel } from "@/components/savings-measure-panel";
@@ -80,6 +81,12 @@ export function SavingsView({ access }: { access: CompanyScope }) {
     enabled: !!data?.sites.length || !!data?.earliest,
     refetchInterval: 15_000,
   });
+  const currentElectricity = useMemo(
+    () => to === current && !query.isError
+      ? query.data?.filter((point) => point.reading_type === "strom")
+      : undefined,
+    [to, current, query.data, query.isError],
+  );
   const reports = useMemo(
     () =>
       data && query.data
@@ -271,6 +278,17 @@ export function SavingsView({ access }: { access: CompanyScope }) {
               );
             })}
           </>
+        )}
+        {data && data.sites.length > 0 && (
+          <ElectricityOffer
+            key={companyId + ":" + userId}
+            company={companyId}
+            user={userId}
+            sites={data.sites}
+            prices={data.prices}
+            today={today}
+            currentReadings={currentElectricity}
+          />
         )}
         {/* Keep drafts mounted while the next Berlin month's settings load. */}
         <div className="sp-list" hidden={!data?.sites.length}>

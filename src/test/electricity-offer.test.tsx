@@ -1,0 +1,98 @@
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { annualElectricity, compareElectricityOffer } from "@/lib/electricity-offer";
+import { ElectricityOffer, VerivoxComparison } from "@/components/electricity-offer";
+vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({}) }));
+vi.mock("@/lib/site-comparison-data", () => ({ loadComparisonReadings: vi.fn() }));
+
+afterEach(cleanup);
+const offer = {
+  usage: "24.000",
+  oldRate: "30",
+  oldBase: "120",
+  newRate: "27",
+  newBase: "180",
+  bonus: "150",
+};
+it("trennt laufende Kosten, Bonus und den Vorteil im ersten Jahr", () => {
+  expect(compareElectricityOffer(offer)).toEqual({ annual: 660, bonus: 150, firstYear: 810 });
+  expect(compareElectricityOffer({ ...offer, newRate: "31", bonus: "350" })).toEqual({
+    annual: -300,
+    bonus: 350,
+    firstYear: 50,
+  });
+  expect(compareElectricityOffer({ ...offer, bonus: "" })?.bonus).toBe(0);
+  expect(compareElectricityOffer({ ...offer, oldBase: "" })).toBeNull();
+  expect(compareElectricityOffer({ ...offer, bonus: "-1" })).toBeNull();
+  expect(compareElectricityOffer({ ...offer, usage: "0" })?.annual).toBe(-60);
+});
+
+const site = "nord";
+const today = "2026-12-18";
+const point = (day: string, value: number, branch_id = site) => ({
+  id: day,
+  recorded_at: day + "T12:00:00Z",
+  branch_id,
+  value,
+  unit: "kWh",
+});
+const first = point("2026-12-08", 1500);
+const last = point(today, 1600);
+it("schätzt den Jahresverbrauch aus den aktuellen, plausiblen Zählerständen des gewählten Standorts", () => {
+  expect(annualElectricity([last, point(today, 4000, "west"), first], site, today)?.kWh).toBe(3650);
+  expect(annualElectricity([point("2025-12-18", 100), last], site, today)).toMatchObject({
+    kWh: 1500,
+    estimated: false,
+  });
+  expect(annualElectricity([point("2024-12-18", 0), last], site, today)).toBeNull();
+  expect(annualElectricity([first, point("2026-12-11", 1000), last], site, today)).toBeNull();
+  expect(annualElectricity([first, last, point(today, 1650)], site, today)).toBeNull();
+  expect(annualElectricity([first, { ...last, unit: "m³" }], site, today)).toBeNull();
+});
+
+it("berechnet das Angebot neu, wenn eine Ablesung korrigiert wird", () => {
+  const props = {
+    company: "c",
+    user: "u",
+    sites: [{ id: site, name: "Nord" }],
+    today,
+    prices: { strom: { standard: "0,32", branches: { nord: "0,30" } } },
+  };
+  const page = render(<ElectricityOffer {...props} currentReadings={[first, last]} />);
+  fireEvent.click(screen.getByRole("button", { name: "Eigenes Angebot berechnen" }));
+  expect(screen.getByLabelText("Bisheriger Arbeitspreis (ct/kWh)")).toHaveValue("30");
+  const enter = (label: RegExp, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  enter(/Bisheriger Grundpreis/, "100");
+  enter(/Neuer Grundpreis/, "100");
+  enter(/Neuer Arbeitspreis/, "20");
+  enter(/Zugesagter Wechselbonus/, "100");
+  const outcome = (label: string, value: string) =>
+    expect(within(screen.getByText(label).parentElement!).getByText(value)).toBeTruthy();
+  outcome("Jährliche Ersparnis", "365,00 €");
+  outcome("Einmaliger Wechselbonus", "100,00 €");
+  page.rerender(<ElectricityOffer {...props} currentReadings={[first, point(today, 1700)]} />);
+  outcome("Jährliche Ersparnis", "730,00 €");
+  outcome("Vorteil im ersten Jahr", "830,00 €");
+  enter(/Jahresverbrauch \(kWh\)/, "24.000");
+  outcome("Jährliche Ersparnis", "2.400,00 €");
+});
+
+it("lädt das freigegebene Werbemittel erst auf Wunsch und kennzeichnet den Partnerlink", () => {
+  const link = "https://partner.example/angebot";
+  const frame = "https://partner.example/rechner";
+  const page = render(<VerivoxComparison partnerLink="" iframeSrc="" />);
+  expect(screen.getByRole("link")).toHaveAttribute(
+    "href",
+    "https://www.verivox.de/strom/gewerbestrom/",
+  );
+  expect(screen.queryByTitle("Verivox-Gewerbestromvergleich")).toBeNull();
+  page.rerender(<VerivoxComparison partnerLink={link} iframeSrc={frame} />);
+  expect(screen.getByRole("link")).toHaveAttribute("href", link);
+  expect(screen.getByRole("link").getAttribute("rel")).toContain("sponsored");
+  expect(screen.queryByTitle("Verivox-Gewerbestromvergleich")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Verivox-Rechner hier laden" }));
+  expect(screen.getByTitle("Verivox-Gewerbestromvergleich")).toHaveAttribute("src", frame);
+  fireEvent.click(screen.getByRole("button", { name: "Verivox-Rechner schließen" }));
+  expect(screen.queryByTitle("Verivox-Gewerbestromvergleich")).toBeNull();
+});

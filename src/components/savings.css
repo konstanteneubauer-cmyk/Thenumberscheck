@@ -472,3 +472,25 @@
 @media (max-width: 760px) {
   .sp-filter > .branch-select-trigger { font-size: 14px; }
 }
+
+.tariff-panel .sp-body { display: grid; gap: 1.1rem; padding: 1.1rem; }
+.tariff-panel .sp-body > button { justify-self: start; max-width: 100%; }
+.tariff-location, .tariff-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem 1.5rem; }
+.tariff-location > div { display: grid; gap: .3rem; min-width: 0; }
+.tariff-location strong { font: 700 1.25rem var(--font-heading); }
+.tariff-location label, .tariff-field { font-weight: 600; }
+.tariff-partner { display: grid; gap: .6rem; padding-block: 1rem; border-block: 1px solid var(--border); }
+.tariff-partner iframe { width: 100%; min-height: 65vh; border: 0; }
+.tariff-form { display: grid; gap: 1rem; }
+.tariff-form p { margin: 0; }
+.tariff-form > .sp-hint-link { justify-self: start; }
+.tariff-columns, .tariff-results { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+.tariff-columns fieldset { display: grid; align-content: start; gap: .8rem; min-width: 0; border: 1px solid var(--border); border-radius: 12px; padding: .8rem 1rem 1rem; }
+.tariff-columns legend { padding-inline: .35rem; font: 700 1.05rem var(--font-heading); }
+.tariff-field { display: grid; gap: .35rem; }
+.tariff-field input { background: var(--background); }
+.tariff-form > .tariff-field { max-width: 22rem; }
+.tariff-field input[aria-invalid=true] { border-color: var(--destructive); }
+.tariff-results { border: 1px solid var(--border); border-radius: 12px; background: var(--gold-light); padding: 1rem; }
+.tariff-results dt { font-weight: 600; }
+.tariff-results dd { font: 700 1.35rem var(--font-heading); font-variant-numeric: tabular-nums; }
