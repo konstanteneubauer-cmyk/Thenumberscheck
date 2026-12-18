@@ -6,7 +6,7 @@ import { formatReadingValue } from "@/lib/reading-value";
 import { useState } from "react";
 import { useStockClock } from "@/hooks/use-history-month";
 import { useQuery } from "@tanstack/react-query";
-import { CompanyLink as Link } from "./admin-company-view";
+import { CompanyLink as Link, useAdminCompanyView } from "./admin-company-view";
 import { ArrowRightLeft, ClipboardList } from "lucide-react";
 import { WeeklyReadingStatus } from "./weekly-reading-status";
 import { weeklyReadings } from "@/lib/weekly-readings";
@@ -133,10 +133,11 @@ export function DashboardPriorities({
   const month = today.slice(0, 7);
   const previousMonth = monthDay(month, -1, 1).slice(0, 7);
   useReadingRefresh(userId, companyId);
+  const adminView = useAdminCompanyView();
   const settings = useQuery({
     queryKey: ["comparison-settings", userId, companyId, month],
     queryFn: (context) => loadComparisonSettings(companyId, companyName, context),
-    refetchInterval: 60000,
+    refetchInterval: adminView ? 15_000 : 60_000,
   });
   const data = settings.data;
   const sites = data?.sites ?? [];

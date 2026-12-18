@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { personalAlias } from "@/lib/personal-alias";
 import { AppShell } from "@/components/app-shell";
+import { useAdminTeam } from "@/components/admin-leader-alias";
 import { CompanyLink, useAdminCompanyView } from "@/components/admin-company-view";
 import { AccessStatusCard } from "@/components/cloud-workspace";
 import { ReaderLoginQr } from "@/components/reader-login-qr";
@@ -43,7 +44,6 @@ import { checkAccountAccess, type AccountAccess } from "@/lib/account-auth";
 import {
   createReaderAccess,
   deleteReaderAccess,
-  loadAdminTeam,
   loadTeamWorkspace,
   readerStatus,
   resetReaderPassword,
@@ -124,17 +124,32 @@ function StartPassword({ password }: { password: string }) {
 
 export function TeamPage() {
   const view = useAdminCompanyView();
-  return <TeamContent key={view ? view.userId + ":" + view.companyId : "own"} view={view} />;
+  return view
+    ? <AdminTeam key={view.userId + ":" + view.companyId} view={view} />
+    : <TeamContent view={null} />;
 }
 
-function TeamContent({ view }: { view: ReturnType<typeof useAdminCompanyView> }) {
+function AdminTeam({ view }: { view: NonNullable<ReturnType<typeof useAdminCompanyView>> }) {
+  const query = useAdminTeam(view.companyId);
+  return <TeamContent view={view} adminTeam={query} />;
+}
+
+function TeamContent({ view, adminTeam }: {
+  view: ReturnType<typeof useAdminCompanyView>;
+  adminTeam?: ReturnType<typeof useAdminTeam>;
+}) {
   const readOnly = !!view;
-  const adminCompanyId = view?.companyId;
   const navigate = useNavigate();
   const [access, setAccess] = useState<AccountAccess | null>(null);
-  const [ownAlias, setOwnAlias] = useState<string | null>(null);
-  const [workspace, setWorkspace] = useState<TeamWorkspace | null>(null);
-  const [loadError, setLoadError] = useState("");
+  const [customerAlias, setOwnAlias] = useState<string | null>(null);
+  const [customerTeam, setWorkspace] = useState<TeamWorkspace | null>(null);
+  const [customerError, setLoadError] = useState("");
+  // Query failures can retain previously loaded data in cache. Never leave
+  // a reader list or leader alias on screen after access has been revoked.
+  const roster = adminTeam?.isSuccess ? adminTeam.data : null;
+  const workspace = readOnly ? roster : customerTeam;
+  const ownAlias = readOnly ? roster?.leader_alias : customerAlias;
+  const loadError = readOnly ? adminTeam?.error?.message : customerError;
   const [formOpen, setFormOpen] = useState(false);
   const [branchFilter, setBranchFilter] = useState("");
   const [branchId, setBranchId] = useState("");
@@ -170,26 +185,17 @@ function TeamContent({ view }: { view: ReturnType<typeof useAdminCompanyView> })
   const load = useCallback(async () => {
     setLoadError("");
     try {
-      if (adminCompanyId !== undefined) {
-        const team = await loadAdminTeam(adminCompanyId);
-        setWorkspace(team);
-        setOwnAlias(team.leader_alias);
-      } else {
-        setWorkspace(await loadTeamWorkspace());
-      }
+      setWorkspace(await loadTeamWorkspace());
     } catch (error) {
       setWorkspace(null);
       setLoadError(
         error instanceof Error ? error.message : "Ihr Team konnte nicht geladen werden.",
       );
     }
-  }, [adminCompanyId]);
+  }, []);
 
   useEffect(() => {
-    if (readOnly) {
-      void load();
-      return;
-    }
+    if (readOnly) return;
     checkAccountAccess()
       .then(async (result) => {
         setAccess(result);
@@ -382,7 +388,7 @@ function TeamContent({ view }: { view: ReturnType<typeof useAdminCompanyView> })
         <section className="setup-card" role="alert">
           <h2>Team nicht verfügbar</h2>
           <p>{loadError}</p>
-          <Button variant="outline" onClick={load}>
+          <Button variant="outline" onClick={() => readOnly ? void adminTeam?.refetch() : void load()}>
             Erneut versuchen
           </Button>
         </section>

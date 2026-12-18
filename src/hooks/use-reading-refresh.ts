@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useQueryClient, type Query } from "@tanstack/react-query";
+import { useAdminCompanyView } from "@/components/admin-company-view";
 import { listenForReadingChanges } from "@/lib/reading-changes";
 
 const scopedKeys = new Set([
@@ -8,20 +9,29 @@ const scopedKeys = new Set([
   "dashboard-priorities",
   "savings-range",
   "site-readings",
+  "reading-sites",
   "reader-history",
   "transfer-stocks",
 ]);
 
-export function useReadingRefresh(userId: string, companyId: string) {
+// One subscription covers the whole admin workspace, even while switching
+// tabs. Regular customer views retain their page-level subscriptions.
+export function useReadingRefresh(userId: string, companyId: string, workspace = false) {
+  const inAdminView = !!useAdminCompanyView();
   const client = useQueryClient();
   useEffect(() => {
-    const predicate = ({ queryKey: [kind, user, company] }: Query) =>
-      kind === "stock-advice" || kind === "savings-measures"
+    if (inAdminView !== workspace || !userId || !companyId) return;
+    const predicate = ({ queryKey: [kind, user, company, owner] }: Query) => {
+      if (workspace && kind === "tnc-admin-company") return user === companyId;
+      if (workspace && kind === "tnc-admin-team") return user === userId && company === companyId;
+      if (kind === "savings-measures" && owner !== undefined && owner !== userId) return false;
+      return kind === "stock-advice" || kind === "savings-measures"
         ? user === companyId
         : typeof kind === "string" &&
-          scopedKeys.has(kind) &&
-          user === userId &&
-          company === companyId;
+            scopedKeys.has(kind) &&
+            user === userId &&
+            company === companyId;
+    };
 
     let active = true;
     let queued = false;
@@ -33,7 +43,7 @@ export function useReadingRefresh(userId: string, companyId: string) {
       if (!active || document.hidden) return;
       queued = false;
       loading = true;
-      next = Date.now() + 1500;
+      next = Date.now() + (workspace ? 500 : 1500);
       try {
         // React Query otherwise reuses a still-pending initial request, even
         // if it was started before the first reading was committed.
@@ -52,15 +62,17 @@ export function useReadingRefresh(userId: string, companyId: string) {
       timer = window.setTimeout(reload, Math.max(100, next - Date.now()));
     }
     const resume = () => {
-      if (queued) schedule();
+      if (queued || workspace) schedule();
     };
-    const stop = listenForReadingChanges(schedule, companyId);
+    const stop = listenForReadingChanges(schedule, companyId, workspace ? schedule : undefined);
+    window.addEventListener("online", resume);
     document.addEventListener("visibilitychange", resume);
     return () => {
       active = false;
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("online", resume);
       stop?.();
     };
-  }, [client, companyId, userId]);
+  }, [client, companyId, userId, inAdminView, workspace]);
 }
