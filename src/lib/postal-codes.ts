@@ -4,13 +4,22 @@ import places from "./german-postcodes.tsv?raw";
 
 const normalize = (city: string) => city.normalize("NFC").trim().toLocaleLowerCase("de").replace(/\s+/g, " ");
 const index = new Map<string, Set<string>>();
+const placesByCode = new Map<string, string[]>();
 for (const line of places.trimEnd().split("\n")) {
   const [city, codes] = line.split("\t");
   if (!city || !codes) continue;
   const key = normalize(city);
   const values = index.get(key) ?? new Set<string>();
-  for (const code of codes.split(",")) values.add(code);
+  for (const code of codes.split(",")) {
+    values.add(code);
+    const names = placesByCode.get(code);
+    if (names) names.push(city);
+    else placesByCode.set(code, [city]);
+  }
   index.set(key, values);
+}
+export function postalPlaces(code: string): readonly string[] {
+  return placesByCode.get(code) ?? [];
 }
 export function postalOptions(city: string) {
   return [...(index.get(normalize(city)) ?? [])].sort();

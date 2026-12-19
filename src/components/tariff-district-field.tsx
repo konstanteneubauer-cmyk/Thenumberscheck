@@ -1,13 +1,7 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { BranchSelect } from "./branch-select";
-import { Button } from "./ui/button";
-import { Input } from "./ui/input";
-import {
-  districtIdFromResult,
-  districtOptions,
-  sameDistrict,
-  type TariffDistrict,
-} from "@/lib/verivox-district";
+import { postalPlaces } from "@/lib/postal-codes";
+import { districtOptions, sameDistrict, type TariffDistrict } from "@/lib/verivox-district";
 
 export type SaveDistrict = (district: TariffDistrict, expected?: TariffDistrict) => Promise<void>;
 export function TariffDistrictField({
@@ -25,121 +19,100 @@ export function TariffDistrictField({
   choose: (district: TariffDistrict) => void;
   save: SaveDistrict | undefined;
 }) {
-  const options = districtOptions(postalCode);
-  const [editing, setEditing] = useState(false);
-  const [link, setLink] = useState("");
-  const [name, setName] = useState("");
-  const [message, setMessage] = useState("");
+  const known = districtOptions(postalCode);
+  const options = known.length
+    ? [...known]
+    : postalPlaces(postalCode).map((name) => ({ name, id: "" }));
+  // Keep previously saved comparison IDs, including places outside the built-in lists.
+  if (
+    selected &&
+    !options.some((option) => option.id === selected.id && option.name === selected.name)
+  ) {
+    const index = options.findIndex(
+      (option) => option.name === selected.name || (!!selected.id && option.id === selected.id),
+    );
+    if (index >= 0) options[index] = selected;
+    else options.unshift(selected);
+  }
+  const keyOf = (place: Pick<TariffDistrict, "id" | "name">) => place.id || place.name;
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const busy = useRef(false);
   const [saving, setSaving] = useState(false);
-  const validPostalCode = /^\d{5}$/.test(postalCode);
+  const [lastSaved, setLastSaved] = useState<TariffDistrict>();
+  const [error, setError] = useState("");
   const hintId = useId();
-  const showChoiceHint = validPostalCode && !selected && !editing;
-  function pick(id: string, label: string) {
-    setMessage("");
-    choose({ postalCode, sitePostalCode, id, name: label });
-  }
-  async function persist() {
-    if (!selected || !save || busy.current) return;
+  const validPostalCode = /^\d{5}$/.test(postalCode);
+  const needsChoice = !selected && options.length > 0 && !saving;
+  const isSaved =
+    !!selected && (sameDistrict(selected, saved) || sameDistrict(selected, lastSaved));
+  const status = saving
+    ? "Wird gespeichert …"
+    : error ||
+      (needsChoice
+        ? "Bitte auswählen"
+        : isSaved
+          ? "Ortsteil für diesen Standort gespeichert."
+          : "");
+
+  async function pick(key: string) {
+    const option = options.find((item) => keyOf(item) === key);
+    if (!option || busy.current) return;
+    const next = { ...option, postalCode, sitePostalCode };
+    setError("");
+    if (!save) {
+      choose(next);
+      return;
+    }
     busy.current = true;
     setSaving(true);
     try {
-      await save(selected, saved);
-      setMessage("Ortsteil für diesen Standort gespeichert.");
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Speichern fehlgeschlagen.");
+      await save(next, saved);
+      if (!mounted.current) return;
+      choose(next);
+      setLastSaved(next);
+    } catch (reason) {
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : "Speichern fehlgeschlagen. Bitte erneut auswählen.",
+      );
     } finally {
       busy.current = false;
       setSaving(false);
     }
   }
+
   return (
     <div className="tariff-district">
-      {options.length ? (
-        <div className="tariff-field">
-          <label htmlFor="tariff-place">Ort / Ortsteil</label>
-          <BranchSelect
-            id="tariff-place"
-            placeholder="Ortsteil auswählen"
-            describedBy={showChoiceHint ? hintId : undefined}
-            branches={options}
-            disabled={saving}
-            value={selected?.id ?? ""}
-            onValueChange={(id) => {
-              const option = options.find((o) => o.id === id);
-              if (option) pick(option.id, option.name);
-            }}
-          />
-        </div>
-      ) : (
-        <div className="tariff-field">
-          <span>Ort / Ortsteil</span>
-          {selected && <strong>{selected.name}</strong>}
-          <button
-            type="button"
-            className="sp-hint-link"
-            disabled={!validPostalCode || saving}
-            aria-expanded={editing}
-            aria-describedby={showChoiceHint ? hintId : undefined}
-            onClick={() => {
-              setEditing(!editing);
-              setMessage("");
-            }}
-          >
-            {editing ? "Eingabe schließen" : selected ? "Ortsteil ändern" : "Ortsteil hinterlegen"}
-          </button>
-        </div>
+      <div className="tariff-field">
+        <label htmlFor="tariff-place">Ort / Ortsteil</label>
+        <BranchSelect
+          id="tariff-place"
+          placeholder={
+            validPostalCode && !options.length ? "Auswahl bei Verivox" : "Ortsteil auswählen"
+          }
+          describedBy={status ? hintId : undefined}
+          branches={options.map((place) => ({ id: keyOf(place), name: place.name }))}
+          value={selected ? keyOf(selected) : ""}
+          disabled={saving || !options.length}
+          onValueChange={pick}
+        />
+      </div>
+      {status && (
+        <small
+          id={hintId}
+          role="status"
+          className={needsChoice || error ? "tariff-district-hint" : undefined}
+        >
+          {status}
+        </small>
       )}
-      {showChoiceHint && (
-        <small id={hintId} className="tariff-district-hint">Bitte auswählen</small>
-      )}
-      {editing && (
-        <div className="tariff-field">
-          <small>
-            Wählen Sie den Ort einmal im Verivox-Vergleich aus und klicken Sie dort auf
-            „Übernehmen“. Kopieren Sie anschließend die Adresse aus der Browserzeile hierher.
-          </small>
-          <label>
-            Ortsteil für diesen Standort
-            <Input maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
-          </label>
-          <label>
-            Verivox-Ergebnislink
-            <Input
-              type="url"
-              maxLength={16000}
-              value={link}
-              onChange={(e) => setLink(e.target.value)}
-            />
-          </label>
-          <Button
-            variant="gold"
-            type="button"
-            disabled={!name.trim() || !link.trim()}
-            onClick={() => {
-              const id = districtIdFromResult(link, postalCode);
-              if (!id) {
-                setMessage(
-                  "Bitte einen Gewerbestrom-Ergebnislink mit ausgewähltem Ortsteil für diese PLZ einfügen.",
-                );
-                return;
-              }
-              pick(id, name.trim());
-              setLink("");
-              setName("");
-              setEditing(false);
-            }}
-          >
-            Ortsteil übernehmen
-          </Button>
-        </div>
-      )}
-      {save && selected && !sameDistrict(saved, selected) && !editing && (
-        <Button variant="gold" type="button" disabled={saving} onClick={persist}>
-          {saving ? "Wird gespeichert …" : "Ortsteil speichern"}
-        </Button>
-      )}
-      {message && <small role="status">{message}</small>}
     </div>
   );
 }

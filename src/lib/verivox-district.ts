@@ -5,7 +5,8 @@ const placeId = /^[1-9]\d{0,8}$/;
 const districtSchema = z.object({
   postalCode: z.string().regex(postcode),
   sitePostalCode: z.union([z.literal(""), z.string().regex(postcode)]),
-  id: z.string().regex(placeId),
+  // Empty for a postal-directory place without a verified comparison ID.
+  id: z.union([z.literal(""), z.string().regex(placeId)]),
   name: z.string().trim().min(1).max(100),
 });
 export type TariffDistrict = z.infer<typeof districtSchema>;
@@ -46,41 +47,16 @@ const thalePlaces = [
   ["81887", "Thale / Westerhausen"],
   ["63632", "Timmenrode"],
 ] as const;
-const thale = thalePlaces.map(([id, name]) => ({ id, name }));
-export function districtOptions(postalCode: string) {
-  return postalCode === "06502" ? thale : [];
-}
-
-// A location chosen on the result page may only be reflected in the current
-// comparison's q parameter. Don't persist the URL or carry over prices and filters.
-export function districtIdFromResult(value: string, postalCode: string) {
-  try {
-    if (value.length > 16000 || !postcode.test(postalCode)) return null;
-    const url = new URL(value.trim());
-    if (
-      url.origin !== "https://www.verivox.de" ||
-      url.pathname !== "/stromvergleich/vergleich/" ||
-      !url.hash.startsWith("#/?") ||
-      url.username ||
-      url.password
-    )
-      return null;
-    const params = new URLSearchParams(url.hash.slice(3));
-    if (
-      params.get("plz") !== postalCode ||
-      params.get("profile") !== "G0" ||
-      params.get("product") !== "electricity"
-    )
-      return null;
-    let id = params.get("plocation");
-    const q = params.get("q");
-    if (q) {
-      const current: unknown = JSON.parse(atob(q.replace(/ /g, "+")));
-      if (!Array.isArray(current) || current[0] !== 8 || current[1] !== 1) return null;
-      id = String(current[12]);
-    }
-    return id && placeId.test(id) ? id : null;
-  } catch {
-    return null;
-  }
+type Place = Pick<TariffDistrict, "id" | "name">;
+const comparisonPlaces: Record<string, Place[]> = {
+  "06502": thalePlaces.map(([id, name]) => ({ id, name })),
+  "38820": [
+    { id: "24837", name: "Halberstadt" },
+    { id: "20749", name: "Halberstadt / Klussiedlung" },
+    { id: "24838", name: "Halberstadt / Sargstedter Siedlung" },
+    { id: "23805", name: "Halberstadt / Wehrstedt" },
+  ],
+};
+export function districtOptions(postalCode: string): Place[] {
+  return comparisonPlaces[postalCode] ?? [];
 }
