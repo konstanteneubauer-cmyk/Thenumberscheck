@@ -50,10 +50,10 @@ export function VerivoxComparison({
     product: "electricity",
   });
   const place = district?.postalCode === postalCode ? district : undefined;
-  if (place) parameters.set("plocation", place.id);
+  if (place?.id) parameters.set("plocation", place.id);
   parameters.set("sorting", "TotalCostRecommendations");
   parameters.set("direction", "Ascending");
-  const needsPlace = districtOptions(postalCode).length > 0 && !place;
+  const needsPlace = districtOptions(postalCode).length > 0 && !place?.id;
   const href =
     partnerLink ||
     (hasPostalCode && hasUsage && !needsPlace
@@ -74,6 +74,7 @@ export function VerivoxComparison({
           {href
             ? `Verivox öffnet den Vergleich für ${[postalCode, place?.name].filter(Boolean).join(" ")} mit ${num(usage, 0)} kWh/Jahr. Unter „Ihre ermittelten Ergebnisse“ steht der günstigste Tarif zuerst. Darüber können Anzeigen erscheinen.`
             : `Bitte oben ${missing} angeben.`}
+          {href && !place?.id && " Verivox kann den Ortsteil nochmals abfragen."}
         </small>
       )}
       <div className="tariff-actions">

@@ -1,11 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { districtIdFromResult, readDistricts } from "@/lib/verivox-district";
+import { readDistricts } from "@/lib/verivox-district";
 import { saveTariffDistrict } from "@/lib/tariff-district-data";
 
 const { from } = vi.hoisted(() => ({ from: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { from } }));
-const link =
-  "https://www.verivox.de/stromvergleich/vergleich/#/?plz=06502&usage=30044&profile=G0&product=electricity";
 const district = {
   id: "82144",
   name: "Thale / Allrode",
@@ -14,23 +12,7 @@ const district = {
 };
 const main = { ...district, id: "63415", name: "Thale" };
 
-it("übernimmt den aktuell ausgewählten Ort aus dem Ergebnislink, auch nach einem Ortswechsel", () => {
-  const q = btoa(
-    JSON.stringify([8, 1, 0, 1, 0, 0, 0, 1, -1, 0, 1, 1072894, "82144", 1, 12, 12, 30044]),
-  );
-  expect(districtIdFromResult(link + "&plocation=63415&q=" + encodeURIComponent(q), "06502")).toBe(
-    "82144",
-  );
-  expect(districtIdFromResult(link + "&plocation=63415", "06502")).toBe("63415");
-  for (const bad of [
-    link,
-    link + "&plocation=0",
-    link + "&q=ungültig",
-    link.replace("06502", "06504") + "&plocation=82144",
-    link.replace("G0", "H0") + "&plocation=82144",
-    link.replace("www.verivox.de", "example.org") + "&plocation=82144",
-  ])
-    expect(districtIdFromResult(bad, "06502")).toBeNull();
+it("liest gespeicherte Vergleichsorte und überspringt ungültige Ortskennungen", () => {
   expect(readDistricts({ west: district, nord: { ...district, id: "xxx" } })).toEqual({
     west: district,
   });

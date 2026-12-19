@@ -195,8 +195,7 @@ it("speichert die Auswahl für die richtige Filiale und verwirft die Kennung bei
   expect(place.compareDocumentPosition(usage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   fireEvent.keyDown(place, { key: "Enter" });
   fireEvent.click(screen.getByRole("option", { name: "Thale / Warnstedt" }));
-  expect(screen.queryByText("Bitte auswählen")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Ortsteil speichern" }));
+  expect(screen.queryByRole("button", { name: "Ortsteil speichern" })).toBeNull();
   await waitFor(() =>
     expect(save).toHaveBeenCalledWith(
       site,
@@ -211,29 +210,95 @@ it("speichert die Auswahl für die richtige Filiale und verwirft die Kennung bei
   );
 });
 
-it("verknüpft einen persönlichen Ergebnislink außerhalb der hinterlegten Ortsliste", () => {
+const districtProps = {
+  company: "c",
+  user: "u",
+  today,
+  prices: undefined,
+  currentReadings: [first, last],
+  sites: [{ id: site, name: "West", city: "Halberstadt" }],
+};
+const districtSelect = () => screen.getByRole("combobox", { name: "Ort / Ortsteil" });
+function pickDistrict(name: string) {
+  fireEvent.keyDown(districtSelect(), { key: "Enter" });
+  fireEvent.click(screen.getByRole("option", { name }));
+}
+
+it("bietet für Halberstadt ein einziges Feld mit allen vier Vergleichsorten und speichert direkt", async () => {
+  const save = vi
+    .fn()
+    .mockRejectedValueOnce(new Error("Bitte erneut auswählen."))
+    .mockResolvedValue(undefined);
+  render(<ElectricityOffer {...districtProps} onSaveDistrict={save} />);
+  const field = districtSelect().closest(".tariff-district")!;
+  expect(field.querySelectorAll("button")).toHaveLength(1);
+  expect(field.querySelector("input")).toBeNull();
+  fireEvent.keyDown(districtSelect(), { key: "Enter" });
+  expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+    "Halberstadt",
+    "Halberstadt / Klussiedlung",
+    "Halberstadt / Sargstedter Siedlung",
+    "Halberstadt / Wehrstedt",
+  ]);
+  fireEvent.click(screen.getByRole("option", { name: "Halberstadt / Wehrstedt" }));
+  expect(await screen.findByText("Bitte erneut auswählen.")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Verivox öffnen" })).toBeDisabled();
+  pickDistrict("Halberstadt / Wehrstedt");
+  expect(await screen.findByText("Ortsteil für diesen Standort gespeichert.")).toBeVisible();
+  expect(save).toHaveBeenLastCalledWith(
+    site,
+    {
+      postalCode: "38820",
+      sitePostalCode: "38820",
+      name: "Halberstadt / Wehrstedt",
+      id: "23805",
+    },
+    undefined,
+  );
+  expect(screen.getByRole("link", { name: /Verivox öffnen/ }).getAttribute("href")).toContain(
+    "plocation=23805",
+  );
+  expect(screen.getByRole("button", { name: "Eigenes Angebot berechnen" })).toBeVisible();
+});
+
+it("zeigt früher gespeicherte Vergleichsorte auch außerhalb der fest hinterlegten Ortsliste", () => {
+  const saved = {
+    name: "Heidelberg / Bergheim",
+    id: "22127",
+    postalCode: "69115",
+    sitePostalCode: "69115",
+  };
   render(
     <ElectricityOffer
-      company="c"
-      user="u"
-      today={today}
-      prices={undefined}
+      {...districtProps}
       sites={[{ id: site, name: "Mitte", postalCode: "69115" }]}
-      currentReadings={[first, last]}
+      districts={{ [site]: saved }}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Ortsteil hinterlegen" }));
-  fireEvent.change(screen.getByLabelText("Ortsteil für diesen Standort"), {
-    target: { value: "Heidelberg / Bergheim" },
-  });
-  fireEvent.change(screen.getByLabelText("Verivox-Ergebnislink"), {
-    target: {
-      value:
-        "https://www.verivox.de/stromvergleich/vergleich/#/?plz=69115&plocation=22127&usage=21357&profile=G0&product=electricity",
-    },
-  });
-  fireEvent.click(screen.getByRole("button", { name: "Ortsteil übernehmen" }));
+  expect(districtSelect()).toHaveTextContent(saved.name);
   expect(screen.getByRole("link", { name: /Verivox öffnen/ }).getAttribute("href")).toContain(
-    "plz=69115&usage=3650&profile=G0&product=electricity&plocation=22127",
+    "plocation=22127",
   );
+});
+
+it("speichert Orte aus dem PLZ-Verzeichnis und übergibt nur bestätigte Verivox-Kennungen", async () => {
+  const save = vi.fn().mockResolvedValue(undefined);
+  render(
+    <ElectricityOffer
+      {...districtProps}
+      sites={[{ id: site, name: "Mitte", postalCode: "10115" }]}
+      onSaveDistrict={save}
+    />,
+  );
+  pickDistrict("Berlin");
+  expect(await screen.findByText("Ortsteil für diesen Standort gespeichert.")).toBeVisible();
+  expect(save).toHaveBeenCalledWith(
+    site,
+    { postalCode: "10115", sitePostalCode: "10115", name: "Berlin", id: "" },
+    undefined,
+  );
+  expect(screen.getByRole("link", { name: /Verivox öffnen/ }).getAttribute("href")).not.toContain(
+    "plocation",
+  );
+  expect(screen.getByText(/Verivox kann den Ortsteil nochmals abfragen/)).toBeVisible();
 });
