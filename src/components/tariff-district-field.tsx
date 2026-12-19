@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { BranchSelect } from "./branch-select";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -33,6 +33,8 @@ export function TariffDistrictField({
   const busy = useRef(false);
   const [saving, setSaving] = useState(false);
   const validPostalCode = /^\d{5}$/.test(postalCode);
+  const hintId = useId();
+  const showChoiceHint = validPostalCode && !selected && !editing;
   function pick(id: string, label: string) {
     setMessage("");
     choose({ postalCode, sitePostalCode, id, name: label });
@@ -59,6 +61,7 @@ export function TariffDistrictField({
           <BranchSelect
             id="tariff-place"
             placeholder="Ortsteil auswählen"
+            describedBy={showChoiceHint ? hintId : undefined}
             branches={options}
             disabled={saving}
             value={selected?.id ?? ""}
@@ -77,6 +80,7 @@ export function TariffDistrictField({
             className="sp-hint-link"
             disabled={!validPostalCode || saving}
             aria-expanded={editing}
+            aria-describedby={showChoiceHint ? hintId : undefined}
             onClick={() => {
               setEditing(!editing);
               setMessage("");
@@ -85,6 +89,9 @@ export function TariffDistrictField({
             {editing ? "Eingabe schließen" : selected ? "Ortsteil ändern" : "Ortsteil hinterlegen"}
           </button>
         </div>
+      )}
+      {showChoiceHint && (
+        <small id={hintId} className="tariff-district-hint">Bitte auswählen</small>
       )}
       {editing && (
         <div className="tariff-field">
