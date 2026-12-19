@@ -62,7 +62,7 @@ it("berechnet das Angebot neu, wenn eine Ablesung korrigiert wird", () => {
   const resultLink = (kWh: number) =>
     "https://www.verivox.de/stromvergleich/vergleich/#/?plz=04109&usage=" +
     kWh +
-    "&profile=G0&product=electricity";
+    "&profile=G0&product=electricity&sorting=TotalCostRecommendations&direction=Ascending";
   expect(screen.getByRole("link", { name: /Verivox öffnen/ })).toHaveAttribute(
     "href",
     resultLink(3650),
@@ -167,7 +167,7 @@ it("füllt bei nachgeladenen Ablesungen PLZ und Verbrauch sichtbar vor dem Öffn
   const link = () => screen.getByRole("link", { name: /Verivox öffnen/ });
   expect(link()).toHaveAttribute(
     "href",
-    "https://www.verivox.de/stromvergleich/vergleich/#/?plz=06502&usage=3650&profile=G0&product=electricity&plocation=63415",
+    "https://www.verivox.de/stromvergleich/vergleich/#/?plz=06502&usage=3650&profile=G0&product=electricity&plocation=63415&sorting=TotalCostRecommendations&direction=Ascending",
   );
   fireEvent.change(usage, { target: { value: "0" } });
   expect(screen.queryByRole("link", { name: /Verivox öffnen/ })).toBeNull();
@@ -187,8 +187,15 @@ it("speichert die Auswahl für die richtige Filiale und verwirft die Kennung bei
     currentReadings: [first, last],
   };
   render(<ElectricityOffer {...props} onSaveDistrict={save} />);
-  fireEvent.keyDown(screen.getByRole("combobox", { name: "Ort / Ortsteil" }), { key: "Enter" });
+  const place = screen.getByRole("combobox", { name: "Ort / Ortsteil" });
+  expect(place).toHaveAccessibleDescription("Bitte auswählen");
+  const postcode = screen.getByLabelText("PLZ für den Vergleich");
+  const usage = screen.getByLabelText("Jahresverbrauch (kWh)");
+  expect(postcode.compareDocumentPosition(place) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(place.compareDocumentPosition(usage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  fireEvent.keyDown(place, { key: "Enter" });
   fireEvent.click(screen.getByRole("option", { name: "Thale / Warnstedt" }));
+  expect(screen.queryByText("Bitte auswählen")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Ortsteil speichern" }));
   await waitFor(() =>
     expect(save).toHaveBeenCalledWith(

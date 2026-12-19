@@ -51,6 +51,8 @@ export function VerivoxComparison({
   });
   const place = district?.postalCode === postalCode ? district : undefined;
   if (place) parameters.set("plocation", place.id);
+  parameters.set("sorting", "TotalCostRecommendations");
+  parameters.set("direction", "Ascending");
   const needsPlace = districtOptions(postalCode).length > 0 && !place;
   const href =
     partnerLink ||
@@ -70,7 +72,7 @@ export function VerivoxComparison({
       {!partnerLink && (
         <small>
           {href
-            ? `Verivox öffnet den Vergleich für ${[postalCode, place?.name].filter(Boolean).join(" ")} mit ${num(usage, 0)} kWh/Jahr.`
+            ? `Verivox öffnet den Vergleich für ${[postalCode, place?.name].filter(Boolean).join(" ")} mit ${num(usage, 0)} kWh/Jahr. Unter „Ihre ermittelten Ergebnisse“ steht der günstigste Tarif zuerst. Darüber können Anzeigen erscheinen.`
             : `Bitte oben ${missing} angeben.`}
         </small>
       )}
@@ -180,7 +182,6 @@ function BranchOffers({
             onChange={(event) => setEnteredPostalCode(event.target.value)}
           />
         </label>
-        {field("usage", "Jahresverbrauch (kWh)")}
         <TariffDistrictField
           key={comparisonPostalCode}
           postalCode={comparisonPostalCode}
@@ -190,6 +191,7 @@ function BranchOffers({
           choose={(value) => setChoice({ value, previous: savedDistrict })}
           save={saveDistrict}
         />
+        {field("usage", "Jahresverbrauch (kWh)")}
       </div>
       {draft.usage !== undefined && kWh !== undefined && (
         <button
