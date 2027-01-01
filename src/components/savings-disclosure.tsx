@@ -8,6 +8,7 @@ export function SavingsDisclosure({
   id,
   className = "",
   hidden,
+  defaultOpen,
   children,
 }: {
   title: string;
@@ -16,11 +17,12 @@ export function SavingsDisclosure({
   id?: string;
   className?: string;
   hidden?: boolean;
+  defaultOpen?: boolean;
   children: ReactNode;
 }) {
   return (
     <section className={("sp-panel " + className).trim()} aria-label={title} hidden={hidden}>
-      <details className="sp-disclosure" id={id}>
+      <details className="sp-disclosure" id={id} open={defaultOpen}>
         <summary className="sp-bar">
           <h2>
             <Icon aria-hidden="true" />

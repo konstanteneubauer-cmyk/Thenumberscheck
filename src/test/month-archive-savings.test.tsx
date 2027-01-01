@@ -159,7 +159,6 @@ it("reloads the month archive at Berlin midnight and keeps the original site, un
   expect(screen.getByRole("tooltip")).toHaveTextContent("6 Flaschen × 5,00 € je Flasche");
   fireEvent.blur(article.querySelector(".sp-value")!);
 
-  fireEvent.click(screen.getByText("Gesamtes Sparpotential · Alle Standorte"));
   document.getElementById("sp-detail")!.scrollIntoView = vi.fn();
   fireEvent.click(screen.getByRole("button", { name: "Dezember 2026" }));
   const live = screen.getByRole("heading", { name: /Handseife · Innenstadt/ }).closest("section")!;
@@ -176,19 +175,27 @@ it("reloads the month archive at Berlin midnight and keeps the original site, un
   expect(previous).not.toHaveTextContent(/deaktiviert|Kisten/);
 });
 
-it("starts collapsed on each visit and keeps the two electricity sections independent", async () => {
+it("opens only the overview on each visit and keeps the two electricity sections independent", async () => {
   const Page = Route.options.component!;
   await show(<Page />);
   const headers = () => ({
+    overview: screen.getByText("Gesamtes Sparpotential · Alle Standorte"),
     comparison: screen.getByText("Strom · Innenstadt"),
     tariff: screen.getByText("Stromtarif prüfen"),
   });
   const panels = Array.from(document.querySelectorAll("details.sp-disclosure"));
   expect(panels).toHaveLength(4);
-  expect(panels.every((panel) => !panel.hasAttribute("open"))).toBe(true);
+  const { overview, comparison, tariff } = headers();
+  expect(panels.filter((panel) => panel.hasAttribute("open"))).toEqual([
+    overview.closest("details"),
+  ]);
   expect(screen.getByRole("button", { name: /Auslastung der Mitarbeitenden/ }))
     .toHaveAttribute("aria-expanded", "false");
-  const { comparison, tariff } = headers();
+  fireEvent.click(overview);
+  expect(overview.closest("details")).not.toHaveAttribute("open");
+  fireEvent.click(screen.getByRole("button", { name: "Wasser" }));
+  expect(overview.closest("details")).not.toHaveAttribute("open");
+  fireEvent.click(screen.getByRole("button", { name: "Strom" }));
   fireEvent.click(comparison);
   expect(comparison.closest("details")).toHaveAttribute("open");
   expect(tariff.closest("details")).not.toHaveAttribute("open");
@@ -203,6 +210,7 @@ it("starts collapsed on each visit and keeps the two electricity sections indepe
   expect(usage).toHaveValue("42000");
   cleanup();
   await show(<Page />);
+  expect(headers().overview.closest("details")).toHaveAttribute("open");
   expect(headers().comparison.closest("details")).not.toHaveAttribute("open");
   expect(headers().tariff.closest("details")).not.toHaveAttribute("open");
 });

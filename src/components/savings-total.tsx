@@ -129,6 +129,7 @@ export function SavingsTotal({
   return (
     <SavingsDisclosure
       title="Gesamtes Sparpotential · Alle Standorte"
+      defaultOpen
       icon={CalendarDays}
       context={period}
     >
