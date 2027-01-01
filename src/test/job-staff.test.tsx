@@ -68,7 +68,7 @@ function renderStaff(view: AdminCompanyView | null) {
 
 function open(view: AdminCompanyView | null = null) {
   renderStaff(view);
-  fireEvent.click(screen.getByRole("button", { name: /Mitarbeitende und Stundensätze/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Mitarbeitende und Kosten/ }));
   expect(useJobs).toHaveBeenCalledWith("company");
 }
 
@@ -77,41 +77,44 @@ it.each([
   { ...owner, companyId: "other" },
 ])("hides staff and never fetches rates outside the authorized owner scope", (view) => {
   renderStaff(view);
-  expect(screen.queryByRole("button", { name: /Mitarbeitende und Stundensätze/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /Mitarbeitende und Kosten/ })).toBeNull();
 });
 
-it("shows individual and default rates to the owner without any staff actions", () => {
+it("shows individual and missing rates to the owner without any staff actions", () => {
   const second = { ...employee, name: "Mia Berg", id: "staff2", rate: null };
   useJobs.mockReturnValue({ data: { ...data, employees: [employee, second], rate: 30 }, save });
   open(owner);
   expect(screen.getByText("Anna Wolf")).toBeVisible();
   expect(screen.getByText("41,00 € / h")).toBeVisible();
-  expect(screen.getByText("30,00 € / h")).toBeVisible();
-  expect(screen.getByText("Unter Kennzahlen ansehen")).toBeVisible();
+  expect(screen.queryByText("30,00 € / h")).toBeNull();
+  expect(screen.getByText("Kosten noch festlegen")).toBeVisible();
   expect(screen.queryByRole("button", { name: /hinzufügen|bearbeiten/i })).toBeNull();
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(save).not.toHaveBeenCalled();
 });
 
-it("allows staff without credentials and shows a missing company rate instead of zero", async () => {
+it("requires a personal cost and accepts a flat fee without login", async () => {
   open();
   fireEvent.click(screen.getByRole("button", { name: "Mitarbeitende hinzufügen" }));
-  expect(screen.getByText(/Für die Einsatzplanung fehlt/)).toBeVisible();
-  fireEvent.change(screen.getByLabelText("Name"), { target: { value: "  Anna Wolf  " } });
+  fireEvent.change(screen.getByLabelText("Name"), { target: { value: " Anna Wolf " } });
+  fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+  expect(save).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByLabelText("Pauschale je Einsatz"));
+  fireEvent.change(screen.getByLabelText("Personalkosten je Einsatz (€)"), {
+    target: { value: "60" },
+  });
   fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
   expect(save).toHaveBeenCalledWith({
     kind: "employee",
     employee: expect.objectContaining({
       name: "Anna Wolf",
       readerId: null,
-      rate: null,
-      version: 0,
-      archived: false,
+      rate: 60,
+      pay: { mode: "flat", amount: 60 },
     }),
   });
   await waitFor(() => expect(screen.queryByLabelText("Name")).toBeNull());
 });
-
 it("imports an active reader, rejects invalid rates and preserves an explicit override", async () => {
   open();
   fireEvent.click(screen.getByRole("button", { name: "Mitarbeitende hinzufügen" }));
@@ -120,7 +123,7 @@ it("imports an active reader, rejects invalid rates and preserves an explicit ov
   expect(screen.queryByText(/Old Name/)).toBeNull();
   fireEvent.click(await screen.findByRole("option", { name: /Mia Berg/ }));
   expect(screen.getByLabelText("Name")).toHaveValue("Mia Berg");
-  fireEvent.click(screen.getByLabelText(/Abweichenden Stundensatz/));
+  fireEvent.click(screen.getByLabelText("Kosten je Stunde"));
   const amount = screen.getByLabelText(/Personalkosten pro Stunde/);
   const submit = screen.getByRole("button", { name: "Speichern" });
   for (const value of ["0", "-1", "abc", "23,001", "1000001"]) {
@@ -139,17 +142,16 @@ it("imports an active reader, rejects invalid rates and preserves an explicit ov
   await waitFor(() => expect(screen.queryByLabelText("Name")).toBeNull());
 });
 
-it("restores the standard by clearing the override and keeps the edit on failed saves", async () => {
+it("retains personal costs when archiving and keeps the edit on failed saves", async () => {
   useJobs.mockReturnValue({ data: { ...data, employees: [employee], rate: 30 }, save });
   save.mockRejectedValueOnce(new Error("Konflikt"));
   open();
   fireEvent.click(screen.getByRole("button", { name: "Anna Wolf bearbeiten" }));
-  fireEvent.click(screen.getByLabelText(/Unternehmensstandard verwenden/));
   fireEvent.click(screen.getByLabelText(/Archivieren/));
   fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
   expect(save).toHaveBeenCalledWith({
     kind: "employee",
-    employee: { ...employee, rate: null, archived: true },
+    employee: { ...employee, pay: null, archived: true },
   });
   expect(await screen.findByRole("alert")).toHaveTextContent("Konflikt");
   expect(screen.getByLabelText("Name")).toHaveValue("Anna Wolf");
@@ -162,13 +164,15 @@ it("fails closed for mismatched company results", () => {
   expect(screen.getByRole("alert")).toBeVisible();
 });
 
-
 it("saves a corrected staff name on the same record with its rate, access and revision", async () => {
   useJobs.mockReturnValue({ data: { ...data, employees: [employee] }, save });
   open();
   fireEvent.click(screen.getByRole("button", { name: employee.name + " bearbeiten" }));
   fireEvent.change(screen.getByLabelText("Name"), { target: { value: " Lina Groß " } });
   fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
-  expect(save).toHaveBeenCalledWith({ kind: "employee", employee: { ...employee, name: "Lina Groß" } });
+  expect(save).toHaveBeenCalledWith({
+    kind: "employee",
+    employee: { ...employee, pay: null, name: "Lina Groß" },
+  });
   await waitFor(() => expect(screen.queryByLabelText("Name")).toBeNull());
 });

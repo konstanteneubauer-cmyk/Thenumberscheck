@@ -13,7 +13,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { SettingsHeader } from "@/components/settings-header";
-import { RateSettings, type RateEditor } from "@/components/jobs/rate-settings";
+import { StaffSection } from "@/components/jobs/staff";
 import {
   CompanyRegionFields,
   CountControl,
@@ -135,7 +135,7 @@ export function CompanySetupWizard({
   );
   const drafts = useItemDrafts();
   const submittingMetrics = useRef(false);
-  const rateEditor = useRef<RateEditor>(null);
+  const [editingPerson, setEditingPerson] = useState(false);
   const lastSectionSave = useRef<CompanySetupState | null>(null);
   const previousState = useRef(state);
   const [sectionFeedback, setSectionFeedback] = useState<{
@@ -474,10 +474,7 @@ export function CompanySetupWizard({
     submittingMetrics.current = true;
     setSaving(true);
     if (section) setSectionFeedback({ section, status: "saving" });
-    let rateSaved = false;
     try {
-      // Payroll inputs must never enter the shared metric configuration.
-      if (!section && rateEditor.current) rateSaved = await rateEditor.current.savePending();
       const next = await saveCompanyStep3Complete(state, config, section);
       void queryClient.invalidateQueries({
         queryKey: ["comparison-settings"],
@@ -508,7 +505,7 @@ export function CompanySetupWizard({
     } catch (err) {
       const message =
         err instanceof Error ? err.message : "Die Kennzahlen konnten nicht gespeichert werden.";
-      showError(rateSaved ? "Die Personalkosten wurden bereits gespeichert. " + message : message);
+      showError(message);
     } finally {
       submittingMetrics.current = false;
       setSaving(false);
@@ -1296,12 +1293,11 @@ export function CompanySetupWizard({
               {sectionSaveButton("readingWeekday")}
             </div>
             {showRates && (
-              <RateSettings
+              <StaffSection
                 key={state.companyId}
                 companyId={state.companyId}
-                disabled={saving}
-                readOnly={readOnly}
-                ref={readOnly ? null : rateEditor}
+                setup
+                onEditingChange={setEditingPerson}
               />
             )}
             {(Object.keys(groupLabels) as MetricGroup[]).map((g) => {
@@ -1433,8 +1429,9 @@ export function CompanySetupWizard({
             </p>
           )}
 
+          {editingPerson && <p className="setup-hint">Bitte speichern Sie zuerst die Person oder schließen Sie die Eingabe mit „Abbrechen“.</p>}
           <div className="setup-actions">
-            <Button type="button" variant="outline" disabled={saving} onClick={() => setStep(2)}>
+            <Button type="button" variant="outline" disabled={saving || editingPerson} onClick={() => setStep(2)}>
               <ArrowLeft />
               Zurück
             </Button>
@@ -1442,7 +1439,7 @@ export function CompanySetupWizard({
               type="button"
               variant="gold"
               className="setup-submit"
-              disabled={editsDisabled}
+              disabled={editsDisabled || editingPerson}
               onClick={() => void submitStep3()}
             >
               {saving && sectionFeedback?.status !== "saving"

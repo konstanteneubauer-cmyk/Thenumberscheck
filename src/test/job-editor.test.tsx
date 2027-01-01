@@ -121,3 +121,21 @@ it.each(["2026-12-19", "2026-11-30"])("locks actuals for an unavailable day %s",
   fireEvent.submit(screen.getByRole("form"));
   expect(context.save).not.toHaveBeenCalled();
 });
+
+it("keeps a person's flat fee when actual hours differ from the plan", async () => {
+  const planned = {
+    ...job.plan,
+    expenses: [],
+    labor: [{ employeeId: "1", name: "Anna", hours: 4, rate: 60, flat: true }],
+  };
+  const fixed = { ...job, plan: planned };
+  const context = setup("actual", fixed);
+  expect(screen.getByText(/60,00.*je Einsatz/)).toBeVisible();
+  input("Stunden 1", "2");
+  context.submit();
+  await waitFor(() => expect(context.close).toHaveBeenCalledTimes(1));
+  expect(context.save).toHaveBeenCalledWith({
+    kind: "actual",
+    job: { ...fixed, actual: { ...planned, labor: [{ ...planned.labor[0], hours: 2 }] } },
+  });
+});

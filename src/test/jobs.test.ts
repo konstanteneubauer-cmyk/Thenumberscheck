@@ -157,3 +157,17 @@ describe("Standortkalender", () => {
     expect(calculateRate(config)).toBeNull();
   });
 });
+
+it("counts flat fees once per person and keeps recorded hours for productivity", () => {
+  const estimate: Estimate = {
+    revenue: 200,
+    labor: [
+      { employeeId: "A", name: "Anna", hours: 2, rate: 24 },
+      { employeeId: "B", name: "Mia", hours: 4, rate: 60, flat: true },
+    ],
+    expenses: [],
+  };
+  expect(summarize(estimate)).toMatchObject({ hours: 6, personnel: 108, contribution: 92 });
+  estimate.labor[1]!.hours = 2;
+  expect(summarize(estimate)).toMatchObject({ hours: 4, personnel: 108, contribution: 92 });
+});

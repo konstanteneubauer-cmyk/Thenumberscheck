@@ -14,6 +14,7 @@ export type RateConfig = {
   otherHours?: number;
 };
 export type Employee = {
+  pay?: (RateConfig & { mode: "gross" }) | { mode: "flat"; amount: number } | null;
   id: string;
   name: string;
   role: string;
@@ -22,7 +23,13 @@ export type Employee = {
   archived: boolean;
   version: number;
 };
-export type Labor = { employeeId: string; name: string; hours: number; rate: number };
+export type Labor = {
+  flat?: boolean;
+  employeeId: string;
+  name: string;
+  hours: number;
+  rate: number;
+};
 export type Expense = {
   kind: "material" | "equipment" | "travel" | "other";
   name: string;
@@ -55,7 +62,6 @@ export type JobData = {
   jobs: Job[];
 };
 export type JobAction =
-  | { kind: "rate"; config: RateConfig; version: number }
   | { kind: "employee"; employee: Employee }
   | { kind: "plan"; job: Job }
   | { kind: "actual"; job: Job }
@@ -186,9 +192,13 @@ export function calculateRate(c: RateConfig, calendar?: PayrollCalendar, site = 
   };
 }
 
+export function laborCost(labor: Labor) {
+  return labor.flat ? labor.rate : lineCost(labor.hours, labor.rate);
+}
+
 export function summarize(e: Estimate) {
   const hours = e.labor.reduce((sum, worker) => sum + hundredths(worker.hours), 0);
-  const personnel = e.labor.reduce((sum, w) => sum + hundredths(lineCost(w.hours, w.rate)), 0);
+  const personnel = e.labor.reduce((sum, w) => sum + hundredths(laborCost(w)), 0);
   const amounts = { material: 0, equipment: 0, travel: 0, other: 0 };
   for (const item of e.expenses)
     amounts[item.kind] += hundredths(lineCost(item.quantity, item.price));

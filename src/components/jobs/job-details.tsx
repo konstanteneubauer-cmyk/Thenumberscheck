@@ -16,6 +16,7 @@ import {
   expenseLabels,
   hoursLabel,
   lineCost,
+  laborCost,
   money,
   summarize,
   type Job,
@@ -46,10 +47,11 @@ function Breakdown({ value }: { value: Estimate }) {
             <span>
               {person.name}
               <small>
-                {hoursLabel(person.hours)} × {money(person.rate)}
+                {hoursLabel(person.hours)}
+                {person.flat ? " · Pauschale je Einsatz" : " × " + money(person.rate)}
               </small>
             </span>
-            <strong>{money(lineCost(person.hours, person.rate))}</strong>
+            <strong>{money(laborCost(person))}</strong>
           </div>
         ))}
       </section>

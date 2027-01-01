@@ -117,3 +117,28 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.staff-pay {
+  grid-column: 1 / -1;
+}
+.staff-assumptions {
+  margin-top: 12px;
+}
+.staff-assumptions summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.staff-assumptions[open] summary svg {
+  transform: rotate(180deg);
+}
+.staff-pay .rate-days {
+  margin-bottom: 12px;
+}
+.metric-groups .staff {
+  overflow: hidden;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}

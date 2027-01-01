@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from "react";
 import { BriefcaseBusiness, ChevronDown, Pencil, Save, UserPlus } from "lucide-react";
-import { CompanyLink, useAdminCompanyView } from "@/components/admin-company-view";
+import { useAdminCompanyView } from "@/components/admin-company-view";
 import {
   Select,
   SelectContent,
@@ -10,34 +10,61 @@ import {
 } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { useJobs } from "@/hooks/use-jobs";
-import { money, parseNumber, type Employee, type JobData } from "@/lib/jobs";
+import { money, type Employee, type JobData } from "@/lib/jobs";
 import { clearSaveNotice, showSaved } from "@/lib/save-notice";
 import { readerName, type TeamReader } from "@/lib/team-access";
+import { EmployeePayFields, employeeCosts, employeePayDraft } from "./rate-settings";
 import "./staff.css";
 
-type StaffProps = { companyId: string; readers: TeamReader[]; onRosterChange?: () => void };
+type StaffProps = {
+  companyId: string;
+  readers?: TeamReader[];
+  onEditingChange?: (editing: boolean) => void;
+  setup?: boolean;
+  onRosterChange?: () => void;
+};
 
 export function StaffSection(props: StaffProps) {
   const view = useAdminCompanyView();
   const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<Employee | null>(null);
+  function edit(person: Employee | null) {
+    setEditing(person);
+    props.onEditingChange?.(!!person);
+  }
   if (view && (!view.canReadJobs || view.companyId !== props.companyId)) return null;
   return (
     <section className="team-list staff" aria-labelledby="staff-heading">
       <h2 id="staff-heading">
-        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <button
+          type="button"
+          aria-expanded={open}
+          disabled={!!editing}
+          onClick={() => setOpen(!open)}
+        >
           <BriefcaseBusiness aria-hidden="true" size={22} />
-          Mitarbeitende und Stundensätze
+          {props.setup ? "Mitarbeitende und Personalkosten" : "Mitarbeitende und Kosten"}
           <ChevronDown aria-hidden="true" size={20} />
         </button>
       </h2>
-      {open && <StaffContent {...props} readOnly={!!view} />}
+      {open && <StaffContent {...props} readOnly={!!view} editing={editing} edit={edit} />}
     </section>
   );
 }
 
-function StaffContent({ companyId, readers, readOnly, onRosterChange }: StaffProps & { readOnly: boolean }) {
+function StaffContent({
+  companyId,
+  readers,
+  readOnly,
+  onRosterChange,
+  editing,
+  edit,
+}: StaffProps & {
+  readOnly: boolean;
+  editing: Employee | null;
+  edit: (p: Employee | null) => void;
+}) {
   const { data, error, reload, save, saving } = useJobs(companyId);
-  const [editing, setEditing] = useState<Employee | null>(null);
   if (error || (data && data.companyId !== companyId)) {
     return (
       <div className="staff-bar" role="alert">
@@ -55,7 +82,7 @@ function StaffContent({ companyId, readers, readOnly, onRosterChange }: StaffPro
       </p>
     );
   const active = new Map(
-    readers.filter((r) => r.active && !r.revoked_at).map((r) => [r.user_id, r]),
+    (readers ?? []).filter((r) => r.active && !r.revoked_at).map((r) => [r.user_id, r]),
   );
   const sorted = [...data.employees].sort(
     (a, b) => Number(a.archived) - Number(b.archived) || a.name.localeCompare(b.name, "de"),
@@ -63,21 +90,13 @@ function StaffContent({ companyId, readers, readOnly, onRosterChange }: StaffPro
   return (
     <>
       <div className="staff-bar">
-        <div>
-          <strong>
-            Unternehmensstandard ·{" "}
-            {data.rate === null ? "Nicht hinterlegt" : money(data.rate) + " / h"}
-          </strong>
-          <CompanyLink className="underline underline-offset-2" to="/kennzahlen">
-            Unter Kennzahlen {readOnly ? "ansehen" : data.rate === null ? "festlegen" : "ändern"}
-          </CompanyLink>
-        </div>
+        <strong>{sorted.filter((person) => !person.archived).length} Mitarbeitende</strong>
         {!readOnly && !editing && (
           <Button
             type="button"
             variant="gold"
             onClick={() =>
-              setEditing({
+              edit({
                 id: crypto.randomUUID(),
                 name: "",
                 role: "",
@@ -96,9 +115,10 @@ function StaffContent({ companyId, readers, readOnly, onRosterChange }: StaffPro
         <StaffEditor
           initial={editing}
           data={data}
+          manageReaders={readers !== undefined}
           readers={active}
           saving={saving}
-          close={() => setEditing(null)}
+          close={() => edit(null)}
           onSave={async (employee) => {
             const updated = await save({ kind: "employee", employee });
             if (editing.readerId || employee.readerId) onRosterChange?.();
@@ -113,7 +133,7 @@ function StaffContent({ companyId, readers, readOnly, onRosterChange }: StaffPro
         </p>
       ) : (
         sorted.map((person) => {
-          const rate = person.rate ?? data.rate;
+          const rate = person.rate;
           return (
             <div className="staff-row" key={person.id}>
               <div>
@@ -123,18 +143,26 @@ function StaffContent({ companyId, readers, readOnly, onRosterChange }: StaffPro
               <span>
                 {person.archived
                   ? "Archiviert"
-                  : person.readerId && active.has(person.readerId)
+                  : person.readerId && (readers === undefined || active.has(person.readerId))
                     ? "Mit Ablesezugang"
                     : "Ohne Ablesezugang"}
               </span>
               <div>
                 {rate === null ? (
-                  <strong className="field-error">Stundensatz fehlt</strong>
+                  <strong className="field-error">Kosten noch festlegen</strong>
                 ) : (
-                  <strong>{money(rate)} / h</strong>
+                  <strong>
+                    {money(rate)} {person.pay?.mode === "flat" ? "/ Einsatz" : "/ h"}
+                  </strong>
                 )}
                 <small>
-                  {person.rate === null ? "Unternehmensstandard" : "Individueller Satz"}
+                  {person.pay?.mode === "gross"
+                    ? "Aus Bruttolohn berechnet"
+                    : person.pay?.mode === "flat"
+                      ? "Pauschale"
+                      : person.rate !== null
+                        ? "Persönlicher Stundensatz"
+                        : ""}
                 </small>
               </div>
               {!readOnly && (
@@ -142,7 +170,7 @@ function StaffContent({ companyId, readers, readOnly, onRosterChange }: StaffPro
                   type="button"
                   variant="gold"
                   aria-label={person.name + " bearbeiten"}
-                  onClick={() => setEditing(person)}
+                  onClick={() => edit(person)}
                 >
                   <Pencil /> Bearbeiten
                 </Button>
@@ -157,11 +185,14 @@ function StaffContent({ companyId, readers, readOnly, onRosterChange }: StaffPro
 
 function readerLabel(reader: TeamReader) {
   const suffix = reader.alias?.split(".")[4];
-  return [readerName(reader) || "Ablesezugang", reader.branch_name, suffix].filter(Boolean).join(" · ");
+  return [readerName(reader) || "Ablesezugang", reader.branch_name, suffix]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 function StaffEditor({
   initial,
+  manageReaders,
   data,
   readers,
   saving,
@@ -169,6 +200,7 @@ function StaffEditor({
   onSave,
 }: {
   initial: Employee;
+  manageReaders: boolean;
   data: JobData;
   readers: Map<string, TeamReader>;
   saving: boolean;
@@ -178,24 +210,21 @@ function StaffEditor({
   const [name, setName] = useState(initial.name);
   const [role, setRole] = useState(initial.role);
   const [readerId, setReaderId] = useState(initial.readerId ?? "");
-  const [custom, setCustom] = useState(initial.rate !== null);
-  const [amount, setAmount] = useState(initial.rate?.toFixed(2).replace(".", ",") ?? "");
+  const [payDraft, setPayDraft] = useState(() => employeePayDraft(initial));
   const [archived, setArchived] = useState(initial.archived);
   const [error, setError] = useState("");
   const busy = useRef(false);
   const taken = new Set(data.employees.filter((e) => e.id !== initial.id).map((e) => e.readerId));
   const options = [...readers.values()].filter((r) => !taken.has(r.user_id));
-  const activeId = readers.has(readerId) ? readerId : "";
+  const activeId = !manageReaders || readers.has(readerId) ? readerId : "";
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (busy.current || saving) return;
     clearSaveNotice();
     if (!name.trim()) return setError("Bitte einen Namen eingeben.");
-    const rate = custom ? parseNumber(amount) : null;
-    if (custom && (rate === null || rate < 0.01 || rate > 1_000_000)) {
-      return setError(
-        "Bitte einen Stundensatz von 0,01 bis 1.000.000 € mit höchstens zwei Nachkommastellen eingeben.",
-      );
+    const costs = employeeCosts(payDraft, data.calendar);
+    if (!costs && !(archived && initial.rate === null && !initial.pay)) {
+      return setError("Bitte prüfen Sie die persönlichen Kosten und die gewählte Berechnung.");
     }
     if (activeId && taken.has(activeId))
       return setError("Dieser Ablesezugang ist bereits einer anderen Person zugeordnet.");
@@ -206,7 +235,7 @@ function StaffEditor({
         ...initial,
         name: name.trim(),
         role: role.trim(),
-        rate,
+        ...(costs ?? { pay: null, rate: null }),
         archived,
         readerId: activeId || null,
       });
@@ -222,7 +251,9 @@ function StaffEditor({
   return (
     <form className="staff-editor" onSubmit={submit} onChangeCapture={() => setError("")}>
       <fieldset disabled={saving}>
-        <legend>{initial.version ? "Name und Personaldaten bearbeiten" : "Mitarbeitende hinzufügen"}</legend>
+        <legend>
+          {initial.version ? "Name und Personaldaten bearbeiten" : "Mitarbeitende hinzufügen"}
+        </legend>
         {options.length > 0 && (
           <div className="personal-wide">
             <label htmlFor="staff-reader">Ablesezugang verknüpfen (optional)</label>
@@ -269,43 +300,7 @@ function StaffEditor({
             onChange={(event) => setRole(event.target.value)}
           />
         </label>
-        <div className="personal-wide staff-rates">
-          <label>
-            <input
-              type="radio"
-              name="staff-rate"
-              checked={!custom}
-              onChange={() => setCustom(false)}
-            />{" "}
-            Unternehmensstandard verwenden
-          </label>
-          <label>
-            <input
-              type="radio"
-              name="staff-rate"
-              checked={custom}
-              onChange={() => setCustom(true)}
-            />{" "}
-            Abweichenden Stundensatz festlegen
-          </label>
-        </div>
-        {custom ? (
-          <label>
-            Personalkosten pro Stunde (€)
-            <input
-              required
-              inputMode="decimal"
-              value={amount}
-              onChange={(event) => setAmount(event.target.value)}
-            />
-          </label>
-        ) : (
-          data.rate === null && (
-            <p className="personal-wide field-error">
-              Für die Einsatzplanung fehlt noch der Unternehmensstandard unter Kennzahlen.
-            </p>
-          )
-        )}
+        <EmployeePayFields draft={payDraft} change={setPayDraft} calendar={data.calendar} />
         {initial.version > 0 && (
           <label className="personal-wide">
             <input
@@ -317,7 +312,9 @@ function StaffEditor({
           </label>
         )}
         {activeId && !archived && (
-          <p className="personal-wide">Dieser Name wird auch beim verknüpften Ablesezugang angezeigt.</p>
+          <p className="personal-wide">
+            Dieser Name wird auch beim verknüpften Ablesezugang angezeigt.
+          </p>
         )}
         {error && (
           <p className="personal-wide field-error" role="alert">
