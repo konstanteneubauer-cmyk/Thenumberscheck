@@ -2,10 +2,15 @@ import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, screen, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { JobEditor } from "@/components/jobs/job-editor";
+import { fetchWorkHourWarnings, knownDayWarnings } from "@/lib/job-work-hours";
 import type { Job, JobData, JobAction } from "@/lib/jobs";
 
 vi.mock("@/lib/company-setup", () => ({
   loadCompanySetup: async () => ({ companyId: "x", metrics: null }),
+}));
+vi.mock("@/lib/job-work-hours", async (original) => ({
+  ...(await original<typeof import("@/lib/job-work-hours")>()),
+  fetchWorkHourWarnings: vi.fn(async () => []),
 }));
 afterEach(cleanup);
 
@@ -76,7 +81,7 @@ it("submits only actuals using the archived rate and original revision after a r
   expect(screen.getByText(/40,00.*\/h/)).toBeInTheDocument();
   expect(screen.getByLabelText("Datum")).toHaveAttribute("readonly");
   input("Umsatz netto (€)", "300");
-  input("Stunden 1", "8,25");
+  input("Stunden pro Tag · Person 1", "8,25");
   context.refresh({ ...job, version: 2 });
   expect(screen.getByText(/60,00.*fehlen zur Kostendeckung/)).toBeInTheDocument();
   context.submit();
@@ -93,11 +98,11 @@ it("submits only actuals using the archived rate and original revision after a r
 it("rejects invalid hours, quantities, precision and past months while allowing future plans", async () => {
   const context = setup("plan");
   for (const bad of ["-1", "0", "24,01", "0.001", "1e1", "", "0x10", "X"]) {
-    input("Stunden 1", bad);
+    input("Stunden pro Tag · Person 1", bad);
     context.submit();
     expect(context.save).not.toHaveBeenCalled();
   }
-  input("Stunden 1", "12");
+  input("Stunden pro Tag · Person 1", "12");
   input("Menge", "0");
   context.submit();
   expect(context.save).not.toHaveBeenCalled();
@@ -116,7 +121,7 @@ it("rejects invalid hours, quantities, precision and past months while allowing 
 
 it.each(["2026-12-19", "2026-11-30"])("locks actuals for an unavailable day %s", (date) => {
   const context = setup("actual", { ...job, date });
-  expect(screen.getByLabelText("Stunden 1")).toBeDisabled();
+  expect(screen.getByLabelText("Stunden pro Tag · Person 1")).toBeDisabled();
   expect(screen.getByText("Ist-Werte speichern")).toBeDisabled();
   fireEvent.submit(screen.getByRole("form"));
   expect(context.save).not.toHaveBeenCalled();
@@ -131,7 +136,7 @@ it("keeps a person's flat fee when actual hours differ from the plan", async () 
   const fixed = { ...job, plan: planned };
   const context = setup("actual", fixed);
   expect(screen.getByText(/60,00.*je Einsatz/)).toBeVisible();
-  input("Stunden 1", "2");
+  input("Stunden pro Tag · Person 1", "2");
   context.submit();
   await waitFor(() => expect(context.close).toHaveBeenCalledTimes(1));
   expect(context.save).toHaveBeenCalledWith({
@@ -245,10 +250,13 @@ it("plans a two-hour weekly series from its first matching day and supports an i
   expect(screen.getByRole("checkbox", { name: "Feiertage auslassen" })).toBeChecked();
   expect(screen.getByText("Sachsen-Anhalt")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Monatlich" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("group", { name: "Einnahmen" }).nextElementSibling).toContainElement(
+    screen.getByLabelText("Monatlicher Umsatz netto (€)"),
+  );
   input("Monatlicher Umsatz netto (€)", "2000");
   fireEvent.keyDown(screen.getByRole("combobox", { name: "Person 1" }), { key: "Enter" });
   fireEvent.click(await screen.findByRole("option", { name: /Agnes/ }));
-  input("Stunden 1", "2");
+  input("Stunden pro Tag · Person 1", "2");
   fireEvent.click(screen.getByRole("button", { name: "Serie speichern" }));
   expect(screen.getByRole("alert")).toHaveTextContent("kein Einsatz");
   expect(save).not.toHaveBeenCalled();
@@ -342,7 +350,7 @@ it("previews the next working visit, supports holidays by choice and a once-only
   input("Einmaliger Umsatz netto (€)", "1000");
   fireEvent.keyDown(screen.getByRole("combobox", { name: "Person 1" }), { key: "Enter" });
   fireEvent.click(await screen.findByRole("option", { name: /Anne/ }));
-  input("Stunden 1", "2");
+  input("Stunden pro Tag · Person 1", "2");
   fireEvent.click(screen.getByRole("button", { name: "Serie speichern" }));
   await waitFor(() => expect(close).toHaveBeenCalled());
   expect(save).toHaveBeenCalledWith(
@@ -354,4 +362,66 @@ it("previews the next working visit, supports holidays by choice and a once-only
       }),
     }),
   );
+});
+
+it("warns above ten daily hours across sites and permits saving", async () => {
+  const warning = {
+    date: job.date,
+    name: "Anna",
+    employeeId: "1",
+    otherHours: 8,
+    hours: 3,
+    total: 11,
+  };
+  const preview = vi.mocked(fetchWorkHourWarnings);
+  preview.mockImplementation(async (_companyId, draft) =>
+    draft.labor[0]?.hours === 3 ? [warning] : [],
+  );
+  try {
+    const editor = setup("plan");
+    input("Stunden pro Tag · Person 1", "3");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Anna · 10.12.2026 · 11 h insgesamt",
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "8 h in anderen Einsätzen + 3 h in diesem Einsatz",
+    );
+    expect(preview).toHaveBeenCalledWith(
+      "x",
+      expect.objectContaining({ excludeJob: job.id, end: job.date }),
+      expect.any(AbortSignal),
+    );
+    input("Stunden pro Tag · Person 1", "2");
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    input("Stunden pro Tag · Person 1", "3");
+    await screen.findByRole("alert");
+    editor.submit();
+    await waitFor(() => expect(editor.close).toHaveBeenCalledTimes(1));
+  } finally {
+    preview.mockResolvedValue([]);
+  }
+});
+
+it("uses actual hours when available, excludes the edited visit, and keeps people and dates separate", () => {
+  const other = {
+    ...job,
+    id: "other",
+    site: "Büro",
+    actual: { ...job.plan, labor: [{ ...job.plan.labor[0]!, hours: 7.99 }] },
+  };
+  const jobs = [job, other, { ...other, id: "elsewhere", date: "2026-12-11" }];
+  const check = (hours: number) =>
+    knownDayWarnings(
+      job.date,
+      [
+        { employeeId: "1", name: "Anna", hours },
+        { employeeId: "2", name: "Maria", hours: 8 },
+      ],
+      jobs,
+      job.id,
+    );
+  expect(check(2.01)).toEqual([]);
+  expect(check(2.02)).toEqual([
+    { employeeId: "1", name: "Anna", date: job.date, hours: 2.02, otherHours: 7.99, total: 10.01 },
+  ]);
 });

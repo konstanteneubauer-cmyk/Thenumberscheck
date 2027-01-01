@@ -20,13 +20,23 @@ import { BranchSelect } from "@/components/branch-select";
 import { SignOutButton } from "@/components/sign-out-button";
 import { CompanySignature } from "@/components/company-signature";
 import { Button } from "@/components/ui/button";
+import { WorkHoursNotice } from "@/components/jobs/work-hours-notice";
+import { knownDayWarnings } from "@/lib/job-work-hours";
 import { JobEditor } from "@/components/jobs/job-editor";
 import { JobActions, JobDetails } from "@/components/jobs/job-details";
 import { checkAccountAccess } from "@/lib/account-auth";
 import { useBerlinDay } from "@/hooks/use-history-month";
 import { firstHistoryMonth } from "@/lib/history-window";
 import { useJobs } from "@/hooks/use-jobs";
-import { coveredBySeries, displayDay, hoursLabel, money, summarize, type Job } from "@/lib/jobs";
+import {
+  coveredBySeries,
+  displayDay,
+  hoursLabel,
+  money,
+  summarize,
+  type Job,
+  type WorkHourWarning,
+} from "@/lib/jobs";
 import { showSaved } from "@/lib/save-notice";
 import "@/components/jobs/overview.css";
 
@@ -93,6 +103,9 @@ export function JobsOverview({ companyId }: { companyId: string }) {
   const [sort, setSort] = useState<Sort>("contribution");
   const [desc, setDesc] = useState(true);
   const [open, setOpen] = useState("");
+  const [savedHours, setSavedHours] = useState<{ id: string; warnings: WorkHourWarning[] } | null>(
+    null,
+  );
   const [editor, setEditor] = useState<Editing | null>(null);
   const chosen = date.slice(0, 7) < floor ? today : date;
   const month = chosen.slice(0, 7);
@@ -132,12 +145,14 @@ export function JobsOverview({ companyId }: { companyId: string }) {
   const locked = month < today.slice(0, 7);
   function changeDate(next: string) {
     if (next.length !== (daily ? 10 : 7) || next.slice(0, 7) < floor) return;
+    setSavedHours(null);
     setDate(daily ? next : next === today.slice(0, 7) ? today : next + "-01");
     setSite("");
     setStatus("all");
     setOpen("");
   }
   function edit(job: Job | null, mode: Editing["mode"]) {
+    setSavedHours(null);
     setEditor({ job, mode });
     window.scrollTo({ top: 0 });
   }
@@ -159,8 +174,9 @@ export function JobsOverview({ companyId }: { companyId: string }) {
         date={chosen}
         today={today}
         save={save}
-        onClose={(saved) => {
+        onClose={(saved, warnings) => {
           if (saved) {
+            setSavedHours(warnings ? { id: saved.id, warnings } : null);
             setOpen(saved.id);
             setDate(saved.date);
             setSite("");
@@ -378,7 +394,10 @@ export function JobsOverview({ companyId }: { companyId: string }) {
                     <article key={job.id}>
                       <button
                         className="jobs-grid jobs-row"
-                        onClick={() => setOpen(expanded ? "" : job.id)}
+                        onClick={() => {
+                          setSavedHours(null);
+                          setOpen(expanded ? "" : job.id);
+                        }}
                         aria-expanded={expanded}
                         aria-controls={expanded ? "job-" + job.id : undefined}
                       >
@@ -426,6 +445,18 @@ export function JobsOverview({ companyId }: { companyId: string }) {
                       </button>
                       {expanded && (
                         <JobDetails key={job.version} job={job}>
+                          <WorkHoursNotice
+                            warnings={
+                              savedHours?.id === job.id
+                                ? savedHours.warnings
+                                : knownDayWarnings(
+                                    job.date,
+                                    (job.actual ?? job.plan).labor,
+                                    jobs,
+                                    job.id,
+                                  )
+                            }
+                          />
                           {!readOnly && (
                             <JobActions
                               job={job}
