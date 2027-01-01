@@ -22,6 +22,7 @@ import { CompanySignature } from "@/components/company-signature";
 import { Button } from "@/components/ui/button";
 import { WorkHoursNotice } from "@/components/jobs/work-hours-notice";
 import { knownDayWarnings } from "@/lib/job-work-hours";
+import { JobMonthPicker } from "@/components/jobs/job-month-picker";
 import { JobEditor } from "@/components/jobs/job-editor";
 import { OrderActions } from "@/components/jobs/order-actions";
 import { overviewRows, orderKey } from "@/lib/job-orders";
@@ -255,14 +256,18 @@ export function JobsOverview({ companyId }: { companyId: string }) {
             Tag
           </button>
         </div>
-        <input
-          type={daily ? "date" : "month"}
-          aria-label={daily ? "Einsatztag" : "Einsatzmonat"}
-          max={daily ? "9999-12-31" : "9999-12"}
-          min={daily ? floor + "-01" : floor}
-          value={daily ? chosen : month}
-          onChange={(e) => changeDate(e.target.value)}
-        />
+        {daily ? (
+          <input
+            type="date"
+            aria-label="Einsatztag"
+            max="9999-12-31"
+            min={floor + "-01"}
+            value={chosen}
+            onChange={(e) => changeDate(e.target.value)}
+          />
+        ) : (
+          <JobMonthPicker month={month} first={floor} onChange={changeDate} />
+        )}
         <BranchSelect
           branches={locations.map((name) => ({ name, id: "site:" + name }))}
           value={filter ? "site:" + filter : ""}

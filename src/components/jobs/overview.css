@@ -39,6 +39,61 @@
   margin-left: auto;
   height: 38px;
 }
+.jobs-toolbar .jobs-month-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 184px;
+  margin-left: 0;
+  padding-inline: 12px;
+}
+.jobs-month-menu {
+  width: min(360px, calc(100vw - 24px));
+  padding: 10px;
+}
+.jobs-year-nav, .jobs-month-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+.jobs-year-nav {
+  align-items: center;
+  margin-bottom: 8px;
+}
+.jobs-month-menu button, .jobs-year-nav input {
+  min-height: 36px;
+  border-radius: 6px;
+  text-align: center;
+}
+.jobs-year-nav input {
+  width: 100%;
+  border: 1px solid var(--border);
+  background: var(--card);
+  font-weight: 700;
+}
+.jobs-month-menu button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-size: 14px;
+}
+.jobs-month-menu button:enabled:hover, .jobs-month-menu button[aria-pressed="true"] {
+  background: var(--gold-light);
+}
+.jobs-month-menu button:focus-visible, .jobs-year-nav input:focus-visible {
+  outline: 2px solid var(--gold-dark);
+  outline-offset: -2px;
+}
+.jobs-month-menu button:disabled {
+  opacity: .4;
+}
+.jobs-month-menu p {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
 .jobs-toolbar input {
   height: 38px;
   min-width: 0;
