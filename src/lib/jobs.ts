@@ -118,7 +118,7 @@ export function selectedCalendarSites(calendar: PayrollCalendar, site: string) {
   return match.length === 1 ? match : calendar.sites;
 }
 
-function calendarRate(c: RateConfig, calendar: PayrollCalendar, site: string) {
+export function calendarRateDetails(c: RateConfig, calendar: PayrollCalendar, site = "") {
   const { weekMask, weekly, vacation } = c;
   const surcharge = c.mode === "gross" ? c.surcharge : 0;
   if (
@@ -143,18 +143,24 @@ function calendarRate(c: RateConfig, calendar: PayrollCalendar, site: string) {
   // Integer half-up rounding, including fractional monthly equivalents for hourly pay.
   let numerator = BigInt(hundredths(base)) * BigInt(10000 + hundredths(surcharge));
   let divisor = 10000n;
+  const paidDays = sumDays(calendar.paid);
   if (c.hourlyGross !== undefined) {
-    numerator *= BigInt(sumDays(calendar.paid)) * BigInt(hundredths(weekly));
+    numerator *= BigInt(paidDays) * BigInt(hundredths(weekly));
     divisor *= BigInt(weekdays.length * 1200);
   }
   const monthlyCents = Number((2n * numerator + divisor) / (2n * divisor));
   const rate = Math.round((monthlyCents * 1200) / billable) / 100;
   if (!valid(rate, 0.01, 1_000_000)) return null;
   return {
-    rate,
-    monthly: monthlyCents / 100,
-    annual: (monthlyCents * 12) / 100,
-    productiveHours: billable / 100,
+    costs: {
+      rate,
+      monthly: monthlyCents / 100,
+      annual: (monthlyCents * 12) / 100,
+      productiveHours: billable / 100,
+    },
+    workdays: availableDays / schedules.length,
+    hoursPerDay: weekly / weekdays.length,
+    paidHours: (paidDays * weekly) / weekdays.length,
   };
 }
 
@@ -165,7 +171,8 @@ export function calculateRate(c: RateConfig, calendar?: PayrollCalendar, site = 
       ? { rate: c.manual, monthly: 0, annual: 0, productiveHours: 0 }
       : null;
   }
-  if (c.weekMask !== undefined) return calendar ? calendarRate(c, calendar, site) : null;
+  if (c.weekMask !== undefined)
+    return calendar ? (calendarRateDetails(c, calendar, site)?.costs ?? null) : null;
   const { monthly: base, weekly, daysPerWeek: days, vacation, holidays, sick, otherHours } = c;
   const surcharge = c.mode === "gross" ? c.surcharge : 0;
   if (
