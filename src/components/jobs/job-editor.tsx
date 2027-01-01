@@ -19,9 +19,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { fetchJobs } from "@/hooks/use-jobs";
 import { loadCompanySetup } from "@/lib/company-setup";
 import {
+  calculateRate,
+  selectedCalendarSites,
   expenseLabels,
+  type PayrollCalendar,
   lineCost,
   money,
   parseNumber,
@@ -57,11 +61,15 @@ type Cost = {
 const amount = (n: number) => String(n).replace(".", ",");
 const emptyShift = (): Shift => ({ key: crypto.randomUUID(), employeeId: "", hours: "" });
 
-function team(data: JobData, job: Job | null) {
+function team(data: JobData, job: Job | null, calendar: PayrollCalendar | undefined, site: string) {
+  const standard =
+    data.config?.weekMask !== undefined
+      ? (calculateRate(data.config, calendar, site)?.rate ?? null)
+      : data.rate;
   const people = new Map<string, Person>();
   for (const employee of data.employees) {
     if (!employee.archived)
-      people.set(employee.id, { ...employee, rate: employee.rate ?? data.rate });
+      people.set(employee.id, { ...employee, rate: employee.rate ?? standard });
   }
   // Existing staff, including archived people, keep the rate and name on the saved job.
   for (const entry of [...(job?.plan.labor ?? []), ...(job?.actual?.labor ?? [])]) {
@@ -221,7 +229,23 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
         price: amount(row.price),
       })) ?? [],
   );
-  const [people, setPeople] = useState(() => team(data, job));
+  const [reviewedData, setReviewedData] = useState(data);
+  const targetYear = /^\d{4}-\d{2}-\d{2}$/.test(day) ? Number(day.slice(0, 4)) : null;
+  const needsCalendar =
+    !!data.calendar &&
+    data.config?.weekMask !== undefined &&
+    targetYear !== null &&
+    targetYear !== data.calendar.year;
+  const otherCalendar = useQuery({
+    queryKey: ["tnc-job-calendar", data.companyId, targetYear],
+    enabled: needsCalendar,
+    queryFn: async () =>
+      (await fetchJobs(data.companyId, day.slice(0, 4) + "-01", null)).calendar ?? null,
+    gcTime: 0,
+    retry: false,
+  });
+  const calendar = needsCalendar ? (otherCalendar.data ?? undefined) : data.calendar;
+  const people = team(reviewedData, job, calendar, site);
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
   const [attempted, setAttempted] = useState(false);
@@ -257,7 +281,7 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
     gcTime: 0,
   });
 
-  const live = team(data, job);
+  const live = team(data, job, calendar, site);
   const teamChanged = shifts.some(
     ({ employeeId }) =>
       employeeId &&
@@ -419,7 +443,12 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
               />
             </label>
             <datalist id={id + "sites"}>
-              {[...new Set(data.jobs.map((row) => row.site))].map((name) => (
+              {[
+                ...new Set([
+                  ...(calendar?.sites.map((s) => s.name + (s.city ? " · " + s.city : "")) ?? []),
+                  ...data.jobs.map((row) => row.site),
+                ]),
+              ].map((name) => (
                 <option key={name} value={name} />
               ))}
             </datalist>
@@ -429,6 +458,23 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
               ))}
             </datalist>
           </div>
+          {data.config?.weekMask !== undefined && (
+            <p className="je-note">
+              {needsCalendar && !calendar
+                ? otherCalendar.isError
+                  ? "Der Standortkalender konnte nicht geladen werden."
+                  : "Standortkalender wird geladen …"
+                : calendar &&
+                  (calendar.sites.length === 1
+                    ? "Stundensatz nach Standortkalender · " + calendar.sites[0]!.name
+                    : selectedCalendarSites(calendar, site).length === 1
+                      ? "Stundensatz nach Standortkalender · " +
+                        selectedCalendarSites(calendar, site)[0]!.name
+                      : calendar.sites.length
+                        ? "Stundensatz nach dem Durchschnitt Ihrer Standorte."
+                        : "Stundensatz nach bundesweitem Kalender.")}
+            </p>
+          )}
           {actual && !job?.actual && (
             <p className="je-note">
               Die Planwerte sind vorausgefüllt. Bitte prüfen Sie die tatsächlich angefallenen
@@ -542,7 +588,7 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
                   variant="branch"
                   type="button"
                   onClick={() => {
-                    setPeople(live);
+                    setReviewedData(data);
                     setShifts((rows) =>
                       rows.map((row) =>
                         live.has(row.employeeId) ? row : { ...row, employeeId: "" },

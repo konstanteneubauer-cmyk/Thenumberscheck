@@ -4,6 +4,9 @@ export type RateConfig = {
   monthly?: number;
   surcharge?: number;
   weekly?: number;
+  weekMask?: number;
+  hourlyGross?: number;
+  // Earlier snapshots used manually entered absence totals.
   daysPerWeek?: number;
   holidays?: number;
   vacation?: number;
@@ -36,7 +39,14 @@ export type Job = {
   actual: Estimate | null;
   version: number;
 };
+export type PayrollCalendar = {
+  year: number;
+  paid: number[];
+  national: number[];
+  sites: { id: string; name: string; city: string; region: string; days: number[] }[];
+};
 export type JobData = {
+  calendar?: PayrollCalendar;
   companyId: string;
   config: RateConfig | null;
   configVersion: number;
@@ -93,13 +103,62 @@ function valid(
   );
 }
 
+export function selectedCalendarSites(calendar: PayrollCalendar, site: string) {
+  const value = site.trim().toLowerCase();
+  const match = calendar.sites.filter((s) =>
+    [s.name, s.name + " · " + s.city].some((n) => n.trim().toLowerCase() === value),
+  );
+  return match.length === 1 ? match : calendar.sites;
+}
+
+function calendarRate(c: RateConfig, calendar: PayrollCalendar, site: string) {
+  const { weekMask, weekly, vacation } = c;
+  const surcharge = c.mode === "gross" ? c.surcharge : 0;
+  if (
+    !valid(weekMask, 1, 127, true) ||
+    !valid(vacation, 0, 366, true) ||
+    !valid(surcharge, 0, 1000)
+  )
+    return null;
+  const weekdays = [0, 1, 2, 3, 4, 5, 6].filter((d) => weekMask & (1 << d));
+  if (!valid(weekly, 0.01, weekdays.length * 24)) return null;
+  const sites = selectedCalendarSites(calendar, site);
+  const schedules = sites.length ? sites.map((s) => s.days) : [calendar.national];
+  const sumDays = (days: number[]) => weekdays.reduce((sum, d) => sum + days[d]!, 0);
+  const availableDays = schedules.reduce((sum, days) => sum + sumDays(days), 0);
+  const denominator = weekdays.length * schedules.length;
+  const billable = Math.round(
+    (hundredths(weekly) * (availableDays - vacation * schedules.length)) / denominator,
+  );
+  if (!Number.isSafeInteger(billable) || billable <= 0) return null;
+  const base = c.hourlyGross ?? c.monthly;
+  if (!valid(base, 0.01, 1_000_000)) return null;
+  // Integer half-up rounding, including fractional monthly equivalents for hourly pay.
+  let numerator = BigInt(hundredths(base)) * BigInt(10000 + hundredths(surcharge));
+  let divisor = 10000n;
+  if (c.hourlyGross !== undefined) {
+    numerator *= BigInt(sumDays(calendar.paid)) * BigInt(hundredths(weekly));
+    divisor *= BigInt(weekdays.length * 1200);
+  }
+  const monthlyCents = Number((2n * numerator + divisor) / (2n * divisor));
+  const rate = Math.round((monthlyCents * 1200) / billable) / 100;
+  if (!valid(rate, 0.01, 1_000_000)) return null;
+  return {
+    rate,
+    monthly: monthlyCents / 100,
+    annual: (monthlyCents * 12) / 100,
+    productiveHours: billable / 100,
+  };
+}
+
 // Keep the cent rounding steps in sync with tnc_private.job_hourly_rate.
-export function calculateRate(c: RateConfig) {
+export function calculateRate(c: RateConfig, calendar?: PayrollCalendar, site = "") {
   if (c.mode === "manual") {
     return valid(c.manual, 0.01, 1_000_000)
       ? { rate: c.manual, monthly: 0, annual: 0, productiveHours: 0 }
       : null;
   }
+  if (c.weekMask !== undefined) return calendar ? calendarRate(c, calendar, site) : null;
   const { monthly: base, weekly, daysPerWeek: days, vacation, holidays, sick, otherHours } = c;
   const surcharge = c.mode === "gross" ? c.surcharge : 0;
   if (

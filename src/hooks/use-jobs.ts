@@ -44,7 +44,9 @@ export async function fetchJobs(
     !Array.isArray(data.employees) ||
     !Array.isArray(data.jobs) ||
     data.jobs.some((j) => j.date.slice(0, 7) !== expectedMonth) ||
-    (data.config ? calculateRate(data.config)?.rate !== data.rate : data.rate !== null)
+    (data.config
+      ? calculateRate(data.config, data.calendar)?.rate !== data.rate
+      : data.rate !== null)
   ) {
     throw new Error(
       "Die Einsatzdaten sind unvollständig oder dem falschen Unternehmen zugeordnet.",

@@ -31,11 +31,25 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
+const calendar = {
+  year: 2027,
+  paid: [52, 52, 52, 52, 53, 52, 52],
+  national: [50, 52, 52, 51, 51, 50, 50],
+  sites: [
+    {
+      id: "thale",
+      name: "Praxis",
+      city: "Thale",
+      region: "ST",
+      days: [50, 52, 51, 51, 51, 50, 50],
+    },
+  ],
+};
 function renderSettings(admin: "owner" | "deputy" | null = null) {
   const state = resolveInitialCompanySetup({ id: "c", name: "Test" }, null, [], []);
   state.industry = "Restaurant / Gastronomie";
   state.setupCompleted = true;
-  const data = { companyId: "c", config: null, configVersion: 4 };
+  const data = { companyId: "c", config: null, configVersion: 4, calendar };
   useJobs.mockReturnValue({ data, save });
   save.mockImplementation(async (action: JobAction) => {
     if (action.kind !== "rate") throw new Error("Unerwartete Aktion");
@@ -108,12 +122,14 @@ it("shows the rate and its calculation to the owner without any editor", () => {
     sick: 15,
     otherHours: 100,
   };
-  useJobs.mockReturnValue({ data: { companyId: "c", config, configVersion: 4 }, save });
+  useJobs.mockReturnValue({
+    data: { companyId: "c", config, configVersion: 4, rate: 34.09, calendar },
+    save,
+  });
   click("Personalkosten");
-  expect(screen.getByText("Aus dem Bruttogehalt berechnet")).toBeVisible();
-  expect(screen.getByText("1.540 h")).toBeVisible();
+  expect(screen.getByText("Aus dem Bruttolohn berechnet")).toBeVisible();
   expect(screen.getByText("34,09 €")).toBeVisible();
-  expect(screen.getByText("Arbeitgebernebenkosten (%)")).toBeVisible();
+  expect(screen.getByText(/25 % Arbeitgeberzuschlag/)).toBeVisible();
   expect(screen.queryByLabelText(/Monatliches Bruttogehalt/)).toBeNull();
   expect(screen.queryByRole("button", { name: "Personalkosten speichern" })).toBeNull();
   expect(screen.getByRole("button", { name: "Alle Änderungen speichern" })).toBeDisabled();
@@ -127,6 +143,8 @@ it("loads on demand, validates a positive manual rate and saves independently of
   expect(useJobs).not.toHaveBeenCalled();
   click("Personalkosten");
   expect(useJobs).toHaveBeenCalledWith("c");
+  click("Planwerte anpassen");
+  fireEvent.click(screen.getByLabelText("Bekannten Stundensatz verwenden"));
   enter(/Personalkosten je Einsatzstunde/, "0");
   click("Personalkosten speichern");
   expect(save).not.toHaveBeenCalled();
@@ -143,23 +161,18 @@ it("loads on demand, validates a positive manual rate and saves independently of
   expect(saveMetrics).not.toHaveBeenCalled();
 });
 
-it("previews the gross and total methods, separates their monthly values and saves even when collapsed", async () => {
+it("shows only monthly gross pay and weekly hours and calculates the editable plan immediately", async () => {
   renderSettings();
   click("Personalkosten");
-  fireEvent.click(screen.getByLabelText("Aus Bruttogehalt berechnen"));
-  enter(/Monatliches Bruttogehalt/, "3500");
-  enter(/Arbeitgebernebenkosten/, "25");
-  enter(/Wochenstunden/, "40");
-  enter(/Urlaubstage pro Jahr/, "30");
-  enter(/Feiertage an Arbeitstagen/, "10");
-  enter(/Krankheitstage pro Jahr/, "15");
-  enter(/Sonstige Ausfallstunden/, "100");
-  expect(screen.getByText("1.540 h")).toBeVisible();
-  expect(screen.getByText("34,09 €")).toBeVisible();
-  fireEvent.click(screen.getByLabelText("Aus Arbeitgeberkosten berechnen"));
-  expect(screen.getByLabelText(/Monatliche Arbeitgeberkosten/)).toHaveValue("");
-  enter(/Monatliche Arbeitgeberkosten/, "4375");
-  expect(screen.getByText("34,09 €")).toBeVisible();
+  expect(screen.getAllByRole("textbox").filter((e) => e.closest(".rate-form"))).toHaveLength(2);
+  expect(screen.queryByLabelText(/Feiertag|Krank/i)).toBeNull();
+  enter(/Monatlicher Bruttolohn/, "3000");
+  expect(screen.getByText("25,00 €")).toBeVisible();
+  click("Planwerte anpassen");
+  expect(screen.getByLabelText(/Arbeitgeberzuschlag/)).toHaveValue("25");
+  expect(screen.queryByLabelText(/Feiertag|Krank/i)).toBeNull();
+  enter(/Arbeitgeberzuschlag/, "30");
+  expect(screen.getByText("26,00 €")).toBeVisible();
   click("Personalkosten");
   click("Alle Änderungen speichern");
   await waitFor(() => expect(saveMetrics).toHaveBeenCalledTimes(1));
@@ -167,29 +180,25 @@ it("previews the gross and total methods, separates their monthly values and sav
     kind: "rate",
     version: 4,
     config: {
-      mode: "total",
-      monthly: 4375,
+      mode: "gross",
+      monthly: 3000,
+      surcharge: 30,
       weekly: 40,
-      daysPerWeek: 5,
+      weekMask: 31,
       vacation: 30,
-      holidays: 10,
-      sick: 15,
-      otherHours: 100,
     },
   });
-  expect(JSON.stringify(saveMetrics.mock.calls)).not.toContain("4375");
+  expect(JSON.stringify(saveMetrics.mock.calls)).not.toContain("3000");
 });
 
 it("keeps a failed draft, reveals it and blocks unrelated writes after a version conflict", async () => {
   renderSettings();
   click("Personalkosten");
-  enter(/Personalkosten je Einsatzstunde/, "40");
+  enter(/Monatlicher Bruttolohn/, "3000");
   click("Personalkosten");
   save.mockRejectedValueOnce(new Error("Stundensatz wurde bereits geändert."));
   click("Alle Änderungen speichern");
-  await waitFor(() =>
-    expect(screen.getByLabelText(/Personalkosten je Einsatzstunde/)).toBeVisible(),
-  );
-  expect(screen.getByLabelText(/Personalkosten je Einsatzstunde/)).toHaveValue("40");
+  await waitFor(() => expect(screen.getByLabelText(/Monatlicher Bruttolohn/)).toBeVisible());
+  expect(screen.getByLabelText(/Monatlicher Bruttolohn/)).toHaveValue("3000");
   expect(saveMetrics).not.toHaveBeenCalled();
 });
