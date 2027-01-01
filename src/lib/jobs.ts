@@ -38,8 +38,33 @@ export type Expense = {
   price: number;
 };
 export type Estimate = { revenue: number; labor: Labor[]; expenses: Expense[] };
-export type SeriesRule = { start: string; end: string | null; weekMask: number };
-export type JobSeries = SeriesRule & { id: string; version: number };
+export type SeriesRule = {
+  start: string;
+  end: string | null;
+  weekMask: number;
+  skipHolidays?: boolean;
+  region?: string | null;
+  revenueMode?: "once" | "monthly" | "visit";
+};
+export const stateNames: Record<string, string> = {
+  BW: "Baden-Württemberg",
+  BY: "Bayern",
+  BE: "Berlin",
+  BB: "Brandenburg",
+  HB: "Bremen",
+  HH: "Hamburg",
+  HE: "Hessen",
+  MV: "Mecklenburg-Vorpommern",
+  NI: "Niedersachsen",
+  NW: "Nordrhein-Westfalen",
+  RP: "Rheinland-Pfalz",
+  SL: "Saarland",
+  SN: "Sachsen",
+  ST: "Sachsen-Anhalt",
+  SH: "Schleswig-Holstein",
+  TH: "Thüringen",
+};
+export type JobSeries = SeriesRule & { id: string; version: number; amount?: number };
 export const weekdays = [
   "Montag",
   "Dienstag",
@@ -50,7 +75,10 @@ export const weekdays = [
   "Sonntag",
 ];
 
-export function firstSeriesDay({ start, end, weekMask }: SeriesRule) {
+export function firstSeriesDay(
+  { start, end, weekMask }: SeriesRule,
+  holidays: readonly string[] = [],
+) {
   if (
     !/^\d{4}-\d{2}-\d{2}$/.test(start) ||
     !Number.isInteger(weekMask) ||
@@ -60,11 +88,12 @@ export function firstSeriesDay({ start, end, weekMask }: SeriesRule) {
     return null;
   const day = new Date(start + "T12:00:00Z");
   if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== start) return null;
-  for (let offset = 0; offset < 7; offset++) {
-    if (weekMask & (1 << ((day.getUTCDay() + 6) % 7))) {
-      const match = day.toISOString().split("T")[0]!;
-      return match.length === 10 && (!end || match <= end) ? match : null;
-    }
+  const excluded = new Set(holidays);
+  // Each excluded date can displace at most one weekly occurrence.
+  for (let offset = 0; offset < 7 * (excluded.size + 1); offset++) {
+    const match = day.toISOString().split("T")[0]!;
+    if (match.length !== 10 || (end && match > end)) return null;
+    if (weekMask & (1 << ((day.getUTCDay() + 6) % 7)) && !excluded.has(match)) return match;
     day.setUTCDate(day.getUTCDate() + 1);
   }
   return null;
@@ -82,7 +111,17 @@ export type Job = {
   actual: Estimate | null;
   version: number;
 };
+export function coveredBySeries(job: Job | null) {
+  const series = job?.series;
+  return (
+    !!series &&
+    (series.revenueMode === "monthly" || series.revenueMode === "once") &&
+    (series.amount ?? 0) > 0 &&
+    job?.plan.revenue === 0
+  );
+}
 export type PayrollCalendar = {
+  holidays?: Record<string, string[]>;
   year: number;
   paid: number[];
   national: number[];

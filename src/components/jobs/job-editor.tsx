@@ -28,6 +28,8 @@ import {
   expenseLabels,
   displayDay,
   firstSeriesDay,
+  stateNames,
+  coveredBySeries,
   weekdays,
   type PayrollCalendar,
   lineCost,
@@ -132,9 +134,13 @@ function readEstimate(
 }
 
 function Calculation({
+  first = false,
+  covered = false,
   estimate,
   plan,
 }: {
+  first?: boolean;
+  covered?: boolean;
   estimate: Estimate | null;
   plan?: Estimate | undefined;
 }) {
@@ -155,7 +161,7 @@ function Calculation({
     <aside className="je-summary" aria-live="polite">
       <h3>
         <Calculator />
-        {plan ? "Plan-Ist-Vergleich" : "Kalkulation"}
+        {plan ? "Plan-Ist-Vergleich" : first ? "Kalkulation · erster Einsatz" : "Kalkulation"}
       </h3>
       <dl className={plan ? "je-comparison" : undefined}>
         {plan && (
@@ -175,7 +181,7 @@ function Calculation({
       </dl>
       <div className="je-total">
         <span>Deckungsbeitrag</span>
-        <strong className={total && total.contribution < 0 ? "je-red" : undefined}>
+        <strong className={!covered && total && total.contribution < 0 ? "je-red" : undefined}>
           {total ? money(total.contribution) : "–"}
         </strong>
         {target && <span>Geplant {money(target.contribution)}</span>}
@@ -186,7 +192,10 @@ function Calculation({
           </b>
         )}
       </div>
-      {total && total.contribution < 0 && (
+      {covered && (
+        <p className="je-note">Die Einnahmen für diesen Termin sind im Serienumsatz enthalten.</p>
+      )}
+      {!covered && total && total.contribution < 0 && (
         <p className="je-warning">
           <TriangleAlert />
           {money(-total.contribution)} fehlen zur Kostendeckung.
@@ -214,6 +223,21 @@ export function JobEditor(props: Props) {
   return <Entry key={props.data.companyId + ":" + props.job?.id + ":" + props.mode} {...props} />;
 }
 
+function useYearCalendar(data: JobData, year: number | null) {
+  const other = year !== null && year !== data.calendar?.year;
+  const query = useQuery({
+    queryKey: ["tnc-job-calendar", data.companyId, year],
+    enabled: other,
+    queryFn: async () => (await fetchJobs(data.companyId, year + "-01", null)).calendar ?? null,
+    gcTime: 0,
+    retry: false,
+  });
+  return {
+    calendar: other ? (query.data ?? undefined) : data.calendar,
+    failed: other && query.isError,
+  };
+}
+
 function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props) {
   const id = useId();
   // Keep the version that the user started editing, even if a background refetch completes.
@@ -227,14 +251,33 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
   const [limited, setLimited] = useState(false);
   const [end, setEnd] = useState("");
   const recurring = !job && !actual && repeat !== "once";
+  const [site, setSite] = useState(job?.site ?? "");
+  const [skipHolidays, setSkipHolidays] = useState(true);
+  const [manualRegion, setManualRegion] = useState({ site: "", code: "" });
+  const [revenueMode, setRevenueMode] = useState<"once" | "monthly">("monthly");
+  const matches =
+    data.calendar?.sites.filter((s) =>
+      [s.name, s.name + " · " + s.city].some(
+        (n) => n.trim().toLowerCase() === site.trim().toLowerCase(),
+      ),
+    ) ?? [];
+  const matched = matches.length === 1 ? matches[0]?.region : null;
+  const knownRegion = matched && stateNames[matched] ? matched : null;
+  const region = knownRegion ?? (manualRegion.site === site ? manualRegion.code : "");
+  const needsHolidays = recurring && skipHolidays;
+  const startYear = /^\d{4}-\d{2}-\d{2}$/.test(day) ? Number(day.slice(0, 4)) : null;
+  const holidayCalendar = useYearCalendar(data, needsHolidays && region ? startYear : null);
+  const excluded = needsHolidays ? holidayCalendar.calendar?.holidays?.[region] : [];
   const rule = {
     start: day,
     end: limited ? end : null,
     weekMask: repeat === "daily" ? 127 : weekMask,
+    region: skipHolidays ? region || null : null,
+    skipHolidays,
+    revenueMode,
   };
-  const firstDay = recurring ? firstSeriesDay(rule) : day;
+  const firstDay = recurring ? (excluded ? firstSeriesDay(rule, excluded) : null) : day;
   const planningDay = firstDay ?? day;
-  const [site, setSite] = useState(job?.site ?? "");
   const [customSite, setCustomSite] = useState(Boolean(job?.site));
   const [task, setTask] = useState(job?.task ?? "");
   const [revenue, setRevenue] = useState(initial ? amount(initial.revenue) : "");
@@ -262,17 +305,9 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
   const hasGross = data.employees.some(
     (person) => !person.archived && person.pay?.mode === "gross",
   );
-  const needsCalendar =
-    !!data.calendar && hasGross && targetYear !== null && targetYear !== data.calendar.year;
-  const otherCalendar = useQuery({
-    queryKey: ["tnc-job-calendar", data.companyId, targetYear],
-    enabled: needsCalendar,
-    queryFn: async () =>
-      (await fetchJobs(data.companyId, planningDay.slice(0, 4) + "-01", null)).calendar ?? null,
-    gcTime: 0,
-    retry: false,
-  });
-  const calendar = needsCalendar ? (otherCalendar.data ?? undefined) : data.calendar;
+  const rateCalendar = useYearCalendar(data, hasGross ? targetYear : null);
+  const calendar = rateCalendar.calendar;
+  const needsCalendar = hasGross && targetYear !== null && targetYear !== data.calendar?.year;
   const people = team(reviewedData, job, calendar, site);
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
@@ -326,9 +361,15 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
       ? "Bitte wählen Sie mindestens einen Wochentag."
       : limited && (!end || end < day || end > "9999-12-31")
         ? "Bitte geben Sie ein Enddatum ab dem Startdatum ein."
-        : !firstDay
-          ? "Im gewählten Zeitraum liegt kein Einsatz an diesen Wochentagen."
-          : "";
+        : needsHolidays && !region
+          ? "Bitte wählen Sie das Bundesland des Einsatzorts."
+          : needsHolidays && !excluded
+            ? holidayCalendar.failed
+              ? "Der Feiertagskalender konnte nicht geladen werden. Bitte erneut laden."
+              : "Der Feiertagskalender wird geladen."
+            : !firstDay
+              ? "Im gewählten Zeitraum liegt kein Einsatz an den ausgewählten Tagen."
+              : "";
   const warning =
     !site.trim() || !task.trim()
       ? "Bitte geben Sie Einsatzort und Tätigkeit ein."
@@ -498,10 +539,19 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
               />
             </label>
             <label>
-              {recurring ? "Umsatz netto je Einsatz (€)" : "Umsatz netto (€)"}
+              {recurring
+                ? revenueMode === "monthly"
+                  ? "Monatlicher Umsatz netto (€)"
+                  : "Einmaliger Umsatz netto (€)"
+                : "Umsatz netto (€)"}
               <input
                 required
                 inputMode="decimal"
+                readOnly={
+                  !!job?.series?.revenueMode &&
+                  job.series.revenueMode !== "visit" &&
+                  (!actual || job.plan.revenue === 0)
+                }
                 value={revenue}
                 placeholder="0,00"
                 onChange={(event) => setRevenue(event.target.value)}
@@ -581,12 +631,53 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
                       />
                     )}
                   </div>
+                  <div className="je-repeat-options">
+                    <label className="je-holiday-choice">
+                      <input
+                        type="checkbox"
+                        checked={skipHolidays}
+                        onChange={(e) => setSkipHolidays(e.target.checked)}
+                      />
+                      Feiertage auslassen
+                    </label>
+                    {skipHolidays &&
+                      (knownRegion ? (
+                        <span>{stateNames[knownRegion]}</span>
+                      ) : (
+                        <BranchSelect
+                          ariaLabel="Bundesland des Einsatzorts"
+                          branches={Object.entries(stateNames).map(([id, name]) => ({ id, name }))}
+                          value={region}
+                          onValueChange={(code) => setManualRegion({ site, code })}
+                          placeholder="Bundesland auswählen"
+                        />
+                      ))}
+                  </div>
+                  <div className="je-repeat-options" role="group" aria-label="Einnahmen">
+                    <strong>Einnahmen</strong>
+                    <button
+                      type="button"
+                      aria-pressed={revenueMode === "once"}
+                      onClick={() => setRevenueMode("once")}
+                    >
+                      Einmalig für den Auftrag
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={revenueMode === "monthly"}
+                      onClick={() => setRevenueMode("monthly")}
+                    >
+                      Monatlich
+                    </button>
+                  </div>
                   <p className="je-note" aria-live="polite">
                     {!seriesWarning &&
                       firstDay &&
                       "Erster Einsatz am " + displayDay(firstDay) + ". "}
-                    {repeat === "daily" && "Auch an Wochenenden. "}Feiertage an gewählten Tagen sind
-                    eingeplant. Stunden, Umsatz und Kosten gelten je Einsatz.
+                    {revenueMode === "monthly"
+                      ? "Der Monatsbetrag zählt beim ersten Einsatz jedes Monats."
+                      : "Der Auftragsbetrag zählt einmal beim ersten Einsatz."}{" "}
+                    Stunden und Kosten gelten je Termin.
                   </p>
                 </>
               )}
@@ -595,7 +686,7 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
           {hasGross && (
             <p className="je-note">
               {needsCalendar && !calendar
-                ? otherCalendar.isError
+                ? rateCalendar.failed
                   ? "Der Standortkalender konnte nicht geladen werden."
                   : "Standortkalender wird geladen …"
                 : calendar &&
@@ -851,6 +942,8 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
         </div>
         <div className="je-side">
           <Calculation
+            first={recurring}
+            covered={coveredBySeries(job)}
             estimate={typeof estimate === "string" || teamChanged ? null : estimate}
             plan={actual ? job?.plan : undefined}
           />

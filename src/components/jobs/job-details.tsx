@@ -14,6 +14,8 @@ import { Button } from "@/components/ui/button";
 import {
   displayDay,
   seriesDays,
+  stateNames,
+  coveredBySeries,
   expenseLabels,
   hoursLabel,
   lineCost,
@@ -152,9 +154,18 @@ export function JobDetails({ job, children }: { job: Job; children?: ReactNode }
           <strong>Einsatzserie</strong> · {seriesDays(job.series.weekMask)} · ab{" "}
           {displayDay(job.series.start)} ·{" "}
           {job.series.end ? "bis " + displayDay(job.series.end) : "unbefristet"}
+          {job.series.skipHolidays && " · ohne Feiertage in " + stateNames[job.series.region ?? ""]}
+          {job.series.revenueMode === "monthly" &&
+            " · Monatlicher Umsatz beim ersten Einsatz des Monats"}
+          {job.series.revenueMode === "once" &&
+            " · Einmaliger Umsatz beim ersten Einsatz der Serie"}
         </p>
       )}
-      <CostWarning amount={summarize(estimate).contribution} planned={planned || !job.actual} />
+      {coveredBySeries(job) ? (
+        <p>Die Einnahmen für diesen Termin sind im Serienumsatz enthalten.</p>
+      ) : (
+        <CostWarning amount={summarize(estimate).contribution} planned={planned || !job.actual} />
+      )}
       {job.actual && (
         <div className="jobs-detail-switch">
           <strong>Kosten im Detail</strong>

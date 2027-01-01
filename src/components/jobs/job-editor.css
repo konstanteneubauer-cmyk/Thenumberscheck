@@ -338,3 +338,18 @@
 .je-repeat-options input[type="date"] {
   width: auto;
 }
+
+.je-repeat-options label.je-holiday-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  cursor: pointer;
+}
+.je-holiday-choice input[type="checkbox"] {
+  width: 1.15rem;
+  height: 1.15rem;
+  accent-color: var(--gold-dark);
+}
+.je-repeat-options .branch-select-trigger {
+  width: auto;
+}
