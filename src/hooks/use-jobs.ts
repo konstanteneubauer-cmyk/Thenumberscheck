@@ -37,7 +37,9 @@ export async function fetchJobs(
     );
   }
   const expectedMonth =
-    action?.kind === "plan" || action?.kind === "actual" ? action.job.date.slice(0, 7) : month;
+    action?.kind === "series" || action?.kind === "plan" || action?.kind === "actual"
+      ? action.job.date.slice(0, 7)
+      : month;
   if (
     !data ||
     data.companyId !== companyId ||
@@ -85,7 +87,9 @@ export function useJobs(companyId: string, month: string | null = null) {
       try {
         const updated = await fetchJobs(companyId, month, action);
         const next =
-          action.kind === "plan" || action.kind === "actual" ? action.job.date.slice(0, 7) : month;
+          action.kind === "series" || action.kind === "plan" || action.kind === "actual"
+            ? action.job.date.slice(0, 7)
+            : month;
         await cache.cancelQueries({ queryKey: ["tnc-jobs", companyId] });
         if (next === month) cache.setQueryData(["tnc-jobs", companyId, month], updated);
         void cache.invalidateQueries({

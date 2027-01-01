@@ -38,7 +38,42 @@ export type Expense = {
   price: number;
 };
 export type Estimate = { revenue: number; labor: Labor[]; expenses: Expense[] };
+export type SeriesRule = { start: string; end: string | null; weekMask: number };
+export type JobSeries = SeriesRule & { id: string; version: number };
+export const weekdays = [
+  "Montag",
+  "Dienstag",
+  "Mittwoch",
+  "Donnerstag",
+  "Freitag",
+  "Samstag",
+  "Sonntag",
+];
+
+export function firstSeriesDay({ start, end, weekMask }: SeriesRule) {
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(start) ||
+    !Number.isInteger(weekMask) ||
+    weekMask < 1 ||
+    weekMask > 127
+  )
+    return null;
+  const day = new Date(start + "T12:00:00Z");
+  if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== start) return null;
+  for (let offset = 0; offset < 7; offset++) {
+    if (weekMask & (1 << ((day.getUTCDay() + 6) % 7))) {
+      const match = day.toISOString().split("T")[0]!;
+      return match.length === 10 && (!end || match <= end) ? match : null;
+    }
+    day.setUTCDate(day.getUTCDate() + 1);
+  }
+  return null;
+}
+export function seriesDays(mask: number) {
+  return mask === 127 ? "Jeden Tag" : weekdays.filter((_, i) => mask & (1 << i)).join(", ");
+}
 export type Job = {
+  series?: JobSeries;
   id: string;
   date: string;
   site: string;
@@ -66,7 +101,9 @@ export type JobAction =
   | { kind: "employee"; employee: Employee }
   | { kind: "plan"; job: Job }
   | { kind: "actual"; job: Job }
-  | { kind: "cancel"; id: string; version: number };
+  | { kind: "series"; job: Job; rule: SeriesRule }
+  | { kind: "endSeries"; id: string; from: string; version: number }
+  | { kind: "cancel"; id: string; version: number; series?: JobSeries; date?: string };
 export const expenseLabels = {
   material: "Material",
   equipment: "Geräte",

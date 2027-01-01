@@ -390,6 +390,7 @@ export function JobsOverview({ companyId }: { companyId: string }) {
                             <small>
                               {!daily && displayDay(job.date) + " · "}
                               {job.actual ? "Ist" : "Plan"}
+                              {job.series && " · Serie"}
                             </small>
                           </span>
                         </span>
@@ -425,8 +426,28 @@ export function JobsOverview({ companyId }: { companyId: string }) {
                               today={today}
                               onEdit={(mode) => edit(job, mode)}
                               saving={saving}
+                              onEndSeries={
+                                job.series
+                                  ? async () => {
+                                      if (!job.series) return;
+                                      await save({
+                                        kind: "endSeries",
+                                        id: job.series.id,
+                                        version: job.series.version,
+                                        from: job.date,
+                                      });
+                                      setOpen("");
+                                      showSaved();
+                                    }
+                                  : undefined
+                              }
                               onCancel={async () => {
-                                await save({ kind: "cancel", id: job.id, version: job.version });
+                                await save({
+                                  kind: "cancel",
+                                  id: job.id,
+                                  version: job.version,
+                                  ...(job.series && { series: job.series, date: job.date }),
+                                });
                                 setOpen("");
                                 showSaved();
                               }}
