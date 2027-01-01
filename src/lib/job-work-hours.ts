@@ -5,7 +5,7 @@ export type WorkHoursDraft = {
   start: string;
   end: string | null;
   weekMask: number;
-  monthDay?: number;
+  monthDays?: number[];
   region: string | null;
   excludeJob?: string;
   excludeSeries?: string;

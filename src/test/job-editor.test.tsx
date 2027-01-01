@@ -562,9 +562,71 @@ it.each([
     expect(save).toHaveBeenCalledWith(
       expect.objectContaining({
         kind: "reviseOrder",
-        rule: expect.objectContaining({ monthDay: day, weekMask: 127, revenueMode: "monthly" }),
+        rule: expect.objectContaining({ monthDays: [day], weekMask: 127, revenueMode: "monthly" }),
         job: expect.objectContaining({ date: first }),
       }),
     );
   },
 );
+
+it("restores, adds, removes and validates multiple days, saving one order with one monthly fee", async () => {
+  const close = vi.fn();
+  const save = vi.fn(async () => ({ ...data, changedOrderId: "original" }));
+  const order = {
+    id: "period",
+    orderId: "original",
+    version: 2,
+    start: "2027-01-01",
+    end: null,
+    weekMask: 127,
+    monthDay: 1,
+    monthDays: [1, 10],
+    skipHolidays: false,
+    revenueMode: "monthly" as const,
+    site: "Praxis",
+    task: "Reinigung",
+    plan: job.plan,
+  };
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <JobEditor
+        data={{ ...data, employees: [{ ...data.employees[0]!, archived: false }] }}
+        order={order}
+        mode="plan"
+        job={null}
+        date="2027-02-02"
+        today="2027-01-01"
+        onClose={close}
+        save={save}
+      />
+    </QueryClientProvider>,
+  );
+  const label = (index: number) => (index === 1 ? "" : index + ". ") + "Tag im Monat (1–31)";
+  const add = () => fireEvent.click(screen.getByRole("button", { name: "Tag hinzufügen" }));
+  expect(screen.getByLabelText(label(2))).toHaveValue(10);
+  add();
+  expect(screen.getByLabelText(label(3))).toHaveFocus();
+  input(label(3), "10");
+  fireEvent.click(screen.getByText("Auftragsänderung speichern"));
+  expect(save).not.toHaveBeenCalled();
+  expect(screen.getAllByText(/jeden Monatstag nur einmal/).length).toBeGreaterThan(0);
+  input(label(3), "30");
+  add();
+  input(label(4), "20");
+  fireEvent.click(screen.getByRole("button", { name: "4. Monatstag entfernen" }));
+  add();
+  input(label(4), "15");
+  expect(screen.getByText(/Monatlich am 1., 10., 15. und 30./)).toBeInTheDocument();
+  fireEvent.click(screen.getByText("Auftragsänderung speichern"));
+  await waitFor(() => expect(close).toHaveBeenCalled());
+  expect(save).toHaveBeenCalledWith(
+    expect.objectContaining({
+      kind: "reviseOrder",
+      rule: expect.objectContaining({ monthDays: [1, 10, 15, 30], revenueMode: "monthly" }),
+      job: expect.objectContaining({
+        date: "2027-02-10",
+        plan: expect.objectContaining({ revenue: 500 }),
+      }),
+    }),
+  );
+});
