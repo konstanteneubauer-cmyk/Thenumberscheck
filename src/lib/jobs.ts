@@ -140,7 +140,16 @@ export type PayrollCalendar = {
   national: number[];
   sites: ({ id: string; name: string; city: string; region: string; days: number[] } & SiteUsage)[];
 };
+export type WorkHourWarning = {
+  employeeId: string;
+  name: string;
+  date: string;
+  hours: number;
+  otherHours: number;
+  total: number;
+};
 export type JobData = {
+  workHourWarnings?: WorkHourWarning[];
   calendar?: PayrollCalendar;
   companyId: string;
   config: RateConfig | null;

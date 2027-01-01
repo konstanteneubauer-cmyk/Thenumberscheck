@@ -65,7 +65,7 @@
   align-items: end;
 }
 .je-basics {
-  grid-template-columns: 1.45fr 1.3fr minmax(153px, 1fr) 1fr;
+  grid-template-columns: 1.45fr 1.3fr minmax(153px, 1fr);
 }
 .je-person,
 .je-cost {
@@ -378,4 +378,42 @@
 .je-preview-month button:focus-visible {
   outline: 2px solid var(--gold-dark);
   outline-offset: 2px;
+}
+
+.je-revenue-field {
+  width: min(100%, 20rem);
+}
+.je-basics + .je-revenue-field {
+  margin-top: 1rem;
+}
+.je-hours-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  margin-block: 0.85rem;
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--danger-border);
+  border-left: 4px solid var(--destructive);
+  border-radius: 0.6rem;
+  background: var(--danger-bg);
+  color: oklch(0.4 0.15 26);
+  overflow-wrap: anywhere;
+}
+.je-hours-warning svg {
+  flex-shrink: 0;
+  margin-top: 0.15rem;
+}
+.je-hours-warning ul {
+  list-style: none;
+  padding: 0;
+  margin: 0.25rem 0;
+}
+.je-hours-warning li + li {
+  margin-top: 0.4rem;
+}
+.je-hours-warning li span {
+  display: block;
+}
+.je-hours-warning p {
+  margin: 0.35rem 0 0;
 }

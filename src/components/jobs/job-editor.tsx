@@ -22,6 +22,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { WorkHoursNotice } from "./work-hours-notice";
+import { fetchWorkHourWarnings, knownDayWarnings, type WorkHoursDraft } from "@/lib/job-work-hours";
 import { fetchJobs } from "@/hooks/use-jobs";
 import { monthDay, monthName } from "@/lib/site-comparison";
 import { loadCompanySetup } from "@/lib/company-setup";
@@ -47,6 +49,7 @@ import {
   type Job,
   type JobAction,
   type JobData,
+  type WorkHourWarning,
 } from "@/lib/jobs";
 import "./job-editor.css";
 
@@ -57,7 +60,7 @@ type Props = {
   date: string;
   today: string;
   save: (action: JobAction) => Promise<JobData>;
-  onClose: (saved?: Job) => void;
+  onClose: (saved?: Job, warnings?: WorkHourWarning[]) => void;
 };
 
 type Person = { flat?: boolean; id: string; name: string; role: string; rate: number | null };
@@ -466,6 +469,34 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
           ? "Das Datum liegt außerhalb des offenen Zeitraums."
           : seriesWarning || (typeof estimate === "string" ? estimate : "");
 
+  const labor = shifts.flatMap(({ employeeId, hours }) => {
+    const value = parseNumber(hours);
+    const person = people.get(employeeId);
+    return person && value !== null && value > 0 && value <= 24
+      ? [{ employeeId, hours: value, name: person.name }]
+      : [];
+  });
+  const draft: WorkHoursDraft = {
+    start: planningDay,
+    end: recurring ? rule.end : day,
+    weekMask: recurring ? rule.weekMask : 127,
+    region: recurring ? rule.region : null,
+    ...(job && { excludeJob: job.id }),
+    labor: labor.map(({ employeeId, hours }) => ({ employeeId, hours })),
+  };
+  const checkHours = !lockReason && !invalidDay && !seriesWarning && labor.length > 0;
+  const workload = useQuery({
+    queryKey: ["job-work-hours", data.companyId, draft],
+    enabled: checkHours,
+    queryFn: ({ signal }) => fetchWorkHourWarnings(data.companyId, draft, signal),
+    retry: false,
+    gcTime: 0,
+    refetchInterval: 30000,
+  });
+  const hoursWarnings = checkHours
+    ? (workload.data ?? knownDayWarnings(planningDay, labor, data.jobs, job?.id))
+    : [];
+
   function updateShift(key: string, patch: Partial<Shift>) {
     setShifts((rows) => rows.map((row) => (row.key === key ? { ...row, ...patch } : row)));
   }
@@ -528,7 +559,8 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
       );
       if (!saved || result.companyId !== data.companyId)
         throw new Error("Speicherung nicht bestätigt. Bitte prüfen Sie die Übersicht.");
-      onClose(saved);
+      if (result.workHourWarnings?.length) onClose(saved, result.workHourWarnings);
+      else onClose(saved);
     } catch (reason) {
       setError(
         reason instanceof Error ? reason.message : "Einsatz konnte nicht gespeichert werden.",
@@ -551,6 +583,27 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
     : job
       ? "Plan bearbeiten"
       : "Einsatz planen";
+  const revenueField = (
+    <label className="je-revenue-field">
+      {recurring
+        ? revenueMode === "monthly"
+          ? "Monatlicher Umsatz netto (€)"
+          : "Einmaliger Umsatz netto (€)"
+        : "Umsatz netto (€)"}
+      <input
+        required
+        inputMode="decimal"
+        readOnly={
+          !!job?.series?.revenueMode &&
+          job.series.revenueMode !== "visit" &&
+          (!actual || job.plan.revenue === 0)
+        }
+        value={revenue}
+        placeholder="0,00"
+        onChange={(event) => setRevenue(event.target.value)}
+      />
+    </label>
+  );
   return (
     <form className="job-editor" onSubmit={submit} noValidate aria-label={title}>
       <div className="je-title">
@@ -625,25 +678,7 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
                 onChange={(event) => setDay(event.target.value)}
               />
             </label>
-            <label>
-              {recurring
-                ? revenueMode === "monthly"
-                  ? "Monatlicher Umsatz netto (€)"
-                  : "Einmaliger Umsatz netto (€)"
-                : "Umsatz netto (€)"}
-              <input
-                required
-                inputMode="decimal"
-                readOnly={
-                  !!job?.series?.revenueMode &&
-                  job.series.revenueMode !== "visit" &&
-                  (!actual || job.plan.revenue === 0)
-                }
-                value={revenue}
-                placeholder="0,00"
-                onChange={(event) => setRevenue(event.target.value)}
-              />
-            </label>
+
             <datalist id={id + "sites"}>
               {[
                 ...new Set([
@@ -660,6 +695,7 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
               ))}
             </datalist>
           </div>
+          {(job || actual) && revenueField}
           {!job && !actual && (
             <div className="je-recurrence">
               <div className="je-repeat-options" role="group" aria-label="Wiederholung">
@@ -681,6 +717,7 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
                   </button>
                 ))}
               </div>
+              {!recurring && revenueField}
               {recurring && (
                 <>
                   {repeat === "week" && (
@@ -757,6 +794,7 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
                       Monatlich
                     </button>
                   </div>
+                  {revenueField}
                   <p className="je-note" aria-live="polite">
                     {!seriesWarning &&
                       firstDay &&
@@ -838,10 +876,10 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
                       </Select>
                     </div>
                     <label>
-                      Stunden
+                      Stunden pro Tag
                       <input
                         required
-                        aria-label={"Stunden " + (index + 1)}
+                        aria-label={"Stunden pro Tag · Person " + (index + 1)}
                         inputMode="decimal"
                         value={hours}
                         placeholder="0,00"
@@ -873,6 +911,12 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
                   </div>
                 );
               })
+            )}
+            <WorkHoursNotice warnings={hoursWarnings} editing />
+            {checkHours && workload.isError && (
+              <p className="je-note" role="status">
+                Die standortübergreifende Stundenprüfung ist gerade nicht verfügbar.
+              </p>
             )}
             {missingRate && (
               <p className="je-warning">
