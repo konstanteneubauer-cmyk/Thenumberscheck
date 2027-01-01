@@ -816,6 +816,15 @@ export type Database = {
         Args: { p_request_id: string }
         Returns: undefined
       }
+      tnc_rename_team_reader: {
+        Args: {
+          p_company_id: string
+          p_expected_name: string
+          p_name: string
+          p_user_id: string
+        }
+        Returns: undefined
+      }
       tnc_resolve_login_alias: {
         Args: { p_alias: string; p_password: string }
         Returns: string
