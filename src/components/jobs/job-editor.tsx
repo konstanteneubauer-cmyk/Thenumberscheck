@@ -83,10 +83,10 @@ function readEstimate(
   const labor: Estimate["labor"] = [];
   for (const shift of shifts) {
     const person = people.get(shift.employeeId);
-    if (!person) return "Bitte wählen Sie für jede Zeile einen Mitarbeiter aus.";
+    if (!person) return "Bitte wählen Sie für jede Zeile eine Person aus.";
     if (!person.rate) return "Bitte hinterlegen Sie für " + person.name + " einen Stundensatz.";
     if (labor.some((row) => row.employeeId === person.id))
-      return "Bitte fassen Sie die Stunden je Mitarbeiter in einer Zeile zusammen.";
+      return "Bitte fassen Sie die Stunden je Person in einer Zeile zusammen.";
     const hours = parseNumber(shift.hours);
     if (hours === null || hours <= 0 || hours > 24)
       return "Bitte geben Sie für " + person.name + " zwischen 0,01 und 24 Stunden ein.";
@@ -446,7 +446,7 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
                 <Link to="/team" target="_blank" rel="noopener noreferrer">
                   Team
                 </Link>{" "}
-                Mitarbeiter an. Ein eigener Login ist dafür nicht nötig.
+                Mitarbeitende an. Ein eigener Login ist dafür nicht nötig.
               </p>
             ) : (
               shifts.map(({ key, employeeId, hours }, index) => {
@@ -454,14 +454,14 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
                 return (
                   <div key={key} className="je-person">
                     <div className="je-choice">
-                      <label htmlFor={key}>Mitarbeiter {index + 1}</label>
+                      <label htmlFor={key}>Person {index + 1}</label>
                       <Select
                         value={employeeId}
                         onValueChange={(value) => updateShift(key, { employeeId: value })}
                         disabled={disabled}
                       >
                         <SelectTrigger id={key} className="branch-select-trigger">
-                          <SelectValue placeholder="Mitarbeiter auswählen" />
+                          <SelectValue placeholder="Person auswählen" />
                         </SelectTrigger>
                         <SelectContent className="branch-select-menu je-menu">
                           {[...people.values()].map((item) => (
@@ -498,7 +498,7 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
                       variant="ghost"
                       type="button"
                       size="icon"
-                      aria-label={"Mitarbeiter " + (index + 1) + " entfernen"}
+                      aria-label={"Person " + (index + 1) + " entfernen"}
                       disabled={shifts.length === 1}
                       onClick={() => setShifts((rows) => rows.filter((row) => row.key !== key))}
                     >
@@ -534,7 +534,7 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
                   onClick={() => setShifts((rows) => [...rows, emptyShift()])}
                 >
                   <Plus />
-                  Mitarbeiter hinzufügen
+                  Mitarbeitende hinzufügen
                 </Button>
               )}
               {(teamChanged || live.size !== people.size) && (

@@ -30,7 +30,7 @@ export const Route = createFileRoute("/ablesung")({
       { property: "og:title", content: "TheNumbersCheck – Zählerstände" },
       {
         property: "og:description",
-        content: "Mobile Verbrauchserfassung für zugewiesene Ableser.",
+        content: "Mobile Verbrauchserfassung für Ablesende an ihren Standorten.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -164,8 +164,8 @@ function ReaderPage() {
       <AppShell setup>
         <section className="setup-card auth-status-card">
           <ShieldX size={28} />
-          <h1>Kein Ableser-Zugang</h1>
-          <p>Diese Erfassung ist nur für einen aktiv zugewiesenen persönlichen Ableser-Zugang.</p>
+          <h1>Kein Ablesezugang</h1>
+          <p>Zum Erfassen benötigen Sie einen aktiven persönlichen Ablesezugang.</p>
           <Button variant="outline" onClick={signOut}>
             Abmelden
           </Button>
@@ -188,7 +188,7 @@ function ReaderPage() {
           <section className="auth-card" aria-label="Eigenes Kennwort festlegen">
             <div className="auth-card-head">
               <KeyRound size={25} />
-              <h2>Willkommen, {workspace.alias ?? "Ableser"}</h2>
+              <h2>Willkommen{(workspace.display_name || workspace.alias) && `, ${workspace.display_name || workspace.alias}`}</h2>
               <p>
                 {workspace.company.name} · {workspace.branch.name}
               </p>
@@ -274,7 +274,7 @@ function ReaderPage() {
         <p className="loading-note">Ihr Standort wird geladen …</p>
       ) : (
         <>
-          <div className="reader-tabs" role="tablist" aria-label="Ableserbereich">
+          <div className="reader-tabs" role="tablist" aria-label="Bereich für Ablesende">
             <button
               role="tab"
               aria-selected={tab === "capture"}

@@ -1,9 +1,11 @@
 import type { ComponentType, ReactNode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const loadTeamWorkspace = vi.hoisted(() => vi.fn());
 const createReaderAccess = vi.hoisted(() => vi.fn());
+const renameTeamReader = vi.hoisted(() => vi.fn());
 const resetReaderPassword = vi.hoisted(() => vi.fn());
 const deleteReaderAccess = vi.hoisted(() => vi.fn());
 const checkAccountAccess = vi.hoisted(() => vi.fn());
@@ -20,6 +22,7 @@ vi.mock("@/lib/team-access", async () => ({
   loadTeamWorkspace,
   createReaderAccess,
   suggestReaderAlias: async (_branch: string, base: string) => base,
+  renameTeamReader,
   resetReaderPassword,
   deleteReaderAccess,
 }));
@@ -83,7 +86,7 @@ async function checkHandover(alias: string, password: string) {
 function renderTeam() {
   const Component = Route.options.component;
   if (!Component) throw new Error("Team component missing");
-  return render(<Component />);
+  return render(<QueryClientProvider client={new QueryClient()}><Component /></QueryClientProvider>);
 }
 
 beforeEach(() => {
@@ -159,7 +162,7 @@ describe("team QR handover", () => {
     HTMLElement.prototype.scrollIntoView ??= () => {};
     fireEvent.keyDown(filter, { key: "Enter" });
     fireEvent.click(await screen.findByRole("option", { name: /West/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Ableser hinzufügen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ablesende hinzufügen" }));
     expect(screen.getByRole("combobox")).toHaveTextContent("West");
     fireEvent.change(screen.getByLabelText("Vorname"), { target: { value: "Lena" } });
     fireEvent.change(screen.getByLabelText("Nachname"), { target: { value: "Müller" } });
@@ -176,7 +179,7 @@ describe("team QR handover", () => {
     const west = { id: revokedId, name: "West", city: "Quedlinburg", postal_code: "06484" };
     loadTeamWorkspace.mockResolvedValue({ ...workspace, branches: [...workspace.branches, west] });
     renderTeam();
-    fireEvent.click(await screen.findByRole("button", { name: "Ableser hinzufügen" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Ablesende hinzufügen" }));
     const selector = screen.getByRole("combobox");
     expect(selector).toHaveTextContent("Standort auswählen");
     expect(screen.queryByText(/Bitte ergänzen Sie zuerst den Ort/)).toBeNull();
@@ -185,10 +188,41 @@ describe("team QR handover", () => {
     fireEvent.click(await screen.findByRole("option", { name: /West/ }));
     expect(selector).toHaveTextContent("West");
     fireEvent.click(screen.getByRole("button", { name: "Abbrechen" }));
-    fireEvent.click(screen.getByRole("button", { name: "Ableser hinzufügen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ablesende hinzufügen" }));
     expect(screen.getByRole("combobox")).toHaveTextContent("Standort auswählen");
     expect(screen.getByRole("button", { name: "Benutzername übernehmen" })).toBeDisabled();
     expect(createReaderAccess).not.toHaveBeenCalled();
+  });
+
+  it("edits a display name, handles a failed save and reloads the team with its original login", async () => {
+    const reader = workspace.readers[0]!;
+    const changed = { ...reader, display_name: "Mara Weiß-König" };
+    renameTeamReader.mockRejectedValueOnce(new Error("Speichern fehlgeschlagen.")).mockImplementationOnce(async () => {
+      loadTeamWorkspace.mockResolvedValue({ ...workspace, readers: [changed, workspace.readers[1]!] });
+    });
+    renderTeam();
+    const edit = await screen.findByRole("button", { name: "test ablesung bearbeiten" });
+    fireEvent.click(edit);
+    let dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByLabelText("Name")).toHaveValue("test ablesung");
+    expect(dialog.getByRole("button", { name: "Speichern" })).toBeDisabled();
+    fireEvent.change(dialog.getByLabelText("Name"), { target: { value: "Anderer Name" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Abbrechen" }));
+    expect(renameTeamReader).not.toHaveBeenCalled();
+    fireEvent.click(edit);
+    dialog = within(screen.getByRole("dialog"));
+    const field = dialog.getByLabelText("Name");
+    fireEvent.change(field, { target: { value: "   " } });
+    expect(dialog.getByRole("button", { name: "Speichern" })).toBeDisabled();
+    fireEvent.change(field, { target: { value: "  Mara Weiß-König  " } });
+    fireEvent.click(dialog.getByRole("button", { name: "Speichern" }));
+    expect(await dialog.findByRole("alert")).toHaveTextContent("Speichern fehlgeschlagen");
+    fireEvent.click(dialog.getByRole("button", { name: "Speichern" }));
+    expect(renameTeamReader).toHaveBeenLastCalledWith(workspace.company.id, reader, changed.display_name);
+    fireEvent.click(await screen.findByRole("button", { name: changed.display_name }));
+    expect(screen.getByText(reader.alias)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "entzogen test bearbeiten" })).toBeNull();
+    expect(resetReaderPassword).not.toHaveBeenCalled();
   });
 
   it("omits sharing actions from existing readers and confirms deletion", async () => {
@@ -206,7 +240,7 @@ describe("team QR handover", () => {
 
   it("shows the same safe QR directly after synthetic creation", async () => {
     renderTeam();
-    fireEvent.click(await screen.findByRole("button", { name: "Ableser hinzufügen" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Ablesende hinzufügen" }));
     fireEvent.change(screen.getByLabelText("Vorname"), { target: { value: "Lena" } });
     fireEvent.change(screen.getByLabelText("Nachname"), { target: { value: "Müller" } });
     await screen.findByText("✓ Verfügbar");

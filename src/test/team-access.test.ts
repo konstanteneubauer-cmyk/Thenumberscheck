@@ -8,6 +8,7 @@ import {
   createReaderAccess,
   readerStatus,
   resetReaderPassword,
+  renameTeamReader,
   revokeReaderAccess,
   teamWorkspaceSchema,
   validateNewReader,
@@ -46,6 +47,34 @@ describe("team access", () => {
     expect(readerStatus({ active: true, must_change_password: false })).toBe("Aktiv");
     expect(readerStatus({ active: true, must_change_password: true })).toBe("Startkennwort offen");
     expect(readerStatus({ active: false, must_change_password: true })).toBe("Zugriff entzogen");
+  });
+
+  it("renames the selected identity using the last saved display name and reports a stale edit", async () => {
+    const companyId = "33333333-3333-4333-8333-333333333333";
+    const reader = {
+      user_id: userId,
+      branch_id: branchId,
+      branch_name: "West",
+      active: true,
+      alias: "Mara.Weiss.Firma.Stadt",
+      display_name: "Mara Weiß",
+      created_at: null,
+      revoked_at: null,
+      must_change_password: false,
+    };
+    await renameTeamReader(companyId, reader, " Lina Weiß ");
+    expect(rpc).toHaveBeenLastCalledWith("tnc_rename_team_reader", {
+      p_company_id: companyId,
+      p_user_id: userId,
+      p_expected_name: "Mara Weiß",
+      p_name: "Lina Weiß",
+    });
+    rpc.mockResolvedValueOnce({ error: { code: "40001", message: "Konflikt" } });
+    await expect(renameTeamReader(companyId, reader, "Lina Weiß")).rejects.toThrow(
+      "inzwischen geändert",
+    );
+    await expect(renameTeamReader(companyId, reader, "  ")).rejects.toThrow("1 bis 120");
+    expect(rpc).toHaveBeenCalledTimes(2);
   });
 
   it("accepts only complete tenant-scoped team data", () => {

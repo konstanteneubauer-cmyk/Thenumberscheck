@@ -12,10 +12,10 @@ import { Button } from "@/components/ui/button";
 import { useJobs } from "@/hooks/use-jobs";
 import { money, parseNumber, type Employee, type JobData } from "@/lib/jobs";
 import { clearSaveNotice, showSaved } from "@/lib/save-notice";
-import type { TeamReader } from "@/lib/team-access";
+import { readerName, type TeamReader } from "@/lib/team-access";
 import "./staff.css";
 
-type StaffProps = { companyId: string; readers: TeamReader[] };
+type StaffProps = { companyId: string; readers: TeamReader[]; onRosterChange?: () => void };
 
 export function StaffSection(props: StaffProps) {
   const view = useAdminCompanyView();
@@ -26,7 +26,7 @@ export function StaffSection(props: StaffProps) {
       <h2 id="staff-heading">
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
           <BriefcaseBusiness aria-hidden="true" size={22} />
-          Mitarbeiter und Stundensätze
+          Mitarbeitende und Stundensätze
           <ChevronDown aria-hidden="true" size={20} />
         </button>
       </h2>
@@ -35,13 +35,13 @@ export function StaffSection(props: StaffProps) {
   );
 }
 
-function StaffContent({ companyId, readers, readOnly }: StaffProps & { readOnly: boolean }) {
+function StaffContent({ companyId, readers, readOnly, onRosterChange }: StaffProps & { readOnly: boolean }) {
   const { data, error, reload, save, saving } = useJobs(companyId);
   const [editing, setEditing] = useState<Employee | null>(null);
   if (error || (data && data.companyId !== companyId)) {
     return (
       <div className="staff-bar" role="alert">
-        {error || "Die Mitarbeiter konnten nicht eindeutig zugeordnet werden."}
+        {error || "Die Mitarbeitenden konnten nicht eindeutig zugeordnet werden."}
         <Button type="button" variant="outline" onClick={reload}>
           Erneut versuchen
         </Button>
@@ -51,7 +51,7 @@ function StaffContent({ companyId, readers, readOnly }: StaffProps & { readOnly:
   if (!data)
     return (
       <p className="staff-bar" role="status">
-        Mitarbeiter werden geladen …
+        Mitarbeitende werden geladen …
       </p>
     );
   const active = new Map(
@@ -88,7 +88,7 @@ function StaffContent({ companyId, readers, readOnly }: StaffProps & { readOnly:
               })
             }
           >
-            <UserPlus /> Mitarbeiter hinzufügen
+            <UserPlus /> Mitarbeitende hinzufügen
           </Button>
         )}
       </div>
@@ -99,13 +99,17 @@ function StaffContent({ companyId, readers, readOnly }: StaffProps & { readOnly:
           readers={active}
           saving={saving}
           close={() => setEditing(null)}
-          onSave={(employee) => save({ kind: "employee", employee })}
+          onSave={async (employee) => {
+            const updated = await save({ kind: "employee", employee });
+            if (editing.readerId || employee.readerId) onRosterChange?.();
+            return updated;
+          }}
         />
       ) : !sorted.length ? (
         <p className="staff-bar">
           {readOnly
-            ? "Für Einsätze sind noch keine Mitarbeiter hinterlegt."
-            : "Für Einsätze können Sie Mitarbeiter mit oder ohne Ableserzugang anlegen."}
+            ? "Für Einsätze sind noch keine Mitarbeitenden hinterlegt."
+            : "Für Einsätze können Sie Mitarbeitende mit oder ohne Ablesezugang anlegen."}
         </p>
       ) : (
         sorted.map((person) => {
@@ -120,8 +124,8 @@ function StaffContent({ companyId, readers, readOnly }: StaffProps & { readOnly:
                 {person.archived
                   ? "Archiviert"
                   : person.readerId && active.has(person.readerId)
-                    ? "Mit Ableserzugang"
-                    : "Ohne Ableserzugang"}
+                    ? "Mit Ablesezugang"
+                    : "Ohne Ablesezugang"}
               </span>
               <div>
                 {rate === null ? (
@@ -136,7 +140,7 @@ function StaffContent({ companyId, readers, readOnly }: StaffProps & { readOnly:
               {!readOnly && (
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="gold"
                   aria-label={person.name + " bearbeiten"}
                   onClick={() => setEditing(person)}
                 >
@@ -151,13 +155,9 @@ function StaffContent({ companyId, readers, readOnly }: StaffProps & { readOnly:
   );
 }
 
-function readerName(reader: TeamReader | undefined) {
-  return reader?.alias?.split(".").slice(0, 2).join(" ") ?? "";
-}
-
 function readerLabel(reader: TeamReader) {
   const suffix = reader.alias?.split(".")[4];
-  return [readerName(reader) || "Ableser", reader.branch_name, suffix].filter(Boolean).join(" · ");
+  return [readerName(reader) || "Ablesezugang", reader.branch_name, suffix].filter(Boolean).join(" · ");
 }
 
 function StaffEditor({
@@ -198,7 +198,7 @@ function StaffEditor({
       );
     }
     if (activeId && taken.has(activeId))
-      return setError("Dieser Ableser ist bereits einem Mitarbeiter zugeordnet.");
+      return setError("Dieser Ablesezugang ist bereits einer anderen Person zugeordnet.");
     setError("");
     busy.current = true;
     try {
@@ -222,10 +222,10 @@ function StaffEditor({
   return (
     <form className="staff-editor" onSubmit={submit} onChangeCapture={() => setError("")}>
       <fieldset disabled={saving}>
-        <legend>{initial.version ? "Mitarbeiter bearbeiten" : "Mitarbeiter hinzufügen"}</legend>
+        <legend>{initial.version ? "Name und Personaldaten bearbeiten" : "Mitarbeitende hinzufügen"}</legend>
         {options.length > 0 && (
           <div className="personal-wide">
-            <label htmlFor="staff-reader">Ableser übernehmen (optional)</label>
+            <label htmlFor="staff-reader">Ablesezugang verknüpfen (optional)</label>
             <Select
               value={activeId || "none"}
               disabled={saving}
@@ -241,7 +241,7 @@ function StaffEditor({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent className="branch-select-menu staff-choices" align="start">
-                <SelectItem value="none">Ohne Ableserzugang</SelectItem>
+                <SelectItem value="none">Ohne Ablesezugang</SelectItem>
                 {options.map((reader) => (
                   <SelectItem key={reader.user_id} value={reader.user_id}>
                     {readerLabel(reader)}
@@ -316,9 +316,9 @@ function StaffEditor({
             Archivieren und aus der Auswahl für neue Einsätze nehmen
           </label>
         )}
-        <p className="personal-wide">
-          Ableserzugänge und bisherige Einsatzkosten bleiben unverändert.
-        </p>
+        {activeId && !archived && (
+          <p className="personal-wide">Dieser Name wird auch beim verknüpften Ablesezugang angezeigt.</p>
+        )}
         {error && (
           <p className="personal-wide field-error" role="alert">
             {error}

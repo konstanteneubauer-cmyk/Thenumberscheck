@@ -237,9 +237,9 @@ export function JobsOverview({ companyId }: { companyId: string }) {
                 <h2>{hasStaff ? "Stundensatz festlegen" : "Den ersten Einsatz vorbereiten"}</h2>
                 <p>
                   {data.rate === null
-                    ? "Legen Sie einen Stundensatz unter Kennzahlen oder je Mitarbeiter im Team fest."
+                    ? "Legen Sie einen Stundensatz unter Kennzahlen oder pro Person im Team fest."
                     : "Unternehmensstandard · " + money(data.rate) + " je Personalstunde."}{" "}
-                  {!hasStaff && "Sie können Mitarbeiter auch ohne Login anlegen."}
+                  {!hasStaff && "Sie können Mitarbeitende auch ohne Login anlegen."}
                 </p>
               </div>
               {data.rate === null && (

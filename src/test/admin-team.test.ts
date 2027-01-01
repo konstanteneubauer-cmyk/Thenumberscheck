@@ -149,7 +149,7 @@ describe("admin company team", () => {
     expect(screen.getByRole("combobox", { name: "Nach Standort filtern" })).toBeEnabled();
     fireEvent.click(name);
     expect(screen.getByText(reader.alias)).toBeVisible();
-    for (const action of ["Ableser hinzufügen", "Kennwort neu vergeben", "Löschen"])
+    for (const action of ["Ablesende hinzufügen", "Kennwort neu vergeben", "Löschen", "Alice Test bearbeiten"])
       expect(screen.getByRole("button", { name: action })).toBeDisabled();
     expect(rpc).toHaveBeenCalledTimes(1);
     expect(rpc).toHaveBeenCalledWith("tnc_admin_team_workspace", { p_company_id: companyId });
