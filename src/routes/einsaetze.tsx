@@ -14,7 +14,7 @@ import {
   TriangleAlert,
   Wallet,
 } from "lucide-react";
-import { useAdminCompanyView, type CompanyScope } from "@/components/admin-company-view";
+import { jobSearch, useAdminCompanyView, type JobSearch, type CompanyScope } from "@/components/admin-company-view";
 import { AppShell } from "@/components/app-shell";
 import { BranchSelect } from "@/components/branch-select";
 import { SignOutButton } from "@/components/sign-out-button";
@@ -47,6 +47,7 @@ import "@/components/jobs/overview.css";
 
 export const Route = createFileRoute("/einsaetze")({
   ssr: false,
+  validateSearch: jobSearch,
   head: () => ({
     meta: [{ title: "Einsätze · TheNumbersCheck" }, { name: "robots", content: "noindex" }],
   }),
@@ -62,10 +63,10 @@ export const Route = createFileRoute("/einsaetze")({
 
 function JobsPage() {
   const { access } = Route.useRouteContext();
-  return <JobsView access={access} />;
+  return <JobsView access={access} target={Route.useSearch()} />;
 }
 
-export function JobsView({ access }: { access: CompanyScope }) {
+export function JobsView({ access, target }: { access: CompanyScope; target?: JobSearch }) {
   return (
     <AppShell>
       <header className="dashboard-header jobs-header">
@@ -75,7 +76,7 @@ export function JobsView({ access }: { access: CompanyScope }) {
         </div>
         <SignOutButton />
       </header>
-      <JobsOverview key={access.userId + ":" + access.companyId} companyId={access.companyId} />
+      <JobsOverview key={[access.userId, access.companyId, target?.monat, target?.auftrag].join(":")} companyId={access.companyId} target={target} />
     </AppShell>
   );
 }
@@ -97,17 +98,17 @@ const currency = new Intl.NumberFormat("de-DE", {
   maximumFractionDigits: 2,
 });
 
-export function JobsOverview({ companyId }: { companyId: string }) {
+export function JobsOverview({ companyId, target }: { companyId: string; target?: JobSearch | undefined }) {
   const readOnly = !!useAdminCompanyView();
   const today = useBerlinDay();
   const floor = firstHistoryMonth(today.slice(0, 7));
-  const [date, setDate] = useState(today);
+  const [date, setDate] = useState(target?.monat && target.monat >= floor && target.monat !== today.slice(0, 7) ? target.monat + "-01" : today);
   const [daily, setDaily] = useState(false);
   const [site, setSite] = useState("");
   const [status, setStatus] = useState<"all" | "actual" | "open">("all");
   const [sort, setSort] = useState<Sort>("contribution");
   const [desc, setDesc] = useState(true);
-  const [open, setOpen] = useState("");
+  const [open, setOpen] = useState(target?.auftrag ?? "");
   const [savedHours, setSavedHours] = useState<{ id: string; warnings: WorkHourWarning[] } | null>(
     null,
   );

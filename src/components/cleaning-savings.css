@@ -1,0 +1,38 @@
+.cs-toolbar, .cs-toolbar button, .cs-table th button, .cs-detail > div, .cs-priorities li {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+}
+.cs-toolbar { justify-content: flex-end; margin-bottom: .85rem; font-weight: 600; }
+.cs-toolbar button { min-height: 38px; padding: 5px 12px; }
+.cs-page .cs-source { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.3rem 1rem; padding: .8rem 1rem; color: var(--muted-foreground); }
+.cs-page .cs-table { width: 100%; }
+.cs-table :is(td, th):not(:first-child) { text-align: right; white-space: nowrap; }
+.cs-page .cs-table :is(th,td) { padding: .7rem .85rem; }
+.cs-table th:first-child { text-align:left; }
+.cs-table th button { text-align:left; width:100%; min-height:36px; }
+.cs-table th button svg { flex-shrink:0; color:var(--gold-dark); }
+.cs-table th button[aria-expanded="true"] svg { transform:rotate(90deg); }
+.cs-page .cs-table small { display:block; font-size:.8rem; color:var(--muted-foreground); }
+.cs-selected, .cs-table tfoot { background:var(--gold-light); }
+.cs-table tfoot, .cs-table tbody th { font-weight:650; }
+.cs-loss { color:var(--destructive); }
+.cs-detail > div { justify-content:space-between; flex-wrap:wrap; padding:.75rem; border-inline-start:3px solid var(--gold); background:var(--card); text-align:left; }
+.cs-priorities h3:not(:first-child) { border-top:1px solid var(--border); padding-top:1rem; margin-top:1rem; }
+.cs-priorities li { flex-wrap:wrap; padding:.75rem 0; border-bottom:1px solid var(--border); }
+.cs-priorities li > div { flex:1 1 14rem; }
+.cs-priorities li > strong { color:var(--destructive); }
+.cs-page .cs-priorities li p { margin:0; }
+.cs-team-total { font-size:1.08rem; margin-block:.6rem 1rem; }
+.cs-team .sc-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr)); gap:.8rem; }
+.cs-team .sc-person { border:1px solid var(--border); border-radius:12px; padding:.85rem; grid-template-columns:1fr 1fr; align-content:start; }
+.cs-team .sc-name, .cs-team .sc-capacity { grid-column:1/-1; }
+.cs-team .sc-capacity strong { font-size:1.7rem; }
+.cs-free { color:#785511; }
+
+.cs-source b { color:var(--foreground); font-size:1.05rem; }
+
+.cs-finances { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr)); gap:1px; border:1px solid var(--border); border-radius:12px; overflow:hidden; background:var(--border); }
+.cs-finances > div { background:#faf3e6; padding:.7rem 1rem; }
+.cs-finances dd { font:700 1.25rem/1.45 var(--font-heading); }
+.cs-priorities li.cs-alert { padding:.65rem .85rem; background:#fff0eb; border-left:3px solid var(--destructive); margin-block:.3rem; border-radius:6px; }

@@ -1,3 +1,4 @@
+import { CleaningSavings } from "@/components/cleaning-savings";
 import { Warehouse } from "lucide-react";
 import { SavingsDisclosure } from "@/components/savings-disclosure";
 import { recordsAtSite } from "@/lib/cleaning-sites";
@@ -84,7 +85,7 @@ export function SavingsView({ access }: { access: CompanyScope }) {
   const query = useQuery({
     queryKey: ["savings-range", userId, companyId, from, to, start],
     queryFn: ({ signal }) => loadReadingRange(companyId, start, to, signal),
-    enabled: !!data?.sites.length || !!data?.earliest,
+    enabled: !data?.cleaning && (!!data?.sites.length || !!data?.earliest),
     refetchInterval: 15_000,
   });
   const currentElectricity = useMemo(
@@ -95,7 +96,7 @@ export function SavingsView({ access }: { access: CompanyScope }) {
   );
   const reports = useMemo(
     () =>
-      data && query.data
+      data && !data.cleaning && query.data
         ? savingsReports(
             data,
             query.data,
@@ -177,7 +178,17 @@ export function SavingsView({ access }: { access: CompanyScope }) {
         <SignOutButton />
       </header>
       <div className="sp-page">
-        {settings.isError || query.isError ? (
+        {data?.cleaning ? (
+          <CleaningSavings
+            key={userId + ":" + companyId}
+            settings={data}
+            company={companyId}
+            user={userId}
+            current={current}
+            canReadJobs={!admin || (admin.canReadJobs === true && admin.companyId === companyId)}
+            readOnly={!!admin}
+          />
+        ) : settings.isError || query.isError ? (
           <div role="alert">
             Vergleichsdaten konnten nicht geladen werden.{" "}
             <Button onClick={() => (settings.isError ? settings.refetch() : query.refetch())}>
@@ -185,11 +196,7 @@ export function SavingsView({ access }: { access: CompanyScope }) {
             </Button>
           </div>
         ) : data && !data.sites.length && !data.earliest ? (
-          <p>
-            {data.cleaning
-              ? "Hier sehen Sie den Verbrauch Ihrer eigenen Lager und Büros, sobald Sie dort Zähler eingerichtet haben."
-              : "Bitte zuerst Standorte anlegen."}
-          </p>
+          <p>Bitte zuerst Standorte anlegen.</p>
         ) : !data || !report ? (
           <p role="status">Ablesungen werden verglichen …</p>
         ) : (
@@ -313,7 +320,7 @@ export function SavingsView({ access }: { access: CompanyScope }) {
             sites={electricitySites}
             prices={data.prices}
             today={today}
-            currentReadings={currentElectricity}
+            currentReadings={data.cleaning ? undefined : currentElectricity}
             districts={data.tariffDistricts}
             onSaveDistrict={
               admin
@@ -328,7 +335,7 @@ export function SavingsView({ access }: { access: CompanyScope }) {
             }
           />
         )}
-        {(!admin || (admin.canReadJobs && admin.companyId === companyId)) && (
+        {data && !data.cleaning && (!admin || (admin.canReadJobs && admin.companyId === companyId)) && (
           <StaffCapacityPanel
             key={userId + ":" + companyId}
             company={companyId}

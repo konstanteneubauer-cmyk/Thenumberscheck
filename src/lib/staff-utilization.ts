@@ -50,7 +50,11 @@ function payrollCapacity(
   );
 }
 
-export function staffUtilization(jobs: JobData, capacity: CapacityData) {
+export function staffUtilization(
+  jobs: JobData,
+  capacity: CapacityData,
+  useCurrentContracts = true,
+) {
   const planned = new Map<string, number>();
   for (const job of jobs.jobs) {
     if (job.date.slice(0, 7) !== capacity.month) continue;
@@ -63,27 +67,26 @@ export function staffUtilization(jobs: JobData, capacity: CapacityData) {
   }
   const values = new Map(capacity.values.map((v) => [v.employeeId, v]));
   return jobs.employees
-    .filter((p) => !p.archived || planned.has(p.id))
+    .filter((p) => planned.has(p.id) || (useCurrentContracts ? !p.archived : values.has(p.id)))
     .map((person) => {
       const value = values.get(person.id);
       // Archived people with remaining plans are visible, but their former contract
       // must not be presented as spare capacity available for new appointments.
-      const autoHours = payrollCapacity(
-        person,
-        jobs.calendar,
-        capacity.month,
-        capacity.nationalHolidays,
-      );
+      const autoHours = useCurrentContracts
+        ? payrollCapacity(person, jobs.calendar, capacity.month, capacity.nationalHolidays)
+        : null;
       const pay = person.pay;
       const autoCost =
+        useCurrentContracts &&
         pay?.mode === "gross" &&
         pay.monthly != null &&
         pay.hourlyGross == null &&
         pay.surcharge != null
           ? round(pay.monthly * (1 + pay.surcharge / 100))
           : null;
-      const hours = person.archived ? null : (value?.hours ?? autoHours);
-      const fixedCost = person.archived ? null : (value?.fixedCost ?? autoCost);
+      const hours = person.archived && useCurrentContracts ? null : (value?.hours ?? autoHours);
+      const fixedCost =
+        person.archived && useCurrentContracts ? null : (value?.fixedCost ?? autoCost);
       const booked = (planned.get(person.id) ?? 0) / 100;
       const difference = hours === null ? null : round(booked - hours);
       const percent = hours === null || hours === 0 ? null : (100 * booked) / hours;
