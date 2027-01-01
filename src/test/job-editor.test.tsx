@@ -189,3 +189,63 @@ it("offers the cleaning practice as a job site and keeps manual entry available"
   fireEvent.click(await screen.findByRole("option", { name: "Anderer Einsatzort" }));
   expect(screen.getByLabelText("Name des Einsatzorts")).toHaveValue("");
 });
+
+it("plans a two-hour weekly series from its first matching day and supports an inclusive end", async () => {
+  const close = vi.fn();
+  const save = vi.fn(async (action: JobAction) => {
+    if (action.kind !== "series") throw new Error("expected weekly series");
+    const visit = {
+      ...action.job,
+      id: "first-visit",
+      version: 1,
+      series: { ...action.rule, id: action.job.id, version: 1 },
+    };
+    return { ...data, jobs: [visit] };
+  });
+  const employee = { ...data.employees[0]!, name: "Agnes", rate: 21.67, archived: false };
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <JobEditor
+        data={{ ...data, employees: [employee] }}
+        job={null}
+        mode="plan"
+        save={save}
+        onClose={close}
+        date="2027-01-02"
+        today="2027-01-01"
+      />
+    </QueryClientProvider>,
+  );
+  input("Einsatzort", "Arztpraxis Innenstadt");
+  input("Tätigkeit", "Reinigung");
+  fireEvent.click(screen.getByRole("button", { name: "Wöchentlich" }));
+  fireEvent.click(screen.getByRole("button", { name: "Montag" }));
+  fireEvent.click(screen.getByRole("button", { name: "Mittwoch" }));
+  fireEvent.click(screen.getByRole("button", { name: "Bis Datum" }));
+  input("Enddatum (einschließlich)", "2027-01-03");
+  input("Umsatz netto je Einsatz (€)", "80");
+  fireEvent.keyDown(screen.getByRole("combobox", { name: "Person 1" }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("option", { name: /Agnes/ }));
+  input("Stunden 1", "2");
+  fireEvent.click(screen.getByRole("button", { name: "Serie speichern" }));
+  expect(screen.getByRole("alert")).toHaveTextContent("kein Einsatz");
+  expect(save).not.toHaveBeenCalled();
+  input("Enddatum (einschließlich)", "2027-03-31");
+  expect(screen.getByText(/Erster Einsatz am 04.01.2027/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Serie speichern" }));
+  await waitFor(() =>
+    expect(close).toHaveBeenCalledWith(expect.objectContaining({ id: "first-visit" })),
+  );
+  expect(save).toHaveBeenCalledWith(
+    expect.objectContaining({
+      kind: "series",
+      rule: { start: "2027-01-02", end: "2027-03-31", weekMask: 5 },
+      job: expect.objectContaining({
+        date: "2027-01-04",
+        plan: expect.objectContaining({
+          labor: [expect.objectContaining({ hours: 2, rate: 21.67 })],
+        }),
+      }),
+    }),
+  );
+});

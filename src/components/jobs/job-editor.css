@@ -73,10 +73,9 @@
   margin-bottom: 10px;
 }
 .je-cost {
-  grid-template-columns: 126px minmax(0, 1fr) minmax(75px, 12%) minmax(105px, 15%) minmax(
-      86px,
-      14%
-    ) 36px;
+  grid-template-columns:
+    126px minmax(0, 1fr) minmax(75px, 12%) minmax(105px, 15%) minmax(86px, 14%)
+    36px;
 }
 .je-fields :is(.je-choice, label) {
   min-width: 0;
@@ -303,4 +302,39 @@
   .je-summary {
     padding: 12px;
   }
+}
+
+.je-recurrence {
+  margin-top: 1rem;
+  display: grid;
+  gap: 0.65rem;
+}
+.je-repeat-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+.je-repeat-options strong {
+  font-size: 0.9rem;
+  margin-right: 0.4rem;
+}
+.je-repeat-options button {
+  padding: 0.35rem 0.7rem;
+  border-radius: 0.55rem;
+  background: var(--card);
+  border: 1px solid var(--border);
+  color: var(--foreground);
+  font-weight: 600;
+}
+.je-repeat-options button[aria-pressed="true"] {
+  border-color: var(--gold);
+  background: var(--gold-light);
+}
+.je-repeat-options button:focus-visible {
+  outline: 2px solid var(--gold-dark);
+  outline-offset: 2px;
+}
+.je-repeat-options input[type="date"] {
+  width: auto;
 }

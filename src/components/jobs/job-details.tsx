@@ -13,6 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import {
   displayDay,
+  seriesDays,
   expenseLabels,
   hoursLabel,
   lineCost,
@@ -146,6 +147,13 @@ export function JobDetails({ job, children }: { job: Job; children?: ReactNode }
   const estimate = planned || !job.actual ? job.plan : job.actual;
   return (
     <div className="jobs-details" id={"job-" + job.id}>
+      {job.series && (
+        <p>
+          <strong>Einsatzserie</strong> · {seriesDays(job.series.weekMask)} · ab{" "}
+          {displayDay(job.series.start)} ·{" "}
+          {job.series.end ? "bis " + displayDay(job.series.end) : "unbefristet"}
+        </p>
+      )}
       <CostWarning amount={summarize(estimate).contribution} planned={planned || !job.actual} />
       {job.actual && (
         <div className="jobs-detail-switch">
@@ -172,10 +180,11 @@ type ActionProps = {
   today: string;
   onEdit: (mode: "plan" | "actual") => void;
   onCancel: () => Promise<void>;
+  onEndSeries?: (() => Promise<void>) | undefined;
   saving: boolean;
 };
-export function JobActions({ job, today, onEdit, onCancel, saving }: ActionProps) {
-  const [confirm, setConfirm] = useState(false);
+export function JobActions({ job, today, onEdit, onCancel, onEndSeries, saving }: ActionProps) {
+  const [confirm, setConfirm] = useState<"one" | "series" | null>(null);
   const [error, setError] = useState("");
   const closed = job.date.slice(0, 7) < today.slice(0, 7);
   return (
@@ -192,8 +201,14 @@ export function JobActions({ job, today, onEdit, onCancel, saving }: ActionProps
           </span>
         ) : confirm ? (
           <>
-            <span>Plan für „{job.site}“ verwerfen?</span>
-            <Button variant="outline" disabled={saving} onClick={() => setConfirm(false)}>
+            <span>
+              {confirm === "series"
+                ? "Alle offenen Einsätze dieser Serie ab " +
+                  displayDay(job.date) +
+                  " streichen? Bereits erfasste Ist-Werte bleiben erhalten."
+                : "Plan für „" + job.site + "“ am " + displayDay(job.date) + " verwerfen?"}
+            </span>
+            <Button variant="outline" disabled={saving} onClick={() => setConfirm(null)}>
               Zurück
             </Button>
             <Button
@@ -202,7 +217,9 @@ export function JobActions({ job, today, onEdit, onCancel, saving }: ActionProps
               onClick={async () => {
                 setError("");
                 try {
-                  await onCancel();
+                  if (confirm === "series" && onEndSeries) await onEndSeries();
+                  else await onCancel();
+                  setConfirm(null);
                 } catch (reason) {
                   setError(
                     reason instanceof Error
@@ -212,22 +229,27 @@ export function JobActions({ job, today, onEdit, onCancel, saving }: ActionProps
                 }
               }}
             >
-              Plan verwerfen
+              {confirm === "series" ? "Serie beenden" : "Plan verwerfen"}
             </Button>
           </>
         ) : (
           <>
             {!job.actual && (
               <>
-                <Button variant="ghost" disabled={saving} onClick={() => setConfirm(true)}>
+                <Button variant="ghost" disabled={saving} onClick={() => setConfirm("one")}>
                   <Trash2 />
-                  Plan verwerfen
+                  {job.series ? "Nur diesen Termin verwerfen" : "Plan verwerfen"}
                 </Button>
                 <Button variant="outline" disabled={saving} onClick={() => onEdit("plan")}>
                   <Pencil />
                   Plan bearbeiten
                 </Button>
               </>
+            )}
+            {onEndSeries && job.series && (!job.series.end || job.date <= job.series.end) && (
+              <Button variant="outline" disabled={saving} onClick={() => setConfirm("series")}>
+                Serie ab diesem Termin beenden
+              </Button>
             )}
             {job.date > today ? (
               <span>Ist-Werte ab {displayDay(job.date)}</span>

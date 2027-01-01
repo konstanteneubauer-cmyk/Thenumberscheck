@@ -26,6 +26,9 @@ import {
   calculateRate,
   selectedCalendarSites,
   expenseLabels,
+  displayDay,
+  firstSeriesDay,
+  weekdays,
   type PayrollCalendar,
   lineCost,
   money,
@@ -219,6 +222,18 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
   const initial = (actual && job?.actual) || job?.plan;
   const [jobId] = useState(() => job?.id ?? crypto.randomUUID());
   const [day, setDay] = useState(job?.date ?? (date < today.slice(0, 7) + "-01" ? today : date));
+  const [repeat, setRepeat] = useState<"once" | "week" | "daily">("once");
+  const [weekMask, setWeekMask] = useState(0);
+  const [limited, setLimited] = useState(false);
+  const [end, setEnd] = useState("");
+  const recurring = !job && !actual && repeat !== "once";
+  const rule = {
+    start: day,
+    end: limited ? end : null,
+    weekMask: repeat === "daily" ? 127 : weekMask,
+  };
+  const firstDay = recurring ? firstSeriesDay(rule) : day;
+  const planningDay = firstDay ?? day;
   const [site, setSite] = useState(job?.site ?? "");
   const [customSite, setCustomSite] = useState(Boolean(job?.site));
   const [task, setTask] = useState(job?.task ?? "");
@@ -241,7 +256,9 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
       })) ?? [],
   );
   const [reviewedData, setReviewedData] = useState(data);
-  const targetYear = /^\d{4}-\d{2}-\d{2}$/.test(day) ? Number(day.slice(0, 4)) : null;
+  const targetYear = /^\d{4}-\d{2}-\d{2}$/.test(planningDay)
+    ? Number(planningDay.slice(0, 4))
+    : null;
   const hasGross = data.employees.some(
     (person) => !person.archived && person.pay?.mode === "gross",
   );
@@ -251,7 +268,7 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
     queryKey: ["tnc-job-calendar", data.companyId, targetYear],
     enabled: needsCalendar,
     queryFn: async () =>
-      (await fetchJobs(data.companyId, day.slice(0, 4) + "-01", null)).calendar ?? null,
+      (await fetchJobs(data.companyId, planningDay.slice(0, 4) + "-01", null)).calendar ?? null,
     gcTime: 0,
     retry: false,
   });
@@ -303,6 +320,15 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
   const missingRate = shifts.some(({ employeeId }) => employeeId && !people.get(employeeId)?.rate);
   const invalidDay = !/^\d{4}-\d{2}-\d{2}$/.test(day) || day < monthStart || day > "9999-12-31";
   const estimate = readEstimate(revenue, shifts, people, costs);
+  const seriesWarning = !recurring
+    ? ""
+    : !rule.weekMask
+      ? "Bitte wählen Sie mindestens einen Wochentag."
+      : limited && (!end || end < day || end > "9999-12-31")
+        ? "Bitte geben Sie ein Enddatum ab dem Startdatum ein."
+        : !firstDay
+          ? "Im gewählten Zeitraum liegt kein Einsatz an diesen Wochentagen."
+          : "";
   const warning =
     !site.trim() || !task.trim()
       ? "Bitte geben Sie Einsatzort und Tätigkeit ein."
@@ -310,9 +336,7 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
         ? "Bitte geben Sie das Einsatzdatum ein."
         : invalidDay
           ? "Das Datum liegt außerhalb des offenen Zeitraums."
-          : typeof estimate === "string"
-            ? estimate
-            : "";
+          : seriesWarning || (typeof estimate === "string" ? estimate : "");
 
   function updateShift(key: string, patch: Partial<Shift>) {
     setShifts((rows) => rows.map((row) => (row.key === key ? { ...row, ...patch } : row)));
@@ -357,7 +381,8 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
         ? { ...job, actual: estimate }
         : {
             id: jobId,
-            date: day,
+            date: planningDay,
+            ...(job?.series && { series: job.series }),
             task: task.trim(),
             site: site.trim(),
             version: job?.version ?? 0,
@@ -367,8 +392,12 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
     saving.current = true;
     setBusy(true);
     try {
-      const result = await save({ kind: mode, job: updated });
-      const saved = result.jobs.find((row) => row.id === jobId);
+      const result = await save(
+        recurring ? { kind: "series", job: updated, rule } : { kind: mode, job: updated },
+      );
+      const saved = result.jobs.find((row) =>
+        recurring ? row.series?.id === jobId && row.date === firstDay : row.id === jobId,
+      );
       if (!saved || result.companyId !== data.companyId)
         throw new Error("Speicherung nicht bestätigt. Bitte prüfen Sie die Übersicht.");
       onClose(saved);
@@ -457,19 +486,19 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
               />
             </label>
             <label>
-              Datum
+              {recurring ? "Startdatum" : "Datum"}
               <input
                 required
                 type="date"
                 min={monthStart}
                 max={actual ? today : "9999-12-31"}
                 value={day}
-                readOnly={actual}
+                readOnly={actual || !!job?.series}
                 onChange={(event) => setDay(event.target.value)}
               />
             </label>
             <label>
-              Umsatz netto (€)
+              {recurring ? "Umsatz netto je Einsatz (€)" : "Umsatz netto (€)"}
               <input
                 required
                 inputMode="decimal"
@@ -494,6 +523,75 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
               ))}
             </datalist>
           </div>
+          {!job && !actual && (
+            <div className="je-recurrence">
+              <div className="je-repeat-options" role="group" aria-label="Wiederholung">
+                <strong>Wiederholung</strong>
+                {(
+                  [
+                    ["once", "Einmalig"],
+                    ["week", "Wöchentlich"],
+                    ["daily", "Jeden Tag"],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    type="button"
+                    key={key}
+                    aria-pressed={repeat === key}
+                    onClick={() => setRepeat(key)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {recurring && (
+                <>
+                  {repeat === "week" && (
+                    <div className="je-repeat-options" role="group" aria-label="Wochentage">
+                      <strong>Wochentage</strong>
+                      {weekdays.map((label, i) => (
+                        <button
+                          key={label}
+                          type="button"
+                          aria-label={label}
+                          aria-pressed={!!(weekMask & (1 << i))}
+                          onClick={() => setWeekMask((mask) => mask ^ (1 << i))}
+                        >
+                          {label.slice(0, 2)}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <div className="je-repeat-options" role="group" aria-label="Laufzeit">
+                    <strong>Laufzeit</strong>
+                    <button type="button" aria-pressed={!limited} onClick={() => setLimited(false)}>
+                      Unbefristet
+                    </button>
+                    <button type="button" aria-pressed={limited} onClick={() => setLimited(true)}>
+                      Bis Datum
+                    </button>
+                    {limited && (
+                      <input
+                        type="date"
+                        aria-label="Enddatum (einschließlich)"
+                        min={day}
+                        max="9999-12-31"
+                        value={end}
+                        onChange={(e) => setEnd(e.target.value)}
+                      />
+                    )}
+                  </div>
+                  <p className="je-note" aria-live="polite">
+                    {!seriesWarning &&
+                      firstDay &&
+                      "Erster Einsatz am " + displayDay(firstDay) + ". "}
+                    {repeat === "daily" && "Auch an Wochenenden. "}Feiertage an gewählten Tagen sind
+                    eingeplant. Stunden, Umsatz und Kosten gelten je Einsatz.
+                  </p>
+                </>
+              )}
+            </div>
+          )}
           {hasGross && (
             <p className="je-note">
               {needsCalendar && !calendar
@@ -767,7 +865,13 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
             disabled={disabled || !people.size || teamChanged || missingRate}
           >
             <Save />
-            {busy ? "Wird gespeichert …" : actual ? "Ist-Werte speichern" : "Plan speichern"}
+            {busy
+              ? "Wird gespeichert …"
+              : actual
+                ? "Ist-Werte speichern"
+                : recurring
+                  ? "Serie speichern"
+                  : "Plan speichern"}
           </Button>
         </div>
       </fieldset>
