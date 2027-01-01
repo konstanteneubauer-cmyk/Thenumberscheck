@@ -133,7 +133,7 @@ function StaffContent({
         </p>
       ) : (
         sorted.map((person) => {
-          const rate = person.rate;
+          const rate = person.pay?.mode === "flat" ? null : person.rate;
           return (
             <div className="staff-row" key={person.id}>
               <div>
@@ -151,18 +151,14 @@ function StaffContent({
                 {rate === null ? (
                   <strong className="field-error">Kosten noch festlegen</strong>
                 ) : (
-                  <strong>
-                    {money(rate)} {person.pay?.mode === "flat" ? "/ Einsatz" : "/ h"}
-                  </strong>
+                  <strong>{money(rate)} / h</strong>
                 )}
                 <small>
                   {person.pay?.mode === "gross"
                     ? "Aus Bruttolohn berechnet"
-                    : person.pay?.mode === "flat"
-                      ? "Pauschale"
-                      : person.rate !== null
-                        ? "Persönlicher Stundensatz"
-                        : ""}
+                    : rate !== null
+                      ? "Persönlicher Stundensatz"
+                      : ""}
                 </small>
               </div>
               {!readOnly && (
@@ -224,7 +220,7 @@ function StaffEditor({
     if (!name.trim()) return setError("Bitte einen Namen eingeben.");
     const costs = employeeCosts(payDraft, data.calendar);
     if (!costs && !(archived && initial.rate === null && !initial.pay)) {
-      return setError("Bitte prüfen Sie die persönlichen Kosten und die gewählte Berechnung.");
+      return setError("Bitte geben Sie einen gültigen Stundensatz ein oder prüfen Sie die Angaben zum Bruttolohn.");
     }
     if (activeId && taken.has(activeId))
       return setError("Dieser Ablesezugang ist bereits einer anderen Person zugeordnet.");

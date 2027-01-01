@@ -10,16 +10,15 @@ import {
 } from "@/lib/jobs";
 import "./rate-settings.css";
 
-type PayMode = "hour" | "flat" | "gross";
+type PayMode = "hour" | "gross";
 const format = (n?: number | null) => (n == null ? "" : String(n).replace(".", ","));
 export function employeePayDraft(employee: Employee) {
   const pay = employee.pay;
   const gross = pay?.mode === "gross" ? pay : undefined;
-  const mode: PayMode = gross ? "gross" : pay?.mode === "flat" ? "flat" : "hour";
+  const mode: PayMode = gross ? "gross" : "hour";
   return {
     mode,
     hourly: format(pay ? null : employee.rate),
-    flat: format(pay?.mode === "flat" ? pay.amount : null),
     monthly: format(gross?.monthly),
     hourlyGross: format(gross?.hourlyGross),
     perHour: gross?.hourlyGross !== undefined,
@@ -34,10 +33,10 @@ export function employeeCosts(
   d: Draft,
   calendar?: PayrollCalendar,
 ): Pick<Employee, "pay" | "rate"> | null {
-  if (d.mode !== "gross") {
-    const amount = parseNumber(d.mode === "hour" ? d.hourly : d.flat);
+  if (d.mode === "hour") {
+    const amount = parseNumber(d.hourly);
     if (amount === null || amount <= 0 || amount > 1_000_000) return null;
-    return { pay: d.mode === "flat" ? { mode: "flat", amount } : null, rate: amount };
+    return { pay: null, rate: amount };
   }
   const weekly = parseNumber(d.weekly),
     surcharge = parseNumber(d.surcharge),
@@ -69,7 +68,7 @@ export function EmployeePayFields({
     change({ ...draft, ...values });
   }
   function field(
-    key: "monthly" | "hourlyGross" | "flat" | "hourly" | "weekly" | "vacation" | "surcharge",
+    key: "monthly" | "hourlyGross" | "hourly" | "weekly" | "vacation" | "surcharge",
     label: string,
   ) {
     return (
@@ -87,12 +86,11 @@ export function EmployeePayFields({
   const result = employeeCosts(draft, calendar);
   const options: [PayMode, string][] = [
     ["hour", "Kosten je Stunde"],
-    ["flat", "Pauschale je Einsatz"],
     ["gross", "Aus Bruttolohn berechnen"],
   ];
   return (
     <section className="personal-wide staff-pay" aria-label="Persönliche Kosten">
-      <strong>Wie legen Sie die Kosten für diese Person fest?</strong>
+      <strong>Wie legen Sie die Kosten pro Stunde für diese Person fest?</strong>
       <div className="rate-options">
         {options.map(([mode, label]) => (
           <label key={mode}>
@@ -107,15 +105,6 @@ export function EmployeePayFields({
         ))}
       </div>
       {draft.mode === "hour" && field("hourly", "Personalkosten pro Stunde (€)")}
-      {draft.mode === "flat" && (
-        <>
-          {field("flat", "Personalkosten je Einsatz (€)")}
-          <p>
-            Die Pauschale zählt für diese Person einmal je Einsatz, unabhängig von den erfassten
-            Stunden.
-          </p>
-        </>
-      )}
       {draft.mode === "gross" && (
         <>
           <div className="rate-grid">
