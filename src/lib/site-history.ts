@@ -1,3 +1,4 @@
+import { recordsAtSite } from "./cleaning-sites";
 import { countedUnit, materialPriceUnit } from "./material-unit";
 import { readingMillis } from "./reading-time";
 import { decimalSum } from "./decimal-quantity";
@@ -183,6 +184,7 @@ export function readingDetails(
   metric: ComparisonMetric,
   isStock: boolean,
 ) {
+  sites = sites.filter((site) => recordsAtSite(site, metric.id));
   const bySite = new Map<string, Sample[]>();
   // The closing reading of one month can also appear in the next month's query.
   for (const entry of new Map(samples.map((sample) => [sample.id, sample])).values()) {

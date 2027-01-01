@@ -1,3 +1,4 @@
+import { BranchSelect } from "@/components/branch-select";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -217,6 +218,7 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
   const [jobId] = useState(() => job?.id ?? crypto.randomUUID());
   const [day, setDay] = useState(job?.date ?? (date < today.slice(0, 7) + "-01" ? today : date));
   const [site, setSite] = useState(job?.site ?? "");
+  const [customSite, setCustomSite] = useState(Boolean(job?.site));
   const [task, setTask] = useState(job?.task ?? "");
   const [revenue, setRevenue] = useState(initial ? amount(initial.revenue) : "");
   const [shifts, setShifts] = useState<Shift[]>(
@@ -378,6 +380,11 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
     }
   }
 
+  const knownSites = data.calendar?.sites ?? calendar?.sites ?? [];
+  const cleaning = knownSites.some((s) => s.cleaningSite);
+  const customerSites = knownSites.filter((s) => s.cleaningSite?.kind === "customer");
+  const siteLabel = (s: { name: string; city: string }) => s.name + (s.city ? " · " + s.city : "");
+  const chosen = customerSites.find((s) => siteLabel(s) === site);
   const title = actual
     ? job?.actual
       ? "Ist-Werte bearbeiten"
@@ -404,18 +411,37 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
       <fieldset disabled={disabled} className="je-content">
         <div className="je-fields">
           <div className="je-basics">
-            <label>
-              Einsatzort
-              <input
-                required
-                maxLength={160}
-                value={site}
-                readOnly={actual}
-                list={id + "sites"}
-                placeholder="z. B. Hotel Harzblick"
-                onChange={(event) => setSite(event.target.value)}
-              />
-            </label>
+            {cleaning && !actual && (
+              <div>
+                <label htmlFor={id + "customer"}>Einsatzort</label>
+                <BranchSelect
+                  id={id + "customer"}
+                  disabled={disabled}
+                  branches={[...customerSites, { id: "custom", name: "Anderer Einsatzort" }]}
+                  value={chosen?.id ?? (customSite ? "custom" : "")}
+                  placeholder="Einsatzort auswählen"
+                  onValueChange={(key) => {
+                    setCustomSite(key === "custom");
+                    const customer = customerSites.find((s) => s.id === key);
+                    setSite(customer ? siteLabel(customer) : "");
+                  }}
+                />
+              </div>
+            )}
+            {(!cleaning || actual || (!chosen && (customSite || !customerSites.length))) && (
+              <label>
+                {cleaning && !actual ? "Name des Einsatzorts" : "Einsatzort"}
+                <input
+                  required
+                  maxLength={160}
+                  value={site}
+                  readOnly={actual}
+                  list={id + "sites"}
+                  placeholder="z. B. Hotel Harzblick"
+                  onChange={(event) => setSite(event.target.value)}
+                />
+              </label>
+            )}
             <label>
               Tätigkeit
               <input
@@ -453,7 +479,7 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
             <datalist id={id + "sites"}>
               {[
                 ...new Set([
-                  ...(calendar?.sites.map((s) => s.name + (s.city ? " · " + s.city : "")) ?? []),
+                  ...(cleaning ? customerSites : knownSites).map(siteLabel),
                   ...data.jobs.map((row) => row.site),
                 ]),
               ].map((name) => (

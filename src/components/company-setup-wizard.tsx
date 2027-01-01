@@ -1,3 +1,5 @@
+import "./cleaning-sites.css";
+import { cleaningIndustry, cleaningSite } from "@/lib/cleaning-sites";
 import { clearSaveNotice, showSaved } from "@/lib/save-notice";
 import { MetricItemEditor, MetricUnitEditor, useItemDrafts } from "@/components/metric-item-editor";
 import { useQueryClient } from "@tanstack/react-query";
@@ -112,6 +114,12 @@ export function CompanySetupWizard({
   const [branches, setBranches] = useState<CompanySetupBranch[]>(state.branches);
   // An extra card is not one of the planned slots, even if some slots are still unnamed.
   const addedCards = useRef(new Set<string>());
+  const isCleaning = state.industry === cleaningIndustry;
+  const warehouses = state.branches.filter(
+    (b) => b.persisted && b.cleaningSite?.kind === "warehouse",
+  );
+  const countLabel =
+    industry === cleaningIndustry ? "Anzahl Ihrer Einsatzorte und Lager" : "Anzahl Ihrer Standorte";
   const [otherLabel, setOtherLabel] = useState(state.otherCapacityLabel);
   const [plannedCount, setPlannedCount] = useState<number>(
     state.plannedBranchCount ?? Math.max(1, state.branches.length),
@@ -144,6 +152,15 @@ export function CompanySetupWizard({
     message?: string;
   } | null>(null);
   const queryClient = useQueryClient();
+  function refreshLocations() {
+    for (const key of ["tnc-jobs", "tnc-job-calendar"])
+      void queryClient.invalidateQueries({ queryKey: [key, state.companyId] });
+    for (const key of ["comparison-settings", "reading-sites"])
+      void queryClient.invalidateQueries({
+        queryKey: [key],
+        predicate: (query) => query.queryKey[2] === state.companyId,
+      });
+  }
   const [step3Error, setStep3Error] = useState<string | null>(null);
 
   // Shared submission feedback
@@ -295,11 +312,7 @@ export function CompanySetupWizard({
         : plannedCount;
       const setupRevision = await saveBranchSettings(state, savedCount, otherLabel);
       addedCards.current.delete(branch.id);
-      void queryClient.invalidateQueries({
-        queryKey: ["comparison-settings"],
-        predicate: (query) => query.queryKey[2] === state.companyId,
-      });
-      void queryClient.invalidateQueries({ queryKey: ["reading-sites"] });
+      refreshLocations();
       // Keep other edits local. A later plan removal must not submit them.
       const savedState = {
         ...state,
@@ -416,6 +429,7 @@ export function CompanySetupWizard({
     setSaving(true);
     try {
       const next = await saveCompanyStep2Complete(state, branches, otherLabel, setBranches);
+      refreshLocations();
       onStateChange(next);
       setBranches(next.branches);
       setPlannedCount(next.branches.length);
@@ -543,7 +557,7 @@ export function CompanySetupWizard({
     { icon: Building2, title: "Unternehmen anlegen", text: "Grunddaten erfassen." },
     {
       icon: Store,
-      title: "Standorte erfassen",
+      title: isCleaning ? "Einsatzorte und Lager" : "Standorte erfassen",
       text: "Standorte und Vergleichsgrößen hinterlegen.",
     },
     {
@@ -566,7 +580,9 @@ export function CompanySetupWizard({
             step === 1
               ? "Unternehmen bearbeiten"
               : step === 2
-                ? "Standorte verwalten"
+                ? isCleaning
+                  ? "Einsatzorte und Lager verwalten"
+                  : "Standorte verwalten"
                 : "Kennzahlen festlegen"
           }
         />
@@ -684,11 +700,13 @@ export function CompanySetupWizard({
                 <>
                   <div className="form-row">
                     <MapPin className="field-icon" />
-                    <label htmlFor="tnc-branches">Anzahl der Standorte</label>
+                    <label htmlFor="tnc-branches">
+                      {industry === cleaningIndustry ? countLabel : "Anzahl der Standorte"}
+                    </label>
                     <div className="field-control">
                       <CountControl
                         id="tnc-branches"
-                        label="Anzahl der Standorte"
+                        label={industry === cleaningIndustry ? countLabel : "Anzahl der Standorte"}
                         value={plan.branchInput}
                         min={plan.minimum}
                         max={plan.maximum}
@@ -703,7 +721,7 @@ export function CompanySetupWizard({
                   <div className="form-row">
                     <MapPin className="field-icon" />
                     <label htmlFor="tnc-branches">
-                      Anzahl Ihrer Standorte <span className="required">*</span>
+                      {countLabel} <span className="required">*</span>
                     </label>
                     <div className="field-control">
                       <input
@@ -912,7 +930,7 @@ export function CompanySetupWizard({
           ) : (
             <>
               <div className="page-heading setup-heading">
-                <h1>Standorte erfassen</h1>
+                <h1>{isCleaning ? "Einsatzorte und Lager erfassen" : "Standorte erfassen"}</h1>
                 <p>
                   {state.companyName} · {state.industry}
                 </p>
@@ -939,6 +957,13 @@ export function CompanySetupWizard({
               {state.useRegionalManagers && !state.regions?.length
                 ? "Die Regionszuordnung ist noch offen. Legen Sie die Regionen unter „Unternehmen bearbeiten“ an."
                 : "Leitungen können Sie nach der Einrichtung separat einladen."}
+            </p>
+          )}
+
+          {isCleaning && (
+            <p className="setup-hint">
+              Legen Sie Ihre Einsatzorte bei der Kundschaft an. Ein eigenes Lager können Sie bei
+              Bedarf hinzufügen.
             </p>
           )}
 
@@ -1053,10 +1078,79 @@ export function CompanySetupWizard({
                   )}
 
                   <div className="setup-grid">
-                    <WizardField id={fid("name")} label="Standortname" error={err["name"]}>
+                    {isCleaning && (
+                      <fieldset className="cleaning-use">
+                        <legend>Art des Standorts</legend>
+                        <div>
+                          {(["customer", "warehouse"] as const).map((kind) => (
+                            <label key={kind}>
+                              <input
+                                type="radio"
+                                name={fid("use")}
+                                disabled={editsDisabled}
+                                checked={cleaningSite(branch.cleaningSite).kind === kind}
+                                onChange={() =>
+                                  updateBranch(branch.id, { cleaningSite: cleaningSite({ kind }) })
+                                }
+                              />
+                              {kind === "customer"
+                                ? "Einsatzort bei der Kundschaft"
+                                : "Eigenes Lager"}
+                            </label>
+                          ))}
+                        </div>
+                        {branch.cleaningSite?.kind === "warehouse" ? (
+                          <fieldset>
+                            <legend>Welche Zähler möchten Sie hier ablesen?</legend>
+                            <div>
+                              {(["strom", "wasser"] as const).map((m) => (
+                                <label key={m}>
+                                  <input
+                                    type="checkbox"
+                                    disabled={editsDisabled}
+                                    checked={branch.cleaningSite?.[m] === true}
+                                    onChange={(ev) =>
+                                      updateBranch(branch.id, {
+                                        cleaningSite: {
+                                          ...cleaningSite(branch.cleaningSite),
+                                          [m]: ev.target.checked,
+                                        },
+                                      })
+                                    }
+                                  />
+                                  {m === "strom" ? "Strom" : "Wasser"}
+                                </label>
+                              ))}
+                            </div>
+                          </fieldset>
+                        ) : (
+                          <p>
+                            Hier planen Sie Einsätze. Für diesen Ort sind keine Zählerablesungen
+                            erforderlich.
+                          </p>
+                        )}
+                      </fieldset>
+                    )}
+                    <WizardField
+                      id={fid("name")}
+                      label={
+                        isCleaning
+                          ? branch.cleaningSite?.kind === "warehouse"
+                            ? "Name des Lagers"
+                            : "Name des Einsatzorts"
+                          : "Standortname"
+                      }
+                      error={err["name"]}
+                    >
                       <input
                         id={fid("name")}
-                        placeholder="z. B. Standort Innenstadt"
+                        placeholder={
+                          isCleaning
+                            ? branch.cleaningSite?.kind === "warehouse"
+                              ? "z. B. Zentrallager"
+                              : "z. B. Arztpraxis Innenstadt"
+                            : "z. B. Standort Innenstadt"
+                        }
                         maxLength={80}
                         value={branch.name}
                         readOnly={branch.persisted}
@@ -1126,7 +1220,16 @@ export function CompanySetupWizard({
                       )}
                     </WizardField>
 
-                    <WizardField id={fid("area")} label="Fläche in m²" error={err["area"]}>
+                    <WizardField
+                      id={fid("area")}
+                      label={
+                        isCleaning && branch.cleaningSite?.kind !== "warehouse"
+                          ? "Fläche in m² (Einsatzort)"
+                          : "Fläche in m²"
+                      }
+                      optional={isCleaning && branch.cleaningSite?.kind !== "warehouse"}
+                      error={err["area"]}
+                    >
                       <input
                         id={fid("area")}
                         inputMode="decimal"
@@ -1138,29 +1241,30 @@ export function CompanySetupWizard({
                       />
                     </WizardField>
 
-                    {denominators.map((d) => (
-                      <WizardField
-                        key={d.key}
-                        id={fid(d.key)}
-                        label={d.label}
-                        optional={d.optional}
-                        error={err[d.key]}
-                      >
-                        <input
+                    {!isCleaning &&
+                      denominators.map((d) => (
+                        <WizardField
+                          key={d.key}
                           id={fid(d.key)}
-                          inputMode="numeric"
-                          placeholder="z. B. 120"
-                          value={branch.counts[d.key] ?? ""}
-                          disabled={editsDisabled}
-                          aria-invalid={!!err[d.key]}
-                          onChange={(ev) =>
-                            updateBranch(branch.id, {
-                              counts: { ...branch.counts, [d.key]: ev.target.value },
-                            })
-                          }
-                        />
-                      </WizardField>
-                    ))}
+                          label={d.label}
+                          optional={d.optional}
+                          error={err[d.key]}
+                        >
+                          <input
+                            id={fid(d.key)}
+                            inputMode="numeric"
+                            placeholder="z. B. 120"
+                            value={branch.counts[d.key] ?? ""}
+                            disabled={editsDisabled}
+                            aria-invalid={!!err[d.key]}
+                            onChange={(ev) =>
+                              updateBranch(branch.id, {
+                                counts: { ...branch.counts, [d.key]: ev.target.value },
+                              })
+                            }
+                          />
+                        </WizardField>
+                      ))}
                   </div>
                 </article>
               );
@@ -1176,7 +1280,7 @@ export function CompanySetupWizard({
               onClick={addBranchCard}
             >
               <Plus aria-hidden="true" />
-              Weiteren Standort hinzufügen
+              {isCleaning ? "Einsatzort oder Lager hinzufügen" : "Weiteren Standort hinzufügen"}
             </Button>
           </div>
 
@@ -1258,40 +1362,59 @@ export function CompanySetupWizard({
           )}
 
           <div className="metric-groups">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <label htmlFor="reading-weekday" className="font-semibold">
-                Wöchentlicher Ablesetag
-              </label>
-              <Select
-                disabled={editsDisabled}
-                value={String(metrics.readingWeekday ?? 1)}
-                onValueChange={(value) => {
-                  setSectionFeedback(null);
-                  setMetrics((prev) => ({ ...prev, readingWeekday: Number(value) }));
-                }}
-              >
-                <SelectTrigger id="reading-weekday" className="branch-select-trigger">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent className="branch-select-menu" align="start">
-                  {[
-                    "Montag",
-                    "Dienstag",
-                    "Mittwoch",
-                    "Donnerstag",
-                    "Freitag",
-                    "Samstag",
-                    "Sonntag",
-                  ].map((day, i) => (
-                    <SelectItem key={day} value={String(i + 1)}>
-                      {day}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <span className="text-sm">Gilt für Zähler und Bestände an allen Standorten.</span>
-              {sectionSaveButton("readingWeekday")}
-            </div>
+            {isCleaning && (
+              <p className="setup-hint">
+                Strom und Wasser können Sie für jedes eigene Lager einzeln einschalten.{" "}
+                <Button
+                  variant="link"
+                  type="button"
+                  disabled={editsDisabled}
+                  onClick={() => setStep(2)}
+                >
+                  Einsatzorte und Lager verwalten
+                </Button>
+              </p>
+            )}
+            {(!isCleaning || warehouses.length > 0) && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <label htmlFor="reading-weekday" className="font-semibold">
+                  Wöchentlicher Ablesetag
+                </label>
+                <Select
+                  disabled={editsDisabled}
+                  value={String(metrics.readingWeekday ?? 1)}
+                  onValueChange={(value) => {
+                    setSectionFeedback(null);
+                    setMetrics((prev) => ({ ...prev, readingWeekday: Number(value) }));
+                  }}
+                >
+                  <SelectTrigger id="reading-weekday" className="branch-select-trigger">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="branch-select-menu" align="start">
+                    {[
+                      "Montag",
+                      "Dienstag",
+                      "Mittwoch",
+                      "Donnerstag",
+                      "Freitag",
+                      "Samstag",
+                      "Sonntag",
+                    ].map((day, i) => (
+                      <SelectItem key={day} value={String(i + 1)}>
+                        {day}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <span className="text-sm">
+                  {isCleaning
+                    ? "Gilt für aktivierte Zähler und Bestände im eigenen Lager."
+                    : "Gilt für Zähler und Bestände an allen Standorten."}
+                </span>
+                {sectionSaveButton("readingWeekday")}
+              </div>
+            )}
             {showRates && (
               <StaffSection
                 key={state.companyId}
@@ -1301,6 +1424,12 @@ export function CompanySetupWizard({
               />
             )}
             {(Object.keys(groupLabels) as MetricGroup[]).map((g) => {
+              if (
+                isCleaning &&
+                (g === "strom" || g === "wasser") &&
+                !warehouses.some((b) => b.cleaningSite?.[g])
+              )
+                return null;
               const Icon = metricIcons[g];
               const on = metrics.groups[g];
               const list = metrics.items.filter((i) => i.group === g);
@@ -1327,7 +1456,11 @@ export function CompanySetupWizard({
                     <UtilityPriceFields
                       utility={g}
                       prices={metrics.prices}
-                      branches={branches.filter((b) => b.persisted)}
+                      branches={
+                        isCleaning
+                          ? warehouses.filter((b) => b.cleaningSite?.[g])
+                          : branches.filter((b) => b.persisted)
+                      }
                       disabled={editsDisabled}
                       onChange={(prices) => setMetrics((prev) => ({ ...prev, prices }))}
                     />
@@ -1384,7 +1517,9 @@ export function CompanySetupWizard({
                               <MaterialPriceFields
                                 item={i}
                                 disabled={editsDisabled}
-                                branches={branches.filter((b) => b.persisted)}
+                                branches={
+                                  isCleaning ? warehouses : branches.filter((b) => b.persisted)
+                                }
                                 update={(tariff) =>
                                   setMetricItems((items) =>
                                     items.map((item) =>
@@ -1429,9 +1564,18 @@ export function CompanySetupWizard({
             </p>
           )}
 
-          {editingPerson && <p className="setup-hint">Bitte speichern Sie zuerst die Person oder schließen Sie die Eingabe mit „Abbrechen“.</p>}
+          {editingPerson && (
+            <p className="setup-hint">
+              Bitte speichern Sie zuerst die Person oder schließen Sie die Eingabe mit „Abbrechen“.
+            </p>
+          )}
           <div className="setup-actions">
-            <Button type="button" variant="outline" disabled={saving || editingPerson} onClick={() => setStep(2)}>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={saving || editingPerson}
+              onClick={() => setStep(2)}
+            >
               <ArrowLeft />
               Zurück
             </Button>

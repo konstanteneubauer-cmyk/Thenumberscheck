@@ -139,3 +139,53 @@ it("keeps a person's flat fee when actual hours differ from the plan", async () 
     job: { ...fixed, actual: { ...planned, labor: [{ ...planned.labor[0], hours: 2 }] } },
   });
 });
+
+it("offers the cleaning practice as a job site and keeps manual entry available", async () => {
+  HTMLElement.prototype.scrollIntoView ??= () => {};
+  const opening = [0, 52, 52, 52, 52, 52, 0];
+  const base = { city: "Thale", region: "ST", days: opening };
+  const calendar = {
+    year: 2027,
+    paid: opening,
+    national: opening,
+    sites: [
+      {
+        ...base,
+        id: "p",
+        name: "Arztpraxis",
+        cleaningSite: { kind: "customer" as const, strom: false, wasser: false },
+      },
+      {
+        ...base,
+        id: "l",
+        name: "Lager",
+        cleaningSite: { kind: "warehouse" as const, strom: true, wasser: true },
+      },
+    ],
+  };
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <JobEditor
+        data={{
+          ...data,
+          calendar,
+          employees: data.employees.map((person) => ({ ...person, archived: false })),
+        }}
+        job={null}
+        mode="plan"
+        date="2027-01-04"
+        today="2027-01-04"
+        onClose={vi.fn()}
+        save={vi.fn()}
+      />
+    </QueryClientProvider>,
+  );
+  const selector = screen.getByRole("combobox", { name: "Einsatzort" });
+  fireEvent.keyDown(selector, { key: "Enter" });
+  expect(screen.queryByRole("option", { name: /Lager/ })).toBeNull();
+  fireEvent.click(await screen.findByRole("option", { name: "Arztpraxis · Thale" }));
+  expect(selector).toHaveTextContent("Arztpraxis · Thale");
+  fireEvent.keyDown(selector, { key: "Enter" });
+  fireEvent.click(await screen.findByRole("option", { name: "Anderer Einsatzort" }));
+  expect(screen.getByLabelText("Name des Einsatzorts")).toHaveValue("");
+});

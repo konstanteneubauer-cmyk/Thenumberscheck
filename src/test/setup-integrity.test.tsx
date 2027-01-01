@@ -332,3 +332,51 @@ it.each([false, true])(
     expect(saved).not.toHaveBeenCalled();
   },
 );
+
+it("keeps a cleaning customer without a meter or area, saves warehouse meters independently and restores the customer default", async () => {
+  setup.industry = "Reinigung / Gebäudereinigung";
+  sites = [
+    {
+      ...branch,
+      name: "Arztpraxis Innenstadt",
+      area_sqm: null,
+      postal_code: "06502",
+      capacity_counts: {},
+    },
+  ];
+  open(2);
+  expect(screen.getByLabelText("Einsatzort bei der Kundschaft")).toBeChecked();
+  expect(screen.queryByRole("checkbox", { name: "Wasser" })).toBeNull();
+  fireEvent.click(screen.getByLabelText("Eigenes Lager"));
+  expect(screen.getByLabelText("Strom")).not.toBeChecked();
+  expect(screen.getByLabelText("Wasser")).not.toBeChecked();
+  change(screen.getByLabelText(/Fläche in m²/), "90");
+  fireEvent.click(screen.getByLabelText("Wasser"));
+  click("Standort speichern");
+  await waitFor(() =>
+    expect(sites[0]?.capacity_counts).toMatchObject({
+      cleaningSite: { kind: "warehouse", strom: false, wasser: true },
+    }),
+  );
+  cleanup();
+  open(3);
+  expect(screen.getByRole("heading", { name: "Wasser" })).toBeVisible();
+  expect(screen.queryByRole("heading", { name: "Strom" })).toBeNull();
+  cleanup();
+  open(2);
+  expect(screen.getByLabelText("Wasser")).toBeChecked();
+  fireEvent.click(screen.getByLabelText("Einsatzort bei der Kundschaft"));
+  change(screen.getByLabelText(/Fläche in m²/), "");
+  click("Standort speichern");
+  await waitFor(() =>
+    expect(sites[0]).toMatchObject({
+      area_sqm: null,
+      capacity_counts: { cleaningSite: { kind: "customer", strom: false, wasser: false } },
+    }),
+  );
+  cleanup();
+  open(3);
+  expect(screen.getByText("Kennzahlen festlegen", { selector: "h1" })).toBeVisible();
+  expect(screen.queryByRole("heading", { name: /^(Strom|Wasser)$/ })).toBeNull();
+  expect(screen.queryByLabelText("Wöchentlicher Ablesetag")).toBeNull();
+});

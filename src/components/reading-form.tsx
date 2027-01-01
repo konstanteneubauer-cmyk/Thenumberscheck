@@ -1,3 +1,5 @@
+import type { ReadingType } from "@/lib/reader-workspace";
+import { recordsAtSite, type SiteUsage } from "@/lib/cleaning-sites";
 import { useAdminCompanyView } from "@/components/admin-company-view";
 import { notifyReadingDevices } from "@/lib/reading-changes";
 import { clearSaveNotice, showSaved } from "@/lib/save-notice";
@@ -107,7 +109,36 @@ function subscribeToMinute(refresh: () => void) {
   };
 }
 
-export function ReadingForm({
+export function ReadingForm(props: ReadingFormProps & SiteUsage) {
+  const meterTypes = (["strom", "wasser", "betriebsmittel"] as const).filter((type) =>
+    recordsAtSite(props, type),
+  );
+  if (
+    !meterTypes.length ||
+    (props.cleaningSite &&
+      meterTypes.length === 1 &&
+      meterTypes[0] === "betriebsmittel" &&
+      !props.materials.length)
+  ) {
+    return (
+      <p className="setup-hint">
+        {props.cleaningSite?.kind === "customer"
+          ? "Dieser Einsatzort hat keine Zähler. Die zugehörigen Arbeiten erfassen Sie unter Einsätze."
+          : "Für dieses Lager sind keine Ablesungen eingerichtet."}
+      </p>
+    );
+  }
+  return (
+    <CaptureForm
+      key={props.branchId + ":" + meterTypes.join(",")}
+      {...props}
+      meterTypes={meterTypes}
+    />
+  );
+}
+
+function CaptureForm({
+  meterTypes,
   companyId,
   branchId,
   materials,
@@ -117,20 +148,21 @@ export function ReadingForm({
   title = "Neue Ablesung",
   segmentedCategories = false,
   readerSteps = false,
-}: ReadingFormProps) {
+}: ReadingFormProps & { meterTypes: ReadingType[] }) {
   const readOnly = !!useAdminCompanyView();
   const [initial] = useState<ReadingDraft>(() => ({
     branchId,
-    readingType: "strom",
+    readingType: meterTypes[0]!,
     materialId: null,
-    unit: "kWh",
+    unit: meterTypes[0] === "strom" ? "kWh" : meterTypes[0] === "wasser" ? "m³" : "",
     value: "",
     recordedAt: localDateTimeValue(),
     note: "",
     error: "",
     busy: false,
   }));
-  const entry = draft?.branchId === branchId ? draft : initial;
+  const entry =
+    draft?.branchId === branchId && meterTypes.includes(draft.readingType) ? draft : initial;
   const {
     photo = null,
     valueFromPhoto = false,
@@ -329,40 +361,42 @@ export function ReadingForm({
               ["wasser", "Wasser", Droplets],
               ["betriebsmittel", "Betriebsmittel", Package],
             ] as const
-          ).map(([type, label, Icon]) => (
-            <button
-              key={type}
-              type="button"
-              aria-pressed={readingType === type}
-              className={
-                segmentedCategories
-                  ? "cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
-                  : readingType === type
-                    ? "is-active"
-                    : ""
-              }
-              disabled={
-                locked || (type === "betriebsmittel" && !materials.length && !unavailable.size)
-              }
-              onClick={() => {
-                if (locked || readingType === type) return;
-                clearSaveNotice();
-                setDraft(
-                  switchDraft(entry, {
-                    ...initial,
-                    occurrence,
-                    readingType: type,
-                    recordedAt,
-                    manualTime,
-                    unit: type === "strom" ? "kWh" : type === "wasser" ? "m³" : "",
-                  }),
-                );
-              }}
-            >
-              {!segmentedCategories && <Icon size={18} />}
-              {label}
-            </button>
-          ))}
+          )
+            .filter(([type]) => meterTypes.includes(type))
+            .map(([type, label, Icon]) => (
+              <button
+                key={type}
+                type="button"
+                aria-pressed={readingType === type}
+                className={
+                  segmentedCategories
+                    ? "cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+                    : readingType === type
+                      ? "is-active"
+                      : ""
+                }
+                disabled={
+                  locked || (type === "betriebsmittel" && !materials.length && !unavailable.size)
+                }
+                onClick={() => {
+                  if (locked || readingType === type) return;
+                  clearSaveNotice();
+                  setDraft(
+                    switchDraft(entry, {
+                      ...initial,
+                      occurrence,
+                      readingType: type,
+                      recordedAt,
+                      manualTime,
+                      unit: type === "strom" ? "kWh" : type === "wasser" ? "m³" : "",
+                    }),
+                  );
+                }}
+              >
+                {!segmentedCategories && <Icon size={18} />}
+                {label}
+              </button>
+            ))}
         </div>
         {meterSteps && (
           <>

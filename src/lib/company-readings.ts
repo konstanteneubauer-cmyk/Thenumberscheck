@@ -1,3 +1,4 @@
+import { cleaningIndustry, cleaningSite, storedCleaningSite } from "./cleaning-sites";
 import { setupRows } from "./company-rows";
 import type { Tables } from "@/integrations/supabase/types";
 import { assertReadingWritable, sameReadingTime } from "./reading-time";
@@ -15,11 +16,15 @@ import { readingSchema, type ReadingType } from "@/lib/reader-workspace";
 export async function loadReadingSites(companyId: string) {
   const failure = "Die Standortdaten konnten nicht geladen werden.";
   const [branches, materials] = await Promise.all([
-    setupRows<Pick<Tables<"branches">, "id" | "name" | "city">>(
+    setupRows<
+      Pick<Tables<"branches">, "id" | "name" | "city" | "capacity_counts"> & {
+        companies: { company_setup: { industry: string | null } | null } | null;
+      }
+    >(
       (from, to) =>
         supabase
           .from("branches")
-          .select("id,name,city")
+          .select("id,name,city,capacity_counts,companies!inner(company_setup(industry))")
           .eq("company_id", companyId)
           .order("name")
           .order("id")
@@ -39,7 +44,15 @@ export async function loadReadingSites(companyId: string) {
       failure,
     ),
   ]);
-  return { branches, materials };
+  return {
+    branches: branches.map(({ companies, capacity_counts, ...branch }) => ({
+      ...branch,
+      ...(companies?.company_setup?.industry === cleaningIndustry && {
+        cleaningSite: cleaningSite(storedCleaningSite(capacity_counts)),
+      }),
+    })),
+    materials,
+  };
 }
 
 type Position = { recorded_at: string; id: string };

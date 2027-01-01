@@ -1,3 +1,4 @@
+import { recordsAtSite, type SiteUsage } from "./cleaning-sites";
 import { readingMillis } from "./reading-time";
 import type { SavingsReading } from "./savings-overview";
 import { countedUnit } from "./material-unit";
@@ -64,7 +65,7 @@ function statusFor(required: number, missing: number, pastDue: boolean, review: 
 }
 
 export function weeklyReadings(
-  sites: readonly { id: string; name: string }[],
+  sites: readonly ({ id: string; name: string } & SiteUsage)[],
   plan: ReadingPlan,
   source: WeeklySource,
   today: string,
@@ -100,66 +101,75 @@ export function weeklyReadings(
   }
 
   const total = plan.materials.length;
-  const required = Number(plan.strom) + Number(plan.wasser) + total;
-  const rows = sites.map(({ id, name }) => {
-    const site = meters.get(id);
-    const electricity = checkMeter(site?.strom ?? new Map(), due, today);
-    const water = checkMeter(site?.wasser ?? new Map(), due, today);
-    const strom = plan.strom ? electricity.received : null;
-    const wasser = plan.wasser ? water.received : null;
-    const stocks = source.stocks.get(id);
-    const conflicts = new Map<string, string>();
-    const changedUnits = new Map<string, string>();
-    const outstanding = plan.materials.filter((item) => {
-      const level = stocks?.get(item.id);
-      const day = level && level.time <= through && savingsDay(new Date(level.time));
-      if (day && day <= today && level?.reading === null) conflicts.set(item.id, day);
-      // A newer reading resolves the current balance, not a conflict earlier in this week.
-      for (const count of stockCounts.get(id + ":" + item.id)?.values() ?? []) {
-        if (count.reading !== null) continue;
-        const issueDay = savingsDay(new Date(count.time));
-        if (issueDay > (conflicts.get(item.id) ?? "")) conflicts.set(item.id, issueDay);
-      }
-      if (!day || day < due || day > today || !level?.reading) return true;
-      if (countedUnit(1, level.reading.unit) !== countedUnit(1, item.unit)) {
-        changedUnits.set(item.id, level.reading.unit);
-        return true;
-      }
-      return false;
+  const rows = sites
+    .filter((location) => location.cleaningSite?.kind !== "customer")
+    .map((location) => {
+      const { id, name } = location;
+      const powerDue = plan.strom && recordsAtSite(location, "strom");
+      const waterDue = plan.wasser && recordsAtSite(location, "wasser");
+      const required = Number(powerDue) + Number(waterDue) + total;
+      const site = meters.get(id);
+      const electricity = checkMeter(site?.strom ?? new Map(), due, today);
+      const water = checkMeter(site?.wasser ?? new Map(), due, today);
+      const strom = powerDue ? electricity.received : null;
+      const wasser = waterDue ? water.received : null;
+      const stocks = source.stocks.get(id);
+      const conflicts = new Map<string, string>();
+      const changedUnits = new Map<string, string>();
+      const outstanding = plan.materials.filter((item) => {
+        const level = stocks?.get(item.id);
+        const day = level && level.time <= through && savingsDay(new Date(level.time));
+        if (day && day <= today && level?.reading === null) conflicts.set(item.id, day);
+        // A newer reading resolves the current balance, not a conflict earlier in this week.
+        for (const count of stockCounts.get(id + ":" + item.id)?.values() ?? []) {
+          if (count.reading !== null) continue;
+          const issueDay = savingsDay(new Date(count.time));
+          if (issueDay > (conflicts.get(item.id) ?? "")) conflicts.set(item.id, issueDay);
+        }
+        if (!day || day < due || day > today || !level?.reading) return true;
+        if (countedUnit(1, level.reading.unit) !== countedUnit(1, item.unit)) {
+          changedUnits.set(item.id, level.reading.unit);
+          return true;
+        }
+        return false;
+      });
+      const issues = {
+        strom: powerDue ? electricity.issues : [],
+        wasser: waterDue ? water.issues : [],
+        stocks: conflicts,
+      };
+      const review = {
+        strom: plan.strom && issues.strom.some((issue) => issue.day >= due),
+        wasser: plan.wasser && issues.wasser.some((issue) => issue.day >= due),
+        stocks: [...conflicts.values()].some((day) => day >= due),
+      };
+      const missing = [
+        ...(strom === false ? ["Strom"] : []),
+        ...(wasser === false ? ["Wasser"] : []),
+        ...outstanding.map((item) => {
+          if ((conflicts.get(item.id) ?? "") >= due) return item.label + " prüfen";
+          const previous = changedUnits.get(item.id);
+          return previous
+            ? `${item.label} (bisher ${previous}, jetzt in ${item.unit} erneut zählen)`
+            : item.label;
+        }),
+      ];
+      return {
+        id,
+        name,
+        strom,
+        wasser,
+        missing,
+        issues,
+        review,
+        counted: total - outstanding.length,
+        status: statusFor(
+          required,
+          missing.length,
+          today > due,
+          review.strom || review.wasser || review.stocks,
+        ),
+      };
     });
-    const issues = { strom: electricity.issues, wasser: water.issues, stocks: conflicts };
-    const review = {
-      strom: plan.strom && issues.strom.some((issue) => issue.day >= due),
-      wasser: plan.wasser && issues.wasser.some((issue) => issue.day >= due),
-      stocks: [...conflicts.values()].some((day) => day >= due),
-    };
-    const missing = [
-      ...(strom === false ? ["Strom"] : []),
-      ...(wasser === false ? ["Wasser"] : []),
-      ...outstanding.map((item) => {
-        if ((conflicts.get(item.id) ?? "") >= due) return item.label + " prüfen";
-        const previous = changedUnits.get(item.id);
-        return previous
-          ? `${item.label} (bisher ${previous}, jetzt in ${item.unit} erneut zählen)`
-          : item.label;
-      }),
-    ];
-    return {
-      id,
-      name,
-      strom,
-      wasser,
-      missing,
-      issues,
-      review,
-      counted: total - outstanding.length,
-      status: statusFor(
-        required,
-        missing.length,
-        today > due,
-        review.strom || review.wasser || review.stocks,
-      ),
-    };
-  });
   return { due, total, rows };
 }

@@ -1,3 +1,4 @@
+import type { SiteUsage } from "@/lib/cleaning-sites";
 import { CompanySignature } from "@/components/company-signature";
 import { SignOutButton } from "@/components/sign-out-button";
 import { BranchSelect } from "@/components/branch-select";
@@ -49,7 +50,9 @@ export function CompanyReadings({ access }: { access: CompanyScope }) {
     refetchInterval: 15_000,
   });
   const branches = sites.data?.branches ?? [];
-  const selected = branches.find((site) => site.id === selectedId) ?? branches[0];
+  const selected = branches.find((site) => site.id === selectedId)
+    ?? branches.find(site => site.cleaningSite?.kind === "warehouse")
+    ?? branches[0];
   const draft = selected ? (drafts.get(selected.id) ?? null) : null;
   const setDraft: DraftProps["setDraft"] = (action) => {
     if (!selected) return;
@@ -126,6 +129,11 @@ export function CompanyReadings({ access }: { access: CompanyScope }) {
           )}
           {selected && (
             <>
+              {selected.cleaningSite?.kind === "customer" && (
+                <p className="setup-hint">
+                  Einsatzort bei der Kundschaft · Keine Zählerablesung erforderlich.
+                </p>
+              )}
               <div className="header-actions flex-wrap mb-4" role="group" aria-label="Ansicht">
                 <Button
                   variant={view === "history" ? "gold" : "outline"}
@@ -135,13 +143,15 @@ export function CompanyReadings({ access }: { access: CompanyScope }) {
                 >
                   <History /> Verlauf
                 </Button>
-                <Button
-                  variant={view === "capture" ? "gold" : "outline"}
-                  aria-pressed={view === "capture"}
-                  onClick={() => setView("capture")}
-                >
-                  <ClipboardList /> Neue Erfassung
-                </Button>
+                {selected.cleaningSite?.kind !== "customer" && (
+                  <Button
+                    variant={view === "capture" ? "gold" : "outline"}
+                    aria-pressed={view === "capture"}
+                    onClick={() => setView("capture")}
+                  >
+                    <ClipboardList /> Neue Erfassung
+                  </Button>
+                )}
               </div>
               <SiteReadings
                 key={selected.id}
@@ -152,7 +162,7 @@ export function CompanyReadings({ access }: { access: CompanyScope }) {
                 draft={draft}
                 setDraft={setDraft}
                 edits={edits}
-                historyVisible={view === "history"}
+                historyVisible={selected.cleaningSite?.kind === "customer" || view === "history"}
               />
             </>
           )}
@@ -172,7 +182,7 @@ function SiteReadings({
   draft,
   setDraft,
 }: DraftProps & {
-  site: { id: string; name: string };
+  site: { id: string; name: string } & SiteUsage;
   materials: ReaderWorkspace["materials"];
   userId: string;
   companyId: string;
@@ -191,6 +201,7 @@ function SiteReadings({
           setDraft={setDraft}
           companyId={companyId}
           branchId={site.id}
+          cleaningSite={site.cleaningSite}
           materials={materials}
           onSaved={() => {
             void queryClient.invalidateQueries({ queryKey });

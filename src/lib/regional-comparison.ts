@@ -1,3 +1,4 @@
+import { recordsAtSite } from "./cleaning-sites";
 import { normalizeRegions, type CompanyRegion } from "./company-regions";
 import { decimalProduct, decimalSum, usageGap } from "./decimal-quantity";
 import { money, pricedSites, sumKnown } from "./savings-overview";
@@ -31,6 +32,10 @@ export function regionalMeter(
   prices: UtilityPrices | undefined,
 ) {
   // Use the same calendar boundaries, meter checks and date cohort as the site history.
+  regions = regions.map((region) => ({
+    ...region,
+    sites: region.sites.filter((site) => recordsAtSite(site, metric.id)),
+  }));
   const result = compareSites(
     regions.flatMap((r) => r.sites),
     samples,

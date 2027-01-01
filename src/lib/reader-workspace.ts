@@ -25,7 +25,14 @@ export const readingSchema = z.object({
 
 const workspaceSchema = z.object({
   company: z.object({ id: z.string().uuid(), name: z.string() }),
-  branch: z.object({ id: z.string().uuid(), name: z.string(), city: z.string().nullable() }),
+  branch: z.object({
+    id: z.string().uuid(),
+    name: z.string(),
+    city: z.string().nullable(),
+    cleaningSite: z
+      .object({ kind: z.enum(["customer", "warehouse"]), strom: z.boolean(), wasser: z.boolean() })
+      .nullish(),
+  }),
   alias: z.string().nullable(),
   display_name: z.string().nullish(),
   must_change_password: z.boolean(),

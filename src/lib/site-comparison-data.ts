@@ -1,3 +1,9 @@
+import {
+  cleaningIndustry,
+  cleaningSite,
+  recordsAtSite,
+  storedCleaningSite,
+} from "./cleaning-sites";
 import { readingMillis } from "./reading-time";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -65,10 +71,11 @@ function previousSites(settings: FrozenMonth["settings"] | undefined): PreviousS
   };
 }
 
-function openingSite(branch: OpeningSite): ComparisonSite {
+function openingSite(branch: OpeningSite, cleaning: boolean): ComparisonSite {
   return {
     id: branch.id,
     name: "",
+    ...(cleaning && { cleaningSite: cleaningSite(storedCleaningSite(branch.capacity_counts)) }),
     area: String(branch.area_sqm ?? ""),
     counts: parseCapacityCounts(branch.capacity_counts),
   };
@@ -168,19 +175,22 @@ export function archiveSettings(
       row.branches,
       row.materials,
     );
-    const settings = comparisonSettings(archived, raw.bridgeFrom);
+    const settings = comparisonSettings(archived, raw.bridgeFrom, row.month);
     const previous = closedMonths[monthDay(row.month, -1, 1).slice(0, 7)];
     let prior = previousSites(previous?.settings);
     if (row.month === floor && (raw.regional || raw.openingSites)) {
       // Older compact archives have eligibility only for assigned branches.
       // Reuse every known close and fall back to the oldest retained size
       // only for branches for which there was no opening metadata.
-      const regional = raw.regional?.map(openingSite) ?? [];
+      const openingIsCleaning =
+        raw.industry === cleaningIndustry && monthDay(row.month, -1, 1) >= "2027-01-01";
+      const fromOpening = (branch: OpeningSite) => openingSite(branch, openingIsCleaning);
+      const regional = raw.regional?.map(fromOpening) ?? [];
       const capacity = capacityBasis(raw.industry ?? "", "").key;
       const known = new Map(regional.map((site) => [site.id, site]));
       const oldest = settings.metrics.find((m) => m.id === "wasser")!.basis.key;
       const sites =
-        raw.openingSites?.map(openingSite) ??
+        raw.openingSites?.map(fromOpening) ??
         settings.sites.map(
           (site) =>
             known.get(site.id) ??
@@ -292,7 +302,7 @@ export async function loadComparisonSettings(
   return { ...settings, ...history, earliest: firstMonth };
 }
 
-function comparisonSettings(setup: CompanySetupState, carryFrom: string) {
+function comparisonSettings(setup: CompanySetupState, carryFrom: string, closedMonth?: string) {
   const capacity = capacityBasis(setup.industry, setup.otherCapacityLabel);
   const metrics: ComparisonMetric[] = [
     { id: "strom", carryFrom, label: "Strom", unit: "kWh", basis: { key: "area", label: "m²" } },
@@ -315,12 +325,26 @@ function comparisonSettings(setup: CompanySetupState, carryFrom: string) {
       .filter((item) => item.active && setup.metrics?.groups[item.group] && item.materialId)
       .map((item) => item.materialId),
   );
-  const sites = setup.branches.filter((site) => site.persisted);
+  // Closings before site types were introduced retain their original comparison group.
+  const cleaning =
+    setup.industry === cleaningIndustry && (!closedMonth || closedMonth >= "2027-01");
+  const sites = setup.branches
+    .filter((site) => site.persisted)
+    .flatMap<(typeof setup.branches)[number]>(({ cleaningSite: stored, ...site }) => {
+      if (!cleaning) return [site];
+      const usage = cleaningSite(stored);
+      return usage.kind === "warehouse" ? [{ ...site, cleaningSite: usage }] : [];
+    });
   return {
+    ...(cleaning && { cleaning }),
     readingPlan: {
       weekday: setup.metrics?.readingWeekday ?? 1,
-      strom: setup.metrics?.groups.strom ?? true,
-      wasser: setup.metrics?.groups.wasser ?? true,
+      strom: cleaning
+        ? sites.some((site) => recordsAtSite(site, "strom"))
+        : (setup.metrics?.groups.strom ?? true),
+      wasser: cleaning
+        ? sites.some((site) => recordsAtSite(site, "wasser"))
+        : (setup.metrics?.groups.wasser ?? true),
       materials: metrics.filter((metric) => activeIds.has(metric.id)),
     },
     prices: setup.metrics?.prices,
