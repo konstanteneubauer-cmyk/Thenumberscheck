@@ -691,6 +691,10 @@ export type Database = {
         }[]
       }
       tnc_admin_role: { Args: Record<PropertyKey, never>; Returns: string }
+      tnc_admin_team_workspace: {
+        Args: { p_company_id: string }
+        Returns: Json
+      }
       tnc_approve_registration_request: {
         Args: { p_request_id: string }
         Returns: string
@@ -708,9 +712,21 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      tnc_insert_checked_reading: {
+        Args: { p_previous: Json; p_reading: Json }
+        Returns: string
+      }
+      tnc_insert_reading_with_photo: {
+        Args: { p_photo: string; p_previous: Json; p_reading: Json }
+        Returns: string
+      }
       tnc_is_platform_admin: {
         Args: Record<PropertyKey, never>
         Returns: boolean
+      }
+      tnc_jobs_workspace: {
+        Args: { p_action?: Json; p_company_id: string; p_month?: string }
+        Returns: Json
       }
       tnc_list_registration_requests: {
         Args: Record<PropertyKey, never>
@@ -724,6 +740,21 @@ export type Database = {
           status: string
           user_id: string
         }[]
+      }
+      tnc_manage_checked_reading: {
+        Args: {
+          p_branch: string
+          p_delete: boolean
+          p_id: string
+          p_neighbors: Json
+          p_note: string
+          p_old_note: string
+          p_old_recorded_at: string
+          p_old_value: number
+          p_recorded_at: string
+          p_value: number
+        }
+        Returns: boolean
       }
       tnc_manage_reading: {
         Args: {
@@ -739,6 +770,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      tnc_month_archive: { Args: { p_company_id: string }; Returns: Json }
       tnc_owner_list_deputies: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -771,12 +803,40 @@ export type Database = {
         Returns: undefined
       }
       tnc_reader_workspace: { Args: Record<PropertyKey, never>; Returns: Json }
+      tnc_reading_photo: { Args: { p_id: string }; Returns: string }
+      tnc_register_branch: {
+        Args: {
+          p_branch: Json
+          p_company_id: string
+          p_expected_updated_at: string
+        }
+        Returns: Json
+      }
       tnc_reject_registration_request: {
         Args: { p_request_id: string }
         Returns: undefined
       }
+      tnc_rename_team_reader: {
+        Args: {
+          p_company_id: string
+          p_expected_name: string
+          p_name: string
+          p_user_id: string
+        }
+        Returns: undefined
+      }
       tnc_resolve_login_alias: {
         Args: { p_alias: string; p_password: string }
+        Returns: string
+      }
+      tnc_save_company_settings: {
+        Args: {
+          p_company_id: string
+          p_expected_name: string
+          p_expected_updated_at: string
+          p_name: string
+          p_setup: Json
+        }
         Returns: string
       }
       tnc_save_metrics: {

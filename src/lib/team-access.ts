@@ -39,19 +39,7 @@ export function readerName(reader?: Pick<TeamReader, "display_name" | "alias">) 
   );
 }
 
-type RenameClient = {
-  rpc: (
-    fn: "tnc_rename_team_reader",
-    args: { p_company_id: string; p_user_id: string; p_name: string; p_expected_name: string },
-  ) => PromiseLike<{ error: { code?: string; message: string } | null }>;
-};
-
-export async function renameTeamReader(
-  companyId: string,
-  reader: TeamReader,
-  name: string,
-  client = supabase as unknown as RenameClient,
-) {
+export async function renameTeamReader(companyId: string, reader: TeamReader, name: string) {
   const clean = name.trim();
   if (
     !uuid.safeParse(companyId).success ||
@@ -62,17 +50,17 @@ export async function renameTeamReader(
     throw new Error("Dieser Ablesezugang ist nicht aktiv.");
   if (!clean || clean.length > 120)
     throw new Error("Bitte einen Namen mit 1 bis 120 Zeichen eingeben.");
-  const { error } = await client.rpc("tnc_rename_team_reader", {
+  const { error } = await supabase.rpc("tnc_rename_team_reader", {
     p_company_id: companyId,
     p_user_id: reader.user_id,
     p_name: clean,
-    p_expected_name: readerName(reader),
+    p_expected_name: reader.display_name ?? readerName(reader),
   });
   if (!error) return;
   if (error.code === "42501") throw new Error("Für diesen Ablesezugang fehlt die Berechtigung.");
   if (error.code === "40001")
     throw new Error("Der Name wurde inzwischen geändert. Bitte die Bearbeitung erneut öffnen.");
-  if (error.code === "P0001") throw new Error(error.message);
+  if (error.code === "22023" || error.code === "P0001") throw new Error(error.message);
   throw new Error("Der Name konnte nicht gespeichert werden. Bitte erneut versuchen.");
 }
 
