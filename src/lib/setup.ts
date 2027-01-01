@@ -68,7 +68,7 @@ export function denominatorsFor(industry: string, otherLabel = ""): Denominator[
   return [...capacity, { key: "staff", label: "Angestellte", min: 0, optional: !required }];
 }
 
-function industryCapacity(industry: string, otherLabel: string): Denominator[] {
+export function industryCapacity(industry: string, otherLabel: string): Denominator[] {
   switch (industry) {
     case "Fitnessstudio":
       return [{ key: "members", label: "Mitglieder", min: 0 }];
@@ -85,7 +85,7 @@ function industryCapacity(industry: string, otherLabel: string): Denominator[] {
         { key: "beds", label: "Betten (optional)", min: 0, optional: true },
       ];
     case "Reinigung / Gebäudereinigung":
-      return [{ key: "cleaningObjects", label: "Reinigungsobjekte", min: 0, optional: true }];
+      return [];
     case "Physiotherapie / Reha":
       return [{ key: "places", label: "Behandlungsplätze", min: 1 }];
     default:
