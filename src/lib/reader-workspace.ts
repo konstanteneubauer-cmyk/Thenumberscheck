@@ -27,6 +27,7 @@ const workspaceSchema = z.object({
   company: z.object({ id: z.string().uuid(), name: z.string() }),
   branch: z.object({ id: z.string().uuid(), name: z.string(), city: z.string().nullable() }),
   alias: z.string().nullable(),
+  display_name: z.string().nullish(),
   must_change_password: z.boolean(),
   materials: z.array(z.object({ id: z.string().uuid(), name: z.string(), unit: z.string() })),
   readings: z.array(readingSchema),

@@ -18,6 +18,7 @@ export const teamWorkspaceSchema = z.object({
     z.object({
       user_id: uuid,
       alias: z.string().nullable(),
+      display_name: z.string().nullish(),
       branch_id: uuid,
       branch_name: z.string(),
       active: z.boolean(),
@@ -30,6 +31,50 @@ export const teamWorkspaceSchema = z.object({
 
 export type TeamWorkspace = z.infer<typeof teamWorkspaceSchema>;
 export type TeamReader = TeamWorkspace["readers"][number];
+
+export function readerName(reader?: Pick<TeamReader, "display_name" | "alias">) {
+  return (
+    reader?.display_name?.trim() ||
+    (reader?.alias?.split(".").slice(0, 2).filter(Boolean).join(" ") ?? "")
+  );
+}
+
+type RenameClient = {
+  rpc: (
+    fn: "tnc_rename_team_reader",
+    args: { p_company_id: string; p_user_id: string; p_name: string; p_expected_name: string },
+  ) => PromiseLike<{ error: { code?: string; message: string } | null }>;
+};
+
+export async function renameTeamReader(
+  companyId: string,
+  reader: TeamReader,
+  name: string,
+  client = supabase as unknown as RenameClient,
+) {
+  const clean = name.trim();
+  if (
+    !uuid.safeParse(companyId).success ||
+    !uuid.safeParse(reader.user_id).success ||
+    !reader.active ||
+    reader.revoked_at
+  )
+    throw new Error("Dieser Ablesezugang ist nicht aktiv.");
+  if (!clean || clean.length > 120)
+    throw new Error("Bitte einen Namen mit 1 bis 120 Zeichen eingeben.");
+  const { error } = await client.rpc("tnc_rename_team_reader", {
+    p_company_id: companyId,
+    p_user_id: reader.user_id,
+    p_name: clean,
+    p_expected_name: readerName(reader),
+  });
+  if (!error) return;
+  if (error.code === "42501") throw new Error("Für diesen Ablesezugang fehlt die Berechtigung.");
+  if (error.code === "40001")
+    throw new Error("Der Name wurde inzwischen geändert. Bitte die Bearbeitung erneut öffnen.");
+  if (error.code === "P0001") throw new Error(error.message);
+  throw new Error("Der Name konnte nicht gespeichert werden. Bitte erneut versuchen.");
+}
 
 const adminTeamSchema = teamWorkspaceSchema.extend({
   leader_alias: z.string().nullable(),
@@ -158,7 +203,7 @@ export async function createReaderAccess(
 export async function resetReaderPassword(
   userId: string,
 ): Promise<{ userId: string; startPassword: string }> {
-  if (!uuid.safeParse(userId).success) throw new Error("Ungültiger Ableser.");
+  if (!uuid.safeParse(userId).success) throw new Error("Ungültiger Ablesezugang.");
   const data = await invokeTeamAction({ action: "reset", userId });
   if (!data.userId || !data.startPassword)
     throw new Error("Das Startkennwort konnte nicht eindeutig bestätigt werden.");
@@ -166,11 +211,11 @@ export async function resetReaderPassword(
 }
 
 export async function revokeReaderAccess(userId: string): Promise<void> {
-  if (!uuid.safeParse(userId).success) throw new Error("Ungültiger Ableser.");
+  if (!uuid.safeParse(userId).success) throw new Error("Ungültiger Ablesezugang.");
   const { error } = await supabase.rpc("tnc_team_revoke_reader", { p_user_id: userId });
   if (error)
     throw new Error(
-      "Der Zugriff konnte nicht entzogen werden. Der Ableser gehört nicht zu Ihrem aktiven Team.",
+      "Der Zugriff konnte nicht entzogen werden. Der Ablesezugang gehört nicht zu Ihrem aktiven Team.",
     );
 }
 

@@ -95,10 +95,10 @@ function errorStatus(message: string): { status: number; text: string } {
     };
   }
   if (normalized.includes("reader not found")) {
-    return { status: 404, text: "Dieser aktive Ableser gehört nicht zu Ihrem Unternehmen." };
+    return { status: 404, text: "Dieser aktive Ablesezugang gehört nicht zu Ihrem Unternehmen." };
   }
   if (normalized.includes("forbidden")) {
-    return { status: 403, text: "Nur die Unternehmensleitung kann eigene Ableser verwalten." };
+    return { status: 403, text: "Nur die Unternehmensleitung kann eigene Ablesezugänge verwalten." };
   }
   if (normalized.includes("newer login required")) {
     return {
@@ -146,7 +146,7 @@ export async function handlePost(request: Request): Promise<Response> {
     if (!parsed.success) {
       return json(
         request,
-        { error: "Bitte einen eigenen Standort, einen gültigen Benutzernamen oder Ableser angeben." },
+        { error: "Bitte einen eigenen Standort, einen gültigen Benutzernamen oder Ablesezugang angeben." },
         400,
       );
     }

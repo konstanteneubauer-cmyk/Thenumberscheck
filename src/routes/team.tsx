@@ -3,11 +3,12 @@ import { CompanySignature } from "@/components/company-signature";
 import { SignOutButton } from "@/components/sign-out-button";
 import { BranchSelect } from "@/components/branch-select";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   Check,
   Copy,
   KeyRound,
+  Pencil,
   ChevronRight,
   LockKeyhole,
   ArrowRight,
@@ -22,6 +23,7 @@ import {
 } from "lucide-react";
 import { personalAlias } from "@/lib/personal-alias";
 import { AppShell } from "@/components/app-shell";
+import { ReaderNameEditor } from "@/components/reader-name-editor";
 import { StaffSection } from "@/components/jobs/staff";
 import { useAdminTeam } from "@/components/admin-leader-alias";
 import { CompanyLink, useAdminCompanyView } from "@/components/admin-company-view";
@@ -47,6 +49,7 @@ import {
   deleteReaderAccess,
   loadTeamWorkspace,
   readerStatus,
+  readerName,
   resetReaderPassword,
   suggestReaderAlias,
   type TeamReader,
@@ -60,10 +63,10 @@ export const Route = createFileRoute("/team")({
       { title: "TheNumbersCheck – Team" },
       {
         name: "description",
-        content: "Persönliche Ableser-Zugänge für die eigenen Standorte verwalten.",
+        content: "Persönliche Ablesezugänge für die eigenen Standorte verwalten.",
       },
       { property: "og:title", content: "TheNumbersCheck – Team" },
-      { property: "og:description", content: "Standortgebundene Ableser sicher verwalten." },
+      { property: "og:description", content: "Ablesezugänge für die eigenen Standorte verwalten." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex" },
@@ -77,12 +80,12 @@ type StartCredentials = { title: string; alias: string; branchName: string; pass
 const teamCollator = new Intl.Collator("de", { sensitivity: "base", numeric: true });
 
 function compareReaders(left: TeamReader, right: TeamReader) {
-  const [leftFirst = "", leftLast = leftFirst] = left.alias?.split(".") ?? [];
-  const [rightFirst = "", rightLast = rightFirst] = right.alias?.split(".") ?? [];
+  const leftName = readerName(left);
+  const rightName = readerName(right);
   return teamCollator.compare(left.branch_name, right.branch_name)
     || left.branch_id.localeCompare(right.branch_id)
-    || teamCollator.compare(leftLast, rightLast)
-    || teamCollator.compare(leftFirst, rightFirst)
+    || teamCollator.compare(leftName.split(/\s+/).pop() ?? "", rightName.split(/\s+/).pop() ?? "")
+    || teamCollator.compare(leftName, rightName)
     || left.user_id.localeCompare(right.user_id);
 }
 
@@ -179,15 +182,20 @@ function TeamContent({ view, adminTeam }: {
   const [busy, setBusy] = useState(false);
   const [credentials, setCredentials] = useState<StartCredentials>(null);
   const [expandedReader, setExpandedReader] = useState<string | null>(null);
+  const [editTarget, setEditTarget] = useState<TeamReader | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<TeamReader | null>(null);
   const [deleteError, setDeleteError] = useState("");
   const [signingOut, setSigningOut] = useState(false);
 
+  const loadSequence = useRef(0);
   const load = useCallback(async () => {
+    const sequence = ++loadSequence.current;
     setLoadError("");
     try {
-      setWorkspace(await loadTeamWorkspace());
+      const next = await loadTeamWorkspace();
+      if (sequence === loadSequence.current) setWorkspace(next);
     } catch (error) {
+      if (sequence !== loadSequence.current) return;
       setWorkspace(null);
       setLoadError(
         error instanceof Error ? error.message : "Ihr Team konnte nicht geladen werden.",
@@ -350,7 +358,7 @@ function TeamContent({ view, adminTeam }: {
       </>}
       {formOpen && workspace && (
         <div className="personal-setup">
-          <div className="personal-steps"><span>✓ Nutzer anlegen</span><strong>② Benutzername festlegen</strong></div>
+          <div className="personal-steps"><span>✓ Zugang anlegen</span><strong>② Benutzername festlegen</strong></div>
           <h1>Persönlicher Benutzername</h1>
           <form className="setup-card personal-form" onSubmit={submitCreate}>
             <fieldset disabled={busy}>
@@ -402,13 +410,14 @@ function TeamContent({ view, adminTeam }: {
               key={company.companyId}
               companyId={company.companyId}
               readers={workspace.readers}
+              onRosterChange={load}
             />
           )}
           {!workspace.branches.length && (
             <section className="setup-card">
               <h2>Zuerst einen Standort anlegen</h2>
               <p>
-                Ableser können erst erstellt werden, wenn Ihrem Unternehmen ein Standort zugeordnet
+                Ablesezugänge können erst angelegt werden, wenn Ihrem Unternehmen ein Standort zugeordnet
                 ist.
               </p>
               <Button variant="gold" asChild>
@@ -420,7 +429,7 @@ function TeamContent({ view, adminTeam }: {
             <div className="section-heading">
               <h2>
                 <Users size={23} />
-                Ableser
+                Ablesende
               </h2>
               <span>
                 {visibleReaders.length} {visibleReaders.length === 1 ? "Zugang" : "Zugänge"}
@@ -451,22 +460,21 @@ function TeamContent({ view, adminTeam }: {
                       }}
                     >
                       <UserPlus size={17} />
-                      Ableser hinzufügen
+                      Ablesende hinzufügen
                     </Button>
                   </div>
                 </div>
                 {!workspace.readers.length && (
                   <div className="setup-card cloud-empty">
                 <UsersRound size={28} />
-                <p>Noch keine Ableser vorhanden. Legen Sie den ersten persönlichen Zugang an.</p>
+                <p>Noch keine Ablesenden vorhanden. Legen Sie den ersten persönlichen Zugang an.</p>
               </div>
                 )}
-                {workspace.readers.length > 0 && !visibleReaders.length && <p className="team-filter-empty">Keine Ableser an diesem Standort.</p>}
+                {workspace.readers.length > 0 && !visibleReaders.length && <p className="team-filter-empty">An diesem Standort sind keine Ablesenden hinterlegt.</p>}
                 {visibleReaders.map((reader, index) => {
                   const key = `${reader.user_id}-${reader.branch_id}`;
                   const expanded = expandedReader === key;
-                  const [firstName, lastName] = reader.alias?.split(".") ?? [];
-                  const displayName = [firstName, lastName].filter(Boolean).join(" ") || "Ableser";
+                  const displayName = readerName(reader) || "Ablesezugang";
                   return (
                     <article className={index > 0 && visibleReaders[index - 1]?.branch_id !== reader.branch_id ? "team-row team-branch-start" : "team-row"} key={key}>
                       <span data-label="Standort">{teamLocation(workspace.branches.find(b => b.id === reader.branch_id) ?? {name: reader.branch_name})}</span>
@@ -499,6 +507,13 @@ function TeamContent({ view, adminTeam }: {
                         <Button variant="outline" size="sm" disabled={readOnly || busy} onClick={() => { setDeleteError(""); setDeleteTarget(reader); }}>
                           <Trash2 size={15} /> Löschen
                         </Button>
+                        {reader.active && !reader.revoked_at && (
+                          <Button variant="gold" size="sm" disabled={readOnly || busy}
+                            aria-label={displayName + " bearbeiten"}
+                            onClick={() => setEditTarget(reader)}>
+                            <Pencil size={15} /> Bearbeiten
+                          </Button>
+                        )}
                       </div>
                       <div className="team-reader-detail" id={`reader-alias-${key}`} hidden={!expanded}>
                         <span>Benutzername</span> <strong>{reader.alias ?? "Nicht verfügbar"}</strong>
@@ -510,6 +525,11 @@ function TeamContent({ view, adminTeam }: {
           </section>
         </>
       ))}
+
+      {editTarget && !readOnly && workspace?.company.id === company.companyId && (
+        <ReaderNameEditor companyId={company.companyId} reader={editTarget}
+          close={() => setEditTarget(null)} refresh={load} />
+      )}
 
       <AlertDialog
         open={!!credentials}
@@ -550,7 +570,7 @@ function TeamContent({ view, adminTeam }: {
       <AlertDialog open={!!deleteTarget} onOpenChange={open => { if (!open && !busy) setDeleteTarget(null); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Ableserzugang löschen?</AlertDialogTitle>
+            <AlertDialogTitle>Ablesezugang löschen?</AlertDialogTitle>
             <AlertDialogDescription>Der Zugang von „{deleteTarget?.alias}“ für „{deleteTarget?.branch_name}“ wird endgültig gelöscht. Bisherige Ablesungen bleiben erhalten.</AlertDialogDescription>
           </AlertDialogHeader>
           {deleteError && <p role="alert" className="field-error">{deleteError}</p>}

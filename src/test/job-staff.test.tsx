@@ -68,7 +68,7 @@ function renderStaff(view: AdminCompanyView | null) {
 
 function open(view: AdminCompanyView | null = null) {
   renderStaff(view);
-  fireEvent.click(screen.getByRole("button", { name: /Mitarbeiter und Stundensätze/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Mitarbeitende und Stundensätze/ }));
   expect(useJobs).toHaveBeenCalledWith("company");
 }
 
@@ -77,7 +77,7 @@ it.each([
   { ...owner, companyId: "other" },
 ])("hides staff and never fetches rates outside the authorized owner scope", (view) => {
   renderStaff(view);
-  expect(screen.queryByRole("button", { name: /Mitarbeiter und Stundensätze/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /Mitarbeitende und Stundensätze/ })).toBeNull();
 });
 
 it("shows individual and default rates to the owner without any staff actions", () => {
@@ -95,7 +95,7 @@ it("shows individual and default rates to the owner without any staff actions", 
 
 it("allows staff without credentials and shows a missing company rate instead of zero", async () => {
   open();
-  fireEvent.click(screen.getByRole("button", { name: "Mitarbeiter hinzufügen" }));
+  fireEvent.click(screen.getByRole("button", { name: "Mitarbeitende hinzufügen" }));
   expect(screen.getByText(/Für die Einsatzplanung fehlt/)).toBeVisible();
   fireEvent.change(screen.getByLabelText("Name"), { target: { value: "  Anna Wolf  " } });
   fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
@@ -114,7 +114,7 @@ it("allows staff without credentials and shows a missing company rate instead of
 
 it("imports an active reader, rejects invalid rates and preserves an explicit override", async () => {
   open();
-  fireEvent.click(screen.getByRole("button", { name: "Mitarbeiter hinzufügen" }));
+  fireEvent.click(screen.getByRole("button", { name: "Mitarbeitende hinzufügen" }));
   HTMLElement.prototype.scrollIntoView ??= () => {};
   fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
   expect(screen.queryByText(/Old Name/)).toBeNull();
@@ -160,4 +160,15 @@ it("fails closed for mismatched company results", () => {
   open();
   expect(screen.queryByText(employee.name)).toBeNull();
   expect(screen.getByRole("alert")).toBeVisible();
+});
+
+
+it("saves a corrected staff name on the same record with its rate, access and revision", async () => {
+  useJobs.mockReturnValue({ data: { ...data, employees: [employee] }, save });
+  open();
+  fireEvent.click(screen.getByRole("button", { name: employee.name + " bearbeiten" }));
+  fireEvent.change(screen.getByLabelText("Name"), { target: { value: " Lina Groß " } });
+  fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+  expect(save).toHaveBeenCalledWith({ kind: "employee", employee: { ...employee, name: "Lina Groß" } });
+  await waitFor(() => expect(screen.queryByLabelText("Name")).toBeNull());
 });
