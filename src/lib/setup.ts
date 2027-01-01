@@ -1,3 +1,4 @@
+import { cleaningIndustry, type SiteUsage } from "./cleaning-sites";
 import { countedUnit, materialPriceUnit } from "./material-unit";
 import { priceError, type Tariff, type UtilityPrices } from "./utility-prices";
 import { companySchema, draftKey, industries, type Company } from "./demo";
@@ -8,7 +9,7 @@ export const metricsKey = "tnc-setup-metrics";
 export const completeKey = "tnc-setup-complete";
 
 export type Denominator = { key: string; label: string; min: 0 | 1; optional?: boolean };
-export type BranchDraft = {
+export type BranchDraft = SiteUsage & {
   id: string;
   name: string;
   city: string;
@@ -141,7 +142,12 @@ export function validateBranch(branch: BranchDraft, industry: string): Record<st
   if (branch.name.trim().length < 2) errors["name"] = "Bitte geben Sie einen Standortnamen ein.";
   if (branch.city.trim().length < 2) errors["city"] = "Bitte geben Sie einen Ort ein.";
   const area = toNumber(branch.area);
-  if (!Number.isFinite(area) || area <= 0)
+  if (
+    (branch.area.trim() ||
+      industry !== cleaningIndustry ||
+      branch.cleaningSite?.kind === "warehouse") &&
+    (!Number.isFinite(area) || area <= 0)
+  )
     errors["area"] = "Bitte geben Sie eine Fläche größer als 0 an.";
   for (const d of denominatorsFor(industry)) {
     const value = branch.counts[d.key] ?? "";

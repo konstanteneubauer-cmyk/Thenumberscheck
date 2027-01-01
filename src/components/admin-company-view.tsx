@@ -48,7 +48,14 @@ export function adminDestination(companyId: string, path: string, target?: Compa
 }
 
 type CompanyLinkProps = Pick<ComponentPropsWithoutRef<"a">, "className" | "children"> & {
-  to: "/uebersichten" | "/filialen" | "/einrichtung" | "/kennzahlen" | "/einstellungen" | "/team";
+  to:
+    | "/uebersichten"
+    | "/filialen"
+    | "/einrichtung"
+    | "/kennzahlen"
+    | "/einstellungen"
+    | "/team"
+    | "/einsaetze";
   search?: ComparisonSearch;
 };
 

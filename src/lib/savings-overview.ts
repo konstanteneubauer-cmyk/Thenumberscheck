@@ -1,3 +1,4 @@
+import { recordsAtSite } from "./cleaning-sites";
 import { readingMillis } from "./reading-time";
 import { readingsForMonth, settingsForMonth, type MonthArchive } from "./month-archive";
 import {
@@ -61,7 +62,8 @@ function meterReport(
   closed: boolean,
 ) {
   const scale = metric.id === "wasser" ? 1000 : 1;
-  const { sites, prices } = settings;
+  const { prices } = settings;
+  const sites = settings.sites.filter((site) => recordsAtSite(site, metric.id));
   const result = compareSites(sites, points, month, metric);
   const { leader } = result;
   const reference = leader ? leader.intensity! / scale : null;

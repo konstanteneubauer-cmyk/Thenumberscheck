@@ -305,6 +305,7 @@ function ReaderPage() {
               key={workspace.branch.id}
               companyId={workspace.company.id}
               branchId={workspace.branch.id}
+              cleaningSite={workspace.branch.cleaningSite}
               materials={workspace.materials}
               draft={draft}
               setDraft={setDraft}

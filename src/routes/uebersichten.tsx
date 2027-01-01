@@ -1,3 +1,4 @@
+import { recordsAtSite } from "@/lib/cleaning-sites";
 import { readingZoneSuffix } from "@/lib/reading-time";
 import { PriceBasis } from "@/components/price-basis";
 import { formatReadingValue } from "@/lib/reading-value";
@@ -220,7 +221,7 @@ export function ComparisonView({ access, target }: { access: CompanyScope; targe
   const previous = monthDay(current, -1, 1).slice(0, 7);
   const [requestedMonth, setMonth] = useState(target.monat?.slice(5) ?? "all");
   const [requestedYear, setYear] = useState(target.monat?.slice(0, 4) ?? "all");
-  const [category, setCategory] = useState<"strom" | "wasser" | "material">(
+  const [requestedCategory, setCategory] = useState<"strom" | "wasser" | "material">(
     target.artikel ? "material" : (target.bereich ?? "strom"),
   );
   const [pickedMaterial, setMaterial] = useState(target.artikel ?? "");
@@ -249,7 +250,7 @@ export function ComparisonView({ access, target }: { access: CompanyScope; targe
   const year = available ? requestedYear : "all";
   const pickedMonth = available ? requestedMonth : "all";
   const allMonths = pickedMonth === "all";
-  const isStock = category === "material";
+
   const periods = months.map(({ id }) => id);
   const visibleMonths = periods
     .filter(
@@ -258,6 +259,14 @@ export function ComparisonView({ access, target }: { access: CompanyScope; targe
     )
     .reverse();
   const visibleSettings = data ? visibleMonths.map((month) => settingsForMonth(data, month)) : [];
+  const availableMeters = (["strom", "wasser"] as const).filter((key) =>
+    visibleSettings.some((s) => s.sites.some((site) => recordsAtSite(site, key))),
+  );
+  const category =
+    requestedCategory === "material" || availableMeters.some((key) => key === requestedCategory)
+      ? requestedCategory
+      : (availableMeters[0] ?? "material");
+  const isStock = category === "material";
   const regionalMonths = periods.filter(
     (month) => data && settingsForMonth(data, month).regions?.length,
   );
@@ -282,7 +291,9 @@ export function ComparisonView({ access, target }: { access: CompanyScope; targe
   const regions = regionSettings?.regions ?? [];
   const focus = regions.find((r) => r.name === region)?.name ?? "";
   const selection = regional && regionSettings ? [regionSettings] : visibleSettings;
-  const sites = distinctById(selection.flatMap((entry) => entry.sites));
+  const sites = distinctById(
+    selection.flatMap((entry) => entry.sites.filter((site) => recordsAtSite(site, category))),
+  );
   const metrics = distinctById(selection.flatMap((entry) => entry.metrics));
   const materials = metrics.filter((m) => m.id !== "strom" && m.id !== "wasser");
   const metric = isStock
@@ -357,7 +368,9 @@ export function ComparisonView({ access, target }: { access: CompanyScope; targe
         <p role="status">Standorte werden geladen …</p>
       ) : !hasSites ? (
         <section className="report-panel">
-          <h2>Ersten Standort anlegen</h2>
+          <h2>
+            {data.cleaning ? "Kein eigenes Lager zum Vergleichen" : "Ersten Standort anlegen"}
+          </h2>
           <Button variant="gold" asChild>
             <Link to="/filialen">Standorte verwalten</Link>
           </Button>
@@ -371,16 +384,18 @@ export function ComparisonView({ access, target }: { access: CompanyScope; targe
                   ["strom", "Strom"],
                   ["wasser", "Wasser"],
                 ] as const
-              ).map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  aria-pressed={category === id}
-                  onClick={() => setCategory(id)}
-                >
-                  {label}
-                </button>
-              ))}
+              )
+                .filter(([id]) => availableMeters.some((m) => m === id))
+                .map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={category === id}
+                    onClick={() => setCategory(id)}
+                  >
+                    {label}
+                  </button>
+                ))}
               {materials.length > 0 ? (
                 <Choice
                   label="Betriebsmittel"
@@ -576,7 +591,9 @@ function HistoryGrid({
     const points = pointsForMonth(settings, month, liveSamples.get(month) ?? [], metric.id);
     return {
       metric: measure,
-      sites: new Map(context.sites.map((s) => [s.id, s])),
+      sites: new Map(
+        context.sites.filter((site) => recordsAtSite(site, metric.id)).map((s) => [s.id, s]),
+      ),
       prices: context.prices,
       comparisons: meterMonth(context.sites, points, month, measure),
       stock: isStock ? stockMonthLevels(points, month) : undefined,

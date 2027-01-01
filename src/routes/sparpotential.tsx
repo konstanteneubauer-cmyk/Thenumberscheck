@@ -1,3 +1,4 @@
+import { recordsAtSite } from "@/lib/cleaning-sites";
 import { saveTariffDistrict } from "@/lib/tariff-district-data";
 import { ElectricityOffer } from "@/components/electricity-offer";
 import { PeriodDropdowns } from "@/components/period-dropdowns";
@@ -125,15 +126,28 @@ export function SavingsView({ access }: { access: CompanyScope }) {
   const report = periods.at(-1);
   // A location or article can exist in only part of the selected range.
   // Build selectors from the reports themselves, including retired items.
-  const sites = new Map(
-    periods.flatMap((p) => p.strom.rows.map(({ site }) => [site.id, site] as const)),
+  const meters = (["strom", "wasser"] as const).filter((key) =>
+    periods.some((p) => p[key].rows.length),
   );
   const materials = new Map(
     periods.flatMap((p) => p.materials.map(({ metric }) => [metric.id, metric] as const)),
   );
-  const requestedMetric = id || peak?.metricId || "strom";
+  const preferred = id || peak?.metricId || "";
+  const requestedMetric =
+    materials.has(preferred) || meters.some((m) => m === preferred)
+      ? preferred
+      : (meters[0] ?? materials.keys().next().value ?? "");
   const material = materials.get(requestedMetric);
   const metricId = material?.id ?? (requestedMetric === "wasser" ? "wasser" : "strom");
+  const sites = new Map(
+    periods.flatMap((p) => {
+      const rows = material
+        ? p.materials.find((m) => m.metric.id === metricId)?.rows
+        : p[metricId === "wasser" ? "wasser" : "strom"].rows;
+      return (rows ?? []).map(({ site }) => [site.id, site] as const);
+    }),
+  );
+  const electricitySites = data?.sites.filter((s) => recordsAtSite(s, "strom")) ?? [];
   const site = sites.get(selected) ?? sites.values().next().value;
   const details = useMemo(() => {
     if (!data || !query.data || !site || (metricId !== "strom" && metricId !== "wasser"))
@@ -168,7 +182,11 @@ export function SavingsView({ access }: { access: CompanyScope }) {
             </Button>
           </div>
         ) : data && !data.sites.length && !data.earliest ? (
-          <p>Bitte zuerst Standorte anlegen.</p>
+          <p>
+            {data.cleaning
+              ? "Ohne eigenes Lager fallen hier keine Verbrauchsvergleiche an."
+              : "Bitte zuerst Standorte anlegen."}
+          </p>
         ) : !data || !report ? (
           <p role="status">Ablesungen werden verglichen …</p>
         ) : (
@@ -199,7 +217,7 @@ export function SavingsView({ access }: { access: CompanyScope }) {
             <div className="sp-filter">
               <h2 id="sp-detail">Details nach Bereich und Standort</h2>
               <div className="sp-tabs">
-                {["strom", "wasser"].map((t) => (
+                {meters.map((t) => (
                   <button
                     type="button"
                     key={t}
@@ -250,7 +268,9 @@ export function SavingsView({ access }: { access: CompanyScope }) {
               const item = period.materials.find((m) => m.metric.id === metricId);
               if (
                 !site ||
-                !period.strom.rows.some((row) => row.site.id === site.id) ||
+                !(item?.rows ?? period[metricId === "wasser" ? "wasser" : "strom"].rows).some(
+                  (row) => row.site.id === site.id,
+                ) ||
                 (material && !item)
               )
                 return (
@@ -281,24 +301,26 @@ export function SavingsView({ access }: { access: CompanyScope }) {
             })}
           </>
         )}
-        {data && data.sites.length > 0 && (
+        {data && electricitySites.length > 0 && (
           <ElectricityOffer
             key={companyId + ":" + userId}
             company={companyId}
             user={userId}
-            sites={data.sites}
+            sites={electricitySites}
             prices={data.prices}
             today={today}
             currentReadings={currentElectricity}
             districts={data.tariffDistricts}
             onSaveDistrict={
-              admin ? undefined : async (site, district, expected) => {
-                try {
-                  await saveTariffDistrict(companyId, site, district, expected);
-                } finally {
-                  await settings.refetch();
-                }
-              }
+              admin
+                ? undefined
+                : async (site, district, expected) => {
+                    try {
+                      await saveTariffDistrict(companyId, site, district, expected);
+                    } finally {
+                      await settings.refetch();
+                    }
+                  }
             }
           />
         )}

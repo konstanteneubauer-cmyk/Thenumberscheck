@@ -86,7 +86,8 @@ export function InventoryView({ access }: { access: CompanyScope }) {
     queryFn: (context) => loadComparisonSettings(access.companyId, access.companyName, context),
     refetchInterval: adminView ? 15_000 : 60_000,
   });
-  const branches = sites.data?.branches ?? [];
+  const branches =
+    sites.data?.branches.filter((site) => site.cleaningSite?.kind !== "customer") ?? [];
   const site = branches.find((b) => b.id === picked) ?? branches[0];
   return (
     <AppShell>
@@ -112,7 +113,11 @@ export function InventoryView({ access }: { access: CompanyScope }) {
       ) : !sites.data || !settings.data ? (
         <p role="status">Standortdaten werden geladen …</p>
       ) : !site ? (
-        <p>Es sind noch keine Standorte angelegt.</p>
+        <p>
+          {settings.data.cleaning
+            ? "Ohne eigenes Lager ist keine Bestandsablesung erforderlich."
+            : "Es sind noch keine Standorte angelegt."}
+        </p>
       ) : (
         <>
           <div className="setup-field company-reading-site">

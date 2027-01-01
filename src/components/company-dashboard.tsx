@@ -1,3 +1,5 @@
+import { CompanyLink, useAdminCompanyView } from "./admin-company-view";
+import { cleaningIndustry } from "@/lib/cleaning-sites";
 import { useState } from "react";
 import { ReadingChangeListener } from "./recent-readings";
 import { Building2, MapPin, FileCheck2, Hourglass, TriangleAlert, CircleCheck, CalendarDays, Megaphone, Info, Store, ArrowRight, ChevronDown, Pencil } from "lucide-react";
@@ -18,6 +20,7 @@ export function CompanyDashboard({ state: companySetup, onEdit, priorities, read
   readingTotal?: number;
   focusOnActions?: boolean;
 }) {
+  const adminView = useAdminCompanyView();
   const [expanded, setExpanded] = useState<string | null>(null);
   const persistedBranches = companySetup.branches.filter(branch => branch.persisted);
   const emptySites = (
@@ -31,7 +34,10 @@ export function CompanyDashboard({ state: companySetup, onEdit, priorities, read
   );
 
   if (focusOnActions) {
+    const warehouses = persistedBranches.filter(branch => branch.cleaningSite?.kind === "warehouse").length;
+    const customers = persistedBranches.length - warehouses;
     const sitesWithoutArea = persistedBranches.filter(branch => {
+      if (companySetup.industry === cleaningIndustry && !branch.cleaningSite?.strom && !branch.cleaningSite?.wasser) return false;
       const area = Number(branch.area.replace(",", "."));
       return !Number.isFinite(area) || area <= 0;
     });
@@ -40,6 +46,20 @@ export function CompanyDashboard({ state: companySetup, onEdit, priorities, read
       <>
         {persistedBranches.length > 0 && <ReadingChangeListener branches={persistedBranches} />}
         {priorities}
+        {companySetup.industry === cleaningIndustry && persistedBranches.length > 0 && (
+          <section className="report-panel">
+            <h2>Einsatzorte und Lager</h2>
+            <p>
+              {customers} {customers === 1 ? "Einsatzort" : "Einsatzorte"} · {warehouses}{" "}
+              {warehouses === 1 ? "eigenes Lager" : "eigene Lager"}
+            </p>
+            {(!adminView || adminView.canReadJobs) && (
+              <Button asChild variant="gold">
+                <CompanyLink to="/einsaetze">Einsätze öffnen</CompanyLink>
+              </Button>
+            )}
+          </section>
+        )}
         {persistedBranches.length === 0 && emptySites}
         {sitesWithoutArea.length > 0 && onEdit && (
           <section className="report-panel" aria-labelledby="company-today-heading">

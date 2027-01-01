@@ -1,3 +1,4 @@
+import { cleaningIndustry, cleaningSite, storedCleaningSite } from "./cleaning-sites";
 import { readDistricts, type TariffDistricts } from "./verivox-district";
 import { setupRows, setupConflict } from "./company-rows";
 import { tariffSchema, utilityPricesSchema, type UtilityPrices } from "./utility-prices";
@@ -139,6 +140,7 @@ function parseDraftBranches(raw: unknown): CompanySetupBranch[] {
       city: typeof rec["city"] === "string" ? rec["city"] : "",
       area: typeof rec["area"] === "string" ? rec["area"] : "",
       counts: parseCapacityCounts(rec["counts"]),
+      ...(rec["cleaningSite"] != null && { cleaningSite: cleaningSite(rec["cleaningSite"]) }),
     });
   }
   return drafts;
@@ -152,7 +154,11 @@ export function canTrimBranch(branch: CompanySetupBranch): boolean {
     branch.area,
     ...Object.values(branch.counts),
   ];
-  return !branch.persisted && values.every((value) => !value.trim());
+  return (
+    !branch.persisted &&
+    branch.cleaningSite?.kind !== "warehouse" &&
+    values.every((value) => !value.trim())
+  );
 }
 
 // Only empty placeholders may be removed. Use the same rule for preview and persistence.
@@ -178,6 +184,9 @@ function persistedBranch(b: Omit<DbBranchRow, "company_id">): CompanySetupBranch
     postalCode: resolvedPostalCode(b.city ?? "", b.postal_code),
     area: branchNumberInput(b.area_sqm),
     counts: parseCapacityCounts(b.capacity_counts),
+    ...(storedCleaningSite(b.capacity_counts) && {
+      cleaningSite: storedCleaningSite(b.capacity_counts),
+    }),
     original: {
       city: b.city,
       postal_code: b.postal_code ?? null,
@@ -554,6 +563,7 @@ function serializeBranchPlan(
       postalCode: b.postalCode ?? "",
       area: b.area,
       counts: b.counts,
+      ...(b.cleaningSite && { cleaningSite: b.cleaningSite }),
     }));
   // An explicit empty plan distinguishes a saved zero from the old array-only format.
   return regions ? { drafts, regions: normalizeRegions(regions, branches) } : drafts;
@@ -776,6 +786,9 @@ export async function saveCompanyStep2Draft(
     if (!b.original) throw new Error(setupConflict);
     const before = persistedBranch({ ...b.original, id: b.id, name: b.name });
     const changed =
+      (state.industry === cleaningIndustry &&
+        JSON.stringify(cleaningSite(b.cleaningSite)) !==
+          JSON.stringify(cleaningSite(before.cleaningSite))) ||
       b.city !== before.city ||
       b.area !== before.area ||
       b.postalCode !== before.postalCode ||
@@ -894,10 +907,12 @@ async function persistBranch(
     }
   }
   for (const { key } of denominatorsFor(state.industry)) delete capacities[key];
+  if (state.industry === cleaningIndustry)
+    capacities["cleaningSite"] = cleaningSite(branch.cleaningSite);
   const values = {
     postal_code: postalCode || null,
     city: branch.city.trim(),
-    area_sqm: toNumber(branch.area),
+    area_sqm: branch.area.trim() ? toNumber(branch.area) : null,
     capacity_counts: { ...capacities, ...serializeCapacityCounts(branch.counts, state.industry) },
   };
   if (!branch.persisted) {

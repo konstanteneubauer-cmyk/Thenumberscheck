@@ -1,3 +1,4 @@
+import type { SiteUsage } from "./cleaning-sites";
 export type RateConfig = {
   mode: "manual" | "gross" | "total";
   manual?: number;
@@ -50,7 +51,7 @@ export type PayrollCalendar = {
   year: number;
   paid: number[];
   national: number[];
-  sites: { id: string; name: string; city: string; region: string; days: number[] }[];
+  sites: ({ id: string; name: string; city: string; region: string; days: number[] } & SiteUsage)[];
 };
 export type JobData = {
   calendar?: PayrollCalendar;

@@ -134,6 +134,12 @@ export async function insertReading(
     return;
   }
   const { error } = response;
+  if (
+    error?.code === "23514" &&
+    /^Für diesen Standort ist kein (Strom|Wasser)zähler aktiviert[.]$/.test(error.message ?? "")
+  ) {
+    throw new Error(error.message);
+  }
   if (error?.code === "23505") {
     throw new Error(
       error.message?.includes("readings_unique_series_time")

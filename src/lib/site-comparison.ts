@@ -1,3 +1,4 @@
+import { recordsAtSite } from "./cleaning-sites";
 import { countedUnit } from "./material-unit";
 import { readingMillis } from "./reading-time";
 import { decimalProduct, decimalSum, usageGap } from "./decimal-quantity";
@@ -6,7 +7,10 @@ import { savingsDay, savingsMonthWindow, meterUnit } from "./savings";
 import { industryCapacity, toNumber } from "./setup";
 import type { CompanySetupBranch } from "./company-setup";
 
-export type ComparisonSite = Pick<CompanySetupBranch, "id" | "name" | "area" | "counts">;
+export type ComparisonSite = Pick<
+  CompanySetupBranch,
+  "id" | "name" | "area" | "counts" | "cleaningSite"
+>;
 export type Sample = {
   id: string;
   branch_id: string;
@@ -424,6 +428,11 @@ export function compareSites(
   metric: ComparisonMetric,
   openingSites: ComparisonSite[] = metric.openingSites ?? sites,
 ) {
+  const sameOpening = sites === openingSites;
+  sites = sites.filter((site) => recordsAtSite(site, metric.id));
+  openingSites = sameOpening
+    ? sites
+    : openingSites.filter((site) => recordsAtSite(site, metric.id));
   const groups = new Map<string, DatedSample[]>(sites.map((site) => [site.id, []]));
   if (openingSites !== sites) {
     for (const site of openingSites) groups.set(site.id, []);
