@@ -3,7 +3,7 @@ import { readingMillis } from "./reading-time";
 import { decimalProduct, decimalSum, usageGap } from "./decimal-quantity";
 import type { Tariff } from "./utility-prices";
 import { savingsDay, savingsMonthWindow, meterUnit } from "./savings";
-import { denominatorsFor, toNumber } from "./setup";
+import { industryCapacity, toNumber } from "./setup";
 import type { CompanySetupBranch } from "./company-setup";
 
 export type ComparisonSite = Pick<CompanySetupBranch, "id" | "name" | "area" | "counts">;
@@ -66,7 +66,6 @@ const singular: Record<string, string> = {
   residents: "Bewohner",
   rooms: "Zimmer",
   places: "Behandlungsplatz",
-  cleaningObjects: "Reinigungsobjekt",
 };
 
 const plurals = new Map([
@@ -74,7 +73,6 @@ const plurals = new Map([
   ["Mitglied", "Mitglieder"],
   ["Kind", "Kinder"],
   ["Behandlungsplatz", "Behandlungsplätze"],
-  ["Reinigungsobjekt", "Reinigungsobjekte"],
   ["Kindergartenplatz", "Kindergartenplätze"],
   ["Vergleichsgröße", "Vergleichsgrößen"],
 ]);
@@ -84,7 +82,8 @@ export function countedBasis(label: string, count: number) {
 }
 
 export function capacityBasis(industry: string, custom: string): Basis {
-  const basis = denominatorsFor(industry, custom)[0]!;
+  const [basis] = industryCapacity(industry, custom);
+  if (!basis) return { key: "area", label: "m²" };
   return { key: basis.key, label: singular[basis.key] ?? basis.label };
 }
 

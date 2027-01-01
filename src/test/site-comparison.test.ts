@@ -124,7 +124,7 @@ it.each([
   ["Fitnessstudio", "Mitglied", "Mitglieder"],
   ["Restaurant / Gastronomie", "Sitzplatz", "Sitzplätze"],
   ["Bäckerei / Café", "Sitzplatz", "Sitzplätze"],
-  ["Reinigung / Gebäudereinigung", "Reinigungsobjekt", "Reinigungsobjekte"],
+  ["Reinigung / Gebäudereinigung", "m²", "m²"],
   ["Physiotherapie / Reha", "Behandlungsplatz", "Behandlungsplätze"],
   ["Hotel / Pension", "Zimmer", "Zimmer"],
   ["Pflege / Altenheim", "Bewohner", "Bewohner"],
@@ -135,6 +135,19 @@ it.each([
   expect(countedBasis(label, 1)).toBe(singular);
   expect(countedBasis(label, 20)).toBe(plural);
   expect(countedBasis(label, 120)).toBe(plural);
+});
+
+it("compares cleaning sites by floor area even with a previously saved object count", () => {
+  const basis = capacityBasis("Reinigung / Gebäudereinigung", "");
+  expect(basis).toEqual({ key: "area", label: "m²" });
+  expect(materialBasis("Handseife", basis)).toEqual(basis);
+  const cleaningSites = sites.map((site, i) => ({
+    ...site, counts: i === 0 ? { cleaningObjects: "4" } : site.counts,
+  }));
+  const result = compareSites(cleaningSites, month([10, 10, 20], "m³"), "2026-11", {
+    id: "wasser", label: "Wasser", unit: "Liter", basis,
+  });
+  expect(result.rows.map(row => row.intensity)).toEqual([100, 100, 100]);
 });
 
 it("compares floor cleaners by site area and hygiene supplies by industry capacity", () => {

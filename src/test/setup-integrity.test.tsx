@@ -113,7 +113,8 @@ it("saves the cleaning industry from the dropdown and reopens it after setup", a
   open(1);
   change(screen.getByRole("combobox", { name: /Branche/ }), industry);
   click("Speichern und weiter");
-  expect(await screen.findByLabelText(/Reinigungsobjekte/)).toBeVisible();
+  expect(await screen.findByLabelText(/Fläche in m²/)).toBeVisible();
+  expect(screen.queryByLabelText(/Reinigungsobjekte/)).toBeNull();
   expect(setup.industry).toBe(industry);
   expect(screen.queryByLabelText(/Bezeichnung Ihrer Vergleichsgröße/)).toBeNull();
 
