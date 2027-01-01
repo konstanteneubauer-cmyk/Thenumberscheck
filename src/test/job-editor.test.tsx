@@ -3,7 +3,7 @@ import { cleanup, screen, fireEvent, render, waitFor, within } from "@testing-li
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { JobEditor } from "@/components/jobs/job-editor";
 import { fetchWorkHourWarnings, knownDayWarnings } from "@/lib/job-work-hours";
-import type { Job, JobData, JobAction } from "@/lib/jobs";
+import { weekdays, type Job, type JobData, type JobAction } from "@/lib/jobs";
 
 vi.mock("@/lib/company-setup", () => ({
   loadCompanySetup: async () => ({ companyId: "x", metrics: null }),
@@ -339,7 +339,9 @@ it("previews the next working visit, supports holidays by choice and a once-only
   );
   input("Einsatzort", "Neuer Einsatzort");
   input("Tätigkeit", "Reinigung");
-  fireEvent.click(screen.getByRole("button", { name: "Jeden Tag" }));
+  expect(screen.queryByRole("button", { name: "Jeden Tag" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Wöchentlich" }));
+  for (const name of weekdays) fireEvent.click(screen.getByRole("button", { name }));
   const select = screen.getByRole("combobox", { name: "Bundesland des Einsatzorts" });
   fireEvent.keyDown(select, { key: "Enter" });
   fireEvent.click(await screen.findByRole("option", { name: "Sachsen-Anhalt" }));
@@ -355,7 +357,12 @@ it("previews the next working visit, supports holidays by choice and a once-only
   await waitFor(() => expect(close).toHaveBeenCalled());
   expect(save).toHaveBeenCalledWith(
     expect.objectContaining({
-      rule: expect.objectContaining({ skipHolidays: false, region: null, revenueMode: "once" }),
+      rule: expect.objectContaining({
+        weekMask: 127,
+        skipHolidays: false,
+        region: null,
+        revenueMode: "once",
+      }),
       job: expect.objectContaining({
         date: "2027-01-06",
         plan: expect.objectContaining({ revenue: 1000 }),
@@ -426,48 +433,65 @@ it("uses actual hours when available, excludes the edited visit, and keeps peopl
   ]);
 });
 
-it("opens the order template with the full price and switches its future appointments to daily", async () => {
-  const close = vi.fn();
-  const save = vi.fn(async () => ({ ...data, changedOrderId: "original" }));
-  const order = {
-    id: "period",
-    orderId: "original",
-    version: 3,
-    start: "2027-01-02",
-    end: null,
-    skipHolidays: false,
-    weekMask: 7,
-    revenueMode: "monthly" as const,
-    site: "Arztpraxis",
-    task: "Reinigung",
-    plan: job.plan,
-  };
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <JobEditor
-        data={{ ...data, employees: [{ ...data.employees[0]!, archived: false }] }}
-        order={order}
-        mode="plan"
-        job={null}
-        date="2027-02-15"
-        today="2027-01-15"
-        onClose={close}
-        save={save}
-      />
-    </QueryClientProvider>,
-  );
-  expect(screen.getByLabelText("Änderung gültig ab")).toHaveValue("2027-02-15");
-  expect(screen.getByLabelText("Monatlicher Umsatz netto (€)")).toHaveValue("500");
-  fireEvent.click(screen.getByText("Jeden Tag"));
-  fireEvent.click(screen.getByText("Auftragsänderung speichern"));
-  await waitFor(() => expect(close).toHaveBeenCalledWith(undefined, undefined, "original"));
-  expect(save).toHaveBeenCalledWith(
-    expect.objectContaining({
-      kind: "reviseOrder",
+it.each([
+  { initialMask: 7, toggle: ["Donnerstag", "Freitag", "Samstag", "Sonntag"], savedMask: 127 },
+  { initialMask: 127, toggle: ["Sonntag"], savedMask: 63 },
+])(
+  "edits the weekly selection of an existing order ($initialMask → $savedMask)",
+  async ({ initialMask, toggle, savedMask }) => {
+    const close = vi.fn();
+    const save = vi.fn(async () => ({ ...data, changedOrderId: "original" }));
+    const order = {
       id: "period",
+      orderId: "original",
       version: 3,
-      from: "2027-02-15",
-      rule: expect.objectContaining({ weekMask: 127, start: "2027-02-15", end: null }),
-    }),
-  );
-});
+      start: "2027-01-02",
+      end: null,
+      skipHolidays: false,
+      weekMask: initialMask,
+      revenueMode: "monthly" as const,
+      site: "Arztpraxis",
+      task: "Reinigung",
+      plan: job.plan,
+    };
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <JobEditor
+          data={{ ...data, employees: [{ ...data.employees[0]!, archived: false }] }}
+          order={order}
+          mode="plan"
+          job={null}
+          date="2027-02-15"
+          today="2027-01-15"
+          onClose={close}
+          save={save}
+        />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByLabelText("Änderung gültig ab")).toHaveValue("2027-02-15");
+    expect(screen.getByLabelText("Monatlicher Umsatz netto (€)")).toHaveValue("500");
+    expect(screen.queryByRole("button", { name: "Jeden Tag" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Wöchentlich" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    for (const [index, name] of weekdays.entries()) {
+      expect(screen.getByRole("button", { name })).toHaveAttribute(
+        "aria-pressed",
+        String(Boolean(initialMask & (1 << index))),
+      );
+    }
+    for (const name of toggle) fireEvent.click(screen.getByRole("button", { name }));
+    fireEvent.click(screen.getByText("Auftragsänderung speichern"));
+    await waitFor(() => expect(close).toHaveBeenCalledWith(undefined, undefined, "original"));
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "reviseOrder",
+        id: "period",
+        version: 3,
+        from: "2027-02-15",
+        rule: expect.objectContaining({ weekMask: savedMask, start: "2027-02-15", end: null }),
+      }),
+    );
+  },
+);
