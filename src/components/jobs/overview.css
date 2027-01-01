@@ -552,3 +552,38 @@
     padding: 5px 6px;
   }
 }
+.jobs-order-change {
+  display: grid;
+  gap: 0.65rem;
+  padding: 1rem;
+  margin-block: 0.75rem;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+}
+.jobs-order-change label {
+  display: grid;
+  gap: 0.35rem;
+  font-weight: 600;
+  width: min(100%, 16rem);
+}
+.jobs-order-change input {
+  padding: 0.5rem 0.65rem;
+  background: var(--card);
+  border: 1px solid var(--input);
+  border-radius: 0.5rem;
+}
+.jobs-order-visits {
+  margin-block-start: 0.8rem;
+}
+.jobs-order-visits summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.jobs-order-visits button {
+  display: block;
+  color: var(--foreground);
+  padding: 0.45rem 0.25rem;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}

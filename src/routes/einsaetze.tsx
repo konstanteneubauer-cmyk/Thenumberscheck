@@ -23,6 +23,9 @@ import { Button } from "@/components/ui/button";
 import { WorkHoursNotice } from "@/components/jobs/work-hours-notice";
 import { knownDayWarnings } from "@/lib/job-work-hours";
 import { JobEditor } from "@/components/jobs/job-editor";
+import { OrderActions } from "@/components/jobs/order-actions";
+import { overviewRows, orderKey } from "@/lib/job-orders";
+import { monthName } from "@/lib/site-comparison";
 import { JobActions, JobDetails } from "@/components/jobs/job-details";
 import { checkAccountAccess } from "@/lib/account-auth";
 import { useBerlinDay } from "@/hooks/use-history-month";
@@ -33,7 +36,8 @@ import {
   displayDay,
   hoursLabel,
   money,
-  summarize,
+  seriesDays,
+  type OrderSchedule,
   type Job,
   type WorkHourWarning,
 } from "@/lib/jobs";
@@ -84,7 +88,7 @@ const columns = [
   ["perHour", "Pro Stunde"],
 ] as const;
 type Sort = (typeof columns)[number][0];
-type Editing = { mode: "plan" | "actual"; job: Job | null };
+type Editing = { mode: "plan" | "actual"; job: Job | null; order?: OrderSchedule; from?: string };
 const currency = new Intl.NumberFormat("de-DE", {
   style: "currency",
   currency: "EUR",
@@ -117,15 +121,15 @@ export function JobsOverview({ companyId }: { companyId: string }) {
   );
   const filter = locations.includes(site) ? site : "";
   const atSite = byDate.filter((j) => !filter || j.site === filter);
-  const completed = atSite.filter((j) => j.actual).length;
-  const mixed = completed > 0 && completed < atSite.length;
+  const atSiteRows = overviewRows(atSite, daily);
+  const withActuals = atSiteRows.filter((row) => row.visits.some((v) => v.actual)).length;
+  const mixed = withActuals > 0 && withActuals < atSiteRows.length;
   const activeStatus = mixed ? status : "all";
-  const rows = atSite
-    .filter((j) => activeStatus === "all" || (activeStatus === "actual") === !!j.actual)
-    .map((job) => {
-      const value = job.actual ?? job.plan;
-      return { job, site: job.site, revenue: value.revenue, ...summarize(value) };
-    });
+  const rows = atSiteRows.filter(
+    (row) =>
+      activeStatus === "all" || (activeStatus === "actual") === row.visits.some((v) => v.actual),
+  );
+  const visible = rows.flatMap((row) => row.visits);
   rows.sort(
     (a, b) =>
       (desc ? -1 : 1) *
@@ -139,7 +143,7 @@ export function JobsOverview({ companyId }: { companyId: string }) {
     { label: "Einsatzkosten", value: total("cost"), Icon: Wallet },
     { label: "Deckungsbeitrag", value: total("contribution"), Icon: ChartNoAxesColumnIncreasing },
   ];
-  const actualCount = rows.filter((r) => r.job.actual).length;
+  const actualCount = visible.filter((j) => j.actual).length;
   const hasStaff = data?.employees.some((e) => !e.archived);
   const ready = data?.employees.some((e) => !e.archived && e.rate !== null);
   const locked = month < today.slice(0, 7);
@@ -156,6 +160,36 @@ export function JobsOverview({ companyId }: { companyId: string }) {
     setEditor({ job, mode });
     window.scrollTo({ top: 0 });
   }
+  function orderActions(job: Job) {
+    if (readOnly || !job.series || !data || locked) return null;
+    return (
+      <OrderActions
+        key={orderKey(job) + month}
+        schedules={(data.orderSchedules ?? []).filter((s) => s.orderId === orderKey(job))}
+        today={today}
+        month={month}
+        busy={saving}
+        onEdit={(order, from) => {
+          setSavedHours(null);
+          setEditor({ job: null, mode: "plan", order, from });
+          window.scrollTo({ top: 0 });
+        }}
+        onStop={async (order, from) => {
+          const result = await save({
+            kind: "stopOrder",
+            id: order.id,
+            version: order.version,
+            from,
+          });
+          if (result.changedOrderId !== order.orderId)
+            throw Error("Auftragsende wurde nicht bestätigt.");
+          setOpen("");
+          setSavedHours(null);
+          showSaved();
+        }}
+      />
+    );
+  }
   if (error)
     return (
       <div role="alert" className="jobs-empty">
@@ -171,13 +205,22 @@ export function JobsOverview({ companyId }: { companyId: string }) {
         data={data}
         job={editor.job}
         mode={editor.mode}
-        date={chosen}
+        order={editor.order}
+        date={editor.from ?? chosen}
         today={today}
         save={save}
-        onClose={(saved, warnings) => {
+        onClose={(saved, warnings, changedOrder) => {
+          if (changedOrder) {
+            setOpen(changedOrder);
+            setSavedHours(warnings?.length ? { id: changedOrder, warnings } : null);
+            setDaily(false);
+            setStatus("all");
+            setSite("");
+            showSaved();
+          }
           if (saved) {
             setSavedHours(warnings ? { id: saved.id, warnings } : null);
-            setOpen(saved.id);
+            setOpen(daily ? saved.id : orderKey(saved));
             setDate(saved.date);
             setSite("");
             setStatus("all");
@@ -270,8 +313,8 @@ export function JobsOverview({ companyId }: { companyId: string }) {
                 {(
                   [
                     ["all", "Alle"],
-                    ["actual", completed + " mit Ist-Werten"],
-                    ["open", atSite.length - completed + " nur geplant"],
+                    ["actual", withActuals + " mit Ist-Werten"],
+                    ["open", atSiteRows.length - withActuals + " nur geplant"],
                   ] as const
                 ).map(([key, title]) => (
                   <button
@@ -290,11 +333,8 @@ export function JobsOverview({ companyId }: { companyId: string }) {
               <span>
                 {[
                   locked ? "Monat abgeschlossen" : "",
-                  rows.length
-                    ? actualCount
-                      ? actualCount + " mit Ist-Werten"
-                      : rows.length + " nur geplant"
-                    : "",
+                  actualCount ? actualCount + " mit Ist-Werten" : "",
+                  visible.length > actualCount ? visible.length - actualCount + " nur geplant" : "",
                 ]
                   .filter(Boolean)
                   .join(" · ")}
@@ -308,7 +348,7 @@ export function JobsOverview({ companyId }: { companyId: string }) {
                 <div>
                   <h3>
                     {label}
-                    {rows.length > actualCount && (
+                    {visible.length > actualCount && (
                       <small className="jobs-estimate">
                         {actualCount ? " · inkl. Plan" : " · Plan"}
                       </small>
@@ -387,19 +427,24 @@ export function JobsOverview({ companyId }: { companyId: string }) {
                     </button>
                   ))}
                 </div>
-                {rows.map(({ job, contribution, hours, revenue, cost, perHour }) => {
-                  const expanded = open === job.id;
-                  const covered = coveredBySeries(job);
+                {rows.map(({ id, job, visits, contribution, hours, revenue, cost, perHour }) => {
+                  const expanded = open === id;
+                  const monthlyOrder = !daily && !!job.series;
+                  const covered = !monthlyOrder && coveredBySeries(job);
+                  const rules = (data.orderSchedules ?? []).filter(
+                    (s) => s.orderId === orderKey(job),
+                  );
+                  const lastRule = rules.at(-1);
                   return (
-                    <article key={job.id}>
+                    <article key={id}>
                       <button
                         className="jobs-grid jobs-row"
                         onClick={() => {
                           setSavedHours(null);
-                          setOpen(expanded ? "" : job.id);
+                          setOpen(expanded ? "" : id);
                         }}
                         aria-expanded={expanded}
-                        aria-controls={expanded ? "job-" + job.id : undefined}
+                        aria-controls={expanded ? "job-" + id : undefined}
                       >
                         <span className="jobs-place">
                           {expanded ? <ChevronUp /> : <ChevronDown />}
@@ -408,9 +453,18 @@ export function JobsOverview({ companyId }: { companyId: string }) {
                             <strong>{job.site}</strong>
                             <span>{job.task}</span>
                             <small>
-                              {!daily && displayDay(job.date) + " · "}
-                              {job.actual ? "Ist" : "Plan"}
-                              {job.series && " · Serie"}
+                              {monthlyOrder ? (
+                                monthName(month) +
+                                " · " +
+                                visits.length +
+                                (visits.length === 1 ? " Einsatz" : " Einsätze")
+                              ) : (
+                                <>
+                                  {!daily && displayDay(job.date) + " · "}
+                                  {job.actual ? "Ist" : "Plan"}
+                                  {job.series && " · Serie"}
+                                </>
+                              )}
                             </small>
                           </span>
                         </span>
@@ -443,7 +497,56 @@ export function JobsOverview({ companyId }: { companyId: string }) {
                           {money(perHour)}
                         </span>
                       </button>
-                      {expanded && (
+                      {expanded && monthlyOrder && (
+                        <div className="jobs-details" id={"job-" + id}>
+                          {lastRule && (
+                            <p>
+                              <strong>Auftragslaufzeit</strong> · ab {displayDay(rules[0]!.start)} ·{" "}
+                              {lastRule.end ? "bis " + displayDay(lastRule.end) : "unbefristet"}
+                            </p>
+                          )}
+                          {job.series && (
+                            <p>
+                              <strong>Wiederholung</strong> ·{" "}
+                              {[...new Set(visits.map((v) => seriesDays(v.series!.weekMask)))].join(
+                                " / ",
+                              )}
+                            </p>
+                          )}
+                          {orderActions(job)}
+                          {savedHours &&
+                            (savedHours.id === id ||
+                              visits.some((v) => v.id === savedHours.id)) && (
+                              <WorkHoursNotice warnings={savedHours.warnings} />
+                            )}
+                          <details className="jobs-order-visits">
+                            <summary>Einzeltermine anzeigen ({visits.length})</summary>
+                            {visits.map((visit) => (
+                              <button
+                                type="button"
+                                key={visit.id}
+                                onClick={() => {
+                                  setDaily(true);
+                                  setDate(visit.date);
+                                  setSite("");
+                                  setStatus("all");
+                                  setOpen(visit.id);
+                                }}
+                              >
+                                {displayDay(visit.date)} ·{" "}
+                                {hoursLabel(
+                                  (visit.actual ?? visit.plan).labor.reduce(
+                                    (n, l) => n + l.hours,
+                                    0,
+                                  ),
+                                )}{" "}
+                                · {visit.actual ? "Ist" : "Plan"}
+                              </button>
+                            ))}
+                          </details>
+                        </div>
+                      )}
+                      {expanded && !monthlyOrder && (
                         <JobDetails key={job.version} job={job}>
                           <WorkHoursNotice
                             warnings={
@@ -463,21 +566,6 @@ export function JobsOverview({ companyId }: { companyId: string }) {
                               today={today}
                               onEdit={(mode) => edit(job, mode)}
                               saving={saving}
-                              onEndSeries={
-                                job.series
-                                  ? async () => {
-                                      if (!job.series) return;
-                                      await save({
-                                        kind: "endSeries",
-                                        id: job.series.id,
-                                        version: job.series.version,
-                                        from: job.date,
-                                      });
-                                      setOpen("");
-                                      showSaved();
-                                    }
-                                  : undefined
-                              }
                               onCancel={async () => {
                                 await save({
                                   kind: "cancel",
@@ -490,6 +578,7 @@ export function JobsOverview({ companyId }: { companyId: string }) {
                               }}
                             />
                           )}
+                          {orderActions(job)}
                         </JobDetails>
                       )}
                     </article>

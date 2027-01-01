@@ -48,6 +48,11 @@ begin
   assert public.tnc_job_hours_preview(cid,draft||'{"region":"BE"}')#>>'{0,date}'='2027-01-06';
   assert public.tnc_job_hours_preview(cid,draft||jsonb_build_object('excludeSeries',series))='[]'::jsonb;
 
+  -- Replanning an order preserves cancelled days, even if another site has eight hours then.
+  insert into tnc_private.jobs(company_id,id,service_day,site,task,plan)
+    values(cid,gen_random_uuid(),'2027-01-13','Lager','Reinigung',estimate);
+  assert public.tnc_job_hours_preview(cid,draft||jsonb_build_object('excludeSeries',series,'start','2027-01-13','end','2027-01-13'))='[]'::jsonb;
+
   -- Save the real workspace operation in this transaction. A warning must never block the save.
   today := greatest(today,date '2030-01-01');
   insert into tnc_private.jobs(company_id,id,service_day,site,task,plan)

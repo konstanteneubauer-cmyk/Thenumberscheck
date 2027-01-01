@@ -64,7 +64,12 @@ export const stateNames: Record<string, string> = {
   SH: "Schleswig-Holstein",
   TH: "Thüringen",
 };
-export type JobSeries = SeriesRule & { id: string; version: number; amount?: number };
+export type JobSeries = SeriesRule & {
+  id: string;
+  orderId?: string;
+  version: number;
+  amount?: number;
+};
 export const weekdays = [
   "Montag",
   "Dienstag",
@@ -148,7 +153,17 @@ export type WorkHourWarning = {
   otherHours: number;
   total: number;
 };
+export type OrderSchedule = SeriesRule & {
+  id: string;
+  orderId: string;
+  version: number;
+  site: string;
+  task: string;
+  plan: Estimate;
+};
 export type JobData = {
+  orderSchedules?: OrderSchedule[];
+  changedOrderId?: string;
   workHourWarnings?: WorkHourWarning[];
   calendar?: PayrollCalendar;
   companyId: string;
@@ -163,6 +178,8 @@ export type JobAction =
   | { kind: "plan"; job: Job }
   | { kind: "actual"; job: Job }
   | { kind: "series"; job: Job; rule: SeriesRule }
+  | { kind: "reviseOrder"; id: string; version: number; from: string; job: Job; rule: SeriesRule }
+  | { kind: "stopOrder"; id: string; version: number; from: string }
   | { kind: "endSeries"; id: string; from: string; version: number }
   | { kind: "cancel"; id: string; version: number; series?: JobSeries; date?: string };
 export const expenseLabels = {

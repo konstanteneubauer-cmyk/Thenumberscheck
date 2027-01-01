@@ -7,6 +7,7 @@ export type WorkHoursDraft = {
   weekMask: number;
   region: string | null;
   excludeJob?: string;
+  excludeSeries?: string;
   labor: { employeeId: string; hours: number }[];
 };
 
