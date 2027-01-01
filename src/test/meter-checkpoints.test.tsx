@@ -1,4 +1,5 @@
-import { cleanup, render } from "@testing-library/react";
+import { renderOpenSavingsPanel } from "./render-open-savings-panel";
+import { cleanup } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import { priorMeterReadings } from "@/lib/meter-baseline";
 import { MonthlyExcess } from "@/components/monthly-excess";
@@ -63,7 +64,7 @@ it("uses the latest actual checkpoint shared by the cohort and advances when pee
     snapshot.strom.rows.find((r) => r.site.id === "A")?.measured,
   );
   expect(regionalMeter(regions, "Ost", power, month, points, prices).potential).toBe(390);
-  const { container } = render(
+  const { container } = renderOpenSavingsPanel(
     <SavingsMeter report={snapshot.strom} siteId="B" month={month} details={[]} />,
   );
   expect(container).toHaveTextContent("Vergleich vom 02.11.2026 bis 16.11.2026");
@@ -116,7 +117,7 @@ it.each([
     expect(overview([snapshot]).annual).toBe(cost ? 2.4 : 0);
     expect(regionalMeter(regions, "Ost", water, month, points, prices).potential).toBe(cost);
     const own = meterMonth(sites, points, month, water).get("A")!;
-    const { container } = render(
+    const { container } = renderOpenSavingsPanel(
       <>
         <MonthlyExcess
           site={sites[0]!}
@@ -162,7 +163,7 @@ it("uses the first common current reading when only A has a prior opening balanc
   expect(report(points).total).toBe(390);
   const snapshot = report(points).strom;
   expect(snapshot.period).toMatchObject({ from: "2026-11-02", earlierFrom: "2026-10-28" });
-  const { container } = render(
+  const { container } = renderOpenSavingsPanel(
     <SavingsMeter report={snapshot} siteId="B" month={month} details={[]} />,
   );
   expect(container).toHaveTextContent("Vergleich vom 02.11.2026 bis 16.11.2026");
@@ -198,7 +199,7 @@ it.each([32.011, 32.02])(
       row("B", "02", 0, water),
       row("B", "16", 32.01, water),
     ]);
-    const { container } = render(
+    const { container } = renderOpenSavingsPanel(
       <SavingsMeter report={snapshot.wasser} siteId="A" month={month} details={[]} />,
     );
     expect(container).toHaveTextContent("< 0,1 % mehr");
@@ -265,7 +266,7 @@ it("uses the full comparison when the third location covers only the first week"
     amount: 250,
     saving: null,
   });
-  const { container } = render(
+  const { container } = renderOpenSavingsPanel(
     <SavingsMeter report={result.strom} siteId="C" month={month} details={[]} />,
   );
   expect(container.querySelector(".sp-meter-comparison tbody tr:last-child")).toHaveTextContent(

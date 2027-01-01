@@ -1,3 +1,4 @@
+import { SavingsDisclosure } from "./savings-disclosure";
 import { PriceBasis } from "@/components/price-basis";
 import { CompanyLink as Link } from "./admin-company-view";
 import { CalendarDays, ChevronDown, Droplets, Package, Zap } from "lucide-react";
@@ -126,14 +127,16 @@ export function SavingsTotal({
     </table>
   );
   return (
-    <section className="sp-panel">
-      <div className="sp-bar">
-        <CalendarDays />
-        <h2>Gesamtes Sparpotential · Alle Standorte</h2>
+    <SavingsDisclosure
+      title="Gesamtes Sparpotential · Alle Standorte"
+      icon={CalendarDays}
+      context={period}
+    >
+      <div className="sp-range-tools">
         <details className="sp-period">
           <summary>
-            {period}
-            <ChevronDown />
+            Zeitraum ändern
+            <ChevronDown aria-hidden="true" />
           </summary>
           <div>
             {["Von", "Bis"].map((label, i) => (
@@ -291,6 +294,6 @@ export function SavingsTotal({
           </table>
         </div>
       </div>
-    </section>
+    </SavingsDisclosure>
   );
 }

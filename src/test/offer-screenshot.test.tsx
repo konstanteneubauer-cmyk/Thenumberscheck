@@ -1,4 +1,5 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { renderOpenSavingsPanel } from "./render-open-savings-panel";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { ElectricityOffer } from "@/components/electricity-offer";
 import { parseOfferScreenshot, type ImportedOffer } from "@/lib/offer-screenshot";
@@ -61,7 +62,7 @@ it("vermischt keine widersprüchlichen Tarife oder Preisgrundlagen", () => {
 });
 
 function form() {
-  render(
+  renderOpenSavingsPanel(
     <ElectricityOffer
       company="c"
       user="u"

@@ -1,3 +1,5 @@
+import { Warehouse } from "lucide-react";
+import { SavingsDisclosure } from "@/components/savings-disclosure";
 import { recordsAtSite } from "@/lib/cleaning-sites";
 import { saveTariffDistrict } from "@/lib/tariff-district-data";
 import { ElectricityOffer } from "@/components/electricity-offer";
@@ -201,17 +203,18 @@ export function SavingsView({ access }: { access: CompanyScope }) {
                 setMonth("");
               }}
               onMonth={(value, meter) => {
+                flushSync(() => {
+                  setMonth(value);
+                  if (meter) setId(meter);
+                });
+                const reportPanel = document.getElementById("sp-report-" + value);
+                if (reportPanel instanceof HTMLDetailsElement) reportPanel.open = true;
                 if (meter) {
-                  flushSync(() => {
-                    setMonth(value);
-                    setId(meter);
-                  });
                   const total = document.getElementById("sp-meter-total-" + value);
                   total?.focus({ preventScroll: true });
                   total?.scrollIntoView({ block: "center" });
                   return;
                 }
-                setMonth(value);
                 document.getElementById("sp-detail")?.scrollIntoView({ block: "start" });
               }}
             />
@@ -335,22 +338,27 @@ export function SavingsView({ access }: { access: CompanyScope }) {
           />
         )}
         {/* Keep drafts mounted while the next Berlin month's settings load. */}
-        <div className="sp-list" hidden={!data?.sites.length}>
-          <h2>Einkauf und Lager · Aktuelle Hinweise für alle Standorte</h2>
-          {data && data.sites.length > 0 && (
-            <StockAdvicePanel companyId={companyId} settings={data} />
-          )}
-          <SavingsMeasurePanel
-            company={companyId}
-            userId={userId}
-            key={`${companyId}:${userId}`}
-            activeUnits={activeMaterials.map((item) => item.unit)}
-            articles={(data?.metrics ?? [])
-              .filter((item) => !isMeterMetric(item))
-              .map((item) => item.label)}
-            activeArticles={activeMaterials.map((item) => item.label)}
-          />
-        </div>
+        <SavingsDisclosure
+          title="Einkauf und Lager · Aktuelle Hinweise für alle Standorte"
+          icon={Warehouse}
+          hidden={!data?.sites.length}
+        >
+          <div className="sp-list">
+            {data && data.sites.length > 0 && (
+              <StockAdvicePanel companyId={companyId} settings={data} />
+            )}
+            <SavingsMeasurePanel
+              company={companyId}
+              userId={userId}
+              key={`${companyId}:${userId}`}
+              activeUnits={activeMaterials.map((item) => item.unit)}
+              articles={(data?.metrics ?? [])
+                .filter((item) => !isMeterMetric(item))
+                .map((item) => item.label)}
+              activeArticles={activeMaterials.map((item) => item.label)}
+            />
+          </div>
+        </SavingsDisclosure>
       </div>
     </AppShell>
   );

@@ -1,3 +1,4 @@
+import { SavingsDisclosure } from "./savings-disclosure";
 import { Package } from "lucide-react";
 import { countedUnit } from "@/lib/material-unit";
 import { monthName, countedBasis } from "@/lib/site-comparison";
@@ -71,14 +72,12 @@ export function MaterialSavings({
         ? issue
         : reason || "Zählungen fehlen";
   return (
-    <section className="sp-panel">
-      <div className="sp-bar">
-        <Package />
-        <h2>
-          {metric.label} · {site.name}
-        </h2>
-        <span>{monthName(month)}</span>
-      </div>
+    <SavingsDisclosure
+      id={"sp-report-" + month}
+      title={metric.label + " · " + site.name}
+      icon={Package}
+      context={monthName(month)}
+    >
       <div className="sp-stats">
         <Stat
           title="Gebundenes Kapital"
@@ -270,6 +269,6 @@ export function MaterialSavings({
           </p>
         )}
       </div>
-    </section>
+    </SavingsDisclosure>
   );
 }

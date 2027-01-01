@@ -1,3 +1,4 @@
+import { renderOpenSavingsPanel } from "./render-open-savings-panel";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -88,7 +89,7 @@ function hint(index: number) {
 
 it("keeps unit prices precise, including the price advantage on remaining stock", () => {
   const report = reports(series("soap", [13, 11], [3, 5]))[0]!.materials[0]!;
-  render(<MaterialSavings report={report} siteId="Innenstadt" month={month} />);
+  renderOpenSavingsPanel(<MaterialSavings report={report} siteId="Innenstadt" month={month} />);
   expect(hint(0)).toContain("3 Flaschen × 0,075 € je Flasche");
   expect(hint(0)).toContain("0,23 €");
   expect(hint(2)).toContain("0,075 € − Nord 0,055 €");
@@ -101,7 +102,7 @@ it("keeps unit prices precise, including the price advantage on remaining stock"
 
 it("uses the actual elapsed time and German decimals for stock reach", () => {
   const report = reports(series("soap", [13, 11], [3, 5], "05T18:00"))[0]!.materials[0]!;
-  render(<MaterialSavings report={report} siteId="Innenstadt" month={month} />);
+  renderOpenSavingsPanel(<MaterialSavings report={report} siteId="Innenstadt" month={month} />);
   expect(hint(1)).toContain("3 Flaschen ÷ 10 Flaschen × 4,5 Tage");
 });
 
@@ -119,7 +120,7 @@ it.each([
   const report = data!.materials[0]!;
   expect(report.rows[0]).toMatchObject({ consumption: usage, purchase, saving: 0.02 });
   expect(data!.total).toBe(0.02);
-  render(<MaterialSavings report={report} siteId="Innenstadt" month={month} />);
+  renderOpenSavingsPanel(<MaterialSavings report={report} siteId="Innenstadt" month={month} />);
   const formula = hint(3);
   expect(formula).toContain("Erst die Summe wird auf Cent gerundet.");
   expect(formula).toContain(`${own} € + ${own === "0,015" ? "0,005" : "0,004"} € ≈ 0,02 €`);
@@ -137,7 +138,7 @@ it("uses the latest count for reach when pricing an earlier shared interval", ()
   const report = reports(points)[0]!.materials[0]!;
   expect(report.rows[0]).toMatchObject({ amount: 10, reachAmount: 12, days: 14 });
   expect(report.rows[0]!.reach).toBeCloseTo((8 * 14) / 12);
-  const view = render(<MaterialSavings report={report} siteId="Innenstadt" month={month} />);
+  const view = renderOpenSavingsPanel(<MaterialSavings report={report} siteId="Innenstadt" month={month} />);
   expect(view.container).toHaveTextContent("Vergleich vom 01.11.2026 bis 08.11.2026.");
   expect(hint(1)).toContain("8 Flaschen ÷ 12 Flaschen × 14 Tage");
   expect(hint(3)).toContain("(10 Flaschen − 5 Flaschen)");
@@ -145,7 +146,7 @@ it("uses the latest count for reach when pricing an earlier shared interval", ()
 
 it("keeps the conversion to litres separate from the tariff per cubic metre", () => {
   const data = reports(series("wasser", [0, 0], [0.006, 0.001]))[0]!.wasser;
-  render(<SavingsMeter report={data} siteId="Innenstadt" month={month} details={[]} />);
+  renderOpenSavingsPanel(<SavingsMeter report={data} siteId="Innenstadt" month={month} details={[]} />);
   const cost = hint(3);
   expect(cost).toContain("0,006 m³ − 0,001 m³ ≈ 0,005 m³ ≈ 5 Liter");
   expect(cost).toContain("0,005 m³ × 2 €/m³");
@@ -154,7 +155,7 @@ it("keeps the conversion to litres separate from the tariff per cubic metre", ()
 });
 
 function total(data: ReturnType<typeof reports>) {
-  render(<SavingsTotal reports={data} options={[]} onRange={() => {}} onMonth={() => {}} />);
+  renderOpenSavingsPanel(<SavingsTotal reports={data} options={[]} onRange={() => {}} onMonth={() => {}} />);
 }
 
 it("lets users toggle the total calculation without hovering", () => {
@@ -202,7 +203,7 @@ it("waits for the first calendar month to close even when an amount is already a
   const view = (day: string) => (
     <SavingsTotal reports={reportOn(day)} options={[]} onRange={() => {}} onMonth={() => {}} />
   );
-  const { rerender } = render(view("2026-11-30"));
+  const { rerender } = renderOpenSavingsPanel(view("2026-11-30"));
   const annual = () => document.querySelector(".sp-total > div:last-child .sp-value")!;
   expect(document.querySelector(".sp-total > div:nth-child(4) .sp-value")).toHaveTextContent(
     "39,00 €",
@@ -457,7 +458,7 @@ it("marks simultaneous conflicting stock counts and never prices either arbitrar
       reach: null,
       saving: null,
     });
-    const view = render(<MaterialSavings report={report} siteId="Innenstadt" month={month} />);
+    const view = renderOpenSavingsPanel(<MaterialSavings report={report} siteId="Innenstadt" month={month} />);
     expect(view.container).not.toHaveTextContent("Kein Bestand erfasst");
     expect(view.container).not.toHaveTextContent("Zuerst prüfen");
     for (const index of [0, 1, 3]) expect(hint(index)).toContain("Widersprüchliche Zählungen");
@@ -467,7 +468,7 @@ it("marks simultaneous conflicting stock counts and never prices either arbitrar
 
 it("keeps historical prices but removes purchase advice for a retired material", () => {
   const report = reports(series("soap", [30, 30], [20, 25]))[0]!.materials[0]!;
-  const view = render(
+  const view = renderOpenSavingsPanel(
     <MaterialSavings report={report} siteId="Innenstadt" month={month} active={false} />,
   );
   expect(view.container).toHaveTextContent("Dieser Artikel ist deaktiviert");
@@ -513,7 +514,7 @@ it("keeps historical stock and capital when another location already counts in l
       purchase: null,
       best: undefined,
     });
-    const view = render(<MaterialSavings report={report} siteId="Innenstadt" month={month} />);
+    const view = renderOpenSavingsPanel(<MaterialSavings report={report} siteId="Innenstadt" month={month} />);
     expect(view.container).toHaveTextContent("35,50 €");
     expect(view.container).not.toHaveTextContent("Kein Bestand erfasst");
     expect(hint(0)).toContain("10 Flaschen × 3,55 €");
@@ -566,7 +567,7 @@ it("reports a delivery as indeterminate usage in the panel and in its calculatio
     saving: null,
     purchase: null,
   });
-  const view = render(<MaterialSavings report={report} siteId="Innenstadt" month={month} />);
+  const view = renderOpenSavingsPanel(<MaterialSavings report={report} siteId="Innenstadt" month={month} />);
   expect(view.container).not.toHaveTextContent("Zählungen fehlen");
   expect(view.container).toHaveTextContent("Bestand gestiegen");
   for (const index of [1, 3])
@@ -616,7 +617,7 @@ it("does not fill a closed month's missing price with today's tariff", () => {
   );
   expect(closed!.total).toBeNull();
   expect(closed!.strom.missingPrice).toBe(true);
-  render(
+  renderOpenSavingsPanel(
     <SavingsMeter report={closed!.strom} siteId="Innenstadt" month={month} details={[]} closed />,
   );
   expect(hint(3)).toContain("Beim Monatsabschluss war kein Preis hinterlegt.");
@@ -624,7 +625,7 @@ it("does not fill a closed month's missing price with today's tariff", () => {
 
 it("never displays a positive normalized meter gap or small volume as zero", () => {
   const data = reports(series("strom", [0, 0], [1.0001, 1]))[0]!.strom;
-  const view = render(
+  const view = renderOpenSavingsPanel(
     <SavingsMeter report={data} siteId="Innenstadt" month={month} details={[]} />,
   );
   expect(view.container.querySelector(".sp-stats > div:nth-child(3) strong")).toHaveTextContent(
@@ -707,7 +708,7 @@ it("does not mistake prior readings used for validation for activity this month"
 it("explains a stationary peer rather than requesting already matching periods and floor sizes", () => {
   const report = reports(series("strom", [0, 17], [100, 17]))[0]!.strom;
   expect(report.total).toBeNull();
-  render(<SavingsMeter report={report} siteId="Innenstadt" month={month} details={[]} />);
+  renderOpenSavingsPanel(<SavingsMeter report={report} siteId="Innenstadt" month={month} details={[]} />);
   for (const index of [1, 2, 3]) {
     expect(hint(index)).toContain("Zählerstillstand am Standort Nord");
     expect(hint(index)).not.toContain("gleicher Ablesespanne");
