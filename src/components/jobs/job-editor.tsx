@@ -69,8 +69,10 @@ function team(data: JobData, job: Job | null, calendar: PayrollCalendar | undefi
     const rate =
       employee.pay?.mode === "gross"
         ? (calculateRate(employee.pay, calendar, site)?.rate ?? null)
-        : employee.rate;
-    people.set(employee.id, { ...employee, rate, flat: employee.pay?.mode === "flat" });
+        : employee.pay?.mode === "flat"
+          ? null
+          : employee.rate;
+    people.set(employee.id, { ...employee, rate });
   }
   // Existing staff, including archived people, keep the rate and name on the saved job.
   for (const entry of [...(job?.plan.labor ?? []), ...(job?.actual?.labor ?? [])]) {

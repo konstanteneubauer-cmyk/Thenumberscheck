@@ -93,14 +93,16 @@ it("shows individual and missing rates to the owner without any staff actions", 
   expect(save).not.toHaveBeenCalled();
 });
 
-it("requires a personal cost and accepts a flat fee without login", async () => {
+it("requires an hourly cost and saves it without a login", async () => {
   open();
   fireEvent.click(screen.getByRole("button", { name: "Mitarbeitende hinzufügen" }));
   fireEvent.change(screen.getByLabelText("Name"), { target: { value: " Anna Wolf " } });
   fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
   expect(save).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByLabelText("Pauschale je Einsatz"));
-  fireEvent.change(screen.getByLabelText("Personalkosten je Einsatz (€)"), {
+  expect(screen.queryByRole("radio", { name: "Pauschale je Einsatz" })).toBeNull();
+  expect(screen.queryByLabelText("Personalkosten je Einsatz (€)")).toBeNull();
+  expect(screen.getByLabelText("Kosten je Stunde")).toBeChecked();
+  fireEvent.change(screen.getByLabelText("Personalkosten pro Stunde (€)"), {
     target: { value: "60" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
@@ -110,11 +112,30 @@ it("requires a personal cost and accepts a flat fee without login", async () => 
       name: "Anna Wolf",
       readerId: null,
       rate: 60,
-      pay: { mode: "flat", amount: 60 },
+      pay: null,
     }),
   });
   await waitFor(() => expect(screen.queryByLabelText("Name")).toBeNull());
 });
+it("requires a new hourly amount when editing a legacy fixed fee", async () => {
+  const legacy = { ...employee, rate: 60, pay: { mode: "flat", amount: 60 } };
+  useJobs.mockReturnValue({ data: { ...data, employees: [legacy] }, save });
+  open();
+  expect(screen.queryByText("60,00 € / h")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: employee.name + " bearbeiten" }));
+  const hourly = screen.getByLabelText("Personalkosten pro Stunde (€)");
+  expect(hourly).toHaveValue("");
+  fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+  expect(save).not.toHaveBeenCalled();
+  fireEvent.change(hourly, { target: { value: "25,50" } });
+  fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+  expect(save).toHaveBeenCalledWith({
+    kind: "employee",
+    employee: { ...employee, rate: 25.5, pay: null },
+  });
+  await waitFor(() => expect(screen.queryByLabelText("Name")).toBeNull());
+});
+
 it("imports an active reader, rejects invalid rates and preserves an explicit override", async () => {
   open();
   fireEvent.click(screen.getByRole("button", { name: "Mitarbeitende hinzufügen" }));

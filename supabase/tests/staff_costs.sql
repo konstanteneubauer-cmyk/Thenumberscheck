@@ -1,4 +1,4 @@
--- No company records are needed to verify the three personal cost methods.
+-- Check hourly calculations and compatibility with historical fixed-fee records.
 do $$
 declare
   st jsonb := tnc_private.payroll_days(2027,'ST');
@@ -10,5 +10,24 @@ begin
   assert tnc_private.staff_cost('{"mode":"flat","amount":60}',null,cal,null)=60;
   assert tnc_private.staff_cost(gross,null,cal,null)=25;
   assert tnc_private.staff_cost_preview(gross || '{"vacation":365}',null,cal) is null;
+end;
+$$;
+
+-- Exercise the installed staff constraint on synthetic pay inputs only.
+do $$
+declare
+  rule text := pg_get_constraintdef((
+    select oid from pg_constraint where conrelid='tnc_private.job_staff'::regclass
+      and conname='job_staff_hourly_cost_only'
+  ));
+begin
+  create temporary table staff_cost_test (pay jsonb) on commit drop;
+  execute 'alter table pg_temp.staff_cost_test add constraint hourly_cost_test ' || rule;
+  insert into pg_temp.staff_cost_test values (null), ('{"mode":"gross","monthly":3000}');
+  begin
+    insert into pg_temp.staff_cost_test values ('{"mode":"flat","amount":60}');
+    raise exception 'A new fixed fee must not be accepted';
+  exception when check_violation then null;
+  end;
 end;
 $$;
