@@ -206,7 +206,25 @@ it("plans a two-hour weekly series from its first matching day and supports an i
   render(
     <QueryClientProvider client={new QueryClient()}>
       <JobEditor
-        data={{ ...data, employees: [employee] }}
+        data={{
+          ...data,
+          employees: [employee],
+          calendar: {
+            year: 2027,
+            paid: [],
+            national: [],
+            holidays: { ST: ["2027-01-06", "2027-03-29"] },
+            sites: [
+              {
+                id: "praxis",
+                name: "Arztpraxis Innenstadt",
+                city: "Thale",
+                region: "ST",
+                days: [],
+              },
+            ],
+          },
+        }}
         job={null}
         mode="plan"
         save={save}
@@ -223,7 +241,10 @@ it("plans a two-hour weekly series from its first matching day and supports an i
   fireEvent.click(screen.getByRole("button", { name: "Mittwoch" }));
   fireEvent.click(screen.getByRole("button", { name: "Bis Datum" }));
   input("Enddatum (einschließlich)", "2027-01-03");
-  input("Umsatz netto je Einsatz (€)", "80");
+  expect(screen.getByRole("checkbox", { name: "Feiertage auslassen" })).toBeChecked();
+  expect(screen.getByText("Sachsen-Anhalt")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Monatlich" })).toHaveAttribute("aria-pressed", "true");
+  input("Monatlicher Umsatz netto (€)", "1000");
   fireEvent.keyDown(screen.getByRole("combobox", { name: "Person 1" }), { key: "Enter" });
   fireEvent.click(await screen.findByRole("option", { name: /Agnes/ }));
   input("Stunden 1", "2");
@@ -239,12 +260,75 @@ it("plans a two-hour weekly series from its first matching day and supports an i
   expect(save).toHaveBeenCalledWith(
     expect.objectContaining({
       kind: "series",
-      rule: { start: "2027-01-02", end: "2027-03-31", weekMask: 5 },
+      rule: {
+        start: "2027-01-02",
+        end: "2027-03-31",
+        weekMask: 5,
+        region: "ST",
+        skipHolidays: true,
+        revenueMode: "monthly",
+      },
       job: expect.objectContaining({
         date: "2027-01-04",
         plan: expect.objectContaining({
           labor: [expect.objectContaining({ hours: 2, rate: 21.67 })],
         }),
+      }),
+    }),
+  );
+});
+
+it("previews the next working visit, supports holidays by choice and a once-only contract", async () => {
+  const close = vi.fn();
+  const save = vi.fn(async (action: JobAction) => {
+    if (action.kind !== "series") throw Error("expected series");
+    return {
+      ...data,
+      jobs: [{ ...action.job, series: { ...action.rule, id: action.job.id, version: 1 } }],
+    };
+  });
+  const calendar = {
+    year: 2027,
+    paid: [],
+    national: [],
+    sites: [],
+    holidays: { ST: ["2027-01-06"], BE: [] },
+  };
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <JobEditor
+        data={{ ...data, calendar, employees: [{ ...data.employees[0]!, archived: false }] }}
+        mode="plan"
+        job={null}
+        date="2027-01-06"
+        today="2027-01-01"
+        onClose={close}
+        save={save}
+      />
+    </QueryClientProvider>,
+  );
+  input("Einsatzort", "Neuer Einsatzort");
+  input("Tätigkeit", "Reinigung");
+  fireEvent.click(screen.getByRole("button", { name: "Jeden Tag" }));
+  const select = screen.getByRole("combobox", { name: "Bundesland des Einsatzorts" });
+  fireEvent.keyDown(select, { key: "Enter" });
+  fireEvent.click(await screen.findByRole("option", { name: "Sachsen-Anhalt" }));
+  expect(screen.getByText(/Erster Einsatz am 07.01.2027/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Feiertage auslassen" }));
+  expect(screen.getByText(/Erster Einsatz am 06.01.2027/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Einmalig für den Auftrag" }));
+  input("Einmaliger Umsatz netto (€)", "1000");
+  fireEvent.keyDown(screen.getByRole("combobox", { name: "Person 1" }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("option", { name: /Anne/ }));
+  input("Stunden 1", "2");
+  fireEvent.click(screen.getByRole("button", { name: "Serie speichern" }));
+  await waitFor(() => expect(close).toHaveBeenCalled());
+  expect(save).toHaveBeenCalledWith(
+    expect.objectContaining({
+      rule: expect.objectContaining({ skipHolidays: false, region: null, revenueMode: "once" }),
+      job: expect.objectContaining({
+        date: "2027-01-06",
+        plan: expect.objectContaining({ revenue: 1000 }),
       }),
     }),
   );

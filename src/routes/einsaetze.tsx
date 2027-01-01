@@ -26,7 +26,7 @@ import { checkAccountAccess } from "@/lib/account-auth";
 import { useBerlinDay } from "@/hooks/use-history-month";
 import { firstHistoryMonth } from "@/lib/history-window";
 import { useJobs } from "@/hooks/use-jobs";
-import { displayDay, hoursLabel, money, summarize, type Job } from "@/lib/jobs";
+import { coveredBySeries, displayDay, hoursLabel, money, summarize, type Job } from "@/lib/jobs";
 import { showSaved } from "@/lib/save-notice";
 import "@/components/jobs/overview.css";
 
@@ -373,6 +373,7 @@ export function JobsOverview({ companyId }: { companyId: string }) {
                 </div>
                 {rows.map(({ job, contribution, hours, revenue, cost, perHour }) => {
                   const expanded = open === job.id;
+                  const covered = coveredBySeries(job);
                   return (
                     <article key={job.id}>
                       <button
@@ -401,19 +402,24 @@ export function JobsOverview({ companyId }: { companyId: string }) {
                         <span>
                           <small>Umsatz</small>
                           {currency.format(revenue)}
+                          {covered && <small>Im Serienumsatz enthalten</small>}
                         </span>
                         <span>
                           <small>Kosten</small>
                           {currency.format(cost)}
                         </span>
-                        <span className={contribution < 0 ? "jobs-loss" : "jobs-gain"}>
+                        <span
+                          className={
+                            covered ? undefined : contribution < 0 ? "jobs-loss" : "jobs-gain"
+                          }
+                        >
                           <small>Deckungsbeitrag</small>
                           <b>
-                            {contribution < 0 && <TriangleAlert size={16} />}
+                            {!covered && contribution < 0 && <TriangleAlert size={16} />}
                             {currency.format(contribution)}
                           </b>
                         </span>
-                        <span className={contribution < 0 ? "jobs-loss" : ""}>
+                        <span className={!covered && contribution < 0 ? "jobs-loss" : ""}>
                           <small>Pro Stunde</small>
                           {money(perHour)}
                         </span>
