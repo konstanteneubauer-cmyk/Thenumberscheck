@@ -191,11 +191,10 @@ type ActionProps = {
   today: string;
   onEdit: (mode: "plan" | "actual") => void;
   onCancel: () => Promise<void>;
-  onEndSeries?: (() => Promise<void>) | undefined;
   saving: boolean;
 };
-export function JobActions({ job, today, onEdit, onCancel, onEndSeries, saving }: ActionProps) {
-  const [confirm, setConfirm] = useState<"one" | "series" | null>(null);
+export function JobActions({ job, today, onEdit, onCancel, saving }: ActionProps) {
+  const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState("");
   const closed = job.date.slice(0, 7) < today.slice(0, 7);
   return (
@@ -212,14 +211,8 @@ export function JobActions({ job, today, onEdit, onCancel, onEndSeries, saving }
           </span>
         ) : confirm ? (
           <>
-            <span>
-              {confirm === "series"
-                ? "Alle offenen Einsätze dieser Serie ab " +
-                  displayDay(job.date) +
-                  " streichen? Bereits erfasste Ist-Werte bleiben erhalten."
-                : "Plan für „" + job.site + "“ am " + displayDay(job.date) + " verwerfen?"}
-            </span>
-            <Button variant="outline" disabled={saving} onClick={() => setConfirm(null)}>
+            <span>{"Plan für „" + job.site + "“ am " + displayDay(job.date) + " verwerfen?"}</span>
+            <Button variant="outline" disabled={saving} onClick={() => setConfirm(false)}>
               Zurück
             </Button>
             <Button
@@ -228,9 +221,8 @@ export function JobActions({ job, today, onEdit, onCancel, onEndSeries, saving }
               onClick={async () => {
                 setError("");
                 try {
-                  if (confirm === "series" && onEndSeries) await onEndSeries();
-                  else await onCancel();
-                  setConfirm(null);
+                  await onCancel();
+                  setConfirm(false);
                 } catch (reason) {
                   setError(
                     reason instanceof Error
@@ -240,14 +232,14 @@ export function JobActions({ job, today, onEdit, onCancel, onEndSeries, saving }
                 }
               }}
             >
-              {confirm === "series" ? "Serie beenden" : "Plan verwerfen"}
+              Plan verwerfen
             </Button>
           </>
         ) : (
           <>
-            {!job.actual && (
+            {!job.actual && job.date >= today && (
               <>
-                <Button variant="ghost" disabled={saving} onClick={() => setConfirm("one")}>
+                <Button variant="ghost" disabled={saving} onClick={() => setConfirm(true)}>
                   <Trash2 />
                   {job.series ? "Nur diesen Termin verwerfen" : "Plan verwerfen"}
                 </Button>
@@ -256,11 +248,6 @@ export function JobActions({ job, today, onEdit, onCancel, onEndSeries, saving }
                   Plan bearbeiten
                 </Button>
               </>
-            )}
-            {onEndSeries && job.series && (!job.series.end || job.date <= job.series.end) && (
-              <Button variant="outline" disabled={saving} onClick={() => setConfirm("series")}>
-                Serie ab diesem Termin beenden
-              </Button>
             )}
             {job.date > today ? (
               <span>Ist-Werte ab {displayDay(job.date)}</span>

@@ -54,7 +54,7 @@ function setup(mode: "actual" | "plan" = "actual", current = job) {
           mode={mode}
           save={save}
           date="2026-12-10"
-          today="2026-12-18"
+          today={mode === "plan" ? "2026-12-10" : "2026-12-18"}
           onClose={close}
         />
       </QueryClientProvider>
@@ -424,4 +424,50 @@ it("uses actual hours when available, excludes the edited visit, and keeps peopl
   expect(check(2.02)).toEqual([
     { employeeId: "1", name: "Anna", date: job.date, hours: 2.02, otherHours: 7.99, total: 10.01 },
   ]);
+});
+
+it("opens the order template with the full price and switches its future appointments to daily", async () => {
+  const close = vi.fn();
+  const save = vi.fn(async () => ({ ...data, changedOrderId: "original" }));
+  const order = {
+    id: "period",
+    orderId: "original",
+    version: 3,
+    start: "2027-01-02",
+    end: null,
+    skipHolidays: false,
+    weekMask: 7,
+    revenueMode: "monthly" as const,
+    site: "Arztpraxis",
+    task: "Reinigung",
+    plan: job.plan,
+  };
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <JobEditor
+        data={{ ...data, employees: [{ ...data.employees[0]!, archived: false }] }}
+        order={order}
+        mode="plan"
+        job={null}
+        date="2027-02-15"
+        today="2027-01-15"
+        onClose={close}
+        save={save}
+      />
+    </QueryClientProvider>,
+  );
+  expect(screen.getByLabelText("Änderung gültig ab")).toHaveValue("2027-02-15");
+  expect(screen.getByLabelText("Monatlicher Umsatz netto (€)")).toHaveValue("500");
+  fireEvent.click(screen.getByText("Jeden Tag"));
+  fireEvent.click(screen.getByText("Auftragsänderung speichern"));
+  await waitFor(() => expect(close).toHaveBeenCalledWith(undefined, undefined, "original"));
+  expect(save).toHaveBeenCalledWith(
+    expect.objectContaining({
+      kind: "reviseOrder",
+      id: "period",
+      version: 3,
+      from: "2027-02-15",
+      rule: expect.objectContaining({ weekMask: 127, start: "2027-02-15", end: null }),
+    }),
+  );
 });
