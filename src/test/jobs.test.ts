@@ -224,3 +224,21 @@ describe("monthly appointment dates", () => {
     }
   });
 });
+
+it("plans each selected day once, skipping holidays, short months and dates outside the contract", () => {
+  const rule = {
+    start: "2027-01-02",
+    end: "2027-03-15",
+    weekMask: 127,
+    monthDays: [1, 10, 15, 30],
+  };
+  expect(firstSeriesDay(rule)).toBe("2027-01-10");
+  expect(seriesMonthVisits(rule, "2027-01", [])).toBe(3);
+  expect(seriesMonthVisits(rule, "2027-02", [])).toBe(3);
+  expect(seriesMonthVisits(rule, "2027-03", [])).toBe(3);
+  expect(seriesMonthVisits({ ...rule, end: null }, "2027-03", [])).toBe(4);
+  expect(
+    seriesMonthVisits({ ...rule, monthDays: [1, 10, 10, 15, 30] }, "2027-02", ["2027-02-10"]),
+  ).toBe(2);
+  expect(seriesDays(rule)).toBe("Monatlich am 1., 10., 15. und 30.");
+});

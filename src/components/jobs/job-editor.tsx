@@ -30,6 +30,7 @@ import { loadCompanySetup } from "@/lib/company-setup";
 import {
   calculateRate,
   selectedCalendarSites,
+  selectedMonthDays,
   expenseLabels,
   displayDay,
   firstSeriesDay,
@@ -326,7 +327,7 @@ function SeriesCalculation({
               <>
                 {" "}
                 × {hoursLabel(singleHours)}
-                {rule.monthDay == null && (
+                {!selectedMonthDays(rule) && (
                   <> · regulär {hoursLabel(singleHours * regularDays)} pro Woche</>
                 )}
               </>
@@ -356,13 +357,24 @@ function Entry({
   const initial = (actual && job?.actual) || order?.plan || job?.plan;
   const [jobId] = useState(() => job?.id ?? crypto.randomUUID());
   const [day, setDay] = useState(job?.date ?? (date < today ? today : date));
+  const savedDays = selectedMonthDays(order ?? undefined);
   const [repeat, setRepeat] = useState<"once" | "week" | "month">(
-    order?.monthDay != null ? "month" : order ? "week" : "once",
+    savedDays ? "month" : order ? "week" : "once",
   );
-  const [monthDayText, setMonthDayText] = useState(String(order?.monthDay || 1));
-  const [lastDay, setLastDay] = useState(order?.monthDay === 0);
-  const fixedDay = /^\d{1,2}$/.test(monthDayText) ? Number(monthDayText) : NaN;
-  const monthDay = lastDay ? 0 : fixedDay >= 1 && fixedDay <= 31 ? fixedDay : NaN;
+  const [dayFields, setDayFields] = useState(() =>
+    (savedDays ?? [1]).map((day) => ({ key: crypto.randomUUID(), value: String(day || 1) })),
+  );
+  const focusNewDay = useRef<string | null>(null);
+  const [lastDay, setLastDay] = useState(savedDays?.[0] === 0);
+  const monthDays = lastDay
+    ? [0]
+    : dayFields
+        .map(({ value }) => {
+          const n = Number(value);
+          return /^\d{1,2}$/.test(value) && n >= 1 && n <= 31 ? n : NaN;
+        })
+        .sort((a, b) => a - b);
+  const duplicateDays = new Set(monthDays).size !== monthDays.length;
   const [weekMask, setWeekMask] = useState(order?.weekMask ?? 0);
   const [limited, setLimited] = useState(!!order?.end);
   const [end, setEnd] = useState(order?.end ?? "");
@@ -393,7 +405,7 @@ function Entry({
     start: day,
     end: limited ? end : null,
     weekMask: repeat === "month" ? 127 : weekMask,
-    ...(repeat === "month" && { monthDay }),
+    ...(repeat === "month" && { monthDays }),
     region: skipHolidays ? region || null : null,
     skipHolidays,
     revenueMode,
@@ -482,21 +494,23 @@ function Entry({
   const estimate = readEstimate(revenue, shifts, people, costs);
   const seriesWarning = !recurring
     ? ""
-    : repeat === "month" && !Number.isInteger(monthDay)
+    : repeat === "month" && monthDays.some((d) => !Number.isInteger(d))
       ? "Bitte einen Monatstag von 1 bis 31 eingeben."
-      : !rule.weekMask
-        ? "Bitte wählen Sie mindestens einen Wochentag."
-        : limited && (!end || end < day || end > "9999-12-31")
-          ? "Bitte geben Sie ein Enddatum ab dem Startdatum ein."
-          : needsHolidays && !region
-            ? "Bitte wählen Sie das Bundesland des Einsatzorts."
-            : needsHolidays && !excluded
-              ? holidayCalendar.failed
-                ? "Der Feiertagskalender konnte nicht geladen werden. Bitte erneut laden."
-                : "Der Feiertagskalender wird geladen."
-              : !firstDay
-                ? "Im gewählten Zeitraum liegt kein Einsatz an den ausgewählten Tagen."
-                : "";
+      : repeat === "month" && duplicateDays
+        ? "Bitte jeden Monatstag nur einmal eingeben."
+        : !rule.weekMask
+          ? "Bitte wählen Sie mindestens einen Wochentag."
+          : limited && (!end || end < day || end > "9999-12-31")
+            ? "Bitte geben Sie ein Enddatum ab dem Startdatum ein."
+            : needsHolidays && !region
+              ? "Bitte wählen Sie das Bundesland des Einsatzorts."
+              : needsHolidays && !excluded
+                ? holidayCalendar.failed
+                  ? "Der Feiertagskalender konnte nicht geladen werden. Bitte erneut laden."
+                  : "Der Feiertagskalender wird geladen."
+                : !firstDay
+                  ? "Im gewählten Zeitraum liegt kein Einsatz an den ausgewählten Tagen."
+                  : "";
   const warning =
     !site.trim() || !task.trim()
       ? "Bitte geben Sie Einsatzort und Tätigkeit ein."
@@ -517,7 +531,7 @@ function Entry({
     start: planningDay,
     end: recurring ? rule.end : day,
     weekMask: recurring ? rule.weekMask : 127,
-    ...(repeat === "month" && { monthDay }),
+    ...(repeat === "month" && { monthDays }),
     region: recurring ? rule.region : null,
     ...(job && { excludeJob: job.id }),
     ...(order && { excludeSeries: order.id }),
@@ -797,7 +811,7 @@ function Entry({
                           aria-pressed={!lastDay}
                           onClick={() => setLastDay(false)}
                         >
-                          Fester Monatstag
+                          Feste Monatstage
                         </button>
                         <button
                           type="button"
@@ -808,21 +822,72 @@ function Entry({
                         </button>
                       </div>
                       {!lastDay && (
-                        <label>
-                          Tag im Monat (1–31)
-                          <input
-                            type="number"
-                            min={1}
-                            max={31}
-                            step={1}
-                            inputMode="numeric"
-                            value={monthDayText}
-                            onChange={(e) => setMonthDayText(e.target.value)}
-                          />
-                        </label>
-                      )}
-                      {!lastDay && fixedDay > 28 && fixedDay <= 31 && (
-                        <p className="je-note">In Monaten ohne {fixedDay}. entfällt der Termin.</p>
+                        <fieldset className="je-month-days">
+                          <legend>Tage im Monat (1–31)</legend>
+                          <div className="je-month-inputs">
+                            {dayFields.map(({ key, value }, index) => (
+                              <div className="je-month-input" key={key}>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={31}
+                                  step={1}
+                                  inputMode="numeric"
+                                  aria-label={
+                                    index === 0
+                                      ? "Tag im Monat (1–31)"
+                                      : index + 1 + ". Tag im Monat (1–31)"
+                                  }
+                                  ref={(node) => {
+                                    if (node && focusNewDay.current === key) {
+                                      node.focus();
+                                      focusNewDay.current = null;
+                                    }
+                                  }}
+                                  value={value}
+                                  onChange={(event) => {
+                                    const value = event.target.value;
+                                    setDayFields((rows) =>
+                                      rows.map((row) => (row.key === key ? { key, value } : row)),
+                                    );
+                                  }}
+                                />
+                                {dayFields.length > 1 && (
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    type="button"
+                                    aria-label={index + 1 + ". Monatstag entfernen"}
+                                    onClick={() =>
+                                      setDayFields((rows) => rows.filter((row) => row.key !== key))
+                                    }
+                                  >
+                                    <Trash2 />
+                                  </Button>
+                                )}
+                              </div>
+                            ))}
+                            {dayFields.length < 31 && (
+                              <Button
+                                variant="gold"
+                                type="button"
+                                onClick={() => {
+                                  const key = crypto.randomUUID();
+                                  focusNewDay.current = key;
+                                  setDayFields((rows) => [...rows, { key, value: "" }]);
+                                }}
+                              >
+                                <Plus />
+                                Tag hinzufügen
+                              </Button>
+                            )}
+                          </div>
+                          {monthDays.some((d) => d > 28) && (
+                            <p className="je-note">
+                              Fehlt ein gewählter Tag in einem Monat, entfällt dieser Termin.
+                            </p>
+                          )}
+                        </fieldset>
                       )}
                     </div>
                   ) : (

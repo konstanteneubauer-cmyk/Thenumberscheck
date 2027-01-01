@@ -39,7 +39,9 @@ export type Expense = {
 };
 export type Estimate = { revenue: number; labor: Labor[]; expenses: Expense[] };
 export type SeriesRule = {
-  /** Calendar day 1–31, or 0 for the last day. An absent value uses the weekday mask. */
+  /** Fixed calendar days, or [0] for the last calendar day. */
+  monthDays?: number[] | null;
+  /** Original single-day schedules. */
   monthDay?: number | null;
   start: string;
   end: string | null;
@@ -82,6 +84,11 @@ export const weekdays = [
   "Sonntag",
 ];
 
+type MonthlyRule = Pick<SeriesRule, "monthDays" | "monthDay">;
+export function selectedMonthDays(rule?: MonthlyRule) {
+  return rule?.monthDays ?? (rule?.monthDay != null ? [rule.monthDay] : null);
+}
+
 // A single calendar rule drives both the first appointment and the monthly preview.
 function* seriesDates(
   rule: SeriesRule,
@@ -89,13 +96,14 @@ function* seriesDates(
   through: string | null,
   holidays: readonly string[],
 ): Generator<string> {
-  const { start, end, weekMask, monthDay } = rule;
+  const { start, end, weekMask } = rule;
+  const days = selectedMonthDays(rule);
   if (
     !/^\d{4}-\d{2}-\d{2}$/.test(start) ||
     !Number.isInteger(weekMask) ||
     weekMask < 1 ||
     weekMask > 127 ||
-    (monthDay != null && (!Number.isInteger(monthDay) || monthDay < 0 || monthDay > 31))
+    (days && (!days.length || days.some((d) => !Number.isInteger(d) || d < 0 || d > 31)))
   )
     return;
   const day = new Date(start + "T12:00:00Z");
@@ -109,11 +117,9 @@ function* seriesDates(
     const dayOfMonth = day.getUTCDate();
     day.setUTCDate(dayOfMonth + 1);
     const matches =
-      monthDay == null
+      days == null
         ? !!(weekMask & (1 << weekday))
-        : monthDay === 0
-          ? day.getUTCDate() === 1
-          : dayOfMonth === monthDay;
+        : days.includes(dayOfMonth) || (days.includes(0) && day.getUTCDate() === 1);
     if (matches && !excluded.has(date)) yield date;
   }
 }
@@ -127,12 +133,16 @@ export function seriesMonthVisits(rule: SeriesRule, month: string, holidays: rea
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return 0;
   return Array.from(seriesDates(rule, month + "-01", month + "-31", holidays)).length;
 }
-export function seriesDays({
-  weekMask: mask,
-  monthDay,
-}: Pick<SeriesRule, "weekMask" | "monthDay">) {
-  if (monthDay === 0) return "Monatlich am letzten Kalendertag";
-  if (monthDay != null) return "Monatlich am " + monthDay + ".";
+export function seriesDays(rule: Pick<SeriesRule, "weekMask" | "monthDays" | "monthDay">) {
+  const mask = rule.weekMask;
+  const days = selectedMonthDays(rule);
+  if (days?.[0] === 0) return "Monatlich am letzten Kalendertag";
+  if (days) {
+    const labels = days.filter(Number.isInteger).map((d) => d + ".");
+    return labels.length
+      ? "Monatlich am " + new Intl.ListFormat("de-DE").format(labels)
+      : "Monatlich";
+  }
   return mask === 127 ? "Jeden Tag" : weekdays.filter((_, i) => mask & (1 << i)).join(", ");
 }
 export type Job = {

@@ -418,7 +418,24 @@
   margin: 0.35rem 0 0;
 }
 
-.je-month-day > label {
+.je-month-days {
+  min-width: 0;
   margin-top: 0.65rem;
-  max-width: 13rem;
+}
+.je-month-days legend {
+  margin-bottom: 0.3rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.je-month-inputs,
+.je-month-input {
+  display: flex;
+  align-items: center;
+}
+.je-month-inputs {
+  flex-wrap: wrap;
+  gap: 0.45rem 0.75rem;
+}
+.je-month-input input {
+  width: 4.5rem;
 }
