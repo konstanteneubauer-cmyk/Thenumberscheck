@@ -417,3 +417,8 @@
 .je-hours-warning p {
   margin: 0.35rem 0 0;
 }
+
+.je-month-day > label {
+  margin-top: 0.65rem;
+  max-width: 13rem;
+}

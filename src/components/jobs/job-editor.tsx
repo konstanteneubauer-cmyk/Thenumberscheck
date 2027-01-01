@@ -34,6 +34,7 @@ import {
   displayDay,
   firstSeriesDay,
   seriesMonthVisits,
+  seriesDays,
   hoursLabel,
   type SeriesRule,
   stateNames,
@@ -324,8 +325,10 @@ function SeriesCalculation({
             {singleHours !== null && (
               <>
                 {" "}
-                × {hoursLabel(singleHours)} · regulär {hoursLabel(singleHours * regularDays)} pro
-                Woche
+                × {hoursLabel(singleHours)}
+                {rule.monthDay == null && (
+                  <> · regulär {hoursLabel(singleHours * regularDays)} pro Woche</>
+                )}
               </>
             )}
           </>
@@ -353,11 +356,17 @@ function Entry({
   const initial = (actual && job?.actual) || order?.plan || job?.plan;
   const [jobId] = useState(() => job?.id ?? crypto.randomUUID());
   const [day, setDay] = useState(job?.date ?? (date < today ? today : date));
-  const [repeat, setRepeat] = useState<"once" | "week">(order ? "week" : "once");
+  const [repeat, setRepeat] = useState<"once" | "week" | "month">(
+    order?.monthDay != null ? "month" : order ? "week" : "once",
+  );
+  const [monthDayText, setMonthDayText] = useState(String(order?.monthDay || 1));
+  const [lastDay, setLastDay] = useState(order?.monthDay === 0);
+  const fixedDay = /^\d{1,2}$/.test(monthDayText) ? Number(monthDayText) : NaN;
+  const monthDay = lastDay ? 0 : fixedDay >= 1 && fixedDay <= 31 ? fixedDay : NaN;
   const [weekMask, setWeekMask] = useState(order?.weekMask ?? 0);
   const [limited, setLimited] = useState(!!order?.end);
   const [end, setEnd] = useState(order?.end ?? "");
-  const recurring = !job && !actual && repeat === "week";
+  const recurring = !job && !actual && repeat !== "once";
   const [site, setSite] = useState(order?.site ?? job?.site ?? "");
   const [skipHolidays, setSkipHolidays] = useState(order ? !!order.skipHolidays : true);
   const [manualRegion, setManualRegion] = useState({
@@ -383,7 +392,8 @@ function Entry({
   const rule = {
     start: day,
     end: limited ? end : null,
-    weekMask,
+    weekMask: repeat === "month" ? 127 : weekMask,
+    ...(repeat === "month" && { monthDay }),
     region: skipHolidays ? region || null : null,
     skipHolidays,
     revenueMode,
@@ -472,19 +482,21 @@ function Entry({
   const estimate = readEstimate(revenue, shifts, people, costs);
   const seriesWarning = !recurring
     ? ""
-    : !rule.weekMask
-      ? "Bitte wählen Sie mindestens einen Wochentag."
-      : limited && (!end || end < day || end > "9999-12-31")
-        ? "Bitte geben Sie ein Enddatum ab dem Startdatum ein."
-        : needsHolidays && !region
-          ? "Bitte wählen Sie das Bundesland des Einsatzorts."
-          : needsHolidays && !excluded
-            ? holidayCalendar.failed
-              ? "Der Feiertagskalender konnte nicht geladen werden. Bitte erneut laden."
-              : "Der Feiertagskalender wird geladen."
-            : !firstDay
-              ? "Im gewählten Zeitraum liegt kein Einsatz an den ausgewählten Tagen."
-              : "";
+    : repeat === "month" && !Number.isInteger(monthDay)
+      ? "Bitte einen Monatstag von 1 bis 31 eingeben."
+      : !rule.weekMask
+        ? "Bitte wählen Sie mindestens einen Wochentag."
+        : limited && (!end || end < day || end > "9999-12-31")
+          ? "Bitte geben Sie ein Enddatum ab dem Startdatum ein."
+          : needsHolidays && !region
+            ? "Bitte wählen Sie das Bundesland des Einsatzorts."
+            : needsHolidays && !excluded
+              ? holidayCalendar.failed
+                ? "Der Feiertagskalender konnte nicht geladen werden. Bitte erneut laden."
+                : "Der Feiertagskalender wird geladen."
+              : !firstDay
+                ? "Im gewählten Zeitraum liegt kein Einsatz an den ausgewählten Tagen."
+                : "";
   const warning =
     !site.trim() || !task.trim()
       ? "Bitte geben Sie Einsatzort und Tätigkeit ein."
@@ -505,6 +517,7 @@ function Entry({
     start: planningDay,
     end: recurring ? rule.end : day,
     weekMask: recurring ? rule.weekMask : 127,
+    ...(repeat === "month" && { monthDay }),
     region: recurring ? rule.region : null,
     ...(job && { excludeJob: job.id }),
     ...(order && { excludeSeries: order.id }),
@@ -757,6 +770,7 @@ function Entry({
                   [
                     ["once", "Einmalig"],
                     ["week", "Wöchentlich"],
+                    ["month", "Monatlich"],
                   ] as const
                 )
                   .filter(([key]) => !order || key !== "once")
@@ -774,20 +788,59 @@ function Entry({
               {!recurring && revenueField}
               {recurring && (
                 <>
-                  <div className="je-repeat-options" role="group" aria-label="Wochentage">
-                    <strong>Wochentage</strong>
-                    {weekdays.map((label, i) => (
-                      <button
-                        key={label}
-                        type="button"
-                        aria-label={label}
-                        aria-pressed={!!(weekMask & (1 << i))}
-                        onClick={() => setWeekMask((mask) => mask ^ (1 << i))}
-                      >
-                        {label.slice(0, 2)}
-                      </button>
-                    ))}
-                  </div>
+                  {repeat === "month" ? (
+                    <div className="je-month-day">
+                      <div className="je-repeat-options" role="group" aria-label="Termin im Monat">
+                        <strong>Termin im Monat</strong>
+                        <button
+                          type="button"
+                          aria-pressed={!lastDay}
+                          onClick={() => setLastDay(false)}
+                        >
+                          Fester Monatstag
+                        </button>
+                        <button
+                          type="button"
+                          aria-pressed={lastDay}
+                          onClick={() => setLastDay(true)}
+                        >
+                          Letzter Kalendertag
+                        </button>
+                      </div>
+                      {!lastDay && (
+                        <label>
+                          Tag im Monat (1–31)
+                          <input
+                            type="number"
+                            min={1}
+                            max={31}
+                            step={1}
+                            inputMode="numeric"
+                            value={monthDayText}
+                            onChange={(e) => setMonthDayText(e.target.value)}
+                          />
+                        </label>
+                      )}
+                      {!lastDay && fixedDay > 28 && fixedDay <= 31 && (
+                        <p className="je-note">In Monaten ohne {fixedDay}. entfällt der Termin.</p>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="je-repeat-options" role="group" aria-label="Wochentage">
+                      <strong>Wochentage</strong>
+                      {weekdays.map((label, i) => (
+                        <button
+                          key={label}
+                          type="button"
+                          aria-label={label}
+                          aria-pressed={!!(weekMask & (1 << i))}
+                          onClick={() => setWeekMask((mask) => mask ^ (1 << i))}
+                        >
+                          {label.slice(0, 2)}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   <div className="je-repeat-options" role="group" aria-label="Laufzeit">
                     <strong>Laufzeit</strong>
                     <button type="button" aria-pressed={!limited} onClick={() => setLimited(false)}>
@@ -1142,10 +1195,7 @@ function Entry({
                 Auftragsänderung
               </h3>
               <p>
-                Gültig ab {displayDay(day)} ·{" "}
-                {rule.weekMask === 127
-                  ? "jeden Tag"
-                  : weekdays.filter((_, i) => rule.weekMask & (1 << i)).join(", ")}
+                Gültig ab {displayDay(day)} · {seriesDays(rule)}
               </p>
               {typeof estimate !== "string" && (
                 <dl>

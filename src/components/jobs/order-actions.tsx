@@ -56,7 +56,7 @@ export function OrderActions({ schedules, today, month, busy, onEdit, onStop }: 
         source &&
         (mode === "change" ? (
           <p>
-            {source.site} · {seriesDays(source.weekMask)}
+            {source.site} · {seriesDays(source)}
           </p>
         ) : (
           <p>Ab dem {displayDay(from)} entfallen alle offenen Termine dieses Auftrags.</p>

@@ -249,7 +249,11 @@ it("plans a two-hour weekly series from its first matching day and supports an i
   input("Enddatum (einschließlich)", "2027-01-03");
   expect(screen.getByRole("checkbox", { name: "Feiertage auslassen" })).toBeChecked();
   expect(screen.getByText("Sachsen-Anhalt")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Monatlich" })).toHaveAttribute("aria-pressed", "true");
+  expect(
+    within(screen.getByRole("group", { name: "Einnahmen" })).getByRole("button", {
+      name: "Monatlich",
+    }),
+  ).toHaveAttribute("aria-pressed", "true");
   expect(screen.getByRole("group", { name: "Einnahmen" }).nextElementSibling).toContainElement(
     screen.getByLabelText("Monatlicher Umsatz netto (€)"),
   );
@@ -278,7 +282,11 @@ it("plans a two-hour weekly series from its first matching day and supports an i
   fireEvent.click(screen.getByRole("button", { name: "Einmalig für den Auftrag" }));
   expect(summary.getByText("Umsatz netto").parentElement).toHaveTextContent("0,00 €");
   expect(summary.getByText("Deckungsbeitrag").parentElement).toHaveTextContent("-520,08 €");
-  fireEvent.click(screen.getByRole("button", { name: "Monatlich" }));
+  fireEvent.click(
+    within(screen.getByRole("group", { name: "Einnahmen" })).getByRole("button", {
+      name: "Monatlich",
+    }),
+  );
   fireEvent.click(summary.getByRole("button", { name: "Nächster Kalkulationsmonat" }));
   expect(summary.getByText(/14 Einsätze × 2 h/)).toBeVisible();
   expect(summary.getByRole("button", { name: "Nächster Kalkulationsmonat" })).toBeDisabled();
@@ -491,6 +499,71 @@ it.each([
         version: 3,
         from: "2027-02-15",
         rule: expect.objectContaining({ weekMask: savedMask, start: "2027-02-15", end: null }),
+      }),
+    );
+  },
+);
+
+it.each([
+  { day: 20, first: "2027-02-20" },
+  { day: 0, first: "2027-02-28" },
+])(
+  "saves monthly recurrence from an existing order ($day), independently of monthly billing",
+  async ({ day, first }) => {
+    const close = vi.fn();
+    const save = vi.fn(async () => ({ ...data, changedOrderId: "original" }));
+    const order = {
+      id: "period",
+      orderId: "original",
+      version: 1,
+      start: "2027-01-02",
+      end: null,
+      skipHolidays: false,
+      weekMask: 127,
+      monthDay: 15,
+      revenueMode: "monthly" as const,
+      site: "Arztpraxis",
+      task: "Reinigung",
+      plan: job.plan,
+    };
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <JobEditor
+          data={{ ...data, employees: [{ ...data.employees[0]!, archived: false }] }}
+          order={order}
+          mode="plan"
+          job={null}
+          date="2027-02-05"
+          today="2027-01-15"
+          onClose={close}
+          save={save}
+        />
+      </QueryClientProvider>,
+    );
+    const repeat = within(screen.getByRole("group", { name: "Wiederholung" }));
+    expect(repeat.getByRole("button", { name: "Monatlich" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    const field = "Tag im Monat (1–31)";
+    expect(screen.getByLabelText(field)).toHaveValue(15);
+    fireEvent.click(repeat.getByRole("button", { name: "Wöchentlich" }));
+    expect(screen.queryByLabelText(field)).toBeNull();
+    fireEvent.click(repeat.getByRole("button", { name: "Monatlich" }));
+    for (const invalid of ["", "0", "32", "2.5"]) {
+      input(field, invalid);
+      fireEvent.click(screen.getByText("Auftragsänderung speichern"));
+      expect(save).not.toHaveBeenCalled();
+    }
+    input(field, "20");
+    if (day === 0) fireEvent.click(screen.getByRole("button", { name: "Letzter Kalendertag" }));
+    fireEvent.click(screen.getByText("Auftragsänderung speichern"));
+    await waitFor(() => expect(close).toHaveBeenCalled());
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "reviseOrder",
+        rule: expect.objectContaining({ monthDay: day, weekMask: 127, revenueMode: "monthly" }),
+        job: expect.objectContaining({ date: first }),
       }),
     );
   },

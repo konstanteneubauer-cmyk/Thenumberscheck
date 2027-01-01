@@ -508,9 +508,7 @@ export function JobsOverview({ companyId }: { companyId: string }) {
                           {job.series && (
                             <p>
                               <strong>Wiederholung</strong> ·{" "}
-                              {[...new Set(visits.map((v) => seriesDays(v.series!.weekMask)))].join(
-                                " / ",
-                              )}
+                              {[...new Set(visits.map((v) => seriesDays(v.series!)))].join(" / ")}
                             </p>
                           )}
                           {orderActions(job)}
