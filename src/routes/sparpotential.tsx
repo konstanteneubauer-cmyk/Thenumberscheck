@@ -2,6 +2,7 @@ import { recordsAtSite } from "@/lib/cleaning-sites";
 import { saveTariffDistrict } from "@/lib/tariff-district-data";
 import { ElectricityOffer } from "@/components/electricity-offer";
 import { PeriodDropdowns } from "@/components/period-dropdowns";
+import { StaffCapacityPanel } from "@/components/staff-capacity-panel";
 import { MaterialSavings } from "@/components/material-savings";
 import { SavingsMeasurePanel } from "@/components/savings-measure-panel";
 import { StockAdvicePanel } from "@/components/stock-advice-panel";
@@ -322,6 +323,15 @@ export function SavingsView({ access }: { access: CompanyScope }) {
                     }
                   }
             }
+          />
+        )}
+        {(!admin || (admin.canReadJobs && admin.companyId === companyId)) && (
+          <StaffCapacityPanel
+            key={userId + ":" + companyId}
+            company={companyId}
+            user={userId}
+            current={current}
+            readOnly={!!admin}
           />
         )}
         {/* Keep drafts mounted while the next Berlin month's settings load. */}
