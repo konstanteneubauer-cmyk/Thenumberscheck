@@ -353,13 +353,11 @@ function Entry({
   const initial = (actual && job?.actual) || order?.plan || job?.plan;
   const [jobId] = useState(() => job?.id ?? crypto.randomUUID());
   const [day, setDay] = useState(job?.date ?? (date < today ? today : date));
-  const [repeat, setRepeat] = useState<"once" | "week" | "daily">(
-    order ? (order.weekMask === 127 ? "daily" : "week") : "once",
-  );
+  const [repeat, setRepeat] = useState<"once" | "week">(order ? "week" : "once");
   const [weekMask, setWeekMask] = useState(order?.weekMask ?? 0);
   const [limited, setLimited] = useState(!!order?.end);
   const [end, setEnd] = useState(order?.end ?? "");
-  const recurring = !job && !actual && repeat !== "once";
+  const recurring = !job && !actual && repeat === "week";
   const [site, setSite] = useState(order?.site ?? job?.site ?? "");
   const [skipHolidays, setSkipHolidays] = useState(order ? !!order.skipHolidays : true);
   const [manualRegion, setManualRegion] = useState({
@@ -385,7 +383,7 @@ function Entry({
   const rule = {
     start: day,
     end: limited ? end : null,
-    weekMask: repeat === "daily" ? 127 : weekMask,
+    weekMask,
     region: skipHolidays ? region || null : null,
     skipHolidays,
     revenueMode,
@@ -759,7 +757,6 @@ function Entry({
                   [
                     ["once", "Einmalig"],
                     ["week", "Wöchentlich"],
-                    ["daily", "Jeden Tag"],
                   ] as const
                 )
                   .filter(([key]) => !order || key !== "once")
@@ -777,22 +774,20 @@ function Entry({
               {!recurring && revenueField}
               {recurring && (
                 <>
-                  {repeat === "week" && (
-                    <div className="je-repeat-options" role="group" aria-label="Wochentage">
-                      <strong>Wochentage</strong>
-                      {weekdays.map((label, i) => (
-                        <button
-                          key={label}
-                          type="button"
-                          aria-label={label}
-                          aria-pressed={!!(weekMask & (1 << i))}
-                          onClick={() => setWeekMask((mask) => mask ^ (1 << i))}
-                        >
-                          {label.slice(0, 2)}
-                        </button>
-                      ))}
-                    </div>
-                  )}
+                  <div className="je-repeat-options" role="group" aria-label="Wochentage">
+                    <strong>Wochentage</strong>
+                    {weekdays.map((label, i) => (
+                      <button
+                        key={label}
+                        type="button"
+                        aria-label={label}
+                        aria-pressed={!!(weekMask & (1 << i))}
+                        onClick={() => setWeekMask((mask) => mask ^ (1 << i))}
+                      >
+                        {label.slice(0, 2)}
+                      </button>
+                    ))}
+                  </div>
                   <div className="je-repeat-options" role="group" aria-label="Laufzeit">
                     <strong>Laufzeit</strong>
                     <button type="button" aria-pressed={!limited} onClick={() => setLimited(false)}>
