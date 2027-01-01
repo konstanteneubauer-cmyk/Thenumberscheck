@@ -84,7 +84,7 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-function open(initialStep: 2 | 3, initial = load()) {
+function open(initialStep: 1 | 2 | 3, initial = load()) {
   function Editor() {
     const [state, set] = useState<CompanySetupState>(initial);
     return (
@@ -107,6 +107,31 @@ function open(initialStep: 2 | 3, initial = load()) {
 const change = (field: HTMLElement, value: string) =>
   fireEvent.change(field, { target: { value } });
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+
+it("saves the cleaning industry from the dropdown and reopens it after setup", async () => {
+  const industry = "Reinigung / Gebäudereinigung";
+  open(1);
+  change(screen.getByRole("combobox", { name: /Branche/ }), industry);
+  click("Speichern und weiter");
+  expect(await screen.findByLabelText(/Reinigungsobjekte/)).toBeVisible();
+  expect(setup.industry).toBe(industry);
+  expect(screen.queryByLabelText(/Bezeichnung Ihrer Vergleichsgröße/)).toBeNull();
+
+  sites.push({ ...branch, capacity_counts: {} });
+  request.mockImplementationOnce(async (url, init) => {
+    expect(new URL(String(url)).pathname).toContain("/rpc/tnc_save_metrics");
+    const payload = JSON.parse(String(init?.body));
+    expect(payload.p_config.industry).toBe(industry);
+    expect(payload.p_complete).toBe(true);
+    setup = { ...setup, metric_config: payload.p_config, setup_completed: true, current_step: 3 };
+    return Response.json("3");
+  });
+  await saveCompanyStep3Complete(load(), defaultMetrics(industry));
+  expect(setup.setup_completed).toBe(true);
+  cleanup();
+  open(1);
+  expect(screen.getByRole("combobox", { name: /Branche/ })).toHaveValue(industry);
+});
 
 it("redirects an incomplete request for step 3 to the missing branches and rejects both write paths", async () => {
   setup.current_step = 3;

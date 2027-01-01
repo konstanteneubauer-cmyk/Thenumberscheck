@@ -66,6 +66,7 @@ const singular: Record<string, string> = {
   residents: "Bewohner",
   rooms: "Zimmer",
   places: "Behandlungsplatz",
+  cleaningObjects: "Reinigungsobjekt",
 };
 
 const plurals = new Map([
@@ -73,6 +74,7 @@ const plurals = new Map([
   ["Mitglied", "Mitglieder"],
   ["Kind", "Kinder"],
   ["Behandlungsplatz", "Behandlungsplätze"],
+  ["Reinigungsobjekt", "Reinigungsobjekte"],
   ["Kindergartenplatz", "Kindergartenplätze"],
   ["Vergleichsgröße", "Vergleichsgrößen"],
 ]);
