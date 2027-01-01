@@ -1,0 +1,130 @@
+.sc-trigger {
+  width: 100%;
+  text-align: left;
+  font: inherit;
+}
+.sc-trigger > span {
+  margin: 0;
+}
+.sc-trigger small {
+  margin-left: auto;
+  font: 500 0.84rem var(--font-sans);
+}
+.sc-trigger[aria-expanded="false"] {
+  border-radius: 17px;
+}
+.sc-trigger[aria-expanded="true"] .sc-chevron {
+  transform: rotate(180deg);
+}
+.sc-trigger:focus-visible {
+  outline: 2px solid var(--gold-dark);
+  outline-offset: 3px;
+}
+.sc-tools,
+.sc-tools label,
+.sc-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+.sc-tools {
+  justify-content: space-between;
+  margin-block: 0.15rem 1rem;
+}
+.sc-tools input {
+  width: auto;
+}
+.sc-panel .sc-advice {
+  padding: 0.85rem 1rem;
+  border-left: 3px solid var(--gold);
+  border-radius: 8px;
+  background: var(--gold-light);
+}
+.sc-advice p {
+  margin-top: 0.25rem;
+}
+.sc-grid {
+  margin-top: 0.85rem;
+}
+.sc-person {
+  display: grid;
+  gap: 0.7rem;
+  grid-template-columns: minmax(8rem, 1.3fr) repeat(4, minmax(7rem, 1fr)) auto;
+  align-items: center;
+  padding: 0.9rem 0;
+  border-top: 1px solid var(--border);
+}
+.sc-person :is(.sc-name, .sc-capacity, .sc-metric, .sc-fields label) {
+  display: grid;
+  gap: 0.2rem;
+}
+.sc-person :is(.sc-metric > span, .sc-capacity > span:first-child, .sc-name > span, small) {
+  font-size: 0.8rem;
+}
+.sc-person .sc-name h3 {
+  font-size: 1.04rem;
+}
+.sc-capacity strong {
+  font: 700 1.35rem var(--font-heading);
+}
+.sc-status {
+  font-weight: 650;
+}
+.sc-gap {
+  color: #9b332c;
+}
+.sc-full {
+  color: #286442;
+}
+.sc-basis {
+  border-top: 1px solid var(--border);
+  margin-top: 0.5rem;
+  padding-top: 0.7rem;
+}
+.sc-basis summary {
+  font-weight: 600;
+}
+.sc-editor {
+  grid-column: 1/-1;
+  background: var(--background);
+  border: 1px solid var(--border);
+  padding: 1rem;
+  border-radius: 12px;
+}
+.sc-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
+  gap: 0.8rem;
+  margin: 0.8rem 0;
+}
+.sc-editor [role="alert"] {
+  color: #9b332c;
+}
+.sc-person > button {
+  justify-self: start;
+}
+@container (max-width:980px) {
+  .sc-person {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container (max-width:600px) {
+  .sc-person {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sc-trigger {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 0.35rem 0.55rem;
+  }
+  .sc-trigger small {
+    grid-column: 2;
+    grid-row: 2;
+    margin: 0;
+  }
+  .sc-chevron {
+    grid-column: 3;
+    grid-row: 1;
+  }
+}

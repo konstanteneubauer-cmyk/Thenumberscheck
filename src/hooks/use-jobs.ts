@@ -58,7 +58,7 @@ export async function fetchJobs(
 }
 
 // Settings and team requests omit the job list. Personal data is never persisted in browser storage.
-export function useJobs(companyId: string, month: string | null = null) {
+export function useJobs(companyId: string, month: string | null = null, refreshInterval?: number) {
   const view = useAdminCompanyView();
   const readOnly = !!view;
   const allowed = !view || (view.canReadJobs === true && view.companyId === companyId);
@@ -71,7 +71,7 @@ export function useJobs(companyId: string, month: string | null = null) {
       : ["tnc-jobs", companyId, month],
     enabled: allowed,
     queryFn: () => fetchJobs(companyId, month, null),
-    refetchInterval: readOnly ? 15_000 : false,
+    refetchInterval: refreshInterval ?? (readOnly ? 15_000 : false),
     gcTime: 0,
     staleTime: 0,
     retry: false,
