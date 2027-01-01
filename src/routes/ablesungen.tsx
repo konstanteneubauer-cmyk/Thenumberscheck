@@ -131,7 +131,7 @@ export function CompanyReadings({ access }: { access: CompanyScope }) {
             <>
               {selected.cleaningSite?.kind === "customer" && (
                 <p className="setup-hint">
-                  Einsatzort bei der Kundschaft · Keine Zählerablesung erforderlich.
+                  Einsatzort bei der Kundschaft · Keine Ablesung erforderlich.
                 </p>
               )}
               <div className="header-actions flex-wrap mb-4" role="group" aria-label="Ansicht">

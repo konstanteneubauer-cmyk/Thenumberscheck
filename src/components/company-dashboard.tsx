@@ -34,8 +34,8 @@ export function CompanyDashboard({ state: companySetup, onEdit, priorities, read
   );
 
   if (focusOnActions) {
-    const warehouses = persistedBranches.filter(branch => branch.cleaningSite?.kind === "warehouse").length;
-    const customers = persistedBranches.length - warehouses;
+    const ownPremises = persistedBranches.filter(branch => branch.cleaningSite?.kind === "warehouse").length;
+    const customers = persistedBranches.length - ownPremises;
     const sitesWithoutArea = persistedBranches.filter(branch => {
       if (companySetup.industry === cleaningIndustry && !branch.cleaningSite?.strom && !branch.cleaningSite?.wasser) return false;
       const area = Number(branch.area.replace(",", "."));
@@ -48,10 +48,10 @@ export function CompanyDashboard({ state: companySetup, onEdit, priorities, read
         {priorities}
         {companySetup.industry === cleaningIndustry && persistedBranches.length > 0 && (
           <section className="report-panel">
-            <h2>Einsatzorte und Lager</h2>
+            <h2>Einsatzorte, Lager und Büros</h2>
             <p>
-              {customers} {customers === 1 ? "Einsatzort" : "Einsatzorte"} · {warehouses}{" "}
-              {warehouses === 1 ? "eigenes Lager" : "eigene Lager"}
+              {customers} {customers === 1 ? "Einsatzort" : "Einsatzorte"} · {ownPremises}{" "}
+              {ownPremises === 1 ? "eigener Standort (Lager/Büro)" : "eigene Standorte (Lager/Büro)"}
             </p>
             {(!adminView || adminView.canReadJobs) && (
               <Button asChild variant="gold">

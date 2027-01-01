@@ -38,6 +38,23 @@ it("requires only opted-in warehouse meters in the weekly checklist", () => {
   ]);
   expect(weekly.rows[0]?.status).toBe("Keine Vorgaben");
 });
+it("keeps all reading tasks at the office when the practice uses the same company plan", () => {
+  const office = {
+    id: "buero",
+    name: "Büro Thale",
+    cleaningSite: cleaningSite({ kind: "warehouse", strom: true, wasser: false }),
+  };
+  const practice = { id: "praxis", name: "Arztpraxis", cleaningSite: cleaningSite() };
+  const plan = {
+    weekday: 1,
+    strom: true,
+    wasser: true,
+    materials: [{ id: "seife", label: "Handseife", unit: "Flasche" }],
+  };
+  const { rows } = weeklyReadings([practice, office], plan, { points: [], stocks: new Map() }, "2027-01-05");
+  expect(rows.map(row => [row.id, row.missing])).toEqual([["buero", ["Strom", "Handseife"]]]);
+});
+
 it("uses separate comparison groups for electricity and water", () => {
   for (const id of ["strom", "wasser"] as const) {
     const metric: ComparisonMetric = {

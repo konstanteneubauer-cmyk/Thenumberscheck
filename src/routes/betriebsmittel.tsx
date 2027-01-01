@@ -115,7 +115,7 @@ export function InventoryView({ access }: { access: CompanyScope }) {
       ) : !site ? (
         <p>
           {settings.data.cleaning
-            ? "Ohne eigenes Lager ist keine Bestandsablesung erforderlich."
+            ? "Bestände können Sie in einem eigenen Lager oder Büro erfassen."
             : "Es sind noch keine Standorte angelegt."}
         </p>
       ) : (
