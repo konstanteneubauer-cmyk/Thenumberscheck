@@ -1,3 +1,4 @@
+import { jobSearch } from "@/components/admin-company-view";
 import { useReadingRefresh } from "@/hooks/use-reading-refresh";
 import { clearSaveNotice, showSaved } from "@/lib/save-notice";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
@@ -151,7 +152,7 @@ function CompanySection({
       return <TeamPage />;
     case "/einsaetze":
       return view.canReadJobs ? (
-        <JobsView access={view} />
+        <JobsView access={view} target={jobSearch({ ...search })} />
       ) : (
         <AppShell>
           <p role="alert">Keine Berechtigung für Einsätze und Personalkosten.</p>

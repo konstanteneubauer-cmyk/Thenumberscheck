@@ -29,17 +29,26 @@ export function comparisonSearch(q: Record<string, unknown>): ComparisonSearch {
   } as const;
 }
 
-export function adminSearch(q: Record<string, unknown>): ComparisonSearch & { ansicht?: string } {
+export type JobSearch = { monat?: string; auftrag?: string };
+
+export function jobSearch(q: Record<string, unknown>): JobSearch {
+  const result: JobSearch = {};
+  if (typeof q["monat"] === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(q["monat"])) result.monat = q["monat"];
+  if (typeof q["auftrag"] === "string" && /^[a-zA-Z0-9-]{1,80}$/.test(q["auftrag"])) result.auftrag = q["auftrag"];
+  return result;
+}
+
+export function adminSearch(q: Record<string, unknown>): ComparisonSearch & { ansicht?: string; auftrag?: string } {
   const page = q["ansicht"];
   return {
     ...(typeof page === "string" ? { ansicht: page } : {}),
-    ...(page === "uebersichten" ? comparisonSearch(q) : {}),
+    ...(page === "uebersichten" ? comparisonSearch(q) : page === "einsaetze" ? jobSearch(q) : {}),
   };
 }
 
 // A closed set of views is rendered by the workspace. Do not follow arbitrary
 // links from the search string or persist an impersonation flag in storage.
-export function adminDestination(companyId: string, path: string, target?: ComparisonSearch) {
+export function adminDestination(companyId: string, path: string, target?: ComparisonSearch & { auftrag?: string }) {
   return {
     to: "/administrator/unternehmen/$companyId" as const,
     params: { companyId },
@@ -56,7 +65,7 @@ type CompanyLinkProps = Pick<ComponentPropsWithoutRef<"a">, "className" | "child
     | "/einstellungen"
     | "/team"
     | "/einsaetze";
-  search?: ComparisonSearch;
+  search?: ComparisonSearch & { auftrag?: string };
 };
 
 // Deep links from priorities, savings and settings must stay inside the
@@ -68,5 +77,6 @@ export const CompanyLink = forwardRef<HTMLAnchorElement, CompanyLinkProps>(funct
   const view = useAdminCompanyView();
   if (view) return <Link {...adminDestination(view.companyId, to, search)} {...props} ref={ref} />;
   if (to === "/uebersichten") return <Link to={to} search={search ?? {}} {...props} ref={ref} />;
+  if (to === "/einsaetze") return <Link to={to} search={jobSearch({ ...search })} {...props} ref={ref} />;
   return <Link to={to} {...props} ref={ref} />;
 });

@@ -1,5 +1,6 @@
+import { useStaffCapacity } from "@/hooks/use-staff-capacity";
 import { useId, useRef, useState, type FormEvent } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { CalendarDays, ChevronDown, Pencil, UsersRound } from "lucide-react";
 import { CompanyLink } from "./admin-company-view";
 import { Button } from "./ui/button";
@@ -11,7 +12,13 @@ import { capacitySummary, staffUtilization, type UtilizationRow } from "@/lib/st
 import { staffCapacityData, type CapacityChange } from "@/lib/staff-capacity-data";
 import "./staff-capacity.css";
 
-type Props = { company: string; user: string; current: string; readOnly: boolean };
+type Props = {
+  company: string;
+  user: string;
+  current: string;
+  readOnly: boolean;
+  reportMonth?: string;
+};
 const pct = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 2 });
 const differenceLabel = (d: number) =>
   d < 0
@@ -109,26 +116,21 @@ function PlanValues({
   );
 }
 
-export function StaffCapacityPanel({ company, user, current, readOnly }: Props) {
+export function StaffCapacityPanel({ company, user, current, readOnly, reportMonth }: Props) {
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState("");
-  const month = selected >= current ? selected : current;
+  const month = reportMonth ?? (selected >= current ? selected : current);
+  const historic = month < current;
   const [editing, setEditing] = useState<{ month: string; row: UtilizationRow } | null>(null);
   const [notice, setNotice] = useState("");
   const activeEdit = editing?.month === month ? editing.row : null;
   const id = useId();
   const jobs = useJobs(company, month, 30_000);
   const client = useQueryClient();
-  const queryKey = ["staff-capacity", user, company, month] as const;
-  const query = useQuery({
-    queryKey,
-    queryFn: () => staffCapacityData(company, month),
-    gcTime: 0,
-    retry: false,
-    refetchInterval: 30_000,
-  });
+  const { query, queryKey } = useStaffCapacity(company, user, month);
   const error = jobs.error ?? (query.error instanceof Error ? query.error.message : null);
-  const rows = !error && jobs.data && query.data ? staffUtilization(jobs.data, query.data) : null;
+  const rows =
+    !error && jobs.data && query.data ? staffUtilization(jobs.data, query.data, !historic) : null;
   const summary = capacitySummary(rows ?? []);
   const free = summary.free[0],
     over = summary.overloaded[0];
@@ -147,7 +149,7 @@ export function StaffCapacityPanel({ company, user, current, readOnly }: Props) 
     setNotice("Planwerte gespeichert.");
   };
   return (
-    <section className="sp-panel sc-panel">
+    <section className={"sp-panel sc-panel" + (reportMonth ? " cs-team" : "")}>
       <h2>
         <button
           className="sc-trigger sp-bar"
@@ -172,25 +174,31 @@ export function StaffCapacityPanel({ company, user, current, readOnly }: Props) 
       </h2>
       <div id={id} hidden={!open} className="sp-body sc-body">
         <div className="sc-tools">
-          <label>
-            <CalendarDays size={18} /> Planmonat{" "}
-            <Input
-              type="month"
-              aria-label="Planmonat"
-              value={month}
-              min={current}
-              max="9999-12"
-              disabled={!!activeEdit}
-              onChange={(e) => {
-                const m = e.target.value;
-                if (/^\d{4}-(0[1-9]|1[0-2])$/.test(m) && m >= current) {
-                  setSelected(m);
-                  setNotice("");
-                }
-              }}
-            />
-          </label>
-          <CompanyLink className="sp-hint-link" to="/einsaetze">
+          {!reportMonth && (
+            <label>
+              <CalendarDays size={18} /> Planmonat{" "}
+              <Input
+                type="month"
+                aria-label="Planmonat"
+                value={month}
+                min={current}
+                max="9999-12"
+                disabled={!!activeEdit}
+                onChange={(e) => {
+                  const m = e.target.value;
+                  if (/^\d{4}-(0[1-9]|1[0-2])$/.test(m) && m >= current) {
+                    setSelected(m);
+                    setNotice("");
+                  }
+                }}
+              />
+            </label>
+          )}
+          <CompanyLink
+            className="sp-hint-link"
+            to="/einsaetze"
+            {...(reportMonth && { search: { monat: month } })}
+          >
             Einsatzplanung öffnen
           </CompanyLink>
         </div>
@@ -209,6 +217,8 @@ export function StaffCapacityPanel({ company, user, current, readOnly }: Props) 
           </div>
         ) : !rows ? (
           <p role="status">Einsatzplanung wird geladen …</p>
+        ) : !rows.length && historic ? (
+          <p>Für diesen Monat sind keine Personalstunden oder Planwerte hinterlegt.</p>
         ) : !rows.length ? (
           <p>
             Für die Einsatzplanung sind noch keine Mitarbeitenden hinterlegt.{" "}
@@ -218,7 +228,26 @@ export function StaffCapacityPanel({ company, user, current, readOnly }: Props) 
           </p>
         ) : (
           <>
-            {(free || over) && (
+            {reportMonth &&
+              (() => {
+                const booked = rows.reduce((sum, r) => sum + r.booked, 0);
+                const hours = rows.reduce((sum, r) => sum + (r.hours ?? 0), 0);
+                const complete = rows.every((r) => r.hours !== null);
+                return (
+                  <p className="cs-team-total">
+                    <b>{hoursLabel(booked)} verplant</b>
+                    {complete && hours > 0 && (
+                      <>
+                        {" "}
+                        von {hoursLabel(hours)} ·{" "}
+                        <b>{pct.format((booked * 100) / hours)} % Teamauslastung</b>
+                      </>
+                    )}
+                    {historic && <> · Historische Planstunden aus den Einsätzen</>}
+                  </p>
+                );
+              })()}
+            {!historic && (free || over) && (
               <div className="sc-advice">
                 <strong>
                   {free && over
@@ -279,7 +308,13 @@ export function StaffCapacityPanel({ company, user, current, readOnly }: Props) 
                     <span
                       className={
                         "sc-status " +
-                        (r.difference === 0 ? "sc-full" : r.difference === null ? "" : "sc-gap")
+                        (r.difference === 0
+                          ? "sc-full"
+                          : r.difference === null
+                            ? ""
+                            : reportMonth && r.difference < 0
+                              ? "cs-free"
+                              : "sc-gap")
                       }
                     >
                       {r.difference === null
@@ -300,7 +335,7 @@ export function StaffCapacityPanel({ company, user, current, readOnly }: Props) 
                   <div className="sc-metric">
                     <span>Kosten je Einsatzstunde</span>
                     <b>
-                      {r.person.rate !== null && r.person.pay?.mode !== "flat"
+                      {!historic && r.person.rate !== null && r.person.pay?.mode !== "flat"
                         ? money(r.person.rate)
                         : "–"}
                     </b>
@@ -310,7 +345,7 @@ export function StaffCapacityPanel({ company, user, current, readOnly }: Props) 
                     <b>{r.idleCost === null ? "–" : money(r.idleCost)}</b>
                     {r.fixedCost !== null && <small>von {money(r.fixedCost)} im Monat</small>}
                   </div>
-                  {!readOnly && !r.person.archived && (
+                  {!readOnly && !historic && !r.person.archived && (
                     <Button
                       variant="branch"
                       size="sm"
@@ -342,11 +377,18 @@ export function StaffCapacityPanel({ company, user, current, readOnly }: Props) 
                 einer Serie zählt einzeln. Andere Aufgaben wie Verwaltung können freie
                 Einsatzstunden bereits binden.
               </p>
-              <p>
-                TNC berechnet die verfügbaren Stunden aus Vertragsstunden und Arbeitstagen im
-                Planmonat, berücksichtigt Feiertage im Durchschnitt der Standortkalender und
-                verteilt den Jahresurlaub anteilig. Eigene Planwerte haben Vorrang.
-              </p>
+              {historic ? (
+                <p>
+                  Für abgeschlossene Monate werden nur die für diesen Monat hinterlegten Stunden-
+                  und Kostenplanwerte ausgewiesen.
+                </p>
+              ) : (
+                <p>
+                  TNC berechnet die verfügbaren Stunden aus Vertragsstunden und Arbeitstagen im
+                  Planmonat, berücksichtigt Feiertage im Durchschnitt der Standortkalender und
+                  verteilt den Jahresurlaub anteilig. Eigene Planwerte haben Vorrang.
+                </p>
+              )}
               <p>
                 Unverplante Fixkosten sind der Anteil der festen Monatskosten, der auf freie
                 Einsatzstunden entfällt. Bei 50 % Auslastung sind das 50 % der Fixkosten. Der Betrag
