@@ -48,7 +48,7 @@ type Props = {
   onClose: (saved?: Job) => void;
 };
 
-type Person = { id: string; name: string; role: string; rate: number | null };
+type Person = { flat?: boolean; id: string; name: string; role: string; rate: number | null };
 type Shift = { key: string; employeeId: string; hours: string };
 type Cost = {
   key: string;
@@ -62,19 +62,19 @@ const amount = (n: number) => String(n).replace(".", ",");
 const emptyShift = (): Shift => ({ key: crypto.randomUUID(), employeeId: "", hours: "" });
 
 function team(data: JobData, job: Job | null, calendar: PayrollCalendar | undefined, site: string) {
-  const standard =
-    data.config?.weekMask !== undefined
-      ? (calculateRate(data.config, calendar, site)?.rate ?? null)
-      : data.rate;
   const people = new Map<string, Person>();
   for (const employee of data.employees) {
-    if (!employee.archived)
-      people.set(employee.id, { ...employee, rate: employee.rate ?? standard });
+    if (employee.archived) continue;
+    const rate =
+      employee.pay?.mode === "gross"
+        ? (calculateRate(employee.pay, calendar, site)?.rate ?? null)
+        : employee.rate;
+    people.set(employee.id, { ...employee, rate, flat: employee.pay?.mode === "flat" });
   }
   // Existing staff, including archived people, keep the rate and name on the saved job.
   for (const entry of [...(job?.plan.labor ?? []), ...(job?.actual?.labor ?? [])]) {
     const { employeeId: id, name, rate } = entry;
-    people.set(id, { id, name, rate, role: people.get(id)?.role ?? "" });
+    people.set(id, { id, name, rate, flat: !!entry.flat, role: people.get(id)?.role ?? "" });
   }
   return people;
 }
@@ -92,13 +92,20 @@ function readEstimate(
   for (const shift of shifts) {
     const person = people.get(shift.employeeId);
     if (!person) return "Bitte wählen Sie für jede Zeile eine Person aus.";
-    if (!person.rate) return "Bitte hinterlegen Sie für " + person.name + " einen Stundensatz.";
+    if (!person.rate)
+      return "Bitte hinterlegen Sie für " + person.name + " die persönlichen Kosten.";
     if (labor.some((row) => row.employeeId === person.id))
       return "Bitte fassen Sie die Stunden je Person in einer Zeile zusammen.";
     const hours = parseNumber(shift.hours);
     if (hours === null || hours <= 0 || hours > 24)
       return "Bitte geben Sie für " + person.name + " zwischen 0,01 und 24 Stunden ein.";
-    labor.push({ employeeId: person.id, name: person.name, hours, rate: person.rate });
+    labor.push({
+      employeeId: person.id,
+      name: person.name,
+      hours,
+      rate: person.rate,
+      ...(person.flat && { flat: true }),
+    });
   }
   const expenses: Expense[] = [];
   for (const [index, item] of costs.entries()) {
@@ -231,11 +238,11 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
   );
   const [reviewedData, setReviewedData] = useState(data);
   const targetYear = /^\d{4}-\d{2}-\d{2}$/.test(day) ? Number(day.slice(0, 4)) : null;
+  const hasGross = data.employees.some(
+    (person) => !person.archived && person.pay?.mode === "gross",
+  );
   const needsCalendar =
-    !!data.calendar &&
-    data.config?.weekMask !== undefined &&
-    targetYear !== null &&
-    targetYear !== data.calendar.year;
+    !!data.calendar && hasGross && targetYear !== null && targetYear !== data.calendar.year;
   const otherCalendar = useQuery({
     queryKey: ["tnc-job-calendar", data.companyId, targetYear],
     enabled: needsCalendar,
@@ -285,7 +292,8 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
   const teamChanged = shifts.some(
     ({ employeeId }) =>
       employeeId &&
-      (people.get(employeeId)?.rate !== live.get(employeeId)?.rate ||
+      (people.get(employeeId)?.flat !== live.get(employeeId)?.flat ||
+        people.get(employeeId)?.rate !== live.get(employeeId)?.rate ||
         people.get(employeeId)?.name !== live.get(employeeId)?.name),
   );
   const missingRate = shifts.some(({ employeeId }) => employeeId && !people.get(employeeId)?.rate);
@@ -458,7 +466,7 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
               ))}
             </datalist>
           </div>
-          {data.config?.weekMask !== undefined && (
+          {hasGross && (
             <p className="je-note">
               {needsCalendar && !calendar
                 ? otherCalendar.isError
@@ -537,9 +545,17 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
                       />
                     </label>
                     <span className="je-rate">
-                      {person ? (person.rate ? money(person.rate) + "/h" : "Satz fehlt") : "–"}
+                      {person
+                        ? person.rate
+                          ? money(person.rate) + (person.flat ? " je Einsatz" : "/h")
+                          : "Satz fehlt"
+                        : "–"}
                     </span>
-                    <LineTotal qty={hours} price={person?.rate ?? null} />
+                    {person?.flat && person.rate ? (
+                      <strong className="je-line-total">{money(person.rate)}</strong>
+                    ) : (
+                      <LineTotal qty={hours} price={person?.rate ?? null} />
+                    )}
                     <Button
                       variant="ghost"
                       type="button"
@@ -556,7 +572,7 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
             )}
             {missingRate && (
               <p className="je-warning">
-                Stundensatz fehlt. Bitte unter{" "}
+                Persönliche Kosten fehlen. Bitte unter{" "}
                 <Link to="/kennzahlen" target="_blank" rel="noopener noreferrer">
                   Kennzahlen
                 </Link>{" "}

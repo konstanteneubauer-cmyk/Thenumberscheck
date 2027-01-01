@@ -128,7 +128,7 @@ export function JobsOverview({ companyId }: { companyId: string }) {
   ];
   const actualCount = rows.filter((r) => r.job.actual).length;
   const hasStaff = data?.employees.some((e) => !e.archived);
-  const ready = data?.employees.some((e) => !e.archived && (e.rate ?? data.rate) !== null);
+  const ready = data?.employees.some((e) => !e.archived && e.rate !== null);
   const locked = month < today.slice(0, 7);
   function changeDate(next: string) {
     if (next.length !== (daily ? 10 : 7) || next.slice(0, 7) < floor) return;
@@ -234,19 +234,14 @@ export function JobsOverview({ companyId }: { companyId: string }) {
             <div className="jobs-onboarding">
               <House aria-hidden="true" size={28} />
               <div>
-                <h2>{hasStaff ? "Stundensatz festlegen" : "Den ersten Einsatz vorbereiten"}</h2>
+                <h2>
+                  {hasStaff ? "Persönliche Kosten festlegen" : "Den ersten Einsatz vorbereiten"}
+                </h2>
                 <p>
-                  {data.rate === null
-                    ? "Legen Sie einen Stundensatz unter Kennzahlen oder pro Person im Team fest."
-                    : "Unternehmensstandard · " + money(data.rate) + " je Personalstunde."}{" "}
-                  {!hasStaff && "Sie können Mitarbeitende auch ohne Login anlegen."}
+                  Legen Sie für die eingeplanten Mitarbeitenden die persönlichen Kosten fest. Ein
+                  Login ist dafür optional.
                 </p>
               </div>
-              {data.rate === null && (
-                <Button asChild variant="outline">
-                  <Link to="/kennzahlen">Personalkosten</Link>
-                </Button>
-              )}
               <Button variant="gold" asChild>
                 <Link to="/team">Zum Team</Link>
               </Button>
