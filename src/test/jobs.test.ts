@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import {
   calculateRate,
   seriesMonthVisits,
+  firstSeriesDay,
+  seriesDays,
   lineCost,
   parseNumber,
   summarize,
@@ -199,5 +201,26 @@ it("sums rounded labor and expense lines for every visit and credits the period 
     travel: 55,
     cost: 590.04,
     contribution: 1409.96,
+  });
+});
+
+describe("monthly appointment dates", () => {
+  const rule = { start: "2027-01-21", end: null, weekMask: 127, monthDay: 20 };
+  it("uses the chosen calendar day from the effective date with inclusive bounds", () => {
+    expect(firstSeriesDay(rule)).toBe("2027-02-20");
+    expect(firstSeriesDay({ ...rule, end: "2027-02-19" })).toBeNull();
+    expect(seriesMonthVisits({ ...rule, end: "2027-02-20" }, "2027-02", [])).toBe(1);
+    expect(seriesDays(rule)).toBe("Monatlich am 20.");
+    expect(firstSeriesDay({ ...rule, monthDay: 32 })).toBeNull();
+    expect(firstSeriesDay({ ...rule, monthDay: 1, start: "2027-05-01" }, ["2027-05-01"])).toBe(
+      "2027-06-01",
+    );
+  });
+  it("distinguishes a missing fixed day from the last day, including leap years", () => {
+    expect(seriesMonthVisits({ ...rule, monthDay: 31 }, "2027-02", [])).toBe(0);
+    expect(firstSeriesDay({ ...rule, start: "2027-02-01", monthDay: 31 })).toBe("2027-03-31");
+    for (const date of ["2027-02-28", "2028-02-29", "2027-04-30", "2027-12-31"]) {
+      expect(firstSeriesDay({ ...rule, start: date.slice(0, 7) + "-01", monthDay: 0 })).toBe(date);
+    }
   });
 });

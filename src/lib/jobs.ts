@@ -39,6 +39,8 @@ export type Expense = {
 };
 export type Estimate = { revenue: number; labor: Labor[]; expenses: Expense[] };
 export type SeriesRule = {
+  /** Calendar day 1–31, or 0 for the last day. An absent value uses the weekday mask. */
+  monthDay?: number | null;
   start: string;
   end: string | null;
   weekMask: number;
@@ -87,12 +89,13 @@ function* seriesDates(
   through: string | null,
   holidays: readonly string[],
 ): Generator<string> {
-  const { start, end, weekMask } = rule;
+  const { start, end, weekMask, monthDay } = rule;
   if (
     !/^\d{4}-\d{2}-\d{2}$/.test(start) ||
     !Number.isInteger(weekMask) ||
     weekMask < 1 ||
-    weekMask > 127
+    weekMask > 127 ||
+    (monthDay != null && (!Number.isInteger(monthDay) || monthDay < 0 || monthDay > 31))
   )
     return;
   const day = new Date(start + "T12:00:00Z");
@@ -102,8 +105,16 @@ function* seriesDates(
   while (day.getUTCFullYear() <= 9999) {
     const date = day.toISOString().slice(0, 10);
     if ((end && date > end) || (through && date > through)) return;
-    if (weekMask & (1 << ((day.getUTCDay() + 6) % 7)) && !excluded.has(date)) yield date;
-    day.setUTCDate(day.getUTCDate() + 1);
+    const weekday = (day.getUTCDay() + 6) % 7;
+    const dayOfMonth = day.getUTCDate();
+    day.setUTCDate(dayOfMonth + 1);
+    const matches =
+      monthDay == null
+        ? !!(weekMask & (1 << weekday))
+        : monthDay === 0
+          ? day.getUTCDate() === 1
+          : dayOfMonth === monthDay;
+    if (matches && !excluded.has(date)) yield date;
   }
 }
 
@@ -116,7 +127,12 @@ export function seriesMonthVisits(rule: SeriesRule, month: string, holidays: rea
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return 0;
   return Array.from(seriesDates(rule, month + "-01", month + "-31", holidays)).length;
 }
-export function seriesDays(mask: number) {
+export function seriesDays({
+  weekMask: mask,
+  monthDay,
+}: Pick<SeriesRule, "weekMask" | "monthDay">) {
+  if (monthDay === 0) return "Monatlich am letzten Kalendertag";
+  if (monthDay != null) return "Monatlich am " + monthDay + ".";
   return mask === 127 ? "Jeden Tag" : weekdays.filter((_, i) => mask & (1 << i)).join(", ");
 }
 export type Job = {

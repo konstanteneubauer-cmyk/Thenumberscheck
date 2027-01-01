@@ -151,7 +151,7 @@ export function JobDetails({ job, children }: { job: Job; children?: ReactNode }
     <div className="jobs-details" id={"job-" + job.id}>
       {job.series && (
         <p>
-          <strong>Einsatzserie</strong> · {seriesDays(job.series.weekMask)} · ab{" "}
+          <strong>Einsatzserie</strong> · {seriesDays(job.series)} · ab{" "}
           {displayDay(job.series.start)} ·{" "}
           {job.series.end ? "bis " + displayDay(job.series.end) : "unbefristet"}
           {job.series.skipHolidays && " · ohne Feiertage in " + stateNames[job.series.region ?? ""]}
