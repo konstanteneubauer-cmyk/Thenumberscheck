@@ -1,3 +1,4 @@
+import { SavingsDisclosure } from "./savings-disclosure";
 import { CalendarDays, Droplets, Zap } from "lucide-react";
 import { countedBasis, monthName } from "@/lib/site-comparison";
 import { comparisonNote, operand, usagePercent } from "@/lib/calculation-format";
@@ -97,14 +98,12 @@ export function SavingsMeter({
     : "Gerätelaufzeiten und Betriebsabläufe prüfen.";
   return (
     <>
-      <section className="sp-panel">
-        <div className="sp-bar">
-          <Icon />
-          <h2>
-            {metric.label} · {site.name}
-          </h2>
-          <span>{monthName(month)}</span>
-        </div>
+      <SavingsDisclosure
+        id={"sp-report-" + month}
+        title={metric.label + " · " + site.name}
+        icon={Icon}
+        context={monthName(month)}
+      >
         <div className={annual === null ? "sp-stats" : "sp-stats sp-meter-annual"}>
           <Stat
             title="Verbrauch"
@@ -268,7 +267,7 @@ export function SavingsMeter({
             </p>
           )}
         </div>
-      </section>
+      </SavingsDisclosure>
     </>
   );
 }

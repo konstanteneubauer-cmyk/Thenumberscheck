@@ -1,3 +1,4 @@
+import { renderOpenSavingsPanel } from "./render-open-savings-panel";
 import { cleanup, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { annualElectricity, compareElectricityOffer } from "@/lib/electricity-offer";
@@ -58,7 +59,7 @@ it("berechnet das Angebot neu, wenn eine Ablesung korrigiert wird", () => {
     today,
     prices: { strom: { standard: "0,32", branches: { nord: "0,30" } } },
   };
-  const page = render(<ElectricityOffer {...props} currentReadings={[first, last]} />);
+  const page = renderOpenSavingsPanel(<ElectricityOffer {...props} currentReadings={[first, last]} />);
   const resultLink = (kWh: number) =>
     "https://www.verivox.de/stromvergleich/vergleich/#/?plz=04109&usage=" +
     kWh +
@@ -113,7 +114,7 @@ it("lädt das freigegebene Werbemittel erst auf Wunsch und kennzeichnet den Part
 
 it("lässt fehlende Angaben ergänzen und übernimmt keine Vergleichsdaten der vorherigen Filiale", () => {
   const props = { company: "c", user: "u", today, prices: undefined, currentReadings: [] };
-  const page = render(
+  const page = renderOpenSavingsPanel(
     <ElectricityOffer {...props} sites={[{ id: "a", city: "Berlin", name: "Mitte" }]} />,
   );
   const link = () => screen.getByRole("link", { name: /Verivox öffnen/ });
@@ -157,7 +158,7 @@ it("füllt bei nachgeladenen Ablesungen PLZ und Verbrauch sichtbar vor dem Öffn
       [site]: { sitePostalCode: "06502", postalCode: "06502", name: "Thale", id: "63415" },
     },
   };
-  const page = render(<ElectricityOffer {...props} currentReadings={undefined} />);
+  const page = renderOpenSavingsPanel(<ElectricityOffer {...props} currentReadings={undefined} />);
   expect(screen.getByLabelText("PLZ für den Vergleich")).toHaveValue("06502");
   expect(screen.getByRole("button", { name: "Verivox öffnen" })).toBeDisabled();
   page.rerender(<ElectricityOffer {...props} currentReadings={[first, last]} />);
@@ -186,7 +187,7 @@ it("speichert die Auswahl für die richtige Filiale und verwirft die Kennung bei
     sites: [{ id: site, name: "Nord", city: "Thale" }],
     currentReadings: [first, last],
   };
-  render(<ElectricityOffer {...props} onSaveDistrict={save} />);
+  renderOpenSavingsPanel(<ElectricityOffer {...props} onSaveDistrict={save} />);
   const place = screen.getByRole("combobox", { name: "Ort / Ortsteil" });
   expect(place).toHaveAccessibleDescription("Bitte auswählen");
   const postcode = screen.getByLabelText("PLZ für den Vergleich");
@@ -229,7 +230,7 @@ it("bietet für Halberstadt ein einziges Feld mit allen vier Vergleichsorten und
     .fn()
     .mockRejectedValueOnce(new Error("Bitte erneut auswählen."))
     .mockResolvedValue(undefined);
-  render(<ElectricityOffer {...districtProps} onSaveDistrict={save} />);
+  renderOpenSavingsPanel(<ElectricityOffer {...districtProps} onSaveDistrict={save} />);
   const field = districtSelect().closest(".tariff-district")!;
   expect(field.querySelectorAll("button")).toHaveLength(1);
   expect(field.querySelector("input")).toBeNull();
@@ -268,7 +269,7 @@ it("zeigt früher gespeicherte Vergleichsorte auch außerhalb der fest hinterleg
     postalCode: "69115",
     sitePostalCode: "69115",
   };
-  render(
+  renderOpenSavingsPanel(
     <ElectricityOffer
       {...districtProps}
       sites={[{ id: site, name: "Mitte", postalCode: "69115" }]}
@@ -283,7 +284,7 @@ it("zeigt früher gespeicherte Vergleichsorte auch außerhalb der fest hinterleg
 
 it("speichert Orte aus dem PLZ-Verzeichnis und übergibt nur bestätigte Verivox-Kennungen", async () => {
   const save = vi.fn().mockResolvedValue(undefined);
-  render(
+  renderOpenSavingsPanel(
     <ElectricityOffer
       {...districtProps}
       sites={[{ id: site, name: "Mitte", postalCode: "10115" }]}

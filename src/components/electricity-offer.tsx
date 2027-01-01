@@ -1,3 +1,4 @@
+import { SavingsDisclosure } from "./savings-disclosure";
 import { TariffDistrictField, type SaveDistrict } from "./tariff-district-field";
 import {
   districtOptions,
@@ -306,11 +307,7 @@ export function ElectricityOffer({
   const rate = priceNumber(sitePrice(prices, "strom", branch.id));
   const oldRate = rate === null ? "" : String(decimalProduct(rate, 100)).replace(".", ",");
   return (
-    <section className="sp-panel tariff-panel" aria-label="Stromtarif prüfen">
-      <div className="sp-bar">
-        <Zap aria-hidden="true" />
-        <h2>Stromtarif prüfen</h2>
-      </div>
+    <SavingsDisclosure title="Stromtarif prüfen" icon={Zap} className="tariff-panel">
       <div className="sp-body">
         <div className="tariff-location">
           <div>
@@ -356,6 +353,6 @@ export function ElectricityOffer({
           toggleForm={() => setFormOpen(!formOpen)}
         />
       </div>
-    </section>
+    </SavingsDisclosure>
   );
 }

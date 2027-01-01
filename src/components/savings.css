@@ -9,8 +9,7 @@
   min-width: 0;
   container-type: inline-size;
 }
-.sp-panel,
-.sp-list {
+.sp-panel {
   background: #fffcf7;
   border: 1px solid var(--border);
   border-radius: 18px;
@@ -77,6 +76,46 @@
 }
 .sp-page summary::-webkit-details-marker {
   display: none;
+}
+.sp-disclosure > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.sp-disclosure:not([open]) > summary {
+  border-radius: 17px;
+}
+.sp-disclosure > summary:focus-visible {
+  outline: 2px solid var(--gold-dark);
+  outline-offset: 3px;
+}
+.sp-disclosure > summary h2 {
+  width: 100%;
+  max-width: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.sp-disclosure > summary h2 > span {
+  flex: 1;
+  min-width: 0;
+}
+.sp-disclosure > summary small {
+  text-align: right;
+}
+.sp-disclosure .sp-chevron {
+  width: 20px;
+}
+.sp-disclosure[open] > summary .sp-chevron {
+  transform: rotate(180deg);
+}
+.sp-range-tools {
+  display: flex;
+  justify-content: flex-end;
+  padding: 8px 18px;
+}
+.sp-range-tools summary {
+  color: var(--foreground);
+  font-weight: 600;
 }
 .sp-period summary svg {
   width: 20px;
