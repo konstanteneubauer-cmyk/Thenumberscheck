@@ -75,28 +75,41 @@ export const weekdays = [
   "Sonntag",
 ];
 
-export function firstSeriesDay(
-  { start, end, weekMask }: SeriesRule,
-  holidays: readonly string[] = [],
-) {
+// A single calendar rule drives both the first appointment and the monthly preview.
+function* seriesDates(
+  rule: SeriesRule,
+  from: string,
+  through: string | null,
+  holidays: readonly string[],
+): Generator<string> {
+  const { start, end, weekMask } = rule;
   if (
     !/^\d{4}-\d{2}-\d{2}$/.test(start) ||
     !Number.isInteger(weekMask) ||
     weekMask < 1 ||
     weekMask > 127
   )
-    return null;
+    return;
   const day = new Date(start + "T12:00:00Z");
-  if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== start) return null;
+  if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== start) return;
+  if (from > start) day.setTime(Date.parse(from + "T12:00:00Z"));
   const excluded = new Set(holidays);
-  // Each excluded date can displace at most one weekly occurrence.
-  for (let offset = 0; offset < 7 * (excluded.size + 1); offset++) {
-    const match = day.toISOString().split("T")[0]!;
-    if (match.length !== 10 || (end && match > end)) return null;
-    if (weekMask & (1 << ((day.getUTCDay() + 6) % 7)) && !excluded.has(match)) return match;
+  while (day.getUTCFullYear() <= 9999) {
+    const date = day.toISOString().slice(0, 10);
+    if ((end && date > end) || (through && date > through)) return;
+    if (weekMask & (1 << ((day.getUTCDay() + 6) % 7)) && !excluded.has(date)) yield date;
     day.setUTCDate(day.getUTCDate() + 1);
   }
+}
+
+export function firstSeriesDay(rule: SeriesRule, holidays: readonly string[] = []): string | null {
+  for (const date of seriesDates(rule, rule.start, rule.end, holidays)) return date;
   return null;
+}
+
+export function seriesMonthVisits(rule: SeriesRule, month: string, holidays: readonly string[]) {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return 0;
+  return Array.from(seriesDates(rule, month + "-01", month + "-31", holidays)).length;
 }
 export function seriesDays(mask: number) {
   return mask === 127 ? "Jeden Tag" : weekdays.filter((_, i) => mask & (1 << i)).join(", ");
@@ -280,12 +293,13 @@ export function laborCost(labor: Labor) {
   return labor.flat ? labor.rate : lineCost(labor.hours, labor.rate);
 }
 
-export function summarize(e: Estimate) {
-  const hours = e.labor.reduce((sum, worker) => sum + hundredths(worker.hours), 0);
-  const personnel = e.labor.reduce((sum, w) => sum + hundredths(laborCost(w)), 0);
+// Revenue covers the reporting period; repeat each rounded per-visit cost.
+export function summarize(e: Estimate, visits = 1) {
+  const hours = visits * e.labor.reduce((sum, worker) => sum + hundredths(worker.hours), 0);
+  const personnel = visits * e.labor.reduce((sum, w) => sum + hundredths(laborCost(w)), 0);
   const amounts = { material: 0, equipment: 0, travel: 0, other: 0 };
   for (const item of e.expenses)
-    amounts[item.kind] += hundredths(lineCost(item.quantity, item.price));
+    amounts[item.kind] += visits * hundredths(lineCost(item.quantity, item.price));
   const cost = personnel + amounts.material + amounts.equipment + amounts.travel + amounts.other;
   const contribution = hundredths(e.revenue) - cost;
   return {

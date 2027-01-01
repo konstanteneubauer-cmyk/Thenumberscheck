@@ -1,9 +1,11 @@
 import { BranchSelect } from "@/components/branch-select";
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
   Calculator,
+  ChevronLeft,
+  ChevronRight,
   House,
   Package,
   Plus,
@@ -21,6 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { fetchJobs } from "@/hooks/use-jobs";
+import { monthDay, monthName } from "@/lib/site-comparison";
 import { loadCompanySetup } from "@/lib/company-setup";
 import {
   calculateRate,
@@ -28,6 +31,9 @@ import {
   expenseLabels,
   displayDay,
   firstSeriesDay,
+  seriesMonthVisits,
+  hoursLabel,
+  type SeriesRule,
   stateNames,
   coveredBySeries,
   weekdays,
@@ -134,17 +140,19 @@ function readEstimate(
 }
 
 function Calculation({
-  first = false,
+  children,
+  visits = 1,
   covered = false,
   estimate,
   plan,
 }: {
-  first?: boolean;
+  children?: ReactNode;
+  visits?: number;
   covered?: boolean;
   estimate: Estimate | null;
   plan?: Estimate | undefined;
 }) {
-  const total = estimate && summarize(estimate);
+  const total = estimate && summarize(estimate, visits);
   const target = plan && summarize(plan);
   const values = [
     ["Stunden", target && amount(target.hours), total && amount(total.hours)],
@@ -161,8 +169,9 @@ function Calculation({
     <aside className="je-summary" aria-live="polite">
       <h3>
         <Calculator />
-        {plan ? "Plan-Ist-Vergleich" : first ? "Kalkulation · erster Einsatz" : "Kalkulation"}
+        {plan ? "Plan-Ist-Vergleich" : children ? "Monatskalkulation" : "Kalkulation"}
       </h3>
+      {children}
       <dl className={plan ? "je-comparison" : undefined}>
         {plan && (
           <div>
@@ -203,7 +212,9 @@ function Calculation({
       )}
       <p className="je-note">
         {total
-          ? money(total.perHour) + " je Personalstunde vor Gemeinkosten."
+          ? total.hours
+            ? money(total.perHour) + " je Personalstunde vor Gemeinkosten."
+            : "Keine Einsatzstunden in diesem Monat."
           : "Die Berechnung erscheint, sobald alle Beträge und Stunden vorliegen."}
       </p>
     </aside>
@@ -236,6 +247,82 @@ function useYearCalendar(data: JobData, year: number | null) {
     calendar: other ? (query.data ?? undefined) : data.calendar,
     failed: other && query.isError,
   };
+}
+
+function SeriesCalculation({
+  data,
+  rule,
+  firstDay,
+  estimate,
+  unavailable,
+}: {
+  data: JobData;
+  rule: SeriesRule;
+  firstDay: string | null;
+  estimate: Estimate | null;
+  unavailable: string;
+}) {
+  const firstMonth = firstDay?.slice(0, 7) ?? "";
+  const lastMonth = rule.end?.slice(0, 7) ?? "9999-12";
+  const [selected, setSelected] = useState("");
+  const month =
+    firstMonth && selected >= firstMonth && selected <= lastMonth ? selected : firstMonth;
+  const year = month && rule.skipHolidays ? Number(month.slice(0, 4)) : null;
+  const calendar = useYearCalendar(data, year);
+  const excluded = rule.skipHolidays ? calendar.calendar?.holidays?.[rule.region ?? ""] : [];
+  const visits =
+    month && !unavailable && excluded ? seriesMonthVisits(rule, month, excluded) : null;
+  const billMonth = rule.revenueMode === "monthly" || month === firstMonth;
+  const periodEstimate =
+    estimate && visits !== null
+      ? { ...estimate, revenue: visits > 0 && billMonth ? estimate.revenue : 0 }
+      : null;
+  const singleHours = estimate && summarize(estimate).hours;
+  const regularDays = weekdays.filter((_, i) => rule.weekMask & (1 << i)).length;
+  return (
+    <Calculation estimate={periodEstimate} visits={visits ?? 0}>
+      {month && (
+        <div className="je-preview-month">
+          <button
+            type="button"
+            aria-label="Vorheriger Kalkulationsmonat"
+            disabled={month <= firstMonth}
+            onClick={() => setSelected(monthDay(month, -1, 1).slice(0, 7))}
+          >
+            <ChevronLeft size={17} />
+          </button>
+          <strong>{monthName(month)}</strong>
+          <button
+            type="button"
+            aria-label="Nächster Kalkulationsmonat"
+            disabled={month >= lastMonth}
+            onClick={() => setSelected(monthDay(month, 1, 1).slice(0, 7))}
+          >
+            <ChevronRight size={17} />
+          </button>
+        </div>
+      )}
+      <p className="je-note">
+        {visits === null ? (
+          unavailable ||
+          (calendar.failed
+            ? "Der Feiertagskalender konnte nicht geladen werden."
+            : "Die Termine werden ermittelt …")
+        ) : (
+          <>
+            {visits} {visits === 1 ? "Einsatz" : "Einsätze"}
+            {singleHours !== null && (
+              <>
+                {" "}
+                × {hoursLabel(singleHours)} · regulär {hoursLabel(singleHours * regularDays)} pro
+                Woche
+              </>
+            )}
+          </>
+        )}
+      </p>
+    </Calculation>
+  );
 }
 
 function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props) {
@@ -941,12 +1028,22 @@ function Entry({ data, job: incoming, mode, date, today, save, onClose }: Props)
           </section>
         </div>
         <div className="je-side">
-          <Calculation
-            first={recurring}
-            covered={coveredBySeries(job)}
-            estimate={typeof estimate === "string" || teamChanged ? null : estimate}
-            plan={actual ? job?.plan : undefined}
-          />
+          {recurring ? (
+            <SeriesCalculation
+              key={day}
+              data={data}
+              rule={rule}
+              firstDay={firstDay}
+              estimate={typeof estimate === "string" || teamChanged ? null : estimate}
+              unavailable={invalidDay ? "Bitte ein gültiges Startdatum eingeben." : seriesWarning}
+            />
+          ) : (
+            <Calculation
+              covered={coveredBySeries(job)}
+              estimate={typeof estimate === "string" || teamChanged ? null : estimate}
+              plan={actual ? job?.plan : undefined}
+            />
+          )}
           {(error || (attempted && warning)) && (
             <p className="je-warning" role="alert">
               {error || warning}

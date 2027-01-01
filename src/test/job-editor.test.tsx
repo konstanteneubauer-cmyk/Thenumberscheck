@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, screen, fireEvent, render, waitFor } from "@testing-library/react";
+import { cleanup, screen, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { JobEditor } from "@/components/jobs/job-editor";
 import type { Job, JobData, JobAction } from "@/lib/jobs";
@@ -238,13 +238,14 @@ it("plans a two-hour weekly series from its first matching day and supports an i
   input("Tätigkeit", "Reinigung");
   fireEvent.click(screen.getByRole("button", { name: "Wöchentlich" }));
   fireEvent.click(screen.getByRole("button", { name: "Montag" }));
+  fireEvent.click(screen.getByRole("button", { name: "Dienstag" }));
   fireEvent.click(screen.getByRole("button", { name: "Mittwoch" }));
   fireEvent.click(screen.getByRole("button", { name: "Bis Datum" }));
   input("Enddatum (einschließlich)", "2027-01-03");
   expect(screen.getByRole("checkbox", { name: "Feiertage auslassen" })).toBeChecked();
   expect(screen.getByText("Sachsen-Anhalt")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Monatlich" })).toHaveAttribute("aria-pressed", "true");
-  input("Monatlicher Umsatz netto (€)", "1000");
+  input("Monatlicher Umsatz netto (€)", "2000");
   fireEvent.keyDown(screen.getByRole("combobox", { name: "Person 1" }), { key: "Enter" });
   fireEvent.click(await screen.findByRole("option", { name: /Agnes/ }));
   input("Stunden 1", "2");
@@ -253,6 +254,26 @@ it("plans a two-hour weekly series from its first matching day and supports an i
   expect(save).not.toHaveBeenCalled();
   input("Enddatum (einschließlich)", "2027-03-31");
   expect(screen.getByText(/Erster Einsatz am 04.01.2027/)).toBeInTheDocument();
+  const summary = within(screen.getByRole("complementary"));
+  expect(summary.getByText("Januar 2027")).toBeVisible();
+  expect(summary.getByText(/11 Einsätze × 2 h · regulär 6 h pro Woche/)).toBeVisible();
+  expect(summary.getByText("Stunden").parentElement).toHaveTextContent("22");
+  expect(summary.getByText("Personal").parentElement).toHaveTextContent("476,74 €");
+  expect(summary.getByText("Deckungsbeitrag").parentElement).toHaveTextContent("1.523,26 €");
+  expect(summary.getByText(/69,24.*je Personalstunde/)).toBeVisible();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Feiertage auslassen" }));
+  expect(summary.getByText(/12 Einsätze × 2 h/)).toBeVisible();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Feiertage auslassen" }));
+  fireEvent.click(summary.getByRole("button", { name: "Nächster Kalkulationsmonat" }));
+  expect(summary.getByText("Februar 2027")).toBeVisible();
+  expect(summary.getByText("Deckungsbeitrag").parentElement).toHaveTextContent("1.479,92 €");
+  fireEvent.click(screen.getByRole("button", { name: "Einmalig für den Auftrag" }));
+  expect(summary.getByText("Umsatz netto").parentElement).toHaveTextContent("0,00 €");
+  expect(summary.getByText("Deckungsbeitrag").parentElement).toHaveTextContent("-520,08 €");
+  fireEvent.click(screen.getByRole("button", { name: "Monatlich" }));
+  fireEvent.click(summary.getByRole("button", { name: "Nächster Kalkulationsmonat" }));
+  expect(summary.getByText(/14 Einsätze × 2 h/)).toBeVisible();
+  expect(summary.getByRole("button", { name: "Nächster Kalkulationsmonat" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "Serie speichern" }));
   await waitFor(() =>
     expect(close).toHaveBeenCalledWith(expect.objectContaining({ id: "first-visit" })),
@@ -263,7 +284,7 @@ it("plans a two-hour weekly series from its first matching day and supports an i
       rule: {
         start: "2027-01-02",
         end: "2027-03-31",
-        weekMask: 5,
+        weekMask: 7,
         region: "ST",
         skipHolidays: true,
         revenueMode: "monthly",
@@ -271,6 +292,7 @@ it("plans a two-hour weekly series from its first matching day and supports an i
       job: expect.objectContaining({
         date: "2027-01-04",
         plan: expect.objectContaining({
+          revenue: 2000,
           labor: [expect.objectContaining({ hours: 2, rate: 21.67 })],
         }),
       }),

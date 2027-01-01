@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   calculateRate,
+  seriesMonthVisits,
   lineCost,
   parseNumber,
   summarize,
@@ -170,4 +171,33 @@ it("counts flat fees once per person and keeps recorded hours for productivity",
   expect(summarize(estimate)).toMatchObject({ hours: 6, personnel: 108, contribution: 92 });
   estimate.labor[1]!.hours = 2;
   expect(summarize(estimate)).toMatchObject({ hours: 4, personnel: 108, contribution: 92 });
+});
+
+it("counts visits inside contract boundaries, including leap day and partial months", () => {
+  const rule = { start: "2028-02-26", end: "2028-03-02", weekMask: 127 };
+  expect(seriesMonthVisits(rule, "2028-02", [])).toBe(4);
+  expect(seriesMonthVisits(rule, "2028-03", [])).toBe(2);
+  expect(seriesMonthVisits(rule, "2028-04", [])).toBe(0);
+  expect(seriesMonthVisits({ ...rule, weekMask: 1 }, "2028-03", [])).toBe(0);
+});
+it("sums rounded labor and expense lines for every visit and credits the period revenue once", () => {
+  const estimate: Estimate = {
+    revenue: 2000,
+    labor: [
+      { employeeId: "1", name: "Agnes", hours: 2, rate: 21.67 },
+      { employeeId: "2", name: "Mia", hours: 0.25, rate: 15.1 },
+    ],
+    expenses: [
+      { name: "Reiniger", kind: "material", quantity: 1.5, price: 1.01 },
+      { name: "Fahrt", kind: "travel", quantity: 1, price: 5 },
+    ],
+  };
+  expect(summarize(estimate, 11)).toMatchObject({
+    hours: 24.75,
+    personnel: 518.32,
+    material: 16.72,
+    travel: 55,
+    cost: 590.04,
+    contribution: 1409.96,
+  });
 });
