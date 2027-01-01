@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const industries = ["Fitnessstudio", "Restaurant / Gastronomie", "Kindergarten / Kita", "Pflege / Altenheim", "Hotel / Pension", "Bäckerei / Café", "Physiotherapie / Reha", "Sonstige Branche"];
+export const industries = ["Fitnessstudio", "Restaurant / Gastronomie", "Kindergarten / Kita", "Pflege / Altenheim", "Hotel / Pension", "Bäckerei / Café", "Physiotherapie / Reha", "Reinigung / Gebäudereinigung", "Sonstige Branche"];
 export const companySchema = z.object({
   name: z.string().trim().min(2, "Bitte geben Sie einen Unternehmensnamen ein.").max(100, "Bitte verwenden Sie höchstens 100 Zeichen."),
   industry: z.string().refine(value => industries.includes(value), "Bitte wählen Sie eine Branche aus."),

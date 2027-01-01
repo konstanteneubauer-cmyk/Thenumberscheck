@@ -84,6 +84,8 @@ function industryCapacity(industry: string, otherLabel: string): Denominator[] {
         { key: "rooms", label: "Zimmer", min: 1 },
         { key: "beds", label: "Betten (optional)", min: 0, optional: true },
       ];
+    case "Reinigung / Gebäudereinigung":
+      return [{ key: "cleaningObjects", label: "Reinigungsobjekte", min: 0, optional: true }];
     case "Physiotherapie / Reha":
       return [{ key: "places", label: "Behandlungsplätze", min: 1 }];
     default:

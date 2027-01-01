@@ -124,6 +124,7 @@ it.each([
   ["Fitnessstudio", "Mitglied", "Mitglieder"],
   ["Restaurant / Gastronomie", "Sitzplatz", "Sitzplätze"],
   ["Bäckerei / Café", "Sitzplatz", "Sitzplätze"],
+  ["Reinigung / Gebäudereinigung", "Reinigungsobjekt", "Reinigungsobjekte"],
   ["Physiotherapie / Reha", "Behandlungsplatz", "Behandlungsplätze"],
   ["Hotel / Pension", "Zimmer", "Zimmer"],
   ["Pflege / Altenheim", "Bewohner", "Bewohner"],

@@ -42,6 +42,9 @@ begin
     ('Kindergarten / Kita','{"children":25,"staff":3}','',true),
     ('Pflege / Altenheim','{"residents":0,"staff":0}','',true),
     ('Physiotherapie / Reha','{"places":1}','',true),
+    ('Reinigung / Gebäudereinigung','{}','',true),
+    ('Reinigung / Gebäudereinigung','{"cleaningObjects":12}','',true),
+    ('Reinigung / Gebäudereinigung','{"cleaningObjects":-1}','',false),
     ('Sonstige Branche','{"other":8}','',false),
     ('Sonstige Branche','{"other":8}','Tische',true),
     ('Unbekannt','{}','',false)
