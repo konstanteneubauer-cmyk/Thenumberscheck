@@ -104,3 +104,56 @@ it("checks response ownership and verifies the calculated company rate", async (
     }),
   ).rejects.toThrow("Keine Berechtigung");
 });
+
+describe("Standortkalender", () => {
+  const calendar = {
+    year: 2027,
+    paid: [52, 52, 52, 52, 53, 52, 52],
+    national: [50, 52, 52, 51, 51, 50, 50],
+    sites: [
+      { id: "1", name: "Praxis", city: "Thale", region: "ST", days: [50, 52, 51, 51, 51, 50, 50] },
+      {
+        id: "2",
+        name: "Praxis",
+        city: "Stuttgart",
+        region: "BW",
+        days: [49, 52, 51, 50, 51, 51, 51],
+      },
+    ],
+  };
+  const config: RateConfig = {
+    mode: "gross",
+    monthly: 3000,
+    surcharge: 25,
+    weekly: 40,
+    weekMask: 31,
+    vacation: 30,
+  };
+  it("uses the chosen work location and the company mean for undetermined addresses", () => {
+    expect(calculateRate(config, calendar, "Praxis · Thale")).toEqual({
+      monthly: 3750,
+      annual: 45000,
+      productiveHours: 1800,
+      rate: 25,
+    });
+    expect(calculateRate(config, calendar, "Praxis · Stuttgart")?.productiveHours).toBe(1784);
+    expect(calculateRate(config, calendar, "Andere Adresse")?.productiveHours).toBe(1792);
+    expect(calculateRate(config, calendar, "Praxis")?.productiveHours).toBe(1792);
+  });
+  it("supports hourly wages and counts only scheduled days", () => {
+    const { monthly, ...base } = config;
+    expect(monthly).toBe(3000);
+    expect(calculateRate({ ...base, hourlyGross: 15 }, calendar, "Praxis · Thale")).toEqual({
+      rate: 21.75,
+      monthly: 3262.5,
+      annual: 39150,
+      productiveHours: 1800,
+    });
+    expect(
+      calculateRate({ ...config, weekly: 8, weekMask: 16, vacation: 6 }, calendar, "Praxis · Thale")
+        ?.productiveHours,
+    ).toBe(360);
+    expect(calculateRate({ ...config, weekMask: 0 }, calendar)).toBeNull();
+    expect(calculateRate(config)).toBeNull();
+  });
+});

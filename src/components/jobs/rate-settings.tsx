@@ -10,64 +10,69 @@ import "./rate-settings.css";
 export type RateEditor = { savePending: () => Promise<boolean> };
 type Props = { companyId: string; disabled: boolean; readOnly: boolean; ref: Ref<RateEditor> };
 
-type Field = Exclude<keyof RateConfig, "mode" | "monthly"> | "gross" | "total";
-type Draft = Record<Field, string> & { mode: RateConfig["mode"]; version: number };
-const timeFields = ["weekly", "daysPerWeek", "vacation", "holidays", "sick", "otherHours"] as const;
-const labels: Record<Field, string> = {
+const labels = {
   manual: "Personalkosten je Einsatzstunde (€)",
-  gross: "Monatliches Bruttogehalt (€)",
+  gross: "Monatlicher Bruttolohn (€)",
+  hourlyGross: "Bruttolohn je Stunde (€)",
   total: "Monatliche Arbeitgeberkosten (€)",
-  surcharge: "Arbeitgebernebenkosten (%)",
+  surcharge: "Arbeitgeberzuschlag (%)",
   weekly: "Wochenstunden",
-  daysPerWeek: "Arbeitstage pro Woche",
   vacation: "Urlaubstage pro Jahr",
-  holidays: "Feiertage an Arbeitstagen pro Jahr",
-  sick: "Ø Krankheitstage pro Jahr",
-  otherHours: "Sonstige Ausfallstunden pro Jahr",
 };
-
+type Field = keyof typeof labels;
+type Draft = Record<Field, string> & {
+  mode: RateConfig["mode"];
+  hourly: boolean;
+  weekMask: number;
+  version: number;
+};
+const dayLabels = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 function initialDraft(config: RateConfig | null, version: number): Draft {
   const format = (n?: number) => (n === undefined ? "" : String(n).replace(".", ","));
   return {
     version,
-    mode: config?.mode ?? "manual",
+    mode: config?.mode ?? "gross",
+    hourly: config?.hourlyGross !== undefined,
     manual: format(config?.manual),
-    gross: config?.mode === "gross" ? format(config.monthly) : "",
-    total: config?.mode === "total" ? format(config.monthly) : "",
-    surcharge: format(config?.surcharge),
-    weekly: format(config?.weekly),
-    daysPerWeek: format(config?.daysPerWeek ?? 5),
-    vacation: format(config?.vacation),
-    holidays: format(config?.holidays),
-    sick: format(config?.sick),
-    otherHours: format(config?.otherHours ?? 0),
+    gross: format(config?.mode === "gross" ? config.monthly : undefined),
+    hourlyGross: format(config?.hourlyGross),
+    total: format(config?.mode === "total" ? config.monthly : undefined),
+    weekly: format(config?.weekly ?? 40),
+    surcharge: format(config?.surcharge ?? 25),
+    weekMask: config?.weekMask ?? (config?.daysPerWeek ? (1 << config.daysPerWeek) - 1 : 31),
+    vacation: format(config?.vacation ?? 30),
   };
 }
-
-function isDays(key: Field) {
-  return ["daysPerWeek", "vacation", "holidays", "sick"].includes(key);
-}
-
 function parseField(key: Field, value: string) {
   const n = parseNumber(value);
-  if (n === null || n < 0 || (isDays(key) && !Number.isInteger(n))) return null;
-  if (n === 0 && ["manual", "gross", "total", "daysPerWeek", "weekly"].includes(key)) return null;
-  if (isDays(key) && n > (key === "daysPerWeek" ? 7 : 366)) return null;
-  if (key === "surcharge" && n > 1000) return null;
-  if (key === "weekly" && n > 168) return null;
-  if (key === "otherHours" && n > 8736) return null;
-  if (n > 1_000_000) return null;
-  return n;
+  if (n === null || n > 1_000_000) return null;
+  if (key === "surcharge") return n <= 1000 ? n : null;
+  if (key === "vacation") return Number.isInteger(n) && n <= 366 ? n : null;
+  return n > 0 && (key !== "weekly" || n <= 168) ? n : null;
 }
-
-function readConfig(draft: Draft, fields: Field[]): RateConfig | null {
-  const config: RateConfig = { mode: draft.mode };
-  for (const key of fields) {
-    const value = parseField(key, draft[key]);
-    if (value === null) return null;
-    config[key === "gross" || key === "total" ? "monthly" : key] = value;
-  }
-  return config;
+function readConfig(d: Draft): RateConfig | null {
+  const pay = d.mode === "gross" && d.hourly ? "hourlyGross" : d.mode;
+  const amount = parseField(pay, d[pay]);
+  if (amount === null) return null;
+  if (pay === "manual") return { mode: "manual", manual: amount };
+  const weekly = parseField("weekly", d.weekly),
+    vacation = parseField("vacation", d.vacation);
+  const surcharge = parseField("surcharge", d.surcharge);
+  if (
+    weekly === null ||
+    vacation === null ||
+    !d.weekMask ||
+    (d.mode === "gross" && surcharge === null)
+  )
+    return null;
+  return {
+    mode: d.mode,
+    weekly,
+    weekMask: d.weekMask,
+    vacation,
+    ...(pay === "hourlyGross" ? { hourlyGross: amount } : { monthly: amount }),
+    ...(d.mode === "gross" ? { surcharge: surcharge! } : {}),
+  };
 }
 
 export function RateSettings({ ref, companyId, disabled, readOnly }: Props) {
@@ -94,7 +99,7 @@ export function RateSettings({ ref, companyId, disabled, readOnly }: Props) {
           <p>
             {readOnly
               ? "Standardstundensatz des Unternehmens."
-              : "Stundensatz für das Team vorgeben oder berechnen lassen."}
+              : "Was kostet eine Einsatzstunde Ihres Teams?"}
           </p>
         </div>
       </div>
@@ -122,11 +127,11 @@ function RateForm({ ref, companyId, disabled, readOnly, reveal }: Props & { reve
   const current = draft ?? initialDraft(data?.config ?? null, data?.configVersion ?? 0);
   const { mode } = current;
   const auto = mode !== "manual";
-  const fields: Field[] = auto
-    ? [mode, ...(mode === "gross" ? ["surcharge" as const] : []), ...timeFields]
-    : ["manual"];
-  const config = readConfig(current, fields);
-  const result = config && calculateRate(config);
+  const config = readConfig(current);
+  const calendar = data?.calendar;
+  const result = config && calculateRate(config, calendar);
+  const [details, setDetails] = useState(false);
+  const payField = mode === "gross" && current.hourly ? "hourlyGross" : mode;
 
   function change(patch: Partial<Draft>) {
     setDraft({ ...current, ...patch });
@@ -143,7 +148,7 @@ function RateForm({ ref, companyId, disabled, readOnly, reveal }: Props & { reve
         throw new Error("Bitte prüfen Sie die markierten Angaben zu den Personalkosten.");
       if (!result)
         throw new Error(
-          "Bitte prüfen Sie die Wochenstunden und die Ausfallzeiten. Für Einsätze müssen bezahlte Arbeitsstunden übrig bleiben.",
+          "Bitte prüfen Sie Arbeitstage, Wochenstunden und Urlaubstage unter „Planwerte anpassen“.",
         );
       busy.current = true;
       await save({ kind: "rate", config, version: draft.version });
@@ -180,55 +185,39 @@ function RateForm({ ref, companyId, disabled, readOnly, reveal }: Props & { reve
 
   const preview = (
     <dl className="rate-preview" aria-live="polite">
-      {auto && (
-        <>
-          <div>
-            <dt>Kosten pro Monat</dt>
-            <dd>{result ? money(result.monthly) : "–"}</dd>
-          </div>
-          <div>
-            <dt>Kosten pro Jahr</dt>
-            <dd>{result ? money(result.annual) : "–"}</dd>
-          </div>
-          <div>
-            <dt>Einsatzstunden pro Jahr</dt>
-            <dd>{result ? hoursLabel(result.productiveHours) : "–"}</dd>
-          </div>
-        </>
-      )}
       <div>
-        <dt>Je Einsatzstunde</dt>
+        <dt>Geschätzte Kosten je Einsatzstunde</dt>
         <dd>{result ? money(result.rate) : "–"}</dd>
       </div>
     </dl>
   );
-
   if (readOnly) {
     return (
       <div className="rate-form">
-        {!data.config ? (
-          <p>Kein Unternehmensstandard hinterlegt.</p>
-        ) : (
+        {data.config ? (
           <>
             <strong>
               {mode === "manual"
                 ? "Manuell vorgegebener Stundensatz"
-                : mode === "gross"
-                  ? "Aus dem Bruttogehalt berechnet"
-                  : "Aus den Arbeitgeberkosten berechnet"}
+                : mode === "total"
+                  ? "Aus den Arbeitgeberkosten berechnet"
+                  : "Aus dem Bruttolohn berechnet"}
             </strong>
-            {preview}
+            <dl className="rate-preview">
+              <div>
+                <dt>Kosten je Einsatzstunde</dt>
+                <dd>{data.rate == null ? "–" : money(data.rate)}</dd>
+              </div>
+            </dl>
             {auto && (
-              <dl className="rate-grid mt-4">
-                {fields.map((key) => (
-                  <div key={key}>
-                    <dt className="text-sm">{labels[key]}</dt>
-                    <dd className="font-semibold">{current[key]}</dd>
-                  </div>
-                ))}
-              </dl>
+              <p className="rate-hint">
+                {labels[payField]} · {current[payField]} € · {current.weekly} Wochenstunden
+                {mode === "gross" && ` · ${current.surcharge} % Arbeitgeberzuschlag`}
+              </p>
             )}
           </>
+        ) : (
+          <p>Kein Unternehmensstandard hinterlegt.</p>
         )}
         <p className="rate-hint">
           <CompanyLink className="underline underline-offset-2" to="/team">
@@ -248,7 +237,7 @@ function RateForm({ ref, companyId, disabled, readOnly, reveal }: Props & { reve
           id={id + key}
           value={current[key]}
           maxLength={14}
-          inputMode={isDays(key) ? "numeric" : "decimal"}
+          inputMode={key === "vacation" ? "numeric" : "decimal"}
           aria-invalid={invalid}
           onChange={(e) => change({ [key]: e.target.value })}
         />
@@ -289,26 +278,99 @@ function RateForm({ ref, companyId, disabled, readOnly, reveal }: Props & { reve
       }}
     >
       <fieldset disabled={disabled || saving}>
-        <legend>Wie legen Sie den Stundensatz fest?</legend>
-        <div className="rate-options">
-          {option("manual", "Selbst vorgeben")}
-          {option("gross", "Aus Bruttogehalt berechnen")}
-          {option("total", "Aus Arbeitgeberkosten berechnen")}
+        <legend className="sr-only">Stundensatz des Teams</legend>
+        <div className="rate-grid">
+          {field(payField)}
+          {auto && field("weekly")}
         </div>
-        <div className="rate-grid">{fields.map(field)}</div>
-        {auto && (
-          <p className="rate-hint">
-            {mode === "gross"
-              ? "Verwenden Sie den prozentualen Zuschlag aus Ihrer Lohnbuchhaltung."
-              : "Die Arbeitgeberkosten enthalten bereits alle Lohnnebenkosten."}{" "}
-            Die Berechnung nutzt 52 Wochen abzüglich der angegebenen Ausfallzeiten. Tage werden mit
-            der durchschnittlichen täglichen Arbeitszeit angesetzt.
-          </p>
-        )}
         {preview}
         <p className="rate-hint">
-          Der gespeicherte Satz gilt für neue Einsätze. Abweichende Sätze legen Sie im Team fest.
+          {auto
+            ? `${mode === "gross" ? current.surcharge + " % Arbeitgeberzuschlag · " : ""}${current.vacation} Urlaubstage · ${calendar?.year ?? ""} · ${calendar?.sites.length === 1 ? calendar.sites[0]!.name : calendar?.sites.length ? "Durchschnitt Ihrer Standorte" : "Bundesweiter Kalender"}`
+            : "Dieser Satz gilt für neue Einsätze."}
         </p>
+        <Button
+          type="button"
+          variant="branch"
+          className="rate-disclose"
+          aria-expanded={details}
+          onClick={() => setDetails(!details)}
+        >
+          Planwerte anpassen <ChevronDown size={16} aria-hidden="true" />
+        </Button>
+        {details && (
+          <div className="rate-detail">
+            <div className="rate-options">
+              {option("gross", "Bruttolohn")}
+              {option("manual", "Bekannten Stundensatz verwenden")}
+              {option("total", "Gesamte Arbeitgeberkosten")}
+            </div>
+            {mode === "gross" && (
+              <div className="rate-options">
+                <label>
+                  <input
+                    type="radio"
+                    name={id + "unit"}
+                    checked={!current.hourly}
+                    onChange={() => change({ hourly: false })}
+                  />
+                  Bruttolohn pro Monat
+                </label>
+                <label>
+                  <input
+                    type="radio"
+                    name={id + "unit"}
+                    checked={current.hourly}
+                    onChange={() => change({ hourly: true })}
+                  />
+                  Bruttolohn pro Stunde
+                </label>
+              </div>
+            )}
+            {auto && (
+              <>
+                <div className="rate-grid">
+                  {mode === "gross" && field("surcharge")}
+                  {field("vacation")}
+                </div>
+                <fieldset className="rate-days">
+                  <legend>Reguläre Arbeitstage</legend>
+                  {dayLabels.map((label, i) => (
+                    <label key={label}>
+                      <input
+                        type="checkbox"
+                        checked={!!(current.weekMask & (1 << i))}
+                        onChange={() => change({ weekMask: current.weekMask ^ (1 << i) })}
+                      />
+                      {label}
+                    </label>
+                  ))}
+                </fieldset>
+                <p className="rate-hint">
+                  Der Zuschlag ist ein Planwert. TNC verteilt die Jahreskosten auf die geplanten
+                  Einsatzstunden. Urlaub und bundeslandweite Feiertage zählen nur auf regulären
+                  Arbeitstagen.
+                </p>
+                {calendar &&
+                  (calendar.sites.length === 0 ||
+                    calendar.sites.some((s) => ["DE", "BY", "SN", "TH"].includes(s.region))) && (
+                    <p className="rate-hint">
+                      {calendar.sites.some((s) => s.region === "DE")
+                        ? "Bei Standorten ohne eindeutiges Bundesland gilt der bundesweite Kalender. "
+                        : ""}
+                      Der Planwert berücksichtigt bundesweit und landesweit geltende Feiertage.
+                    </p>
+                  )}
+                {result && (
+                  <p className="rate-hint">
+                    {money(result.annual)} Jahreskosten · {hoursLabel(result.productiveHours)}{" "}
+                    geplante Einsatzzeit
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+        )}
         {message && (
           <p role="alert" className="field-error">
             {message}
