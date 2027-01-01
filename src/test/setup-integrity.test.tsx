@@ -347,7 +347,7 @@ it("keeps a cleaning customer without a meter or area, saves warehouse meters in
   open(2);
   expect(screen.getByLabelText("Einsatzort bei der Kundschaft")).toBeChecked();
   expect(screen.queryByRole("checkbox", { name: "Wasser" })).toBeNull();
-  fireEvent.click(screen.getByLabelText("Eigenes Lager"));
+  fireEvent.click(screen.getByRole("radio", { name: "Eigenes Lager / eigene Büroräume" }));
   expect(screen.getByLabelText("Strom")).not.toBeChecked();
   expect(screen.getByLabelText("Wasser")).not.toBeChecked();
   change(screen.getByLabelText(/Fläche in m²/), "90");

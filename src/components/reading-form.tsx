@@ -123,8 +123,8 @@ export function ReadingForm(props: ReadingFormProps & SiteUsage) {
     return (
       <p className="setup-hint">
         {props.cleaningSite?.kind === "customer"
-          ? "Dieser Einsatzort hat keine Zähler. Die zugehörigen Arbeiten erfassen Sie unter Einsätze."
-          : "Für dieses Lager sind keine Ablesungen eingerichtet."}
+          ? "Für diesen Einsatzort sind keine Ablesungen vorgesehen."
+          : "Für diesen Standort sind keine Ablesungen eingerichtet."}
       </p>
     );
   }

@@ -119,7 +119,7 @@ export function CompanySetupWizard({
     (b) => b.persisted && b.cleaningSite?.kind === "warehouse",
   );
   const countLabel =
-    industry === cleaningIndustry ? "Anzahl Ihrer Einsatzorte und Lager" : "Anzahl Ihrer Standorte";
+    industry === cleaningIndustry ? "Anzahl Ihrer Einsatzorte, Lager und Büros" : "Anzahl Ihrer Standorte";
   const [otherLabel, setOtherLabel] = useState(state.otherCapacityLabel);
   const [plannedCount, setPlannedCount] = useState<number>(
     state.plannedBranchCount ?? Math.max(1, state.branches.length),
@@ -557,7 +557,7 @@ export function CompanySetupWizard({
     { icon: Building2, title: "Unternehmen anlegen", text: "Grunddaten erfassen." },
     {
       icon: Store,
-      title: isCleaning ? "Einsatzorte und Lager" : "Standorte erfassen",
+      title: isCleaning ? "Einsatzorte, Lager und Büros" : "Standorte erfassen",
       text: "Standorte und Vergleichsgrößen hinterlegen.",
     },
     {
@@ -581,7 +581,7 @@ export function CompanySetupWizard({
               ? "Unternehmen bearbeiten"
               : step === 2
                 ? isCleaning
-                  ? "Einsatzorte und Lager verwalten"
+                  ? "Einsatzorte, Lager und Büros verwalten"
                   : "Standorte verwalten"
                 : "Kennzahlen festlegen"
           }
@@ -930,7 +930,7 @@ export function CompanySetupWizard({
           ) : (
             <>
               <div className="page-heading setup-heading">
-                <h1>{isCleaning ? "Einsatzorte und Lager erfassen" : "Standorte erfassen"}</h1>
+                <h1>{isCleaning ? "Einsatzorte, Lager und Büros erfassen" : "Standorte erfassen"}</h1>
                 <p>
                   {state.companyName} · {state.industry}
                 </p>
@@ -962,8 +962,8 @@ export function CompanySetupWizard({
 
           {isCleaning && (
             <p className="setup-hint">
-              Legen Sie Ihre Einsatzorte bei der Kundschaft an. Ein eigenes Lager können Sie bei
-              Bedarf hinzufügen.
+              Legen Sie die Einsatzorte bei Ihrer Kundschaft an. Eigene Lager oder Büroräume können Sie
+              bei Bedarf hinzufügen.
             </p>
           )}
 
@@ -1095,7 +1095,7 @@ export function CompanySetupWizard({
                               />
                               {kind === "customer"
                                 ? "Einsatzort bei der Kundschaft"
-                                : "Eigenes Lager"}
+                                : "Eigenes Lager / eigene Büroräume"}
                             </label>
                           ))}
                         </div>
@@ -1125,8 +1125,7 @@ export function CompanySetupWizard({
                           </fieldset>
                         ) : (
                           <p>
-                            Hier planen Sie Einsätze. Für diesen Ort sind keine Zählerablesungen
-                            erforderlich.
+                            Hier planen Sie Einsätze. Für diesen Ort sind keine Ablesungen erforderlich.
                           </p>
                         )}
                       </fieldset>
@@ -1136,7 +1135,7 @@ export function CompanySetupWizard({
                       label={
                         isCleaning
                           ? branch.cleaningSite?.kind === "warehouse"
-                            ? "Name des Lagers"
+                            ? "Name des Lagers oder Büros"
                             : "Name des Einsatzorts"
                           : "Standortname"
                       }
@@ -1147,7 +1146,7 @@ export function CompanySetupWizard({
                         placeholder={
                           isCleaning
                             ? branch.cleaningSite?.kind === "warehouse"
-                              ? "z. B. Zentrallager"
+                              ? "z. B. Zentrallager oder Büro Thale"
                               : "z. B. Arztpraxis Innenstadt"
                             : "z. B. Standort Innenstadt"
                         }
@@ -1280,7 +1279,7 @@ export function CompanySetupWizard({
               onClick={addBranchCard}
             >
               <Plus aria-hidden="true" />
-              {isCleaning ? "Einsatzort oder Lager hinzufügen" : "Weiteren Standort hinzufügen"}
+              {isCleaning ? "Standort hinzufügen" : "Weiteren Standort hinzufügen"}
             </Button>
           </div>
 
@@ -1364,14 +1363,14 @@ export function CompanySetupWizard({
           <div className="metric-groups">
             {isCleaning && (
               <p className="setup-hint">
-                Strom und Wasser können Sie für jedes eigene Lager einzeln einschalten.{" "}
+                Für eigene Lager und Büroräume können Sie Strom und Wasser einzeln einschalten.{" "}
                 <Button
                   variant="link"
                   type="button"
                   disabled={editsDisabled}
                   onClick={() => setStep(2)}
                 >
-                  Einsatzorte und Lager verwalten
+                  Einsatzorte, Lager und Büros verwalten
                 </Button>
               </p>
             )}
@@ -1409,7 +1408,7 @@ export function CompanySetupWizard({
                 </Select>
                 <span className="text-sm">
                   {isCleaning
-                    ? "Gilt für aktivierte Zähler und Bestände im eigenen Lager."
+                    ? "Gilt für aktivierte Zähler und Bestände in Ihren Lagern und Büroräumen."
                     : "Gilt für Zähler und Bestände an allen Standorten."}
                 </span>
                 {sectionSaveButton("readingWeekday")}

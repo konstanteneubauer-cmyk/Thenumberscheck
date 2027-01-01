@@ -184,7 +184,7 @@ export function SavingsView({ access }: { access: CompanyScope }) {
         ) : data && !data.sites.length && !data.earliest ? (
           <p>
             {data.cleaning
-              ? "Ohne eigenes Lager fallen hier keine Verbrauchsvergleiche an."
+              ? "Hier sehen Sie den Verbrauch Ihrer eigenen Lager und Büros, sobald Sie dort Zähler eingerichtet haben."
               : "Bitte zuerst Standorte anlegen."}
           </p>
         ) : !data || !report ? (

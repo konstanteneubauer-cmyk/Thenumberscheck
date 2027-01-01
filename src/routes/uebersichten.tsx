@@ -369,7 +369,7 @@ export function ComparisonView({ access, target }: { access: CompanyScope; targe
       ) : !hasSites ? (
         <section className="report-panel">
           <h2>
-            {data.cleaning ? "Kein eigenes Lager zum Vergleichen" : "Ersten Standort anlegen"}
+            {data.cleaning ? "Noch kein eigenes Lager oder Büro zum Vergleichen" : "Ersten Standort anlegen"}
           </h2>
           <Button variant="gold" asChild>
             <Link to="/filialen">Standorte verwalten</Link>
