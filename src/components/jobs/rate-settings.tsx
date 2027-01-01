@@ -1,7 +1,9 @@
 import { useId } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Info } from "lucide-react";
+import { MouseHint } from "@/components/ui/tooltip";
 import {
-  calculateRate,
+  calendarRateDetails,
+  hoursLabel,
   money,
   parseNumber,
   type Employee,
@@ -29,15 +31,8 @@ export function employeePayDraft(employee: Employee) {
   };
 }
 type Draft = ReturnType<typeof employeePayDraft>;
-export function employeeCosts(
-  d: Draft,
-  calendar?: PayrollCalendar,
-): Pick<Employee, "pay" | "rate"> | null {
-  if (d.mode === "hour") {
-    const amount = parseNumber(d.hourly);
-    if (amount === null || amount <= 0 || amount > 1_000_000) return null;
-    return { pay: null, rate: amount };
-  }
+function grossEstimate(d: Draft, calendar?: PayrollCalendar) {
+  if (!calendar || d.mode !== "gross") return null;
   const weekly = parseNumber(d.weekly),
     surcharge = parseNumber(d.surcharge),
     vacation = parseNumber(d.vacation);
@@ -51,9 +46,114 @@ export function employeeCosts(
     weekMask: d.weekMask,
     ...(d.perHour ? { hourlyGross: gross } : { monthly: gross }),
   };
-  const calculation = calculateRate(pay, calendar);
-  return calculation ? { pay, rate: calculation.rate } : null;
+  const details = calendarRateDetails(pay, calendar);
+  return details && { ...details, pay, vacation, surcharge, calendar };
 }
+
+export function employeeCosts(
+  d: Draft,
+  calendar?: PayrollCalendar,
+): Pick<Employee, "pay" | "rate"> | null {
+  if (d.mode === "hour") {
+    const rate = parseNumber(d.hourly);
+    return rate !== null && rate > 0 && rate <= 1_000_000 ? { pay: null, rate } : null;
+  }
+  const estimate = grossEstimate(d, calendar);
+  return estimate && { pay: estimate.pay, rate: estimate.costs.rate };
+}
+
+const quantity = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 3 });
+
+function HourlyRateHint({ estimate }: { estimate: NonNullable<ReturnType<typeof grossEstimate>> }) {
+  const { pay, costs, workdays, hoursPerDay, paidHours, vacation, surcharge, calendar } = estimate;
+  const percent = quantity.format(surcharge) + " %";
+  const netDays = quantity.format(workdays - vacation);
+  const formula = (
+    <div className="comparison-calculation staff-rate-explanation">
+      <h3>So entsteht der Stundensatz</h3>
+      <section>
+        <h4>Personalkosten pro Jahr</h4>
+        <dl>
+          {pay.monthly !== undefined ? (
+            <>
+              <div>
+                <dt>Bruttolohn pro Monat</dt>
+                <dd>{money(pay.monthly)}</dd>
+              </div>
+              <div>
+                <dt>+ {percent} Arbeitgeberzuschlag</dt>
+                <dd>{money(costs.monthly - pay.monthly)}</dd>
+              </div>
+            </>
+          ) : (
+            <>
+              <div>
+                <dt>Bruttolohn je Stunde</dt>
+                <dd>{money(pay.hourlyGross!)}</dd>
+              </div>
+              <div>
+                <dt>Bezahlte Stunden im Jahr</dt>
+                <dd>{hoursLabel(paidHours)}</dd>
+              </div>
+              <div>
+                <dt>Monatskosten inkl. {percent} Zuschlag</dt>
+                <dd>{money(costs.monthly)}</dd>
+              </div>
+            </>
+          )}
+          <div>
+            <dt>12 Monate × {money(costs.monthly)}</dt>
+            <dd>{money(costs.annual)}</dd>
+          </div>
+        </dl>
+      </section>
+      <section>
+        <h4>Einsatzstunden {calendar.year}</h4>
+        <dl>
+          <div>
+            <dt>
+              {calendar.sites.length > 1
+                ? "Ø Arbeitstage nach Feiertagen"
+                : "Arbeitstage nach Feiertagen"}
+            </dt>
+            <dd>{quantity.format(workdays)}</dd>
+          </div>
+          <div>
+            <dt>Abzüglich Urlaub</dt>
+            <dd>
+              {vacation} {vacation === 1 ? "Tag" : "Tage"}
+            </dd>
+          </div>
+          <div>
+            <dt>
+              {netDays} {workdays - vacation === 1 ? "Tag" : "Tage"} ×{" "}
+              {quantity.format(hoursPerDay)} h pro Tag
+            </dt>
+            <dd>{hoursLabel(costs.productiveHours)}</dd>
+          </div>
+        </dl>
+      </section>
+      <footer>
+        <div>
+          {money(costs.annual)} ÷ {hoursLabel(costs.productiveHours)}
+        </div>
+        <strong>{money(costs.rate)} je Einsatzstunde</strong>
+      </footer>
+    </div>
+  );
+  return (
+    <MouseHint content={formula} toggleOnPress>
+      <button
+        type="button"
+        className="staff-rate-trigger"
+        aria-label={money(costs.rate) + " je Einsatzstunde · Rechenweg anzeigen"}
+      >
+        {money(costs.rate)} <Info size={15} aria-hidden="true" />
+      </button>
+    </MouseHint>
+  );
+}
+
 export function EmployeePayFields({
   draft,
   change,
@@ -83,7 +183,7 @@ export function EmployeePayFields({
       </label>
     );
   }
-  const result = employeeCosts(draft, calendar);
+  const estimate = grossEstimate(draft, calendar);
   const options: [PayMode, string][] = [
     ["hour", "Kosten je Stunde"],
     ["gross", "Aus Bruttolohn berechnen"],
@@ -116,7 +216,7 @@ export function EmployeePayFields({
           <dl className="rate-preview" aria-live="polite">
             <div>
               <dt>Geschätzte Kosten je Einsatzstunde</dt>
-              <dd>{result?.rate ? money(result.rate) : "–"}</dd>
+              <dd>{estimate ? <HourlyRateHint estimate={estimate} /> : "–"}</dd>
             </div>
           </dl>
           <p className="rate-hint">

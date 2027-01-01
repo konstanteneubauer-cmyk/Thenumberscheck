@@ -41,3 +41,29 @@
 .staff-pay .rate-days label {
   margin: 4px 12px 0 0;
 }
+
+.staff-rate-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  color: inherit;
+  font: inherit;
+  cursor: help;
+  border-bottom: 1px dotted var(--gold);
+}
+.staff-rate-trigger svg { color: var(--gold-dark); }
+.staff-rate-trigger:focus-visible {
+  outline: 2px solid var(--gold-dark);
+  outline-offset: 3px;
+  border-radius: .2rem;
+}
+.staff-rate-explanation { width: min(23rem, calc(100vw - 28px)); }
+.staff-rate-explanation h4 { font-weight: 700; margin-bottom: .25rem; }
+.staff-rate-explanation dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: .65rem;
+  padding-block: .12rem;
+}
+.staff-rate-explanation dd { text-align: right; font-variant-numeric: tabular-nums; }

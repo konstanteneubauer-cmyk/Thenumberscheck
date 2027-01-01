@@ -29,6 +29,7 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();
+  vi.unstubAllGlobals();
 });
 
 const calendar = {
@@ -141,4 +142,45 @@ it("saves salary only for the named person and lets setup continue after saving"
   click("Alle Änderungen speichern");
   await waitFor(() => expect(saveMetrics).toHaveBeenCalled());
   expect(JSON.stringify(saveMetrics.mock.calls)).not.toContain("3000");
+});
+
+it("explains the displayed hourly rate on hover and updates the calculation for the current inputs", async () => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  renderSettings();
+  click("Mitarbeitende und Personalkosten");
+  click("Mitarbeitende hinzufügen");
+  fireEvent.click(screen.getByLabelText("Aus Bruttolohn berechnen"));
+  const rateButton = () => screen.getByRole("button", { name: /je Einsatzstunde · Rechenweg/ });
+  expect(screen.queryByRole("button", { name: /Rechenweg/ })).toBeNull();
+  enter(/Monatlicher Bruttolohn/, "6000");
+  fireEvent.pointerMove(rateButton(), { pointerType: "mouse" });
+  const hint = await screen.findByRole("tooltip");
+  expect(hint).toHaveTextContent("6.000,00 €");
+  expect(hint).toHaveTextContent("+ 25 % Arbeitgeberzuschlag");
+  expect(hint).toHaveTextContent("1.500,00 €");
+  expect(hint).toHaveTextContent("12 Monate × 7.500,00 €");
+  expect(hint).toHaveTextContent("225 Tage × 8 h pro Tag");
+  expect(hint).toHaveTextContent("90.000,00 € ÷ 1.800 h");
+  expect(hint).toHaveTextContent("50,00 € je Einsatzstunde");
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(screen.queryByRole("tooltip")).toBeNull();
+  fireEvent.click(screen.getByText("Planwerte anpassen"));
+  fireEvent.click(screen.getByLabelText("Bruttolohn pro Stunde"));
+  enter(/Bruttolohn je Stunde/, "15");
+  fireEvent.keyDown(rateButton(), { key: "Enter" });
+  const updated = screen.getByRole("tooltip");
+  expect(updated).toHaveTextContent("2.088 h");
+  expect(updated).toHaveTextContent("39.150,00 € ÷ 1.800 h");
+  expect(updated).toHaveTextContent("21,75 € je Einsatzstunde");
+  enter(/Wochenstunden/, "");
+  expect(screen.queryByRole("tooltip")).toBeNull();
+  expect(screen.queryByRole("button", { name: /Rechenweg/ })).toBeNull();
+  expect(save).not.toHaveBeenCalled();
 });
